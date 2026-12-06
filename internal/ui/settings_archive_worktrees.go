@@ -329,85 +329,141 @@ func renderArchiveWorktreeSection(st *SettingsState) {
 	renderArchiveWorktreeSectionWithTitle(st, locale.T("setExtWorktreeCleanup"))
 }
 
+type archiveWorktreeViewSnap struct {
+	loaded        bool
+	scanning      bool
+	scanErr       string
+	items         []archiveWorktreeItem
+	selected      map[string]bool
+	selectedItems []archiveWorktreeItem
+	purging       bool
+	resultText    string
+	resultRemoved int
+	resultFailed  []string
+	confirmOpen   bool
+	clientNil     bool
+}
+
 // renderArchiveWorktreeSectionWithTitle 渲染「Worktree 清理」区块，允许按入口控制是否显示卡片外小标题。
 func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 	st.bindUI(ui.Current())
+	// 首次进入自动扫描
+	globalArchiveWorktreeState.mu.Lock()
+	needAutoScan := !globalArchiveWorktreeState.loaded && !globalArchiveWorktreeState.scanning && archiveClient(st) != nil
+	globalArchiveWorktreeState.mu.Unlock()
+	if needAutoScan {
+		loadArchiveWorktrees(st)
+	}
+
+	snap := ui.NewMemoFunc(func() archiveWorktreeViewSnap {
+		st.domainSignal(settingsDomainPage).Get()
+		globalArchiveWorktreeState.mu.Lock()
+		loaded := globalArchiveWorktreeState.loaded
+		scanning := globalArchiveWorktreeState.scanning
+		scanErr := globalArchiveWorktreeState.scanErr
+		items := make([]archiveWorktreeItem, len(globalArchiveWorktreeState.items))
+		copy(items, globalArchiveWorktreeState.items)
+		selected := make(map[string]bool, len(globalArchiveWorktreeState.selected))
+		for k, v := range globalArchiveWorktreeState.selected {
+			selected[k] = v
+		}
+		purging := globalArchiveWorktreeState.purging
+		resultText := globalArchiveWorktreeState.resultText
+		resultRemoved := globalArchiveWorktreeState.resultRemoved
+		resultFailed := append([]string(nil), globalArchiveWorktreeState.resultFailed...)
+		confirmOpen := globalArchiveWorktreeState.confirmOpen
+		globalArchiveWorktreeState.mu.Unlock()
+		return archiveWorktreeViewSnap{
+			loaded:        loaded,
+			scanning:      scanning,
+			scanErr:       scanErr,
+			items:         items,
+			selected:      selected,
+			selectedItems: archiveWtSelectedItems(items, selected),
+			purging:       purging,
+			resultText:    resultText,
+			resultRemoved: resultRemoved,
+			resultFailed:  resultFailed,
+			confirmOpen:   confirmOpen,
+			clientNil:     archiveClient(st) == nil,
+		}
+	}, nil)
+
 	renderSettingsSection("sec-archive-worktrees", title, func() {
-		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainPage).Get()
-			globalArchiveWorktreeState.mu.Lock()
-			loaded := globalArchiveWorktreeState.loaded
-			scanning := globalArchiveWorktreeState.scanning
-			scanErr := globalArchiveWorktreeState.scanErr
-			items := make([]archiveWorktreeItem, len(globalArchiveWorktreeState.items))
-			copy(items, globalArchiveWorktreeState.items)
-			selected := make(map[string]bool, len(globalArchiveWorktreeState.selected))
-			for k, v := range globalArchiveWorktreeState.selected {
-				selected[k] = v
-			}
-			purging := globalArchiveWorktreeState.purging
-			resultText := globalArchiveWorktreeState.resultText
-			resultRemoved := globalArchiveWorktreeState.resultRemoved
-			resultFailed := append([]string(nil), globalArchiveWorktreeState.resultFailed...)
-			confirmOpen := globalArchiveWorktreeState.confirmOpen
-			globalArchiveWorktreeState.mu.Unlock()
-
-			client := archiveClient(st)
-			selectedItems := archiveWtSelectedItems(items, selected)
-
-			// 首次进入自动扫描
-			if !loaded && !scanning && client != nil {
-				loadArchiveWorktrees(st)
-			}
-
-			ui.Row().Key("archive-wt-header").
-				Style(s.Padding(settingsCardPad, Space5), s.Gap(Space4), s.Justify(s.End), s.Align(s.Center)).
-				Children(func() {
-					Button(ButtonOpts{
-						Key:      "btn-archive-wt-scan",
-						Icon:     IconRefreshCw(),
-						Text:     locale.T("setExtScan"),
-						Variant:  ButtonSecondary,
-						Size:     ControlMD,
-						Disabled: func() bool { return scanning || purging },
-						OnClick:  func() { loadArchiveWorktrees(st) },
-					})
-					Button(ButtonOpts{
-						Key:      "btn-archive-wt-purge",
-						Icon:     IconTrash2(),
-						Text:     locale.T("setExtWorktreePurgeSelected"),
-						Variant:  ButtonDanger,
-						Size:     ControlMD,
-						Disabled: func() bool { return scanning || purging || len(selectedItems) == 0 },
-						OnClick: func() {
-							globalArchiveWorktreeState.mu.Lock()
-							globalArchiveWorktreeState.confirmDirty = false
-							globalArchiveWorktreeState.confirmOpen = true
-							globalArchiveWorktreeState.mu.Unlock()
-							if st != nil {
-								st.publish(settingsDomainPage)
-							}
-						},
-					})
+		ui.Row().Key("archive-wt-header").
+			Style(s.Padding(settingsCardPad, Space5), s.Gap(Space4), s.Justify(s.End), s.Align(s.Center)).
+			Children(func() {
+				Button(ButtonOpts{
+					Key:      "btn-archive-wt-scan",
+					Icon:     IconRefreshCw(),
+					Text:     locale.T("setExtScan"),
+					Variant:  ButtonSecondary,
+					Size:     ControlMD,
+					Disabled: func() bool { v := snap.Get(); return v.scanning || v.purging },
+					OnClick:  func() { loadArchiveWorktrees(st) },
 				})
+				Button(ButtonOpts{
+					Key:      "btn-archive-wt-purge",
+					Icon:     IconTrash2(),
+					Text:     locale.T("setExtWorktreePurgeSelected"),
+					Variant:  ButtonDanger,
+					Size:     ControlMD,
+					Disabled: func() bool { v := snap.Get(); return v.scanning || v.purging || len(v.selectedItems) == 0 },
+					OnClick: func() {
+						globalArchiveWorktreeState.mu.Lock()
+						globalArchiveWorktreeState.confirmDirty = false
+						globalArchiveWorktreeState.confirmOpen = true
+						globalArchiveWorktreeState.mu.Unlock()
+						if st != nil {
+							st.publish(settingsDomainPage)
+						}
+					},
+				})
+			})
 
-			renderSettingsDivider("div-archive-wt")
+		renderSettingsDivider("div-archive-wt")
 
+		bodyKey := ui.NewMemo(func() string {
+			v := snap.Get()
 			switch {
-			case client == nil:
+			case v.clientNil:
+				return "no_client"
+			case v.scanning:
+				return "scanning"
+			case v.scanErr != "":
+				return "err:" + v.scanErr
+			case len(v.items) == 0:
+				return "empty"
+			default:
+				var b strings.Builder
+				b.WriteString("list")
+				for _, it := range v.items {
+					b.WriteByte('|')
+					b.WriteString(filepath.Clean(it.Path))
+					if v.selected[it.Path] {
+						b.WriteString(":1")
+					}
+				}
+				return b.String()
+			}
+		})
+		ui.DynamicOn(bodyKey.Get, func(_ string) {
+			v := snap.Peek()
+			switch {
+			case v.clientNil:
 				ui.Text(locale.T("setExtWorktreeClientUnavailable")).
 					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Padding(settingsCompactPadX, Space5))
-			case scanning:
+			case v.scanning:
 				ui.Row().Key("archive-wt-scanning").
 					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space2), s.Align(s.Center)).
 					Children(func() {
 						LoadingIndicator(nil, locale.T("setExtWorktreeScanning"), IconSM)
 					})
-			case scanErr != "":
+			case v.scanErr != "":
 				ui.Row().Key("archive-wt-scan-error").
 					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space3), s.Align(s.Center)).
 					Children(func() {
-						ui.Text(locale.T("setExtWorktreeScanFailed", "err", scanErr)).
+						ui.Text(locale.T("setExtWorktreeScanFailed", "err", v.scanErr)).
 							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeDanger()), s.Grow(1))
 						Button(ButtonOpts{
 							Key:     "btn-archive-wt-retry",
@@ -417,14 +473,14 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 							OnClick: func() { loadArchiveWorktrees(st) },
 						})
 					})
-			case len(items) == 0:
+			case len(v.items) == 0:
 				ui.Text(locale.T("setExtWorktreeEmpty")).
 					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Padding(settingsCompactPadX, Space5))
 			default:
 				ui.Column().Key("archive-wt-list").Style(s.Gap(Space0), s.Padding(0, 0, Space2, 0)).Children(func() {
-					rendered := make(map[string]bool, len(items))
+					rendered := make(map[string]bool, len(v.items))
 					rowIdx := 0
-					for _, it := range items {
+					for _, it := range v.items {
 						cleanPath := filepath.Clean(it.Path)
 						if rendered[cleanPath] {
 							continue
@@ -434,43 +490,54 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 							renderSettingsDivider("div-archive-wt-" + cleanPath)
 						}
 						rowIdx++
-						renderArchiveWorktreeRow(st, it, selected[it.Path])
+						renderArchiveWorktreeRow(st, it, v.selected[it.Path])
 					}
 				})
 			}
+		})
 
-			if purging {
-				ui.Row().Key("archive-wt-purging").
-					Style(s.Padding(0, Space5, Space4, Space5), s.Gap(Space2), s.Align(s.Center)).
-					Children(func() {
-						LoadingIndicator(nil, locale.T("setExtWorktreePurging"), IconSM)
-					})
-			}
+		ui.Show(func() bool { return snap.Get().purging }, func() {
+			ui.Row().Key("archive-wt-purging").
+				Style(s.Padding(0, Space5, Space4, Space5), s.Gap(Space2), s.Align(s.Center)).
+				Children(func() {
+					LoadingIndicator(nil, locale.T("setExtWorktreePurging"), IconSM)
+				})
+		})
 
-			if resultText != "" {
-				renderSettingsDivider("div-archive-wt-result")
-				ui.Column().Key("archive-wt-result").
-					Style(s.Padding(0, Space5, settingsCardPad, Space5), s.Gap(Space1)).
-					Children(func() {
-						color := ThemeSuccess()
-						switch {
-						case resultRemoved == 0 && len(resultFailed) > 0:
-							color = ThemeDanger()
-						case len(resultFailed) > 0:
-							color = ThemeWarning()
-						}
-						ui.Text(resultText).
-							Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
-						for _, line := range resultFailed {
-							ui.Text(line).
-								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()))
-						}
-					})
+		resultKey := ui.NewMemo(func() string {
+			v := snap.Get()
+			if v.resultText == "" {
+				return ""
 			}
+			return fmt.Sprintf("%s|%d|%d", v.resultText, v.resultRemoved, len(v.resultFailed))
+		})
+		ui.DynamicOn(resultKey.Get, func(k string) {
+			if k == "" {
+				return
+			}
+			v := snap.Peek()
+			renderSettingsDivider("div-archive-wt-result")
+			ui.Column().Key("archive-wt-result").
+				Style(s.Padding(0, Space5, settingsCardPad, Space5), s.Gap(Space1)).
+				Children(func() {
+					color := ThemeSuccess()
+					switch {
+					case v.resultRemoved == 0 && len(v.resultFailed) > 0:
+						color = ThemeDanger()
+					case len(v.resultFailed) > 0:
+						color = ThemeWarning()
+					}
+					ui.Text(v.resultText).
+						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
+					for _, line := range v.resultFailed {
+						ui.Text(line).
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()))
+					}
+				})
+		})
 
-			if confirmOpen && len(selectedItems) > 0 {
-				renderArchiveWorktreeConfirmModal(st, selectedItems, &globalArchiveWorktreeState.confirmDirty, &globalArchiveWorktreeState.confirmOpen)
-			}
+		ui.Show(func() bool { v := snap.Get(); return v.confirmOpen && len(v.selectedItems) > 0 }, func() {
+			renderArchiveWorktreeConfirmModal(st, snap.Peek().selectedItems, &globalArchiveWorktreeState.confirmDirty, &globalArchiveWorktreeState.confirmOpen)
 		})
 	})
 }

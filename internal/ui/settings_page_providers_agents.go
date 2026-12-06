@@ -1119,7 +1119,7 @@ func providerAuthFromIndex(index int) string {
 
 // renderProviderRowIcon 渲染供应商行首彩色图标；无彩色资源时回落到单色 ProviderIcon。
 func renderProviderRowIcon(id string, size float32) {
-	renderProviderIconColor(id, size, ThemeSecondaryText())
+	renderProviderIconColor(id, size, ThemeSecondaryText)
 }
 
 // renderProviderBalancePanel 渲染余额面板：预付费余额与额度窗口。
@@ -1440,49 +1440,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 					ui.Row().Key("provider-version-actions-"+id).
 						Style(style.Align(style.Center), style.Gap(Space3)).
 						Children(func() {
-							ui.Dynamic(func() {
-								st.domainSignal(settingsDomainProviders).Get()
-								st.mu.Lock()
-								curBusy := st.providerRows.updateBusy != nil && st.providerRows.updateBusy[id]
-								curMsg := ""
-								if st.providerRows.updateMsg != nil {
-									curMsg = st.providerRows.updateMsg[id]
-								}
-								st.mu.Unlock()
-								checkBtn := ui.ButtonBase().Key("btn-provider-check-update-"+id).
-									Label(locale.T("setExtCheckUpdate")).
-									Disabled(curBusy).
-									Style(
-										style.Radius(RadiusSM),
-										style.Padding(settingsPillPadX, Space4),
-										style.Background(ThemeHover()),
-										style.Hover(style.Background(ThemeOverlay(0.12))),
-									).
-									OnClick(func() {
-										if !curBusy {
-											st.checkProviderUpdate(id)
-										}
-									})
-								checkBtn.Children(func() {
-									label := locale.T("setExtCheckUpdate")
-									if curBusy {
-										label = locale.T("setExtCheckingUpdates")
-									}
-									ui.Text(label).
-										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
-								})
-
-								if curMsg != "" {
-									msgColor := ThemeSecondaryText()
-									if strings.Contains(curMsg, "失败") || strings.Contains(strings.ToLower(curMsg), "error") || strings.Contains(strings.ToLower(curMsg), "failed") {
-										msgColor = ThemeDanger()
-									} else if strings.Contains(curMsg, "新版本") || strings.Contains(strings.ToLower(curMsg), "update available") {
-										msgColor = ThemeAccent()
-									}
-									ui.Text(curMsg).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(msgColor))
-								}
-							})
+							renderProviderCheckUpdateControls(st, id, "btn-provider-check-update-"+id)
 						})
 				})
 		})
@@ -1552,22 +1510,22 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 	}
 
 	if !accountSection {
-		ui.Dynamic(func() {
+		errMemo := ui.NewMemo(func() string {
 			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
-			errStr := ""
+			defer st.mu.Unlock()
 			if st.providerRows.saveErr != nil {
-				errStr = st.providerRows.saveErr[id]
+				return st.providerRows.saveErr[id]
 			}
-			st.mu.Unlock()
-			if errStr != "" {
-				ui.Row().Key("row-provider-save-err-" + id).
-					Style(style.Padding(0, settingsRowPadX)).
-					Children(func() {
-						ui.Text(errStr).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-					})
-			}
+			return ""
+		})
+		ui.Show(func() bool { return errMemo.Get() != "" }, func() {
+			ui.Row().Key("row-provider-save-err-" + id).
+				Style(style.Padding(0, settingsRowPadX)).
+				Children(func() {
+					ui.Text(errMemo.Get).
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				})
 		})
 	}
 }
@@ -1601,22 +1559,77 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 			win.OnFocus(st.recheckProvidersOnFocus)
 		}
 	}
-	ui.Dynamic(func() {
+	st.mu.Lock()
+	initLoad := !st.providerRows.loaded && !st.providerRows.loading
+	st.mu.Unlock()
+	if initLoad {
+		st.loadProviderRows()
+	}
+
+	type providerRowItem struct {
+		Kind       string
+		ID         string
+		Name       string
+		Status     string
+		Enabled    bool
+		Locked     bool
+		CanToggle  bool
+		RouteBadge bool
+	}
+	toRowItems := func(entries []providerListEntry) []providerRowItem {
+		sort.SliceStable(entries, func(i, j int) bool {
+			if entries[i].Enabled != entries[j].Enabled {
+				return entries[i].Enabled
+			}
+			return entries[i].Name < entries[j].Name
+		})
+		items := make([]providerRowItem, len(entries))
+		for i, e := range entries {
+			var routeBadge bool
+			if e.Kind == "cli" {
+				route, routeKnown := magpieAgentRouteValue(st, e.ID)
+				routeBadge = routeKnown && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal"))
+			}
+			items[i] = providerRowItem{
+				Kind:       e.Kind,
+				ID:         e.ID,
+				Name:       e.Name,
+				Status:     e.Status,
+				Enabled:    e.Enabled,
+				Locked:     e.Locked,
+				CanToggle:  e.CanToggle,
+				RouteBadge: routeBadge,
+			}
+		}
+		return items
+	}
+	loadErrMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.providerRows.loadErr
+	})
+	endpointsErrMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.endpoints.err
+	})
+	presetErrMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.presets.saveErr
+	})
+	agentsMemo := ui.NewMemoFunc(func() []providerRowItem {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		st.mu.Lock()
-		load := !st.providerRows.loaded && !st.providerRows.loading
-		loadErr := st.providerRows.loadErr
-		st.mu.Unlock()
-		if load {
-			st.loadProviderRows()
-		}
-		agents := cliProviderListEntries(st, lib)
+		return toRowItems(cliProviderListEntries(st, lib))
+	}, nil)
+	apiMemo := ui.NewMemoFunc(func() []providerRowItem {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		api := apiProviderListEntries(st)
-		st.mu.Lock()
-		presetErr := st.presets.saveErr
-		endpointsErr := st.endpoints.err
-		st.mu.Unlock()
 		for i := range api {
 			if api[i].Kind == "preset" {
 				switch api[i].ID {
@@ -1625,121 +1638,125 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 				}
 			}
 		}
-		for _, entries := range [][]providerListEntry{agents, api} {
-			sort.SliceStable(entries, func(i, j int) bool {
-				if entries[i].Enabled != entries[j].Enabled {
-					return entries[i].Enabled
-				}
-				return entries[i].Name < entries[j].Name
-			})
-		}
-		if loadErr != "" {
-			ui.Text(loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
-		}
-		if endpointsErr != "" {
-			ui.Row().Key("row-providers-endpoints-err").
-				Style(style.Width(style.Fill), style.Padding(Space2, settingsRowPadX), style.Align(style.Center), style.Gap(Space3)).
-				Children(func() {
-					ui.Text(endpointsErr).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1))
-					Button(ButtonOpts{
-						Key:     "btn-providers-endpoints-retry",
-						Text:    locale.T("commonRetry"),
-						Label:   locale.T("commonRetry"),
-						Variant: ButtonSecondary,
-						Size:    ControlSM,
-						OnClick: func() { retryCustomEndpointsLoad(st) },
-					})
-				})
-		}
-		for groupIndex, group := range []struct {
-			title   string
-			entries []providerListEntry
-		}{{locale.T("setExtAgents"), agents}, {"API Key", api}} {
-			renderSkillGroupTitle(group.title)
-			if groupIndex == 1 && presetErr != "" {
-				ui.Text(presetErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
+		return toRowItems(api)
+	}, nil)
+
+	renderEntryRow := func(e providerRowItem) {
+		rowKey := "provider-row-" + e.Kind + "-" + e.ID
+		row := applySettingsRowFocus(ui.Row().Key(rowKey).
+			Label(e.Name).
+			Style(
+				style.Padding(Space3, settingsRowPadX),
+				style.MinHeight(settingsRowMinHeight),
+				style.Align(style.Center),
+				style.Gap(Space4),
+				style.Width(style.Fill),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover())),
+			).Focusable(), rowKey)
+		focusRing(row)
+		var childClickAt time.Time
+		row.Children(func() {
+			renderProviderRowIcon(e.ID, 16)
+			ui.Text(e.Name).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+			ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(style.Grow(1))
+			ui.Text(e.Status).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+			if e.RouteBadge {
+				ui.Text(locale.T("setExtRouteMagpieBadge")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 			}
-			for i, entry := range group.entries {
-				if i > 0 {
-					renderSettingsDivider(fmt.Sprintf("div-provider-list-%d-%d", groupIndex, i))
-				}
-				e := entry
-				rowKey := "provider-row-" + e.Kind + "-" + e.ID
-				row := applySettingsRowFocus(ui.Row().Key(rowKey).
-					Label(e.Name).
-					Style(
-						style.Padding(Space3, settingsRowPadX),
-						style.MinHeight(settingsRowMinHeight),
-						style.Align(style.Center),
-						style.Gap(Space4),
-						style.Width(style.Fill),
-						style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(ThemeHover())),
-					).Focusable(), rowKey)
-				focusRing(row)
-				var route string
-				var routeKnown bool
-				if e.Kind == "cli" {
-					route, routeKnown = magpieAgentRouteValue(st, e.ID)
-				}
-				var childClickAt time.Time
-				row.Children(func() {
-					renderProviderRowIcon(e.ID, 16)
-					ui.Text(e.Name).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
-					ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(style.Grow(1))
-					ui.Text(e.Status).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-					if routeKnown && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
-						ui.Text(locale.T("setExtRouteMagpieBadge")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
-					}
-					if e.Locked {
-						ui.Text(locale.T("setExtLocked")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-					}
-					if e.CanToggle {
-						valueSig := ui.NewSignal(e.Enabled)
-						if e.Locked {
-							SwitchDisabled("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name))
+			if e.Locked {
+				ui.Text(locale.T("setExtLocked")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+			}
+			if e.CanToggle {
+				valueSig := ui.NewSignal(e.Enabled)
+				if e.Locked {
+					SwitchDisabled("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name))
+				} else {
+					sw := Switch("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name), func(on bool) {
+						childClickAt = time.Now()
+						var entries []providerListEntry
+						if e.Kind == "cli" {
+							entries = cliProviderListEntries(st, lib)
 						} else {
-							sw := Switch("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name), func(on bool) {
-								childClickAt = time.Now()
-								if e.Toggle != nil {
-									e.Toggle(on)
-								}
-							})
-							if e.Kind == "cli" && providerNeedsRestart(e.ID) {
-								sw.Tooltip(locale.T("setExtRestartAppRequiredTip"))
+							entries = apiProviderListEntries(st)
+						}
+						for _, cur := range entries {
+							if cur.Kind == e.Kind && cur.ID == e.ID && cur.Toggle != nil {
+								cur.Toggle(on)
+								break
 							}
 						}
+					})
+					if e.Kind == "cli" && providerNeedsRestart(e.ID) {
+						sw.Tooltip(locale.T("setExtRestartAppRequiredTip"))
 					}
-					ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-				})
-				row.OnClick(func() {
-					if time.Since(childClickAt) > 50*time.Millisecond {
-						openProviderSheet(st, e.Kind, e.ID)
-					}
-				})
+				}
 			}
-		}
-		if len(agents)+len(api) > 0 || loadErr != "" || endpointsErr != "" {
-			renderSettingsDivider("div-provider-add")
-		}
-		row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(
-			style.Padding(Space3, settingsRowPadX),
-			style.MinHeight(settingsRowMinHeight),
-			style.Align(style.Center),
-			style.Width(style.Fill),
-			style.Cursor(style.CursorPointer),
-			style.Hover(style.Background(ThemeHover())),
-		).Focusable(), "row-provider-add")
-		focusRing(row)
-		row.Children(func() {
-			ui.Text(locale.T("setExtAddProvider")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
-			ui.Box().Key("provider-add-spacer").Style(style.Grow(1))
 			ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		})
 		row.OnClick(func() {
-			openSettingsSheet(st, "provider-add", "")
+			if time.Since(childClickAt) > 50*time.Millisecond {
+				openProviderSheet(st, e.Kind, e.ID)
+			}
 		})
+	}
+
+	ui.Show(func() bool { return loadErrMemo.Get() != "" }, func() {
+		ui.Text(loadErrMemo.Get).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
+	})
+	ui.Show(func() bool { return endpointsErrMemo.Get() != "" }, func() {
+		ui.Row().Key("row-providers-endpoints-err").
+			Style(style.Width(style.Fill), style.Padding(Space2, settingsRowPadX), style.Align(style.Center), style.Gap(Space3)).
+			Children(func() {
+				ui.Text(endpointsErrMemo.Get).
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1))
+				Button(ButtonOpts{
+					Key:     "btn-providers-endpoints-retry",
+					Text:    locale.T("commonRetry"),
+					Label:   locale.T("commonRetry"),
+					Variant: ButtonSecondary,
+					Size:    ControlSM,
+					OnClick: func() { retryCustomEndpointsLoad(st) },
+				})
+			})
+	})
+
+	renderSkillGroupTitle(locale.T("setExtAgents"))
+	ui.For(agentsMemo, func(e providerRowItem) string { return e.Kind + ":" + e.ID }, func(e providerRowItem) {
+		renderEntryRow(e)
+		renderSettingsDivider("div-provider-list-0-" + e.ID)
+	})
+
+	renderSkillGroupTitle("API Key")
+	ui.Show(func() bool { return presetErrMemo.Get() != "" }, func() {
+		ui.Text(presetErrMemo.Get).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
+	})
+	ui.For(apiMemo, func(e providerRowItem) string { return e.Kind + ":" + e.ID }, func(e providerRowItem) {
+		renderEntryRow(e)
+		renderSettingsDivider("div-provider-list-1-" + e.ID)
+	})
+
+	ui.Show(func() bool {
+		return len(agentsMemo.Get())+len(apiMemo.Get()) > 0 || loadErrMemo.Get() != "" || endpointsErrMemo.Get() != ""
+	}, func() {
+		renderSettingsDivider("div-provider-add")
+	})
+	row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(
+		style.Padding(Space3, settingsRowPadX),
+		style.MinHeight(settingsRowMinHeight),
+		style.Align(style.Center),
+		style.Width(style.Fill),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(ThemeHover())),
+	).Focusable(), "row-provider-add")
+	focusRing(row)
+	row.Children(func() {
+		ui.Text(locale.T("setExtAddProvider")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+		ui.Box().Key("provider-add-spacer").Style(style.Grow(1))
+		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+	})
+	row.OnClick(func() {
+		openSettingsSheet(st, "provider-add", "")
 	})
 }
 
@@ -2013,46 +2030,74 @@ func renderProviderQuotaPanel(st *SettingsState, id string, quotaWindows []Provi
 	renderPlanLimitsView("limits-"+id, localPlan, limits, 0, loading)
 }
 
+// renderProviderCheckUpdateControls 渲染「检查更新」按钮与结果文案。
+func renderProviderCheckUpdateControls(st *SettingsState, id, btnKey string) {
+	busyMemo := ui.NewMemo(func() bool {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.providerRows.updateBusy != nil && st.providerRows.updateBusy[id]
+	})
+	msgMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		if st.providerRows.updateMsg != nil {
+			return st.providerRows.updateMsg[id]
+		}
+		return ""
+	})
+	checkBtn := ui.ButtonBase().Key(btnKey).
+		Label(locale.T("setExtCheckUpdate")).
+		Disabled(busyMemo.Get).
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(settingsPillPadX, Space4),
+			style.Background(ThemeHover()),
+			style.Hover(style.Background(ThemeOverlay(0.12))),
+		).
+		OnClick(func() {
+			if !busyMemo.Peek() {
+				st.checkProviderUpdate(id)
+			}
+		})
+	checkBtn.Children(func() {
+		ui.Text(func() string {
+			if busyMemo.Get() {
+				return locale.T("setExtCheckingUpdates")
+			}
+			return locale.T("setExtCheckUpdate")
+		}).
+			Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+	})
+
+	ui.Show(func() bool { return msgMemo.Get() != "" }, func() {
+		ui.Text(msgMemo.Get).
+			Style(
+				style.FontSize(uiFont(TypeFootnote)),
+				style.TextColor(func() style.Color {
+					updateMsg := msgMemo.Get()
+					if updateMsg == locale.T("setExtUpdateCheckUnsupported") {
+						return ThemeSecondaryText()
+					}
+					if strings.Contains(updateMsg, "失败") || strings.Contains(strings.ToLower(updateMsg), "error") || strings.Contains(strings.ToLower(updateMsg), "failed") {
+						return ThemeDanger()
+					}
+					if strings.Contains(updateMsg, "新版本") || strings.Contains(strings.ToLower(updateMsg), "update available") {
+						return ThemeAccent()
+					}
+					return ThemeSecondaryText()
+				}),
+			)
+	})
+}
+
 // renderProviderCheckUpdateRow 渲染 claude/codex 的「检查更新」行与结果文案。
-func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool, updateMsg string) {
+func renderProviderCheckUpdateRow(st *SettingsState, id string) {
 	ui.Row().Key("row-check-update-"+id).
 		Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
-			checkBtn := ui.ButtonBase().Key("btn-check-update-"+id).
-				Label(locale.T("setExtCheckUpdate")).
-				Disabled(updateBusy).
-				Style(
-					style.Radius(RadiusSM),
-					style.Padding(settingsPillPadX, Space4),
-					style.Background(ThemeHover()),
-					style.Hover(style.Background(ThemeOverlay(0.12))),
-				).
-				OnClick(func() {
-					if !updateBusy {
-						st.checkProviderUpdate(id)
-					}
-				})
-			checkBtn.Children(func() {
-				btnLabel := locale.T("setExtCheckUpdate")
-				if updateBusy {
-					btnLabel = locale.T("setExtCheckingUpdates")
-				}
-				ui.Text(btnLabel).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
-			})
-
-			if updateMsg != "" {
-				msgColor := ThemeSecondaryText()
-				if updateMsg == locale.T("setExtUpdateCheckUnsupported") {
-					msgColor = ThemeSecondaryText()
-				} else if strings.Contains(updateMsg, "失败") || strings.Contains(strings.ToLower(updateMsg), "error") || strings.Contains(strings.ToLower(updateMsg), "failed") {
-					msgColor = ThemeDanger()
-				} else if strings.Contains(updateMsg, "新版本") || strings.Contains(strings.ToLower(updateMsg), "update available") {
-					msgColor = ThemeAccent()
-				}
-				ui.Text(updateMsg).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(msgColor))
-			}
+			renderProviderCheckUpdateControls(st, id, "btn-check-update-"+id)
 		})
 }
 
@@ -2111,13 +2156,7 @@ func renderProviderAdvancedTab(st *SettingsState, id string, locked bool) {
 		return
 	}
 	// (e) 检查更新按钮
-	ui.Dynamic(func() {
-		st.domainSignal(settingsDomainProviders).Get()
-		st.mu.Lock()
-		busy, msg := st.providerRows.updateBusy[id], st.providerRows.updateMsg[id]
-		st.mu.Unlock()
-		renderProviderCheckUpdateRow(st, id, busy, msg)
-	})
+	renderProviderCheckUpdateRow(st, id)
 	// (f) 可执行文件路径
 	renderNativeProviderBinRow(st, id)
 }
@@ -2129,20 +2168,22 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 		return
 	}
 
-	ui.Dynamic(func() {
+	accMemo := ui.NewMemo(func() ProviderAccountInfo {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
-		var acc ProviderAccountInfo
-		hasAcc := false
+		defer st.mu.Unlock()
 		if st.providerRows.account != nil {
-			acc, hasAcc = st.providerRows.account[id]
+			if acc, ok := st.providerRows.account[id]; ok {
+				return acc
+			}
 		}
-		st.mu.Unlock()
+		return ProviderAccountInfo{}
+	})
 
-		if !hasAcc || (acc.Email == "" && acc.Plan == "") {
-			return
-		}
-
+	ui.Show(func() bool {
+		acc := accMemo.Get()
+		return acc.Email != "" || acc.Plan != ""
+	}, func() {
 		ui.Column().Key("sec-accounts-" + id).Children(func() {
 			ui.Row().Key("row-acc-"+id).
 				Style(style.Padding(Space4, settingsRowPadX), style.Align(style.Center), style.Gap(Space4)).
@@ -2150,16 +2191,18 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 					ui.Column().Key("col-acc-info-"+id).
 						Style(style.Grow(1), style.Gap(Space0)).
 						Children(func() {
-							email := acc.Email
-							if email == "" {
-								email = locale.T("setExtConnected")
-							}
-							ui.Text(email).
+							ui.Text(func() string {
+								email := accMemo.Get().Email
+								if email == "" {
+									return locale.T("setExtConnected")
+								}
+								return email
+							}).
 								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-							if acc.Plan != "" {
-								ui.Text(acc.Plan).
+							ui.Show(func() bool { return accMemo.Get().Plan != "" }, func() {
+								ui.Text(func() string { return accMemo.Get().Plan }).
 									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-							}
+							})
 						})
 
 					// 本机登录标签：这里的账号/套餐来自本机 Codex/Claude 登录，

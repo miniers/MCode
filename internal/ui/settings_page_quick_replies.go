@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -211,7 +212,12 @@ func renderPageQuickReplies(st *SettingsState) {
 	st.bindUI(ui.Current())
 	page := getQuickRepliesPage(st)
 
-	ui.Dynamic(func() {
+	type quickRepliesSnap struct {
+		rows     []*quickReplyRow
+		errs     []string
+		deleteAt int
+	}
+	snapMemo := ui.NewMemoFunc(func() quickRepliesSnap {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		syncQuickRepliesPage(st, page)
@@ -220,24 +226,40 @@ func renderPageQuickReplies(st *SettingsState) {
 		errs := append([]string(nil), page.errs...)
 		deleteAt := page.deleteAt
 		page.mu.Unlock()
+		return quickRepliesSnap{rows: rows, errs: errs, deleteAt: deleteAt}
+	}, nil)
 
-		ui.Column().Key("quick-replies-container").Style(s.Gap(Space5)).Children(func() {
-			renderSettingsSection("sec-quick-replies", "", func() {
-				if len(rows) == 0 {
+	listKey := ui.NewMemo(func() string {
+		snap := snapMemo.Get()
+		var b strings.Builder
+		fmt.Fprintf(&b, "%d", len(snap.rows))
+		for i, r := range snap.rows {
+			fmt.Fprintf(&b, "|%p:%s", r, quickReplyRowErr(snap.errs, i))
+		}
+		return b.String()
+	})
+
+	ui.Column().Key("quick-replies-container").Style(s.Gap(Space5)).Children(func() {
+		renderSettingsSection("sec-quick-replies", "", func() {
+			ui.DynamicOn(listKey.Get, func(_ string) {
+				snap := snapMemo.Peek()
+				if len(snap.rows) == 0 {
 					ui.Column().Key("quick-replies-empty").Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(Space1)).Children(func() {
 						settingStatus("quick-replies-empty-status", locale.T("setExtQuickRepliesEmpty"))
 					})
 				}
-				for i := range rows {
+				for i := range snap.rows {
 					if i > 0 {
 						renderSettingsDivider("div-quick-replies-" + strconv.Itoa(i))
 					}
-					renderQuickReplyRow(st, page, i, rows[i], quickReplyRowErr(errs, i), len(rows))
+					renderQuickReplyRow(st, page, i, snap.rows[i], quickReplyRowErr(snap.errs, i), len(snap.rows))
 				}
 			})
 		})
+	})
 
-		renderQuickReplyDeleteConfirm(st, page, rows, deleteAt)
+	ui.DynamicOn(func() int { return snapMemo.Get().deleteAt }, func(deleteAt int) {
+		renderQuickReplyDeleteConfirm(st, page, snapMemo.Peek().rows, deleteAt)
 	})
 }
 

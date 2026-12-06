@@ -220,15 +220,14 @@ func renderBulkPopover(s *chatState, projectID string) {
 				})
 
 			// 预览文字
-			ui.Dynamic(func() {
+			ui.Text(func() string {
 				preview := readPreview()
-				previewText := locale.T("sideBulkPreview", "count", len(preview.affected))
 				if preview.skippedRunning > 0 {
-					previewText = locale.T("sideBulkPreviewSkipped", "count", len(preview.affected), "skipped", preview.skippedRunning)
+					return locale.T("sideBulkPreviewSkipped", "count", len(preview.affected), "skipped", preview.skippedRunning)
 				}
-				ui.Text(previewText).
-					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText), style.Padding(Space0, 0))
-			})
+				return locale.T("sideBulkPreview", "count", len(preview.affected))
+			}).
+				Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText), style.Padding(Space0, 0))
 
 			// 底部操作按钮：标为已读与归档
 			ui.Row().Key("bulk-popover-actions").

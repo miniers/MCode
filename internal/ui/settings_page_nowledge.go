@@ -123,11 +123,38 @@ func renderPageNowledge(st *SettingsState) {
 // renderExtensionsMemoryTab 渲染扩展页「记忆」页签：范围筛选工具栏、全局记忆设置、项目记忆空间与高级设置。
 func renderExtensionsMemoryTab(st *SettingsState) {
 	st.bindUI(ui.Current())
+	type memoryTabKey struct {
+		filter     string
+		showGlobal bool
+		showSpaces bool
+		projCount  int
+		scopes     string
+	}
 	ui.Column().Key("extensions-memory-content").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
-		ui.Dynamic(func() {
+		ui.DynamicOn(func() memoryTabKey {
 			st.domainSignal(settingsDomainPage).Get()
 			st.domainSignal(settingsDomainCfg).Get()
-			currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
+			currentFilter, showGlobal, projsToShow, scopeLabels, _, _ := extensionsScopeState(st)
+			return memoryTabKey{
+				filter:     currentFilter,
+				showGlobal: showGlobal,
+				showSpaces: memoryBackendNmem(st) && currentFilter != extensionsScopeGlobal,
+				projCount:  len(projsToShow),
+				scopes:     strings.Join(scopeLabels, "\x00"),
+			}
+		}, func(memoryTabKey) {
+			type memoryScopeSnap struct {
+				currentFilter                string
+				showGlobal                   bool
+				projsToShow                  []Project
+				scopeLabels                  []string
+				labelToFilter, filterToLabel map[string]string
+			}
+			snap := ui.Untrack(func() memoryScopeSnap {
+				cf, sg, ps, sl, ltf, ftl := extensionsScopeState(st)
+				return memoryScopeSnap{cf, sg, ps, sl, ltf, ftl}
+			})
+			currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := snap.currentFilter, snap.showGlobal, snap.projsToShow, snap.scopeLabels, snap.labelToFilter, snap.filterToLabel
 			ui.Row().Key("memory-toolbar-row").
 				Style(style.Width(style.Fill), style.Align(style.Center)).
 				Children(func() {
@@ -284,148 +311,151 @@ func renderNowledgeSpaceList(st *SettingsState) {
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		st.mu.Lock()
-		chat := st.chat
-		overrides := make(map[string]string, len(st.cfg.Memory.SpaceOverrides))
-		for path, space := range st.cfg.Memory.SpaceOverrides {
-			overrides[path] = space
-		}
-		st.mu.Unlock()
+		ui.Untrack(func() struct{} {
+			st.mu.Lock()
+			chat := st.chat
+			overrides := make(map[string]string, len(st.cfg.Memory.SpaceOverrides))
+			for path, space := range st.cfg.Memory.SpaceOverrides {
+				overrides[path] = space
+			}
+			st.mu.Unlock()
 
-		var projects []Project
-		var client Client
-		if chat != nil {
-			chat.mu.Lock()
-			projects = append([]Project(nil), chat.projects...)
-			client = chat.client
-			chat.mu.Unlock()
-		}
+			var projects []Project
+			var client Client
+			if chat != nil {
+				chat.mu.Lock()
+				projects = append([]Project(nil), chat.projects...)
+				client = chat.client
+				chat.mu.Unlock()
+			}
 
-		syncNowledgeSpaceState(st, ps, client, projects, overrides)
+			syncNowledgeSpaceState(st, ps, client, projects, overrides)
 
-		currentFilter, _, filteredProjects, _, _, _ := extensionsScopeState(st)
-		if len(projects) > 0 {
-			projects = filteredProjects
-		}
+			currentFilter, _, filteredProjects, _, _, _ := extensionsScopeState(st)
+			if len(projects) > 0 {
+				projects = filteredProjects
+			}
 
-		ui.Column().Key("nowledge-space-list").Children(func() {
-			if ps.loadErr != "" {
-				ui.Row().Key("row-nowledge-space-error").
-					Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
-					Children(func() {
-						ui.Text(ps.loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
-						Button(ButtonOpts{
-							Key:     "btn-nowledge-space-retry",
-							Text:    locale.T("commonRetry"),
-							Variant: ButtonGhost,
-							Size:    ControlSM,
-							OnClick: func() {
-								ps.loaded = false
-								ps.loadErr = ""
-								ps.load = nil
-								st.publish(settingsDomainPage)
-							},
+			ui.Column().Key("nowledge-space-list").Children(func() {
+				if ps.loadErr != "" {
+					ui.Row().Key("row-nowledge-space-error").
+						Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
+						Children(func() {
+							ui.Text(ps.loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+							Button(ButtonOpts{
+								Key:     "btn-nowledge-space-retry",
+								Text:    locale.T("commonRetry"),
+								Variant: ButtonGhost,
+								Size:    ControlSM,
+								OnClick: func() {
+									ps.loaded = false
+									ps.loadErr = ""
+									ps.load = nil
+									st.publish(settingsDomainPage)
+								},
+							})
 						})
+					return
+				}
+				if !ps.loaded {
+					// 加载中用转圈代替说明句；结果回来前不列项目行，免得先闪出错的解析结果。
+					ui.Box().Style(style.Margin(settingsRowPadY, settingsRowPadX)).Children(func() {
+						LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
 					})
-				return
-			}
-			if !ps.loaded {
-				// 加载中用转圈代替说明句；结果回来前不列项目行，免得先闪出错的解析结果。
-				ui.Box().Style(style.Margin(settingsRowPadY, settingsRowPadX)).Children(func() {
-					LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
-				})
-				return
-			}
-			if len(projects) == 0 {
-				ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Margin(settingsRowPadY, settingsRowPadX))
-				return
-			}
-			if currentFilter != extensionsScopeAll {
-				for i, p := range projects {
-					renderNowledgeSpaceRow(st, ps, i, p, overrides)
-					if i != len(projects)-1 {
-						renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", i))
-					}
+					return
 				}
-				return
-			}
-			type indexedProject struct {
-				origIndex int
-				proj      Project
-			}
-			var manual, auto []indexedProject
-			for i, p := range projects {
-				if strings.TrimSpace(overrides[p.Path]) != "" {
-					manual = append(manual, indexedProject{origIndex: i, proj: p})
-				} else {
-					auto = append(auto, indexedProject{origIndex: i, proj: p})
+				if len(projects) == 0 {
+					ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Margin(settingsRowPadY, settingsRowPadX))
+					return
 				}
-			}
-			for idx, item := range manual {
-				renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
-				if idx != len(manual)-1 || len(auto) > 0 {
-					renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
-				}
-			}
-			if len(auto) == 0 {
-				return
-			}
-			autoTitle := locale.T("setExtMemoryAutoCount", "count", len(auto))
-			autoSig := ui.NewSignal(ps.autoExpanded)
-			header := ui.ButtonBase().Key("row-memory-space-auto-toggle").
-				Style(style.Dynamic(func() style.Attr {
-					st := style.Of(
-						style.Width(style.Fill),
-						style.MinHeight(settingsRowMinHeight),
-						style.Padding(settingsRowPadY, settingsRowPadX),
-						style.Align(style.Center),
-						style.Gap(Space4),
-						style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(ThemeHover())),
-					)
-					if len(manual) == 0 && !autoSig.Get() {
-						st = style.Of(st, style.Radius(RadiusLG))
-					}
-					return st
-				})).Label(autoTitle).
-				Expanded(autoSig.Get)
-
-			focusRing(header)
-			header.OnClick(func() {
-				next := !autoSig.Get()
-				ps.autoExpanded = next
-				autoSig.Set(next)
-			})
-			arrowAngle := motionAnimateTo(func() float32 {
-				if autoSig.Get() {
-					return 90
-				}
-				return 0
-			}, DurFast, EaseSnap)
-			header.Children(func() {
-				ui.Text(autoTitle).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-				ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(IconSM),
-							style.Height(IconSM),
-							style.TextColor(ThemeSecondaryText()),
-							style.NoShrink(true),
-							style.Rotate(arrowAngle.Get()),
-						)
-					}))
-			})
-			motionUnfoldBody("row-memory-space-auto-body", autoSig.Get, func() {
-				ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
-					for idx, item := range auto {
-						if idx > 0 {
-							renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
+				if currentFilter != extensionsScopeAll {
+					for i, p := range projects {
+						renderNowledgeSpaceRow(st, ps, i, p, overrides)
+						if i != len(projects)-1 {
+							renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", i))
 						}
-						renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
 					}
+					return
+				}
+				type indexedProject struct {
+					origIndex int
+					proj      Project
+				}
+				var manual, auto []indexedProject
+				for i, p := range projects {
+					if strings.TrimSpace(overrides[p.Path]) != "" {
+						manual = append(manual, indexedProject{origIndex: i, proj: p})
+					} else {
+						auto = append(auto, indexedProject{origIndex: i, proj: p})
+					}
+				}
+				for idx, item := range manual {
+					renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
+					if idx != len(manual)-1 || len(auto) > 0 {
+						renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
+					}
+				}
+				if len(auto) == 0 {
+					return
+				}
+				autoTitle := locale.T("setExtMemoryAutoCount", "count", len(auto))
+				autoSig := ui.NewSignal(ps.autoExpanded)
+				header := ui.ButtonBase().Key("row-memory-space-auto-toggle").
+					Style(style.Dynamic(func() style.Attr {
+						st := style.Of(
+							style.Width(style.Fill),
+							style.MinHeight(settingsRowMinHeight),
+							style.Padding(settingsRowPadY, settingsRowPadX),
+							style.Align(style.Center),
+							style.Gap(Space4),
+							style.Cursor(style.CursorPointer),
+							style.Hover(style.Background(ThemeHover())),
+						)
+						if len(manual) == 0 && !autoSig.Get() {
+							st = style.Of(st, style.Radius(RadiusLG))
+						}
+						return st
+					})).Label(autoTitle).
+					Expanded(autoSig.Get)
+
+				focusRing(header)
+				header.OnClick(func() {
+					next := !autoSig.Get()
+					ps.autoExpanded = next
+					autoSig.Set(next)
+				})
+				arrowAngle := motionAnimateTo(func() float32 {
+					if autoSig.Get() {
+						return 90
+					}
+					return 0
+				}, DurFast, EaseSnap)
+				header.Children(func() {
+					ui.Text(autoTitle).
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.TextColor(ThemeSecondaryText()),
+								style.NoShrink(true),
+								style.Rotate(arrowAngle.Get()),
+							)
+						}))
+				})
+				motionUnfoldBody("row-memory-space-auto-body", autoSig.Get, func() {
+					ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
+						for idx, item := range auto {
+							if idx > 0 {
+								renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
+							}
+							renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
+						}
+					})
 				})
 			})
+			return struct{}{}
 		})
 	})
 }

@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -370,6 +371,8 @@ func (d workbenchDocsControl) render(st *SettingsState, s setting) {
 	d.renderDisabled(st, s, false)
 }
 
+var workbenchDocsRowRenderHook func()
+
 func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if st != nil {
 		st.workbenchCtx.mu.Lock()
@@ -382,17 +385,18 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 		}
 		st.workbenchCtx.mu.Unlock()
 	}
-	ui.Dynamic(func() {
+	docsMemo := ui.NewMemoFunc(func() []workbenchInjectDoc {
 		st.domainSignal(settingsDomainPage).Get()
-		st.domainSignal(settingsDomainCfg).Get()
-		docs := workbenchContextInjectEntries(workbenchContextManifest(st))
-		if len(docs) == 0 {
-			settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
-			return
-		}
+		return workbenchContextInjectEntries(workbenchContextManifest(st))
+	}, slices.Equal)
+	ui.Show(func() bool { return len(docsMemo.Get()) == 0 }, func() {
+		settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
+	}, func() {
 		ui.Column().Key(s.ID + "-list").Style(style.Gap(settingsCompactPadX)).Children(func() {
-			for _, doc := range docs {
-				doc := doc
+			ui.For(docsMemo, func(doc workbenchInjectDoc) string { return doc.refID }, func(doc workbenchInjectDoc) {
+				if workbenchDocsRowRenderHook != nil {
+					workbenchDocsRowRenderHook()
+				}
 				always := doc.refID == projctx.DocInstructions || doc.refID == projctx.DocOverview
 				rowID := s.ID + doc.refID
 				ctl := toggleFunc(
@@ -418,7 +422,7 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 						settingBadge(rowID+"-missing", locale.T("setPageWbNotCreated"))
 					}
 				})
-			}
+			})
 		})
 	})
 }

@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -227,21 +228,21 @@ func renderAttachMenuPanel(s *chatState, threadID string, onClose func()) {
 		}
 	})
 
-	ui.Dynamic(func() {
-		if s != nil {
-			_ = s.composerMCPMenuSignal().Get()
-			_ = s.catalogSignal().Get()
+	mcpOpen := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
 		}
-		ui.Column().Style(style.Width(style.Fill)).Children(func() {
-			if s.composerView.mcpMenuOpen {
-				renderMCPSelectionPanel(s, threadID, func() {
-					s.composerView.mcpMenuOpen = false
-					s.publishComposerMCPMenu()
-					s.invalidate()
-				})
-				return
-			}
-
+		_ = s.composerMCPMenuSignal().Get()
+		return s.composerView.mcpMenuOpen
+	})
+	ui.Column().Style(style.Width(style.Fill)).Children(func() {
+		ui.Show(mcpOpen, func() {
+			renderMCPSelectionPanel(s, threadID, func() {
+				s.composerView.mcpMenuOpen = false
+				s.publishComposerMCPMenu()
+				s.invalidate()
+			})
+		}, func() {
 			renderAttachPrimaryMenuBody(s, threadID, onClose)
 		})
 	})
@@ -344,39 +345,91 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 // renderMCPMenuEntry 渲染附件浮层里的「MCP 服务器」入口行。
 // 当前 Agent 不支持按会话启停时整行置灰并在行尾写明原因，点击只给提示。
 func renderMCPMenuEntry(s *chatState, threadID string) {
-	supported := s.threadSupportsThreadMCP(threadID)
-	tooltip := locale.T("cmpMCPSelectTip")
-	trailing := "›"
-	if !supported {
-		tooltip = locale.T("cmpMCPAgentUnsupported")
-		trailing = locale.T("cmpMCPUnsupportedBadge")
+	supportedMemo := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
+		}
+		_ = s.catalogSignal().Get()
+		return s.threadSupportsThreadMCP(threadID)
+	})
+	ui.Show(supportedMemo, func() {
+		menuRow(menuRowProps{
+			Key:      "composer-mcp-menu-entry",
+			Label:    locale.T("cmpMCPTitle"),
+			Icon:     iconAttachServer,
+			Title:    locale.T("cmpMCPTitle"),
+			Trailing: "›",
+			OnClick: func() {
+				s.openThreadMCPMenu(threadID)
+			},
+		}).Tooltip(locale.T("cmpMCPSelectTip"))
+	}, func() {
+		menuRow(menuRowProps{
+			Key:      "composer-mcp-menu-entry",
+			Label:    locale.T("cmpMCPTitle"),
+			Icon:     iconAttachServer,
+			Title:    locale.T("cmpMCPTitle"),
+			Trailing: locale.T("cmpMCPUnsupportedBadge"),
+			Disabled: true,
+			OnClick: func() {
+				s.openThreadMCPMenu(threadID)
+			},
+		}).Tooltip(locale.T("cmpMCPAgentUnsupported"))
+	})
+}
+
+func mcpServersEqual(a, b []agentconf.MCPServer) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	menuRow(menuRowProps{
-		Key:      "composer-mcp-menu-entry",
-		Label:    locale.T("cmpMCPTitle"),
-		Icon:     iconAttachServer,
-		Title:    locale.T("cmpMCPTitle"),
-		Trailing: trailing,
-		Disabled: !supported,
-		OnClick: func() {
-			s.openThreadMCPMenu(threadID)
-		},
-	}).Tooltip(tooltip)
+	for i := range a {
+		if !reflect.DeepEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // renderMCPSelectionPanel 渲染 MCP 逐会话选择页：顶部返回、中间服务器开关列表、底部「应用」。
 // 只改本地待提交集合，点「应用」才调 SetThreadMCPDisabled。
 func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
-	supported := s.threadSupportsThreadMCP(threadID)
-	s.mu.Lock()
-	projectPath := s.projectPathForThreadLocked(threadID)
-	s.mu.Unlock()
-	var servers []agentconf.MCPServer
-	ready := false
-	if supported {
-		servers, ready = s.mcpMenuServersForProject(projectPath)
+	type mcpPanelSnap struct {
+		supported bool
+		ready     bool
+		saving    bool
+		servers   []agentconf.MCPServer
 	}
-	saving := s.mcpMenuSaving()
+	snapMemo := ui.NewMemoFunc(func() mcpPanelSnap {
+		if s != nil {
+			_ = s.composerMCPMenuSignal().Get()
+			_ = s.catalogSignal().Get()
+		}
+		supported := s.threadSupportsThreadMCP(threadID)
+		s.mu.Lock()
+		projectPath := s.projectPathForThreadLocked(threadID)
+		s.mu.Unlock()
+		var servers []agentconf.MCPServer
+		ready := false
+		if supported {
+			servers, ready = s.mcpMenuServersForProject(projectPath)
+		}
+		return mcpPanelSnap{
+			supported: supported,
+			ready:     ready,
+			saving:    s.mcpMenuSaving(),
+			servers:   servers,
+		}
+	}, func(a, b mcpPanelSnap) bool {
+		return a.supported == b.supported &&
+			a.ready == b.ready &&
+			a.saving == b.saving &&
+			mcpServersEqual(a.servers, b.servers)
+	})
+	supportedMemo := ui.NewMemo(func() bool { return snapMemo.Get().supported })
+	readyMemo := ui.NewMemo(func() bool { return snapMemo.Get().ready })
+	hasServersMemo := ui.NewMemo(func() bool { return len(snapMemo.Get().servers) > 0 })
+	savingMemo := ui.NewMemo(func() bool { return snapMemo.Get().saving })
+	serversMemo := ui.NewMemoFunc(func() []agentconf.MCPServer { return snapMemo.Get().servers }, mcpServersEqual)
 
 	panelTrans := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap},
@@ -412,56 +465,58 @@ func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 			})
 
-		if !supported {
+		ui.Show(supportedMemo, func() {
+			ui.Show(readyMemo, func() {
+				ui.Show(hasServersMemo, func() {
+					ui.ScrollView().Key("composer-mcp-list").
+						Style(style.MaxHeight(240)).
+						Children(func() {
+							ui.Column().Key("composer-mcp-rows").
+								Style(style.Width(style.Fill), style.Gap(2)).
+								FocusGroup(ui.Vertical).
+								Children(func() {
+									ui.For(serversMemo, func(srv agentconf.MCPServer) string {
+										return mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
+									}, func(srv agentconf.MCPServer) {
+										renderMCPSelectionRow(s, srv)
+									})
+								})
+						})
+				}, func() {
+					ui.Text(locale.T("cmpMCPNoneFound")).
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
+				})
+			}, func() {
+				ui.Text(locale.T("cmpMCPLoading")).
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
+			})
+
+			// 底部应用条：下发中置灰，避免重复提交。
+			ui.Row().Key("composer-mcp-footer").
+				Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center)).
+				Children(func() {
+					applyBtn := ui.ButtonBase().Key("composer-mcp-apply").
+						Label(locale.T("cmpApply")).
+						Tooltip(locale.T("cmpMCPApplyTip")).
+						Disabled(savingMemo).
+						OnClick(func() {
+							s.applyThreadMCPDisabled(threadID, mcpDisabledKeys(s.composerView.mcpPendingDisabled))
+						})
+					applyBtn.Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(0, Space4),
+							style.Background(ThemeAccent()), composerPressStyle(!savingMemo.Get()),
+						)
+					}))
+					applyBtn.Children(func() {
+						ui.Text(locale.T("cmpApply")).
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
+					})
+				})
+		}, func() {
 			ui.Text(locale.T("cmpMCPAgentUnsupportedPeriod")).
 				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space1, 0, Space1, 0))
-			return
-		}
-
-		switch {
-		case !ready:
-			ui.Text(locale.T("cmpMCPLoading")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
-		case len(servers) == 0:
-			ui.Text(locale.T("cmpMCPNoneFound")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
-		default:
-			ui.ScrollView().Key("composer-mcp-list").
-				Style(style.MaxHeight(240)).
-				Children(func() {
-					ui.Column().Key("composer-mcp-rows").
-						Style(style.Width(style.Fill), style.Gap(2)).
-						FocusGroup(ui.Vertical).
-						Children(func() {
-							for i := range servers {
-								renderMCPSelectionRow(s, servers[i])
-							}
-						})
-				})
-		}
-
-		// 底部应用条：下发中置灰，避免重复提交。
-		ui.Row().Key("composer-mcp-footer").
-			Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center)).
-			Children(func() {
-				applyBtn := ui.ButtonBase().Key("composer-mcp-apply").
-					Label(locale.T("cmpApply")).
-					Tooltip(locale.T("cmpMCPApplyTip")).
-					Disabled(saving).
-					OnClick(func() {
-						s.applyThreadMCPDisabled(threadID, mcpDisabledKeys(s.composerView.mcpPendingDisabled))
-					})
-				applyBtn.Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(0, Space4),
-						style.Background(ThemeAccent()), composerPressStyle(!saving),
-					)
-				}))
-				applyBtn.Children(func() {
-					ui.Text(locale.T("cmpApply")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
-				})
-			})
+		})
 	})
 }
 
@@ -470,36 +525,58 @@ func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 func renderMCPSelectionRow(s *chatState, srv agentconf.MCPServer) {
 	key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
 	locked, reason := mcpServerLockReason(srv)
-	enabled := !s.composerView.mcpPendingDisabled[key]
-	if locked {
-		enabled = false
-	}
-
 	label := mcpServerRowLabel(srv)
-	menuRow(menuRowProps{
-		Key:      "composer-mcp-row-" + key,
-		Label:    label,
-		Title:    label,
-		Trailing: reason,
-		Checked:  enabled,
-		Disabled: locked,
-		OnClick: func() {
-			if locked {
+	tooltip := mcpServerRowTooltip(srv, reason)
+	if locked {
+		menuRow(menuRowProps{
+			Key:      "composer-mcp-row-" + key,
+			Label:    label,
+			Title:    label,
+			Trailing: reason,
+			Checked:  false,
+			Disabled: true,
+			OnClick: func() {
 				s.setToast(reason)
-				return
-			}
-			if s.composerView.mcpPendingDisabled == nil {
-				s.composerView.mcpPendingDisabled = make(map[string]bool)
-			}
-			if enabled {
+			},
+		}).Tooltip(tooltip)
+		return
+	}
+	enabledMemo := ui.NewMemo(func() bool {
+		if s != nil {
+			_ = s.composerMCPMenuSignal().Get()
+		}
+		return !s.composerView.mcpPendingDisabled[key]
+	})
+	ui.Show(enabledMemo, func() {
+		menuRow(menuRowProps{
+			Key:     "composer-mcp-row-" + key,
+			Label:   label,
+			Title:   label,
+			Checked: true,
+			OnClick: func() {
+				if s.composerView.mcpPendingDisabled == nil {
+					s.composerView.mcpPendingDisabled = make(map[string]bool)
+				}
 				s.composerView.mcpPendingDisabled[key] = true
-			} else {
-				delete(s.composerView.mcpPendingDisabled, key)
-			}
-			s.publishComposerMCPMenu()
-			s.invalidate()
-		},
-	}).Tooltip(mcpServerRowTooltip(srv, reason))
+				s.publishComposerMCPMenu()
+				s.invalidate()
+			},
+		}).Tooltip(tooltip)
+	}, func() {
+		menuRow(menuRowProps{
+			Key:     "composer-mcp-row-" + key,
+			Label:   label,
+			Title:   label,
+			Checked: false,
+			OnClick: func() {
+				if s.composerView.mcpPendingDisabled != nil {
+					delete(s.composerView.mcpPendingDisabled, key)
+				}
+				s.publishComposerMCPMenu()
+				s.invalidate()
+			},
+		}).Tooltip(tooltip)
+	})
 }
 
 // mcpServerLockReason 判断服务是否被全局设置锁住，并给出可读原因。

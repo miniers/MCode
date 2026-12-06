@@ -1355,9 +1355,7 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 
 	trigger.Children(func() {
 		ui.Show(initBusyFn, func() {
-			ui.Dynamic(func() {
-				LoadingIndicator(nil, "", IconSM, fgColor())
-			})
+			renderHeaderLoadingIcon(IconSM, fgColor)
 			ui.Text(locale.T("cmpHeaderInitializing")).Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true))
 			}))
@@ -1514,17 +1512,19 @@ func renderChatHeaderActionGroupReactive(s *chatState, actionMemo *ui.Memo[heade
 		ui.Row().Key("chat-header-actions-group").
 			Style(style.Gap(Space1), style.Align(style.Center)).
 			Children(func() {
-				ui.Dynamic(func() {
+				ui.DynamicOn(actionMemo.Get, func(ak headerActionKey) {
 					if chatHeaderActionsRenderHook != nil {
 						chatHeaderActionsRenderHook()
 					}
-					ak := actionMemo.Get()
-					if ak.hasOpenIn {
-						renderHeaderOpenInButton(s, ak.threadID)
-					}
-					if ak.hasScripts {
-						renderHeaderScriptsMenuButton(s, ak.threadID)
-					}
+					ui.Untrack(func() struct{} {
+						if ak.hasOpenIn {
+							renderHeaderOpenInButton(s, ak.threadID)
+						}
+						if ak.hasScripts {
+							renderHeaderScriptsMenuButton(s, ak.threadID)
+						}
+						return struct{}{}
+					})
 				})
 			})
 	})
@@ -1647,9 +1647,7 @@ func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn fun
 	}).Get
 	capsule.Children(func() {
 		ui.Show(syncingFn, func() {
-			ui.Dynamic(func() {
-				LoadingIndicator(nil, "", IconSM, fgColor())
-			})
+			renderHeaderLoadingIcon(IconSM, fgColor)
 		}, func() {
 			ui.Icon(IconGitBranch()).Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
@@ -2857,12 +2855,30 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		p.mu.Unlock()
 		return headerBranchConfirmKey{threadID: tid, confirm: confirm}
 	})
-	ui.Dynamic(func() {
-		k := branchConfirmMemo.Get()
+	ui.DynamicOn(branchConfirmMemo.Get, func(k headerBranchConfirmKey) {
 		if k.threadID == "" {
 			return
 		}
-		renderGitBranchConfirmDialog(s, k.threadID)
+		ui.Untrack(func() struct{} {
+			renderGitBranchConfirmDialog(s, k.threadID)
+			return struct{}{}
+		})
+	})
+}
+
+func renderHeaderLoadingIcon(size float32, fgColor func() style.Color) {
+	ui.Show(reduceMotion, func() {
+		ui.Box().Style(style.Width(size), style.Height(size), style.Justify(style.Center), style.Align(style.Center)).
+			Label(locale.T("miscLoadingLabel")).
+			Children(func() {
+				ui.Box().Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(size/3), style.Height(size/3), style.Radius(size/6), style.Background(fgColor()))
+				}))
+			})
+	}, func() {
+		ui.Spinner().Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(size), style.Height(size), style.TextColor(fgColor()))
+		})).Label(locale.T("miscLoadingLabel"))
 	})
 }
 
@@ -3240,12 +3256,15 @@ func renderChatHeaderAuxGroup(s *chatState) {
 							})
 						}
 						item("chat-header-context-btn", locale.T("cmpHeaderProjectDocs"), "", s.headerToggleContextPanel)
-						ui.Dynamic(func() {
+						ui.DynamicOn(pendingProposalsFn, func(count int) {
 							detail := ""
-							if count := pendingProposalsFn(); count > 0 {
+							if count > 0 {
 								detail = strconv.Itoa(count)
 							}
-							item("chat-header-memory-btn", memoryEntryLabel(s.client), detail, s.headerToggleMemoryPanel)
+							ui.Untrack(func() struct{} {
+								item("chat-header-memory-btn", memoryEntryLabel(s.client), detail, s.headerToggleMemoryPanel)
+								return struct{}{}
+							})
 						})
 					})
 				})

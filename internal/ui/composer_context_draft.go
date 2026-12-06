@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -366,6 +367,56 @@ func renderComposerContextDraftModal(s *chatState) {
 						})
 					})
 
+				type draftModalSnap struct {
+					attachments  []composerAttachment
+					snippets     []composerSnippet
+					sending      bool
+					mergeableIDs []string
+					totalCount   int
+				}
+				modalSnapMemo := ui.NewMemoFunc(func() draftModalSnap {
+					var attachments []composerAttachment
+					var snippets []composerSnippet
+					var sending bool
+					if s != nil {
+						_ = s.selectionSignal().Get()
+						_ = s.composerInputSignal().Get()
+						s.mu.Lock()
+						attachments = append([]composerAttachment(nil), s.attachments...)
+						snippets = append([]composerSnippet(nil), s.snippets...)
+						sending = s.sending
+						s.mu.Unlock()
+					}
+					var mergeableIDs []string
+					for _, a := range attachments {
+						if isMergeableTextAttachment(a) {
+							mergeableIDs = append(mergeableIDs, a.LocalID)
+						}
+					}
+					return draftModalSnap{
+						attachments:  attachments,
+						snippets:     snippets,
+						sending:      sending,
+						mergeableIDs: mergeableIDs,
+						totalCount:   len(attachments) + len(snippets),
+					}
+				}, func(a, b draftModalSnap) bool {
+					return a.sending == b.sending &&
+						a.totalCount == b.totalCount &&
+						slices.Equal(a.mergeableIDs, b.mergeableIDs) &&
+						slices.Equal(a.snippets, b.snippets) &&
+						slices.EqualFunc(a.attachments, b.attachments, composerAttachmentEqual)
+				})
+				attachmentsMemo := ui.NewMemoFunc(func() []composerAttachment {
+					return modalSnapMemo.Get().attachments
+				}, func(a, b []composerAttachment) bool {
+					return slices.EqualFunc(a, b, composerAttachmentEqual)
+				})
+				snippetsMemo := ui.NewMemoFunc(func() []composerSnippet {
+					return modalSnapMemo.Get().snippets
+				}, slices.Equal)
+				isSending := func() bool { return modalSnapMemo.Get().sending }
+
 				// 内容列表
 				ui.ScrollView().Key("composer-context-draft-scroll").
 					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
@@ -374,29 +425,19 @@ func renderComposerContextDraftModal(s *chatState) {
 						ui.Column().Key("composer-context-draft-list").
 							Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space3)).
 							Children(func() {
-								ui.Dynamic(func() {
-									_ = s.selectionSignal().Get()
-									_ = s.composerInputSignal().Get()
-									s.mu.Lock()
-									attachments := append([]composerAttachment(nil), s.attachments...)
-									snippets := append([]composerSnippet(nil), s.snippets...)
-									sending := s.sending
-									s.mu.Unlock()
-									totalCount := len(attachments) + len(snippets)
-									ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
-										if totalCount == 0 {
-											ui.Text(locale.T("cmpDraftEmpty")).
-												Style(style.Dynamic(func() style.Attr {
-													return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-												}))
-											return
-										}
-										for _, att := range attachments {
-											renderContextDraftAttachmentItem(s, st, draftSnapshot.Get, att, sending)
-										}
-										for _, sn := range snippets {
-											renderContextDraftSnippetItem(s, st, draftSnapshot.Get, sn, sending)
-										}
+								ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
+									ui.Show(func() bool { return modalSnapMemo.Get().totalCount == 0 }, func() {
+										ui.Text(locale.T("cmpDraftEmpty")).
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+											}))
+									}, func() {
+										ui.For(attachmentsMemo, func(a composerAttachment) string { return a.LocalID }, func(att composerAttachment) {
+											renderContextDraftAttachmentItem(s, st, draftSnapshot.Get, att, isSending)
+										})
+										ui.For(snippetsMemo, func(sn composerSnippet) int { return sn.ID }, func(sn composerSnippet) {
+											renderContextDraftSnippetItem(s, st, draftSnapshot.Get, sn, isSending)
+										})
 									})
 								})
 							})
@@ -415,77 +456,57 @@ func renderComposerContextDraftModal(s *chatState) {
 						)
 					})).
 					Children(func() {
-						ui.Dynamic(func() {
-							var attachments []composerAttachment
-							var snippets []composerSnippet
-							var sending bool
-							if s != nil {
-								_ = s.composerInputSignal().Get()
-								s.mu.Lock()
-								attachments = append([]composerAttachment(nil), s.attachments...)
-								snippets = append([]composerSnippet(nil), s.snippets...)
-								sending = s.sending
-								s.mu.Unlock()
-							}
-							var mergeableIDs []string
-							for _, a := range attachments {
-								if isMergeableTextAttachment(a) {
-									mergeableIDs = append(mergeableIDs, a.LocalID)
-								}
-							}
-							totalCount := len(attachments) + len(snippets)
-							ui.Row().Style(style.Gap(Space2), style.Align(style.Center), style.Grow(1)).Children(func() {
-								if len(mergeableIDs) >= 2 {
-									Button(ButtonOpts{
-										Key:      "composer-context-draft-merge",
-										Text:     locale.T("cmpDraftMergeAll"),
-										Label:    locale.T("cmpDraftMergeAll"),
-										Size:     ControlSM,
-										Variant:  ButtonSecondary,
-										Disabled: func() bool { return sending },
-										OnClick: func() {
-											if s.mergeContextAttachments(mergeableIDs) {
-												s.mu.Lock()
-												var newID string
-												if n := len(s.attachments); n > 0 {
-													newID = s.attachments[n-1].LocalID
-												}
-												s.mu.Unlock()
-												st.mu.Lock()
-												st.editingLocalID = ""
-												st.editingSnippetID = 0
-												st.editText = ""
-												st.expandedLocalID = newID
-												st.expandedSnippetID = 0
-												st.mu.Unlock()
-												st.bump(s)
-											}
-										},
-									})
-								}
-								ui.Box().Style(style.Grow(1))
-								if totalCount > 0 {
-									Button(ButtonOpts{
-										Key:      "composer-context-draft-clear",
-										Text:     locale.T("cmpClearAll"),
-										Label:    locale.T("cmpClearAll"),
-										Size:     ControlSM,
-										Variant:  ButtonDanger,
-										Disabled: func() bool { return sending },
-										OnClick: func() {
-											s.clearContextDrafts()
-											closeComposerContextDraftModal(s)
-										},
-									})
-								}
+						ui.Row().Style(style.Gap(Space2), style.Align(style.Center), style.Grow(1)).Children(func() {
+							ui.Show(func() bool { return len(modalSnapMemo.Get().mergeableIDs) >= 2 }, func() {
 								Button(ButtonOpts{
-									Key:     "composer-context-draft-close",
-									Text:    locale.T("commonClose"),
-									Label:   locale.T("commonClose"),
-									Size:    ControlSM,
-									Variant: ButtonGhost,
-									OnClick: func() { closeComposerContextDraftModal(s) },
+									Key:      "composer-context-draft-merge",
+									Text:     locale.T("cmpDraftMergeAll"),
+									Label:    locale.T("cmpDraftMergeAll"),
+									Size:     ControlSM,
+									Variant:  ButtonSecondary,
+									Disabled: isSending,
+									OnClick: func() {
+										if s.mergeContextAttachments(modalSnapMemo.Peek().mergeableIDs) {
+											s.mu.Lock()
+											var newID string
+											if n := len(s.attachments); n > 0 {
+												newID = s.attachments[n-1].LocalID
+											}
+											s.mu.Unlock()
+											st.mu.Lock()
+											st.editingLocalID = ""
+											st.editingSnippetID = 0
+											st.editText = ""
+											st.expandedLocalID = newID
+											st.expandedSnippetID = 0
+											st.mu.Unlock()
+											st.bump(s)
+										}
+									},
 								})
+							})
+							ui.Box().Style(style.Grow(1))
+							ui.Show(func() bool { return modalSnapMemo.Get().totalCount > 0 }, func() {
+								Button(ButtonOpts{
+									Key:      "composer-context-draft-clear",
+									Text:     locale.T("cmpClearAll"),
+									Label:    locale.T("cmpClearAll"),
+									Size:     ControlSM,
+									Variant:  ButtonDanger,
+									Disabled: isSending,
+									OnClick: func() {
+										s.clearContextDrafts()
+										closeComposerContextDraftModal(s)
+									},
+								})
+							})
+							Button(ButtonOpts{
+								Key:     "composer-context-draft-close",
+								Text:    locale.T("commonClose"),
+								Label:   locale.T("commonClose"),
+								Size:    ControlSM,
+								Variant: ButtonGhost,
+								OnClick: func() { closeComposerContextDraftModal(s) },
 							})
 						})
 					})
@@ -514,7 +535,7 @@ func renderContextDraftPreviewToggle(key, name string, expanded func() bool, onC
 		Children(func() { ui.Text(text).Style(style.FontSize(uiFont(TypeFootnote))) })
 }
 
-func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftState, snap func() contextDraftSnapshot, a composerAttachment, sending bool) {
+func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftState, snap func() contextDraftSnapshot, a composerAttachment, sending func() bool) {
 	isImage := !a.ByPath && a.InspectorRef == nil && isAllowedImageMime(a.MimeType)
 	hasPreview := !isImage && !a.ByPath && a.PreviewText != ""
 	truncated := hasPreview && a.Size > composerPreviewTextLimit
@@ -605,7 +626,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 								Label:    locale.T("cmpEditItem", "name", a.Name),
 								Size:     ControlSM,
 								Variant:  ButtonGhost,
-								Disabled: func() bool { return sending },
+								Disabled: sending,
 								OnClick: func() {
 									st.mu.Lock()
 									st.editingLocalID = a.LocalID
@@ -626,7 +647,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 						Label:    locale.T("cmpRemoveItem", "name", a.Name),
 						Size:     ControlSM,
 						Variant:  ButtonDanger,
-						Disabled: func() bool { return sending },
+						Disabled: sending,
 						OnClick: func() {
 							st.mu.Lock()
 							if st.editingLocalID == a.LocalID {
@@ -690,7 +711,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 		})
 }
 
-func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, snap func() contextDraftSnapshot, sn composerSnippet, sending bool) {
+func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, snap func() contextDraftSnapshot, sn composerSnippet, sending func() bool) {
 	title := snippetChipTitle(sn.Text)
 	if title == "" {
 		title = locale.T("cmpDraftSnippetNumbered", "id", sn.ID)
@@ -732,7 +753,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 						Label:    locale.T("cmpEditItem", "name", title),
 						Size:     ControlSM,
 						Variant:  ButtonGhost,
-						Disabled: func() bool { return sending },
+						Disabled: sending,
 						OnClick: func() {
 							st.mu.Lock()
 							st.editingSnippetID = sn.ID
@@ -751,7 +772,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 						Label:    locale.T("cmpInsertIntoInputItem", "name", title),
 						Size:     ControlSM,
 						Variant:  ButtonGhost,
-						Disabled: func() bool { return sending },
+						Disabled: sending,
 						OnClick: func() {
 							st.mu.Lock()
 							if st.editingSnippetID == sn.ID {
@@ -772,7 +793,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 						Label:    locale.T("cmpRemoveItem", "name", title),
 						Size:     ControlSM,
 						Variant:  ButtonDanger,
-						Disabled: func() bool { return sending },
+						Disabled: sending,
 						OnClick: func() {
 							st.mu.Lock()
 							if st.editingSnippetID == sn.ID {
@@ -824,7 +845,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 		})
 }
 
-func renderContextDraftEditor(st *composerContextDraftState, key, label string, sending bool, onSave, onCancel func()) {
+func renderContextDraftEditor(st *composerContextDraftState, key, label string, sending func() bool, onSave, onCancel func()) {
 	st.mu.Lock()
 	draft := ui.NewSignal(st.editText)
 	st.mu.Unlock()
@@ -881,7 +902,7 @@ func renderContextDraftEditor(st *composerContextDraftState, key, label string, 
 						Label:    locale.T("commonSave"),
 						Size:     ControlSM,
 						Variant:  ButtonPrimary,
-						Disabled: func() bool { return sending || len(draft.Get()) == 0 },
+						Disabled: func() bool { return sending() || len(draft.Get()) == 0 },
 						OnClick:  onSave,
 					})
 				})

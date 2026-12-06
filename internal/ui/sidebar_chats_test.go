@@ -201,8 +201,14 @@ func TestChatsWorktreeShortcutSkipsWorktree(t *testing.T) {
 	})
 
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyN)
+	// CreateThreadWithOptions 返回后才会刷新列表并异步切换到新会话，需等待选中生效。
 	waitFor(t, tt, func() bool {
-		return fake.CreateThreadCalls() == 1
+		if fake.CreateThreadCalls() != 1 {
+			return false
+		}
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.selectedThreadID != "" && state.selectedThreadID != "c1"
 	})
 
 	state.mu.Lock()
@@ -1126,6 +1132,12 @@ func TestSidebarFilterWaitingIncludesFinishedUnseen(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("打开会话 完成未看")
 		return ok
+	})
+	// 启动选中会清除该会话的完成标记，须在它之后写入。
+	waitFor(t, tt, func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.selectedThreadID == "f1"
 	})
 
 	// 模拟这一轮刚结束、用户还没打开会话：侧栏会亮完成角标并把标题染成强调色。

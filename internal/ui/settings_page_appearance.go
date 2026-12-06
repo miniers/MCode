@@ -46,46 +46,51 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 		}, func(i int) {
 			commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = ids[i] })
 		}).Label(locale.T("setCoreRowTheme"))
-		ui.Dynamic(func() {
+		if st == nil {
+			return
+		}
+		customThemes := func() []config.ThemeDef {
 			st.domainSignal(settingsDomainCfg).Get()
-			if st == nil {
-				return
+			var out []config.ThemeDef
+			for _, theme := range st.cfg.Appearance.Themes {
+				if !config.IsBuiltinTheme(theme.ID) {
+					out = append(out, theme)
+				}
 			}
-			appCfg := st.cfg.Appearance
-			ui.Row().Key(s.ID+"-custom").Style(style.Wrap(true), style.Gap(Space2)).Children(func() {
-				for _, id := range builtinThemeOrder()[2:] {
-					id := id
-					Capsule(CapsuleProps{
-						Key:  id,
-						Text: themeDisplayName(appCfg, id),
-						Selected: func() bool {
-							st.domainSignal(settingsDomainCfg).Get()
-							return st != nil && st.cfg.Appearance.Theme == id
-						},
-						Interactive: !disabled,
-						OnClick: func() {
-							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-						},
-					})
-				}
-				for _, theme := range appCfg.Themes {
-					if config.IsBuiltinTheme(theme.ID) {
-						continue
-					}
-					id := theme.ID
-					Capsule(CapsuleProps{
-						Key:  id,
-						Text: themeDisplayName(appCfg, id),
-						Selected: func() bool {
-							st.domainSignal(settingsDomainCfg).Get()
-							return st != nil && st.cfg.Appearance.Theme == id
-						},
-						Interactive: !disabled,
-						OnClick: func() {
-							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-						},
-					})
-				}
+			return out
+		}
+		ui.Row().Key(s.ID+"-custom").Style(style.Wrap(true), style.Gap(Space2)).Children(func() {
+			for _, id := range builtinThemeOrder()[2:] {
+				id := id
+				Capsule(CapsuleProps{
+					Key:  id,
+					Text: themeDisplayName(st.cfg.Appearance, id),
+					Selected: func() bool {
+						st.domainSignal(settingsDomainCfg).Get()
+						return st.cfg.Appearance.Theme == id
+					},
+					Interactive: !disabled,
+					OnClick: func() {
+						commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
+					},
+				})
+			}
+			ui.For(customThemes, func(t config.ThemeDef) string {
+				return t.ID + "\x00" + t.Name
+			}, func(theme config.ThemeDef) {
+				id := theme.ID
+				Capsule(CapsuleProps{
+					Key:  id,
+					Text: themeDisplayName(st.cfg.Appearance, id),
+					Selected: func() bool {
+						st.domainSignal(settingsDomainCfg).Get()
+						return st.cfg.Appearance.Theme == id
+					},
+					Interactive: !disabled,
+					OnClick: func() {
+						commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
+					},
+				})
 			})
 		})
 	})

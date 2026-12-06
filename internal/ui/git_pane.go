@@ -846,8 +846,7 @@ func renderGitPane(s *chatState) {
 		})
 	}
 
-	ui.Dynamic(func() {
-		rk := rootKeySig.Get()
+	ui.DynamicOn(rootKeySig.Get, func(rk string) {
 		switch rk {
 		case "nil":
 			return
@@ -1001,64 +1000,87 @@ func renderGitPane(s *chatState) {
 						defer h.mu.Unlock()
 						return historyDetailKey{h.mode, h.sha, h.blamePath}
 					})
-					ui.Dynamic(func() {
-						gitPaneAreaSignal(s, "pane").Get()
-						historyDetail.Get()
+					type gitPaneContentKey struct {
+						scope     string
+						hasGit    bool
+						loading   bool
+						hasWork   bool
+						gitDetail string
+						histMode  string
+						histSHA   string
+						blamePath string
+					}
+					ui.DynamicOn(func() gitPaneContentKey {
 						sc := scopeSig.Get()
+						if sc != "all" {
+							return gitPaneContentKey{scope: sc}
+						}
+						if !hasGit {
+							return gitPaneContentKey{scope: sc, hasGit: false}
+						}
 						wd := workDirSig.Get()
 						ld := loadingSig.Get()
-						width := widthSig.Peek()
-						if sc == "all" && historyDetail.Peek().mode == "commit" {
-							width = widthSig.Get()
+						if wd == "" {
+							return gitPaneContentKey{scope: sc, hasGit: true, loading: ld, hasWork: false}
 						}
-						// 不在内容区追踪子视图的信号。
-						ui.Untrack(func() struct{} {
-							if sc != "all" {
-								if modern {
-									inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
-										renderDiffPanelBody(s)
-									})
-								} else {
-									renderDiffPanelBody(s)
-								}
-								return struct{}{}
-							}
-							if !hasGit {
+						gitPaneAreaSignal(s, "pane").Get()
+						detail := ""
+						if modern {
+							diffPanelMu.Lock()
+							detail = dp.gitDetail
+							diffPanelMu.Unlock()
+						}
+						if detail != "" {
+							return gitPaneContentKey{scope: sc, hasGit: true, hasWork: true, gitDetail: detail}
+						}
+						hd := historyDetail.Get()
+						if hd.mode == "blame" {
+							return gitPaneContentKey{scope: sc, hasGit: true, hasWork: true, histMode: "blame", blamePath: hd.blamePath}
+						}
+						if hd.mode == "commit" && widthSig.Get() < 640 {
+							return gitPaneContentKey{scope: sc, hasGit: true, hasWork: true, histMode: "narrow", histSHA: hd.sha}
+						}
+						return gitPaneContentKey{scope: sc, hasGit: true, hasWork: true, histMode: "timeline"}
+					}, func(ck gitPaneContentKey) {
+						if ck.scope != "all" {
+							if modern {
 								inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
-									renderReviewPanelBody(s, dp)
+									renderDiffPanelBody(s)
 								})
-								return struct{}{}
+							} else {
+								renderDiffPanelBody(s)
 							}
-							if ld && wd == "" {
-								LoadingIndicator("git-pane-loading", "", IconMD)
-								return struct{}{}
-							}
-							if wd == "" {
-								renderGitPaneNotRepoEmpty(s, ps.threadID)
-								return struct{}{}
-							}
-							ch := contentHSig.Peek()
-							if ch <= 0 {
-								winH := c.Size().Peek().Height
-								ch = max(0, winH-HeaderHeight-diffHeaderHeight*2)
-							}
-							renderGitPaneAllScope(s, ps, dp, pane, width, ch, modern)
-							return struct{}{}
-						})
+							return
+						}
+						if !ck.hasGit {
+							inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+								renderReviewPanelBody(s, dp)
+							})
+							return
+						}
+						if ck.loading && !ck.hasWork {
+							LoadingIndicator("git-pane-loading", "", IconMD)
+							return
+						}
+						if !ck.hasWork {
+							renderGitPaneNotRepoEmpty(s, ps.threadID)
+							return
+						}
+						width := widthSig.Peek()
+						ch := contentHSig.Peek()
+						if ch <= 0 {
+							winH := c.Size().Peek().Height
+							ch = max(0, winH-HeaderHeight-diffHeaderHeight*2)
+						}
+						renderGitPaneAllScope(s, ps, dp, pane, width, ch, modern)
 					})
 				})
 				if hasGit {
-					ui.Dynamic(func() {
-						gitPaneAreaSignal(s, "pane").Get()
-						renderGitPaneUndo(ps)
-					})
+					renderGitPaneUndo(ps)
 				}
 			})
 			if hasGit {
-				ui.Dynamic(func() {
-					gitPaneAreaSignal(s, "pane").Get()
-					renderGitPaneForceConfirm(ps)
-				})
+				renderGitPaneForceConfirm(ps)
 				if ps.stash != nil {
 					renderGitStashDialog(ps.stash)
 				}
@@ -1119,7 +1141,7 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 				curSearch = initSearch
 			}
 			renderGitHistorySearchField(ps, h, curSearch, closeSearch)
-			ui.Dynamic(func() { renderGitHistoryFileChip(ps, h, pathSig.Get()) })
+			ui.DynamicOn(pathSig.Get, func(p string) { renderGitHistoryFileChip(ps, h, p) })
 			renderGitHistoryScopeDropdown(ps, h, allSig.Peek())
 			ui.Show(writeIndicatorSig.Get, func() {
 				LoadingIndicator("git-history-writing", "", IconSM)
@@ -1127,7 +1149,7 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 		}, func() {
 			renderReviewScope(s, dp)
 			ui.Spacer().Style(style.Grow(1), style.MinWidth(0))
-			ui.Dynamic(func() { renderGitHistoryFileChip(ps, h, pathSig.Get()) })
+			ui.DynamicOn(pathSig.Get, func(p string) { renderGitHistoryFileChip(ps, h, p) })
 			renderGitHistorySearchButton(ps, h)
 			renderGitHistoryScopeDropdown(ps, h, allSig.Peek())
 			ui.Show(writeIndicatorSig.Get, func() {
@@ -1154,59 +1176,86 @@ func renderGitPaneCommentsStrip(s *chatState, dp *diffPanelState, tid string) {
 
 type gitTimelineRowKey string
 
-func renderGitTimelineWipHead(tid string, files []ReviewFile, entries []git.StatusEntry, graphWidth float32, g *reviewGit, connectDown bool) {
-	fileCount := len(files)
-	if fileCount == 0 {
-		fileCount = len(entries)
-	}
-	var totalAdd, totalDel int
-	for _, f := range files {
-		totalAdd += f.Additions
-		totalDel += f.Deletions
-	}
+type gitWipHeadState struct {
+	fileCount   int
+	totalAdd    int
+	totalDel    int
+	stageMode   uint8
+	connectDown bool
+}
+
+func renderGitTimelineWipHead(tid string, ps *gitPaneState, graphWidth float32, g *reviewGit, readState func() gitWipHeadState) {
+	headMemo := ui.NewMemo(readState)
 	ui.Row().Key("git-all-wip-head").Style(style.Width(style.Fill), style.Height(RowHeight), style.Align(style.Stretch), style.Background(ThemeWindowBg())).Children(func() {
-		renderGitTimelineRailNode(graphWidth, ThemeWindowBg(), connectDown)
+		ui.DynamicOn(func() bool { return headMemo.Get().connectDown }, func(connectDown bool) {
+			renderGitTimelineRailNode(graphWidth, ThemeWindowBg(), connectDown)
+		})
 		ui.Row().Key("git-all-wip-head-content").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(0, Space2, 0, Space1), style.Gap(Space2), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(func() {
 			ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-			if fileCount > 0 {
-				ui.Text(locale.T("gitFilesCount", "count", fileCount)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.MinWidth(0))
-			}
-			if totalAdd > 0 {
-				ui.Text("+"+strconv.Itoa(totalAdd)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()), style.NoShrink(true))
-			}
-			if totalDel > 0 {
-				ui.Text("−"+strconv.Itoa(totalDel)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.NoShrink(true))
-			}
+			ui.Show(func() bool { return headMemo.Get().fileCount > 0 }, func() {
+				ui.Text(func() string {
+					return locale.T("gitFilesCount", "count", headMemo.Get().fileCount)
+				}).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.MinWidth(0))
+			})
+			ui.Show(func() bool { return headMemo.Get().totalAdd > 0 }, func() {
+				ui.Text(func() string {
+					return "+" + strconv.Itoa(headMemo.Get().totalAdd)
+				}).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()), style.NoShrink(true))
+			})
+			ui.Show(func() bool { return headMemo.Get().totalDel > 0 }, func() {
+				ui.Text(func() string {
+					return "−" + strconv.Itoa(headMemo.Get().totalDel)
+				}).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.NoShrink(true))
+			})
 			ui.Spacer()
 			if g != nil {
-				groups := gitChangesGroups(entries)
-				if len(groups[2].entries) > 0 {
-					Button(ButtonOpts{
-						Key:      "git-all-stage-all",
-						Text:     locale.T("gitStageAll"),
-						Variant:  ButtonGhost,
-						Size:     ControlXS,
-						Disabled: func() bool { return g.busy },
-						OnClick: func() {
-							gitChangesRun(g.ps, g.st, "group:2", func(ctx context.Context) error {
-								return g.client.GitStageFiles(ctx, tid, gitChangesPaths(groups[2].entries))
-							})
-						},
-					})
-				} else if len(groups[1].entries) > 0 {
-					Button(ButtonOpts{
-						Key:      "git-all-unstage-all",
-						Text:     locale.T("gitUnstageAll"),
-						Variant:  ButtonGhost,
-						Size:     ControlXS,
-						Disabled: func() bool { return g.busy },
-						OnClick: func() {
-							gitChangesRun(g.ps, g.st, "group:1", func(ctx context.Context) error {
-								return g.client.GitUnstageFiles(ctx, tid, gitChangesPaths(groups[1].entries))
-							})
-						},
-					})
+				isBusy := func() bool {
+					g.st.mu.Lock()
+					defer g.st.mu.Unlock()
+					return g.st.busy
 				}
+				ui.DynamicOn(func() uint8 { return headMemo.Get().stageMode }, func(mode uint8) {
+					switch mode {
+					case 1:
+						Button(ButtonOpts{
+							Key:      "git-all-stage-all",
+							Text:     locale.T("gitStageAll"),
+							Variant:  ButtonGhost,
+							Size:     ControlXS,
+							Disabled: isBusy,
+							OnClick: func() {
+								ps.mu.Lock()
+								entries := append([]git.StatusEntry(nil), ps.entries...)
+								ps.mu.Unlock()
+								groups := gitChangesGroups(entries)
+								if len(groups[2].entries) > 0 {
+									gitChangesRun(g.ps, g.st, "group:2", func(ctx context.Context) error {
+										return g.client.GitStageFiles(ctx, tid, gitChangesPaths(groups[2].entries))
+									})
+								}
+							},
+						})
+					case 2:
+						Button(ButtonOpts{
+							Key:      "git-all-unstage-all",
+							Text:     locale.T("gitUnstageAll"),
+							Variant:  ButtonGhost,
+							Size:     ControlXS,
+							Disabled: isBusy,
+							OnClick: func() {
+								ps.mu.Lock()
+								entries := append([]git.StatusEntry(nil), ps.entries...)
+								ps.mu.Unlock()
+								groups := gitChangesGroups(entries)
+								if len(groups[1].entries) > 0 {
+									gitChangesRun(g.ps, g.st, "group:1", func(ctx context.Context) error {
+										return g.client.GitUnstageFiles(ctx, tid, gitChangesPaths(groups[1].entries))
+									})
+								}
+							},
+						})
+					}
+				})
 			}
 		})
 	})
@@ -1216,8 +1265,7 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 	c := ui.Current()
 	tid := ps.threadID
 	var g *reviewGit
-	var detail, errMsg string
-	var snapshot ReviewSnapshot
+	var detail string
 	if modern {
 		diffPanelMu.Lock()
 		needLoad := dp.threadID != tid || dp.requestGen == 0
@@ -1228,8 +1276,6 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 		diffPanelMu.Lock()
 		diffLoading := dp.loading
 		detail = dp.gitDetail
-		snapshot = dp.snapshot
-		errMsg = dp.err
 		diffPanelMu.Unlock()
 		g = reviewGitFor(s, "all")
 		if g != nil {
@@ -1259,6 +1305,22 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 		if contentW > 0 {
 			width = contentW
 		}
+		ui.Watch(func() [2]uint64 {
+			return [2]uint64{gitPaneAreaSignal(s, "pane").Get(), gitPaneAreaSignal(s, "history").Get()}
+		}, func(_, _ [2]uint64) {
+			h.mu.Lock()
+			dirty, detailDirty, diffDirty, diffPath := h.dirty, h.detailDirty, h.diffDirty, h.diffPath
+			h.mu.Unlock()
+			if dirty {
+				h.load(ps, histClient, false)
+			}
+			if detailDirty {
+				h.loadDetail(ps, histClient)
+			}
+			if diffDirty && diffPath != "" {
+				h.openDiff(ps, histClient, diffPath)
+			}
+		})
 	} else {
 		width = surface.Bounds().W
 		if width <= 0 {
@@ -1281,65 +1343,61 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 			return
 		}
 
-		listPaneStyle := style.Of(style.Width(style.Fill), style.MinHeight(0), style.Grow(1))
-		if hasHist && mode == "commit" {
-			listPaneStyle = style.Of(style.Width(style.Fill), style.MinHeight(0), style.Height(max(RowHeight, height*.45)), style.NoShrink(true))
-		}
-		listPane := ui.Column().Key("git-all-timeline-pane").Style(listPaneStyle)
-		listPane.Children(func() {
-			ps.mu.Lock()
-			entries := append([]git.StatusEntry(nil), ps.entries...)
-			ps.mu.Unlock()
-			showComposer := false
-			if g != nil {
-				g.st.mu.Lock()
-				showComposer = len(entries) > 0 || g.st.amend || time.Now().Before(g.st.successUntil)
-				g.st.mu.Unlock()
-			}
-			var files []ReviewFile
-			if modern && errMsg == "" && snapshot.Unavailable == "" {
-				files = snapshot.Files
-			}
-			hasStatusErr := modern && (errMsg != "" || snapshot.Unavailable != "")
-			hasWorkspace := len(files) > 0 || showComposer || hasStatusErr
-
-			historyRev := gitPaneAreaSignal(s, "history")
-			type historyRows struct {
-				commits                  []git.LogCommit
-				graph                    []git.GraphRow
-				loading, indicator, more bool
-				query                    string
-			}
-			readHistory := func() historyRows {
-				h.mu.Lock()
-				defer h.mu.Unlock()
-				return historyRows{h.commits, h.graph, h.loading, h.showLoading, h.more, h.opts.Query}
-			}
-			ui.DynamicOn(func() float32 {
+		historyRev := gitPaneAreaSignal(s, "history")
+		paneRev := gitPaneAreaSignal(s, "pane")
+		listPane := ui.Column().Key("git-all-timeline-pane").Style(style.Dynamic(func() style.Attr {
+			if hasHist {
 				historyRev.Get()
-				rows := readHistory()
-				if !hasWorkspace && len(rows.commits) == 0 {
-					return 0
+				h.mu.Lock()
+				curMode := h.mode
+				h.mu.Unlock()
+				if curMode == "commit" {
+					return style.Of(style.Width(style.Fill), style.MinHeight(0), style.Height(max(RowHeight, height*.45)), style.NoShrink(true))
 				}
-				return gitGraphWidth(rows.graph)
-			}, func(graphWidth float32) {
-				if graphWidth == 0 {
-					ui.Dynamic(func() {
-						historyRev.Get()
-						rows := readHistory()
-						if rows.indicator {
-							LoadingIndicator("git-history-loading", "", IconSM)
-						} else if !rows.loading {
-							label := locale.T("gitNoCommits")
-							if rows.query != "" {
-								label = locale.T("gitNoMatchingCommits")
-							}
-							renderGitPaneEmpty(label, IconGitBranch())
-						}
-					})
-					return
+			}
+			return style.Of(style.Width(style.Fill), style.MinHeight(0), style.Grow(1))
+		}))
+		listPane.Children(func() {
+			type workspaceSnap struct {
+				entries        []git.StatusEntry
+				files          []ReviewFile
+				snapshot       ReviewSnapshot
+				errMsg         string
+				showComposer   bool
+				hasStatusErr   bool
+				hasWorkspace   bool
+				nodeHeadRows   int
+				statusRowCount int
+				composerRows   int
+				filesOffset    int
+				fileRowCount   int
+				composerOffset int
+				commitOffset   int
+			}
+			readWorkspace := func() workspaceSnap {
+				ps.mu.Lock()
+				entries := append([]git.StatusEntry(nil), ps.entries...)
+				ps.mu.Unlock()
+				showComposer := false
+				if g != nil {
+					g.st.mu.Lock()
+					showComposer = len(entries) > 0 || g.st.amend || time.Now().Before(g.st.successUntil)
+					g.st.mu.Unlock()
 				}
-
+				var curSnap ReviewSnapshot
+				var curErr string
+				if modern {
+					diffPanelMu.Lock()
+					curSnap = dp.snapshot
+					curErr = dp.err
+					diffPanelMu.Unlock()
+				}
+				var files []ReviewFile
+				if modern && curErr == "" && curSnap.Unavailable == "" {
+					files = curSnap.Files
+				}
+				hasStatusErr := modern && (curErr != "" || curSnap.Unavailable != "")
+				hasWorkspace := len(files) > 0 || showComposer || hasStatusErr
 				var nodeHeadRows, statusRowCount, composerRows int
 				if hasWorkspace {
 					nodeHeadRows = 1
@@ -1354,6 +1412,70 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 				fileRowCount := 2 * len(files)
 				composerOffset := filesOffset + fileRowCount
 				commitOffset := composerOffset + composerRows
+				return workspaceSnap{
+					entries:        entries,
+					files:          files,
+					snapshot:       curSnap,
+					errMsg:         curErr,
+					showComposer:   showComposer,
+					hasStatusErr:   hasStatusErr,
+					hasWorkspace:   hasWorkspace,
+					nodeHeadRows:   nodeHeadRows,
+					statusRowCount: statusRowCount,
+					composerRows:   composerRows,
+					filesOffset:    filesOffset,
+					fileRowCount:   fileRowCount,
+					composerOffset: composerOffset,
+					commitOffset:   commitOffset,
+				}
+			}
+
+			type historyRows struct {
+				commits                  []git.LogCommit
+				graph                    []git.GraphRow
+				loading, indicator, more bool
+				query                    string
+			}
+			readHistory := func() historyRows {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				return historyRows{h.commits, h.graph, h.loading, h.showLoading, h.more, h.opts.Query}
+			}
+			ui.DynamicOn(func() float32 {
+				paneRev.Get()
+				historyRev.Get()
+				rows := readHistory()
+				if !readWorkspace().hasWorkspace && len(rows.commits) == 0 {
+					return 0
+				}
+				return gitGraphWidth(rows.graph)
+			}, func(graphWidth float32) {
+				if graphWidth == 0 {
+					ui.DynamicOn(func() string {
+						historyRev.Get()
+						rows := readHistory()
+						if rows.indicator {
+							return "loading"
+						}
+						if !rows.loading {
+							if rows.query != "" {
+								return "empty_query"
+							}
+							return "empty"
+						}
+						return ""
+					}, func(state string) {
+						switch state {
+						case "loading":
+							LoadingIndicator("git-history-loading", "", IconSM)
+						case "empty":
+							renderGitPaneEmpty(locale.T("gitNoCommits"), IconGitBranch())
+						case "empty_query":
+							renderGitPaneEmpty(locale.T("gitNoMatchingCommits"), IconGitBranch())
+						}
+					})
+					return
+				}
 
 				type gitTimelineItem struct {
 					row    int
@@ -1365,80 +1487,119 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 					cTop   bool
 				}
 				selSig := ui.NewSignal[any](nil)
+				var curWS workspaceSnap
+				var ctrl reviewCardsController
+				var timelineCtrl listController
+				var lastCtrlRev uint64
+				var ctrlReady bool
 				items := func() []gitTimelineItem {
+					pv := paneRev.Get()
 					historyRev.Get()
+					ws := readWorkspace()
+					curWS = ws
+					if len(ws.files) > 0 && (!ctrlReady || pv != lastCtrlRev) {
+						ctrl = prepareReviewCards(s, dp, host, tid, ws.snapshot, g, reviewHost{}, &timelineCtrl, ws.filesOffset, graphWidth)
+						lastCtrlRev = pv
+						ctrlReady = true
+					}
 					rows := readHistory()
 					commits, graph := rows.commits, rows.graph
-					totalRows := commitOffset + len(commits)
+					totalRows := ws.commitOffset + len(commits)
 					items := make([]gitTimelineItem, totalRows)
 					for row := 0; row < totalRows; row++ {
 						switch {
-						case nodeHeadRows == 1 && row == 0:
+						case ws.nodeHeadRows == 1 && row == 0:
 							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey("wip-head"), label: locale.T("gitUncommitted")}
-						case statusRowCount == 1 && row == nodeHeadRows:
-							lbl := reviewUnavailableText(snapshot.Unavailable)
-							if errMsg != "" {
-								lbl = errMsg
+						case ws.statusRowCount == 1 && row == ws.nodeHeadRows:
+							lbl := reviewUnavailableText(ws.snapshot.Unavailable)
+							if ws.errMsg != "" {
+								lbl = ws.errMsg
 							}
-							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey("wip-status"), label: lbl}
-						case row >= filesOffset && row < filesOffset+fileRowCount:
-							rel := row - filesOffset
+							connectDown := ws.composerRows == 1 || len(commits) > 0
+							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey(fmt.Sprintf("wip-status|%t|%s", connectDown, lbl)), label: lbl}
+						case row >= ws.filesOffset && row < ws.filesOffset+ws.fileRowCount:
+							rel := row - ws.filesOffset
 							lbl := ""
 							if rel%2 == 0 {
-								lbl = files[rel/2].Path
+								lbl = ws.files[rel/2].Path
 							}
-							items[row] = gitTimelineItem{row: row, key: reviewRowKey{files[rel/2].Path, rel%2 == 1}, label: lbl, header: rel%2 == 0}
-						case composerRows == 1 && row == composerOffset:
+							items[row] = gitTimelineItem{row: row, key: reviewRowKey{ws.files[rel/2].Path, rel%2 == 1}, label: lbl, header: rel%2 == 0}
+						case ws.composerRows == 1 && row == ws.composerOffset:
 							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey("composer"), label: locale.T("gitCommitMessage")}
 						default:
-							j := row - commitOffset
+							j := row - ws.commitOffset
 							cm := commits[j]
-							items[row] = gitTimelineItem{row: row, key: cm.SHA, label: cm.Subject, commit: &cm, graph: graph[j], cTop: j == 0 && hasWorkspace}
+							items[row] = gitTimelineItem{row: row, key: cm.SHA, label: cm.Subject, commit: &cm, graph: graph[j], cTop: j == 0 && ws.hasWorkspace}
 						}
 					}
 					return items
 				}
 
-				var ctrl reviewCardsController
-				var timelineCtrl listController
-				if len(files) > 0 {
-					ctrl = prepareReviewCards(s, dp, host, tid, snapshot, g, reviewHost{}, &timelineCtrl, filesOffset, graphWidth)
-				}
-
 				list := ui.List(items, func(it gitTimelineItem) any { return it.key }, func(it gitTimelineItem, r ui.ListRow) {
 					row := it.row
 					switch {
-					case nodeHeadRows == 1 && row == 0:
-						renderGitTimelineWipHead(tid, files, entries, graphWidth, g, commitOffset+len(readHistory().commits) > 1)
-					case statusRowCount == 1 && row == nodeHeadRows:
+					case curWS.nodeHeadRows == 1 && row == 0:
+						renderGitTimelineWipHead(tid, ps, graphWidth, g, func() gitWipHeadState {
+							paneRev.Get()
+							historyRev.Get()
+							ws := readWorkspace()
+							fileCount := len(ws.files)
+							if fileCount == 0 {
+								fileCount = len(ws.entries)
+							}
+							var totalAdd, totalDel int
+							for _, f := range ws.files {
+								totalAdd += f.Additions
+								totalDel += f.Deletions
+							}
+							var stageMode uint8
+							if g != nil {
+								groups := gitChangesGroups(ws.entries)
+								if len(groups[2].entries) > 0 {
+									stageMode = 1
+								} else if len(groups[1].entries) > 0 {
+									stageMode = 2
+								}
+							}
+							return gitWipHeadState{
+								fileCount:   fileCount,
+								totalAdd:    totalAdd,
+								totalDel:    totalDel,
+								stageMode:   stageMode,
+								connectDown: ws.commitOffset+len(readHistory().commits) > 1,
+							}
+						})
+					case curWS.statusRowCount == 1 && row == curWS.nodeHeadRows:
 						ui.Row().Key("git-all-wip-status").Style(style.Width(style.Fill), style.Align(style.Stretch), style.Background(ThemeWindowBg())).Children(func() {
-							if composerRows == 1 || len(readHistory().commits) > 0 {
+							if curWS.composerRows == 1 || len(readHistory().commits) > 0 {
 								renderGitTimelineRailLine(graphWidth)
 							} else {
 								ui.Box().Style(style.Width(graphWidth), style.NoShrink(true))
 							}
 							ui.Column().Key("git-all-wip-status-content").Style(style.Grow(1), style.MinWidth(0), style.Padding(Space3), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(func() {
-								if errMsg != "" {
-									renderDiffStatusState("review-error", IconOctagonAlert(), errMsg, "", func() { s.loadDiff(tid, "") })
+								if curWS.errMsg != "" {
+									renderDiffStatusState("review-error", IconOctagonAlert(), curWS.errMsg, "", func() { s.loadDiff(tid, "") })
 								} else {
-									renderDiffStatusState("review-unavailable", iconFileSearch, reviewUnavailableText(snapshot.Unavailable), "", nil)
+									renderDiffStatusState("review-unavailable", iconFileSearch, reviewUnavailableText(curWS.snapshot.Unavailable), "", nil)
 								}
 							})
 						})
-					case row >= filesOffset && row < filesOffset+fileRowCount:
+					case row >= curWS.filesOffset && row < curWS.filesOffset+curWS.fileRowCount:
 						if it.header && gitPaneTimelineRowRenderHook != nil {
 							gitPaneTimelineRowRenderHook(it.label)
 						}
-						ctrl.renderRow(row - filesOffset)
-					case composerRows == 1 && row == composerOffset:
+						ctrl.renderRow(row - curWS.filesOffset)
+					case curWS.composerRows == 1 && row == curWS.composerOffset:
 						ui.Row().Key("git-all-composer-row").Style(style.Width(style.Fill), style.Align(style.Stretch), style.Background(ThemeWindowBg())).Children(func() {
 							renderGitTimelineRailLine(graphWidth)
-							colStyle := style.Of(style.Grow(1), style.MinWidth(0))
-							if len(readHistory().commits) > 0 {
-								colStyle = style.Of(colStyle, style.BorderWidth(0, 0, Hairline, 0))
-								colStyle = style.Of(colStyle, style.BorderColor(ThemeBorder()))
-							}
-							ui.Column().Key("git-all-composer-content").Style(colStyle).Children(func() {
+							ui.Column().Key("git-all-composer-content").Style(style.Dynamic(func() style.Attr {
+								historyRev.Get()
+								colStyle := style.Of(style.Grow(1), style.MinWidth(0))
+								if len(readHistory().commits) > 0 {
+									colStyle = style.Of(colStyle, style.BorderWidth(0, 0, Hairline, 0), style.BorderColor(ThemeBorder()))
+								}
+								return colStyle
+							})).Children(func() {
 								renderGitCommitComposerCard(s, tid, g.ps, host)
 							})
 						})
@@ -1466,7 +1627,7 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 					if hasHist {
 						rows := readHistory()
 						_, last := list.Visible()
-						if rows.more && !rows.loading && len(rows.commits) > 0 && last >= commitOffset+len(rows.commits)-20 {
+						if rows.more && !rows.loading && len(rows.commits) > 0 && last >= curWS.commitOffset+len(rows.commits)-20 {
 							c.Post(func() { h.load(ps, histClient, false) })
 						}
 					}
@@ -1480,9 +1641,18 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 			})
 		})
 
-		if hasHist && mode == "commit" {
+		ui.Show(func() bool {
+			if !hasHist {
+				return false
+			}
+			historyRev.Get()
+			h.mu.Lock()
+			curMode := h.mode
+			h.mu.Unlock()
+			return curMode == "commit"
+		}, func() {
 			ui.Column().Key("git-history-detail-pane").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() { renderGitHistoryDetail(s, ps, h, histClient) })
-		}
+		})
 	})
 
 	if hasHist {
@@ -1591,16 +1761,11 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 		btn.Children(func() {
 			ui.Icon(IconGitBranch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 			ui.Text(branchName).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.MinWidth(0))
-			ui.Dynamic(func() {
-				st := stateSig.Get()
-				if st.HasUpstream {
-					if st.Ahead > 0 {
-						ui.Textf("↑%d", st.Ahead).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()))
-					}
-					if st.Behind > 0 {
-						ui.Textf("↓%d", st.Behind).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
-					}
-				}
+			ui.Show(func() bool { st := stateSig.Get(); return st.HasUpstream && st.Ahead > 0 }, func() {
+				ui.Text(func() string { return fmt.Sprintf("↑%d", stateSig.Get().Ahead) }).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()))
+			})
+			ui.Show(func() bool { st := stateSig.Get(); return st.HasUpstream && st.Behind > 0 }, func() {
+				ui.Text(func() string { return fmt.Sprintf("↓%d", stateSig.Get().Behind) }).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
 			})
 		})
 		appPopover(btn, ps.branchOpenSig, nil, func() {
@@ -1679,34 +1844,52 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 			}
 		})
 		b.Children(func() {
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() uint8 {
 				busy := isBusy()
-				stop := busy && syncHoverSig.Get()
-				switch {
-				case stop:
+				if busy && syncHoverSig.Get() {
+					return 2
+				}
+				if busy {
+					return 1
+				}
+				return 0
+			}, func(mode uint8) {
+				switch mode {
+				case 2:
 					ui.Icon(IconSquare()).Style(style.Width(IconSM), style.Height(IconSM))
-				case busy:
+				case 1:
 					renderGitSyncSpin()
 				default:
 					ui.Icon(IconRefreshCw()).Style(style.Width(IconSM), style.Height(IconSM))
 				}
-				if widthSig.Get() >= KanbanBoardPaneMinWidth {
+			})
+			ui.Show(func() bool {
+				if widthSig.Get() < KanbanBoardPaneMinWidth {
+					return false
+				}
+				busy := isBusy()
+				if busy {
+					return true
+				}
+				_, _, iconOnly, _, _ := syncInfo()
+				return !iconOnly
+			}, func() {
+				ui.Text(func() string {
+					busy := isBusy()
+					if busy && syncHoverSig.Get() {
+						return locale.T("gitStop")
+					}
 					st := stateSig.Get()
 					label, _ := gitPaneSyncAction(st)
 					_, _, iconOnly, _, _ := syncInfo()
-					switch {
-					case stop:
-						ui.Text(locale.T("gitStop")).Style(style.FontSize(uiFont(TypeFootnote)))
-					case busy:
-						text := locale.T("gitRefreshing")
+					if busy {
 						if syncingSig.Get() && !iconOnly {
-							text = label
+							return label
 						}
-						ui.Text(text).Style(style.FontSize(uiFont(TypeFootnote)))
-					case !iconOnly:
-						ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)))
+						return locale.T("gitRefreshing")
 					}
-				}
+					return label
+				}).Style(style.FontSize(uiFont(TypeFootnote)))
 			})
 		})
 		more := IconButton(IconButtonProps{Key: "git-pane-more", Icon: IconMoreHorizontal(), Label: locale.T("gitMoreActions"), Tooltip: locale.T("gitMoreActions"), Variant: ButtonGhost, Size: ControlMD, OnClick: func() { ps.menuOpenSig.Set(true); invalidateGitPaneArea(s, "pane") }})
@@ -2073,15 +2256,10 @@ func renderGitPaneSwitchStash(ps *gitPaneState) {
 	if ps != nil && ps.owner != nil {
 		ps.owner.bindUIContext(ui.Current())
 	}
-	ui.Dynamic(func() {
-		snapshot := gitPaneSnapshotSignal(ps).Get()
-		entry, syncing := snapshot.switchStash, snapshot.syncing
-		if entry == nil {
-			return
-		}
+	ui.Show(func() bool { return gitPaneSnapshotSignal(ps).Get().switchStash != nil }, func() {
 		ui.Row().Key("git-pane-switch-stash").Style(style.Width(style.Fill), style.Height(ControlLG), style.NoShrink(true), style.Padding(0, Space3), style.Gap(Space2), style.Align(style.Center), style.Background(ThemeSelected()), motionCollapse()).Children(func() {
 			ui.Text(locale.T("gitSwitchStashBanner")).Style(style.FontSize(uiFont(TypeFootnote)), style.Grow(1), style.MinWidth(0))
-			Button(ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, OnClick: func() { ps.run("restore-switch-stash") }})
+			Button(ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return gitPaneSnapshotSignal(ps).Get().syncing }, OnClick: func() { ps.run("restore-switch-stash") }})
 		})
 	})
 }
@@ -2090,16 +2268,25 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 	if ps != nil && ps.owner != nil {
 		ps.owner.bindUIContext(ui.Current())
 	}
-	ui.Dynamic(func() {
+	type forceConfirmKey struct {
+		open    bool
+		branch  string
+		blocked bool
+	}
+	ui.DynamicOn(func() forceConfirmKey {
 		snapshot := gitPaneSnapshotSignal(ps).Get()
-		blocked := snapshot.syncing || snapshot.state.Detached || snapshot.state.Branch != snapshot.forceBranch
-		open, branch := snapshot.forceOpen, snapshot.forceBranch
-		if !open {
+		return forceConfirmKey{
+			open:    snapshot.forceOpen,
+			branch:  snapshot.forceBranch,
+			blocked: snapshot.syncing || snapshot.state.Detached || snapshot.state.Branch != snapshot.forceBranch,
+		}
+	}, func(fk forceConfirmKey) {
+		if !fk.open {
 			RenderConfirmDialog(ConfirmDialog{Key: "git-pane-force-dialog"})
 			return
 		}
 		tip := ""
-		if blocked {
+		if fk.blocked {
 			tip = locale.T("gitOpOrBranchChanged")
 		}
 		openSig := ui.NewSignal(true)
@@ -2107,11 +2294,11 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 			Key:             "git-pane-force-dialog",
 			Open:            openSig,
 			Tone:            ConfirmDanger,
-			Title:           locale.T("gitForcePushConfirmTitle", "branch", branch),
+			Title:           locale.T("gitForcePushConfirmTitle", "branch", fk.branch),
 			ConfirmLabel:    locale.T("gitForcePush"),
 			CancelLabel:     locale.T("commonCancel"),
 			CancelAutoFocus: true,
-			ConfirmDisabled: blocked,
+			ConfirmDisabled: fk.blocked,
 			ConfirmTooltip:  tip,
 			OnConfirm: func() {
 				openSig.Set(false)
@@ -2140,19 +2327,16 @@ func renderGitPaneUndo(ps *gitPaneState) {
 	if ps != nil && ps.owner != nil {
 		ps.owner.bindUIContext(ui.Current())
 	}
-	ui.Dynamic(func() {
-		snapshot := gitPaneSnapshotSignal(ps).Get()
-		label, snap, syncing := snapshot.undoLabel, snapshot.undoSnap, snapshot.syncing
-		if snap == nil {
-			return
-		}
-		tip := ""
-		if syncing {
-			tip = locale.T("gitOpInProgress")
-		}
+	ui.Show(func() bool { return gitPaneSnapshotSignal(ps).Get().undoSnap != nil }, func() {
 		ui.Row().Key("git-pane-undo").Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Align(style.Center), style.Background(ThemeSelected()), motionCollapse()).Children(func() {
-			ui.Text(label + " ·").Style(style.FontSize(uiFont(TypeFootnote)))
-			Button(ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("undo") }})
+			ui.Text(func() string { return gitPaneSnapshotSignal(ps).Get().undoLabel + " ·" }).Style(style.FontSize(uiFont(TypeFootnote)))
+			ui.DynamicOn(func() bool { return gitPaneSnapshotSignal(ps).Get().syncing }, func(syncing bool) {
+				tip := ""
+				if syncing {
+					tip = locale.T("gitOpInProgress")
+				}
+				Button(ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("undo") }})
+			})
 		})
 	})
 }
@@ -2169,16 +2353,25 @@ func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
 		var action func()
 		if canGitInit(s) {
 			action = func() {
-				ui.Dynamic(func() {
+				type gitInitBtnKey struct {
+					busy    bool
+					running bool
+				}
+				ui.DynamicOn(func() gitInitBtnKey {
 					if s != nil {
 						gitPaneAreaSignal(s, "pane").Get()
 					}
+					return gitInitBtnKey{
+						busy:    isGitInitBusy(s, threadID),
+						running: s != nil && s.isThreadRunning(threadID),
+					}
+				}, func(k gitInitBtnKey) {
 					text := locale.T("gitInitAction")
-					if isGitInitBusy(s, threadID) {
+					if k.busy {
 						text = locale.T("gitInitBusy")
 					}
 					tip := ""
-					if s != nil && s.isThreadRunning(threadID) {
+					if k.running {
 						tip = locale.T("gitInitChatRunningTip")
 					}
 					Button(ButtonOpts{

@@ -24,6 +24,8 @@ var usagePanelNow = time.Now
 
 var composerQuotaPopoverListRenderHook func()
 
+var composerUsageContextRenderHook func()
+
 // usageStripSmallSize 是额度条里状态图标与加载转圈的边长，比 IconSM 更小以免撑高单行。
 const usageStripSmallSize float32 = 10
 
@@ -1007,25 +1009,45 @@ func renderUsagePanel(s *chatState, th *Thread) {
 			)
 		})).
 		Children(func() {
-			if s != nil {
-				ui.Effect(func() {
-					_ = s.selectionSignal().Get()
-					_ = s.catalogSignal().Get()
-					s.loadComposerCreditsForProvider(threadProvider, false)
-				})
+			if s == nil {
+				return
 			}
-			ui.Dynamic(func() {
-				if s == nil {
-					return
-				}
+			ui.Effect(func() {
+				_ = s.selectionSignal().Get()
+				_ = s.catalogSignal().Get()
+				s.loadComposerCreditsForProvider(threadProvider, false)
+			})
+			type usagePanelSnap struct {
+				hasContextData bool
+				used           int64
+				limit          int64
+				pct            int
+				fraction       float64
+				ratio          float32
+				tokensSummary  string
+				costLine       string
+				canForward     bool
+				forwarding     bool
+				credits        ProviderCredits
+				hasCredits     bool
+				creditsErr     string
+			}
+			snapMemo := ui.NewMemoFunc(func() usagePanelSnap {
 				_ = s.selectionSignal().Get()
 				_ = s.catalogSignal().Get()
 				_ = s.timelineSignal().Get()
 				_ = s.composerQuotaDataSignal().Get()
 				_ = s.composerAuxSignal().Get()
-				// 1. 上下文窗口区域
 				used, limit, ok := currentThreadContextTokens(s, th)
 				hasContextData := ok && limit > 0
+				var pct int
+				var fraction float64
+				var ratio float32
+				if hasContextData {
+					pct = int(math.Round(contextUsagePercent(used, limit)))
+					fraction = contextUsageFraction(used, limit)
+					ratio = float32(math.Max(0, math.Min(1.0, fraction)))
+				}
 				s.mu.Lock()
 				total := s.threadUsage.Total
 				costUSD := latestTurnCostLocked(s.threadUsage, sessionCostIsCumulative(s.providers, threadProvider))
@@ -1035,126 +1057,181 @@ func renderUsagePanel(s *chatState, th *Thread) {
 				if th != nil && stewardSelected(s, th.ID) {
 					canForward = false
 				}
+				tokensSummary := ""
+				if total.Input > 0 || total.Output > 0 || total.Cached > 0 {
+					tokensSummary = locale.T("cmpUsageTokensSummary",
+						"in", formatTokenCount(total.Input),
+						"out", formatTokenCount(total.Output),
+						"cached", formatTokenCount(total.Cached),
+						"rate", cacheHitRateText(total.Input, total.Cached))
+				}
+				credits, hasCredits := getChatCreditsForProvider(s, threadProvider)
+				creditsErr := getChatCreditsErrForProvider(s, threadProvider)
+				return usagePanelSnap{
+					hasContextData: hasContextData,
+					used:           used,
+					limit:          limit,
+					pct:            pct,
+					fraction:       fraction,
+					ratio:          ratio,
+					tokensSummary:  tokensSummary,
+					costLine:       formatTurnCostUSD(costUSD),
+					canForward:     canForward,
+					forwarding:     forwarding,
+					credits:        credits,
+					hasCredits:     hasCredits,
+					creditsErr:     creditsErr,
+				}
+			}, func(a, b usagePanelSnap) bool {
+				return a.hasContextData == b.hasContextData &&
+					a.used == b.used &&
+					a.limit == b.limit &&
+					a.pct == b.pct &&
+					a.fraction == b.fraction &&
+					a.ratio == b.ratio &&
+					a.tokensSummary == b.tokensSummary &&
+					a.costLine == b.costLine &&
+					a.canForward == b.canForward &&
+					a.forwarding == b.forwarding &&
+					a.hasCredits == b.hasCredits &&
+					a.creditsErr == b.creditsErr &&
+					providerCreditsEqual(a.credits, b.credits)
+			})
 
-				ui.Column().Style(style.Width(style.Fill), style.Gap(Space4)).Children(func() {
-					ui.Column().Key("composer-usage-context-section").
-						Style(style.Width(style.Fill), style.Gap(Space3)).
-						Children(func() {
-							// 标题行与数字
-							ui.Row().Key("composer-usage-context-header").
-								Style(style.Width(style.Fill), style.Align(style.Center)).
+			ui.Column().Style(style.Width(style.Fill), style.Gap(Space4)).Children(func() {
+				ui.Column().Key("composer-usage-context-section").
+					Style(style.Width(style.Fill), style.Gap(Space3)).
+					Children(func() {
+						if composerUsageContextRenderHook != nil {
+							composerUsageContextRenderHook()
+						}
+						// 标题行与数字
+						ui.Row().Key("composer-usage-context-header").
+							Style(style.Width(style.Fill), style.Align(style.Center)).
+							Children(func() {
+								ui.Text(locale.T("cmpUsageContextWindow")).
+									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+
+								ui.Box().Key("composer-usage-context-spacer").Style(style.Grow(1))
+
+								ui.Show(func() bool { return snapMemo.Get().hasContextData }, func() {
+									ui.Text(func() string {
+										st := snapMemo.Get()
+										return fmt.Sprintf("%s / %s (%d%%)", formatTokenCount(st.used), formatTokenCount(st.limit), st.pct)
+									}).
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								})
+							})
+
+						ui.Show(func() bool { return snapMemo.Get().hasContextData }, func() {
+							ui.Row().Key("composer-usage-context-bar").
+								Style(style.Width(style.Fill), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeOverlay(0.1)), style.Overflow(style.Clip)).
 								Children(func() {
-									ui.Text(locale.T("cmpUsageContextWindow")).
-										Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-
-									ui.Box().Key("composer-usage-context-spacer").Style(style.Grow(1))
-
-									if hasContextData {
-										pct := int(math.Round(contextUsagePercent(used, limit)))
-										txt := fmt.Sprintf("%s / %s (%d%%)", formatTokenCount(used), formatTokenCount(limit), pct)
-										ui.Text(txt).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-									}
-								})
-
-							if hasContextData {
-								fraction := contextUsageFraction(used, limit)
-								clamped := math.Max(0, math.Min(1.0, fraction))
-								ratio := float32(clamped)
-								barColor := ThemeAccent()
-								if fraction > 0.85 {
-									barColor = ThemeWarning()
-								}
-								if fraction > 0.95 {
-									barColor = ThemeDanger()
-								}
-
-								ui.Row().Key("composer-usage-context-bar").
-									Style(style.Width(style.Fill), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeOverlay(0.1)), style.Overflow(style.Clip)).
-									Children(func() {
-										if ratio > 0 {
-											ui.Box().Key("composer-usage-context-bar-fill").
-												Style(style.Height(style.Fill), style.Width(0), style.Grow(ratio), style.Radius(RadiusPill), style.Background(barColor))
-										}
-										if ratio < 1 {
-											ui.Box().Key("composer-usage-context-bar-empty").
-												Style(style.Width(0), style.Grow(1-ratio))
-										}
+									ui.Show(func() bool { return snapMemo.Get().ratio > 0 }, func() {
+										ui.Box().Key("composer-usage-context-bar-fill").
+											Style(style.Dynamic(func() style.Attr {
+												st := snapMemo.Get()
+												barColor := ThemeAccent()
+												if st.fraction > 0.85 {
+													barColor = ThemeWarning()
+												}
+												if st.fraction > 0.95 {
+													barColor = ThemeDanger()
+												}
+												return style.Of(style.Height(style.Fill), style.Width(0), style.Grow(st.ratio), style.Radius(RadiusPill), style.Background(barColor))
+											}))
 									})
-							} else {
-								ui.Text(locale.T("cmpUsageNoContextData")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							}
-							if total.Input > 0 || total.Output > 0 || total.Cached > 0 {
-								ui.Text(locale.T("cmpUsageTokensSummary",
-									"in", formatTokenCount(total.Input),
-									"out", formatTokenCount(total.Output),
-									"cached", formatTokenCount(total.Cached),
-									"rate", cacheHitRateText(total.Input, total.Cached))).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							}
-							if costLine := formatTurnCostUSD(costUSD); costLine != "" {
-								ui.Text(costLine).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							}
-							if canForward {
-								ui.Row().Key("composer-usage-forward-divider").
-									Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
-
-								btnLabel := locale.T("cmpChatForwardToNew")
-								if forwarding {
-									btnLabel = locale.T("cmpUsageForwarding")
-								}
-								fwdBtn := ui.ButtonBase().Key("composer-usage-forward-btn").
-									Label(btnLabel).
-									Disabled(forwarding).
-									Style(style.Dynamic(func() style.Attr {
-										st := style.Of(
-											style.Width(style.Fill),
-											style.Height(ControlMD),
-											style.Padding(0, Space2),
-											style.Radius(RadiusSM),
-											style.Cursor(style.CursorPointer),
-										)
-										if forwarding {
-											st = style.Of(st, style.Opacity(0.55))
-										} else {
-											st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-										}
-										return style.Of(st, composerPressStyle(!forwarding))
-									})).
-									OnClick(func() {
-										s.composerView.setUsageOpen(false)
-										s.invalidate()
-										s.forwardThread(th.ProjectID, th.ID)
+									ui.Show(func() bool { return snapMemo.Get().ratio < 1 }, func() {
+										ui.Box().Key("composer-usage-context-bar-empty").
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.Width(0), style.Grow(1-snapMemo.Get().ratio))
+											}))
 									})
-								fwdBtn.Children(func() {
-									ui.Row().Key("composer-usage-forward-row").
-										Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
-										Children(func() {
-											ui.Icon(IconForward()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-											ui.Text(btnLabel).
-												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-											ui.Spacer()
-											ui.Text(shortcutKeysDisplay("forward-thread", "⇧⌘D")).
-												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-										})
 								})
-							}
+						}, func() {
+							ui.Text(locale.T("cmpUsageNoContextData")).
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						})
 
-					// 预付费余额：仅当 provider 支持余额接口时出现（如 DeepSeek、Z.ai）。
-					credits, hasCredits := getChatCreditsForProvider(s, threadProvider)
-					creditsErr := getChatCreditsErrForProvider(s, threadProvider)
-					if creditsErr != "" || hasCredits {
-						ui.Row().Key("composer-usage-credits-divider").
-							Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
-						if creditsErr != "" {
-							renderComposerCreditsErrRow("composer-usage-credits-err", creditsErr)
-						} else {
-							renderComposerCreditsRow("composer-usage-credits", credits)
-						}
-					}
+						ui.Show(func() bool { return snapMemo.Get().tokensSummary != "" }, func() {
+							ui.Text(func() string { return snapMemo.Get().tokensSummary }).
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						})
+
+						ui.Show(func() bool { return snapMemo.Get().costLine != "" }, func() {
+							ui.Text(func() string { return snapMemo.Get().costLine }).
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						})
+
+						ui.Show(func() bool { return snapMemo.Get().canForward }, func() {
+							ui.Row().Key("composer-usage-forward-divider").
+								Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
+
+							fwdBtn := ui.ButtonBase().Key("composer-usage-forward-btn").
+								Label(func() string {
+									if snapMemo.Get().forwarding {
+										return locale.T("cmpUsageForwarding")
+									}
+									return locale.T("cmpChatForwardToNew")
+								}).
+								Disabled(func() bool { return snapMemo.Get().forwarding }).
+								Style(style.Dynamic(func() style.Attr {
+									forwarding := snapMemo.Get().forwarding
+									st := style.Of(
+										style.Width(style.Fill),
+										style.Height(ControlMD),
+										style.Padding(0, Space2),
+										style.Radius(RadiusSM),
+										style.Cursor(style.CursorPointer),
+									)
+									if forwarding {
+										st = style.Of(st, style.Opacity(0.55))
+									} else {
+										st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+									}
+									return style.Of(st, composerPressStyle(!forwarding))
+								})).
+								OnClick(func() {
+									s.composerView.setUsageOpen(false)
+									s.invalidate()
+									s.forwardThread(th.ProjectID, th.ID)
+								})
+							fwdBtn.Children(func() {
+								ui.Row().Key("composer-usage-forward-row").
+									Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
+									Children(func() {
+										ui.Icon(IconForward()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+										ui.Text(func() string {
+											if snapMemo.Get().forwarding {
+												return locale.T("cmpUsageForwarding")
+											}
+											return locale.T("cmpChatForwardToNew")
+										}).
+											Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+										ui.Spacer()
+										ui.Text(shortcutKeysDisplay("forward-thread", "⇧⌘D")).
+											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+									})
+							})
+						})
+					})
+
+				// 预付费余额：仅当 provider 支持余额接口时出现（如 DeepSeek、Z.ai）。
+				ui.Show(func() bool {
+					st := snapMemo.Get()
+					return st.creditsErr != "" || st.hasCredits
+				}, func() {
+					ui.Row().Key("composer-usage-credits-divider").
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
+					ui.Show(func() bool { return snapMemo.Get().creditsErr != "" }, func() {
+						ui.DynamicOn(func() string { return snapMemo.Get().creditsErr }, func(errText string) {
+							renderComposerCreditsErrRow("composer-usage-credits-err", errText)
+						})
+					}, func() {
+						ui.DynamicOn(func() ProviderCredits { return snapMemo.Get().credits }, func(c ProviderCredits) {
+							renderComposerCreditsRow("composer-usage-credits", c)
+						})
+					})
 				})
 			})
 		})
@@ -1582,15 +1659,36 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 					ui.Row().Key("composer-quota-chip-content").
 						Style(style.Align(style.Center)).
 						Children(func() {
-							ui.Dynamic(func() {
-								items := plans.Get()
-								if len(items) == 0 {
-									_ = s.composerQuotaDataSignal().Get()
-									renderComposerQuotaStripStatus(s, provider, tier)
-								} else if !slices.ContainsFunc(items, quotaStripDisplayPlan.visible) {
-									ui.Text(locale.T("cmpUsageNoData")).
-										Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+							ui.Show(func() bool { return len(plans.Get()) == 0 }, func() {
+								type stripStatusKey struct {
+									loading  bool
+									quotaErr string
+									state    usageState
+									label    string
 								}
+								ui.DynamicOn(func() stripStatusKey {
+									_ = s.composerQuotaDataSignal().Get()
+									loading, quotaErr := composerQuotaStatus(s, provider)
+									stripStatus := chatUsageStatus(s, provider, usagePanelNow())
+									if stripStatus.State == usageStateOK && quotaErr != "" {
+										stripStatus = usageStatusFor(quotaErr, nil, time.Time{}, usagePanelNow())
+									}
+									return stripStatusKey{
+										loading:  loading,
+										quotaErr: quotaErr,
+										state:    stripStatus.State,
+										label:    usageStatusStripLabel(stripStatus),
+									}
+								}, func(stripStatusKey) {
+									renderComposerQuotaStripStatus(s, provider, tier)
+								})
+							})
+							ui.Show(func() bool {
+								items := plans.Get()
+								return len(items) > 0 && !slices.ContainsFunc(items, quotaStripDisplayPlan.visible)
+							}, func() {
+								ui.Text(locale.T("cmpUsageNoData")).
+									Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
 							})
 							ui.ForStore(func() []quotaStripDisplayPlan {
 								return slices.DeleteFunc(slices.Clone(plans.Get()), func(p quotaStripDisplayPlan) bool { return !p.visible() })
@@ -2324,7 +2422,7 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 				ui.Show(func() bool { return plan.Get().showProvider }, func() {
 					ui.Box().Key("composer-quota-provider-icon-" + keySuffix).
 						Label(s.providerDisplayName(provider)).
-						Children(func() { renderProviderIconColor(provider, IconSM, ThemeSecondaryText()) })
+						Children(func() { renderProviderIconColor(provider, IconSM, ThemeSecondaryText) })
 				})
 				type quotaGroupReadoutSnap struct {
 					plan         quotaStripDisplayPlan
@@ -3153,63 +3251,109 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 		Label(locale.T("cmpUsageDetails")).
 		Style(panelStyle)
 	panel.Children(func() {
-		ui.Dynamic(func() {
-			groups := models.Get()
-			g, acct := group(), account.Get()
-			title := s.providerDisplayName(provider)
-			if len(groups) == 1 && len(groupQuotaWindowsByProvider(windows.Get())) == 1 {
-				title += " · " + groups[0].Title
-			}
-			ui.Row().Key("composer-quota-popover-header").
-				Style(style.Width(style.Fill), style.Padding(0, Space4), style.NoShrink(true), style.Align(style.Center), style.Gap(Space2)).
-				Children(func() {
-					ui.Box().Key("composer-quota-popover-icon").
-						Style(style.Width(IconMD), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).
-						Children(func() {
-							renderProviderIconColor(provider, IconMD, ThemeSecondaryText())
-						})
-					ui.Text(title).
-						Style(style.FontSize(uiFont(FontSizeTitle3)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
+		ui.Row().Key("composer-quota-popover-header").
+			Style(style.Width(style.Fill), style.Padding(0, Space4), style.NoShrink(true), style.Align(style.Center), style.Gap(Space2)).
+			Children(func() {
+				ui.Box().Key("composer-quota-popover-icon").
+					Style(style.Width(IconMD), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).
+					Children(func() {
+						renderProviderIconColor(provider, IconMD, ThemeSecondaryText)
+					})
+				ui.Text(func() string {
+					groups := models.Get()
+					title := s.providerDisplayName(provider)
+					if len(groups) == 1 && len(groupQuotaWindowsByProvider(windows.Get())) == 1 {
+						title += " · " + groups[0].Title
+					}
+					return title
+				}).
+					Style(style.FontSize(uiFont(FontSizeTitle3)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
-					if len(groups) == 1 && groups[0].Plan != "" {
-						ui.Text("· "+groups[0].Plan).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
-					}
-					ui.Spacer()
-					if acct.selectable {
-						renderComposerQuotaRouteSeg(acct)
-					}
-					renderComposerQuotaRefreshButton(s, provider, g)
+				ui.Show(func() bool {
+					groups := models.Get()
+					return len(groups) == 1 && groups[0].Plan != ""
+				}, func() {
+					ui.Text(func() string {
+						groups := models.Get()
+						if len(groups) == 1 && groups[0].Plan != "" {
+							return "· " + groups[0].Plan
+						}
+						return ""
+					}).
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 				})
-		})
+				ui.Spacer()
+				type routeSegKey struct {
+					selectable       bool
+					locked           bool
+					currentAccountID string
+					targetThreadID   string
+				}
+				ui.Show(func() bool { return account.Get().selectable }, func() {
+					ui.DynamicOn(func() routeSegKey {
+						acct := account.Get()
+						return routeSegKey{
+							selectable:       acct.selectable,
+							locked:           acct.locked,
+							currentAccountID: acct.currentAccountID,
+							targetThreadID:   acct.targetThreadID,
+						}
+					}, func(routeSegKey) {
+						renderComposerQuotaRouteSeg(account.Peek())
+					})
+				})
+				renderComposerQuotaRefreshButton(s, provider, group())
+			})
 
 		// 预付费余额仅在供应商支持时与额度列表并列。
 		s.loadComposerCreditsForProvider(provider, false)
-		ui.Dynamic(func() {
+		type popoverCreditsSnap struct {
+			credits    ProviderCredits
+			hasCredits bool
+			creditsErr string
+		}
+		creditsMemo := ui.NewMemoFunc(func() popoverCreditsSnap {
 			_ = s.composerQuotaDataSignal().Get()
 			credits, hasCredits := getChatCreditsForProvider(s, provider)
-			creditsErr := getChatCreditsErrForProvider(s, provider)
-			if creditsErr != "" {
-				ui.Row().Key("composer-quota-credits-wrapper").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
-					renderComposerCreditsErrRow("composer-quota-credits-err", creditsErr)
-				})
-			} else if hasCredits {
-				ui.Row().Key("composer-quota-credits-wrapper").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
-					renderComposerCreditsRow("composer-quota-credits", credits)
-				})
+			return popoverCreditsSnap{
+				credits:    credits,
+				hasCredits: hasCredits,
+				creditsErr: getChatCreditsErrForProvider(s, provider),
 			}
+		}, func(a, b popoverCreditsSnap) bool {
+			return a.hasCredits == b.hasCredits &&
+				a.creditsErr == b.creditsErr &&
+				providerCreditsEqual(a.credits, b.credits)
+		})
+		ui.Show(func() bool {
+			st := creditsMemo.Get()
+			return st.creditsErr != "" || st.hasCredits
+		}, func() {
+			ui.Row().Key("composer-quota-credits-wrapper").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
+				ui.Show(func() bool { return creditsMemo.Get().creditsErr != "" }, func() {
+					ui.DynamicOn(func() string { return creditsMemo.Get().creditsErr }, func(errText string) {
+						renderComposerCreditsErrRow("composer-quota-credits-err", errText)
+					})
+				}, func() {
+					ui.DynamicOn(func() ProviderCredits { return creditsMemo.Get().credits }, func(c ProviderCredits) {
+						renderComposerCreditsRow("composer-quota-credits", c)
+					})
+				})
+			})
 		})
 
+		refreshErrMemo := ui.NewMemo(func() string {
+			_ = s.composerQuotaDataSignal().Get()
+			return composerQuotaRefreshErr(s, provider)
+		})
 		ui.Show(func() bool { return len(windows.Get()) > 0 }, func() {
-			ui.Dynamic(func() {
-				_ = s.composerQuotaDataSignal().Get()
-				errText := composerQuotaRefreshErr(s, provider)
-				if errText != "" {
-					// 有旧数据时列表照常展示，但刷新失败要看得见。
+			ui.Show(func() bool { return refreshErrMemo.Get() != "" }, func() {
+				// 有旧数据时列表照常展示，但刷新失败要看得见。
+				ui.DynamicOn(refreshErrMemo.Get, func(errText string) {
 					ui.Row().Key("composer-quota-popover-refresh-error").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
 						renderUsageStatusLine(usageStatusFor(errText, nil, time.Time{}, usagePanelNow()), FontSizeCallout, usageSettingsTarget{s, settingsProvider})
 					})
-				}
+				})
 			})
 			// 额度更新时保留滚动位置与分组展开状态。
 			listView := make(map[string]quotaGroupExpansion)
@@ -3244,7 +3388,6 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 				})
 		}, func() {
 			type quotaPopoverEmptyState struct {
-				group   quotaStripGroup
 				loading bool
 				errText string
 				status  usageStatus
@@ -3260,20 +3403,38 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 					status = usageStatusFor(quotaErr, nil, time.Time{}, usagePanelNow())
 				}
 				return quotaPopoverEmptyState{
-					group:   g,
 					loading: loading,
 					errText: quotaErr,
 					status:  status,
 				}
 			})
-			ui.Dynamic(func() {
+			type emptyKey struct {
+				mode    uint8
+				errText string
+				status  usageStatus
+			}
+			ui.DynamicOn(func() emptyKey {
 				st := emptyState.Get()
 				switch {
 				case st.errText != "":
+					return emptyKey{
+						mode:    1,
+						errText: st.errText,
+						status:  st.status,
+					}
+				case st.loading:
+					return emptyKey{mode: 2}
+				default:
+					return emptyKey{mode: 0}
+				}
+			}, func(k emptyKey) {
+				switch k.mode {
+				case 1:
+					st := emptyState.Peek()
 					ui.Row().Key("composer-quota-popover-error").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
 						renderUsageStatusLine(st.status, FontSizeCallout, usageSettingsTarget{s, settingsProvider})
 					})
-				case st.loading:
+				case 2:
 					ui.Row().Key("composer-quota-popover-loading").
 						Style(style.Width(style.Fill), style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {

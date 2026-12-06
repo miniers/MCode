@@ -2213,9 +2213,12 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 			panel.Style(style.Dynamic(func() style.Attr {
 				return panelMotion
 			}))
-			ui.Dynamic(func() {
+			type slashArgHintState struct {
+				cmd, hint string
+			}
+			hintMemo := ui.NewMemo(func() slashArgHintState {
 				if s == nil {
-					return
+					return slashArgHintState{}
 				}
 				_ = s.composerCompletionSignal().Get()
 				_ = s.composerInputSignal().Get()
@@ -2224,15 +2227,13 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 				s.mu.Unlock()
 				cmd, hint, matched := slashArgHintForDraft(draft)
 				if !matched {
-					cmd = s.composerView.argHintSnapCmd
-					hint = s.composerView.argHintSnapHint
-				} else {
-					s.composerView.argHintSnapCmd = cmd
-					s.composerView.argHintSnapHint = hint
+					return slashArgHintState{cmd: s.composerView.argHintSnapCmd, hint: s.composerView.argHintSnapHint}
 				}
-				if cmd == "" {
-					return
-				}
+				s.composerView.argHintSnapCmd = cmd
+				s.composerView.argHintSnapHint = hint
+				return slashArgHintState{cmd: cmd, hint: hint}
+			})
+			ui.Show(func() bool { return hintMemo.Get().cmd != "" }, func() {
 				ui.Row().Style(style.Attr{}).Children(func() {
 					ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s)).
 						Style(
@@ -2245,18 +2246,21 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 							style.Background(ThemeSurfacePopover()),
 							elevationShadowAttr(ElevPopover),
 						).
-						Label(cmd + " " + hint).
+						Label(func() string {
+							h := hintMemo.Get()
+							return h.cmd + " " + h.hint
+						}).
 						Children(func() {
 							ui.Row().Key("composer-arg-hint-cmd").
 								Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeAccentSubtle())).
 								Children(func() {
-									ui.Text(cmd).
+									ui.Text(func() string { return hintMemo.Get().cmd }).
 										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.Font("monospace"), style.TextColor(ThemeAccent()))
 								})
 							ui.Row().Key("composer-arg-hint-sig").
 								Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeOverlayHover())).
 								Children(func() {
-									ui.Text(hint).
+									ui.Text(func() string { return hintMemo.Get().hint }).
 										Style(style.FontSize(uiFont(TypeFootnote)), style.Font("monospace"), style.TextColor(ThemePrimaryText()))
 								})
 						})

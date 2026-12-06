@@ -1236,15 +1236,18 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 						})
 					})
 					renderProviderBalancePanel(st, id)
-					ui.Dynamic(func() {
+					breakdownMemo := ui.NewMemo(func() string {
 						st.domainSignal(settingsDomainProviders).Get()
 						cur, ok := apiProviderSheetStateFor(st, kind, id)
-						if !ok || cur.credits.BreakdownText == "" {
-							return
+						if !ok {
+							return ""
 						}
+						return cur.credits.BreakdownText
+					})
+					ui.Show(func() bool { return breakdownMemo.Get() != "" }, func() {
 						renderSettingsDivider("div-provider-balance-breakdown")
 						renderSettingRow("row-provider-balance-breakdown", locale.T("setExtBalanceBreakdown"), func() {
-							ui.Text(cur.credits.BreakdownText).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+							ui.Text(breakdownMemo.Get).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 				})
@@ -1255,45 +1258,80 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 
 func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
+	type footerStatusKey struct {
+		kind string // "", "err", "ok", "fail"
+		text string
+	}
+	type footerActionsKey struct {
+		ok      bool
+		busy    bool
+		testing bool
+		confirm bool
+	}
+	ui.DynamicOn(func() footerStatusKey {
 		st.domainSignal(settingsDomainProviders).Get()
 		state, ok := apiProviderSheetStateFor(st, kind, id)
 		if !ok {
-			return
+			return footerStatusKey{}
 		}
+		switch {
+		case state.errText != "":
+			return footerStatusKey{kind: "err", text: state.errText}
+		case state.testErr != "":
+			return footerStatusKey{kind: "err", text: state.testErr}
+		case state.result != nil && state.result.OK:
+			return footerStatusKey{kind: "ok", text: locale.T("setExtLatencyModels", "ms", state.result.Latency.Milliseconds(), "count", len(state.result.Models))}
+		case state.result != nil:
+			msg := state.result.Message
+			if msg == "" {
+				msg = locale.T("setExtConnectFailed")
+			}
+			return footerStatusKey{kind: "fail", text: msg}
+		default:
+			return footerStatusKey{}
+		}
+	}, func(k footerStatusKey) {
 		ui.Column().Key("provider-sheet-status").
 			Children(func() {
-				switch {
-				case state.errText != "":
-					ui.Text(state.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
-				case state.testErr != "":
-					ui.Text(state.testErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
-				case state.result != nil && state.result.OK:
+				switch k.kind {
+				case "err", "fail":
+					ui.Text(k.text).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
+				case "ok":
 					ui.Row().Key("provider-sheet-status-ok").
 						Style(style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
-							ui.Text(locale.T("setExtLatencyModels", "ms", state.result.Latency.Milliseconds(), "count", len(state.result.Models))).
+							ui.Text(k.text).
 								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 						})
-				case state.result != nil:
-					msg := state.result.Message
-					if msg == "" {
-						msg = locale.T("setExtConnectFailed")
-					}
-					ui.Text(msg).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				}
 			})
+	})
+	ui.DynamicOn(func() footerActionsKey {
+		st.domainSignal(settingsDomainProviders).Get()
+		state, ok := apiProviderSheetStateFor(st, kind, id)
+		if !ok {
+			return footerActionsKey{}
+		}
+		return footerActionsKey{ok: true, busy: state.busy, testing: state.testing, confirm: state.confirm}
+	}, func(k footerActionsKey) {
+		if !k.ok {
+			return
+		}
+		state, ok := apiProviderSheetStateFor(st, kind, id)
+		if !ok {
+			return
+		}
 		ui.Row().Key("provider-sheet-actions").
 			Style(style.Grow(1), style.Align(style.Center), style.Gap(Space4)).
 			Children(func() {
 				if kind == "custom" {
 					label := locale.T("commonDelete")
-					if state.confirm {
+					if k.confirm {
 						label = locale.T("setExtConfirmDelete")
 					}
-					providerSheetButtonWithColor("provider-sheet-delete", label, state.busy, ThemeDanger(), func() {
-						if state.confirm {
+					providerSheetButtonWithColor("provider-sheet-delete", label, k.busy, ThemeDanger(), func() {
+						if k.confirm {
 							deleteCustomEndpoint(st, id)
 							return
 						}
@@ -1304,7 +1342,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 					})
 				}
 				ui.Box().Key("provider-sheet-footer-spacer").Style(style.Grow(1))
-				providerSheetButton("provider-sheet-cancel", locale.T("commonCancel"), state.busy, func() {
+				providerSheetButton("provider-sheet-cancel", locale.T("commonCancel"), k.busy, func() {
 					st.mu.Lock()
 					if kind == "custom" {
 						closeCustomEndpointForm(st)
@@ -1318,16 +1356,16 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 				})
 				if kind == "custom" {
 					label := locale.T("setExtTestConnection")
-					if state.testing {
+					if k.testing {
 						label = locale.T("setExtTesting")
 					}
-					providerSheetButton("provider-sheet-test", label, state.busy, func() { testCustomEndpoint(st) })
+					providerSheetButton("provider-sheet-test", label, k.busy, func() { testCustomEndpoint(st) })
 				}
 				label := locale.T("commonSave")
-				if state.busy && !state.testing {
+				if k.busy && !k.testing {
 					label = locale.T("setExtSaving")
 				}
-				providerSheetPrimaryButton("provider-sheet-save", label, state.busy, func() {
+				providerSheetPrimaryButton("provider-sheet-save", label, k.busy, func() {
 					if kind == "custom" {
 						saveCustomEndpoint(st)
 					} else {
@@ -1380,8 +1418,36 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates func() []provid
 	if cliCandidates == nil {
 		cliCandidates = func() []providerListEntry { return nil }
 	}
-	ui.Dynamic(func() {
+	type addBodyKey struct {
+		kind           int
+		customMode     bool
+		selected       string
+		availableCount int
+		errText        string
+		cliCount       int
+	}
+	ui.DynamicOn(func() addBodyKey {
 		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		kind := st.presets.addType
+		selected := st.presets.addPresetID
+		presets := append([]ProviderSetting(nil), st.presets.items...)
+		available := providerAddAvailablePresets(presets)
+		customMode := kind == 2 || (kind == 1 && len(available) == 0)
+		errText := st.endpoints.editErr
+		if kind == 1 && !customMode {
+			errText = st.presets.saveErr
+		}
+		st.mu.Unlock()
+		return addBodyKey{
+			kind:           kind,
+			customMode:     customMode,
+			selected:       selected,
+			availableCount: len(available),
+			errText:        errText,
+			cliCount:       len(cliCandidates()),
+		}
+	}, func(addBodyKey) {
 		renderProviderAddForm(st, cliCandidates)
 	})
 }
@@ -1548,29 +1614,50 @@ func renderProviderAddForm(st *SettingsState, cliCandidates func() []providerLis
 
 func renderProviderAddSheetFooter(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
+	type addFooterKey struct {
+		kind     int
+		isCustom bool
+		chosenID string
+	}
+	ui.DynamicOn(func() addFooterKey {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		kind := st.presets.addType
 		chosen, _ := providerAddSelectedPreset(providerAddAvailablePresets(st.presets.items), st.presets.addPresetID)
-		endpointBusy, presetBusy := st.endpoints.saving, st.presets.saving
 		st.mu.Unlock()
-
-		if kind == 0 {
+		chosenID := ""
+		if chosen != nil {
+			chosenID = chosen.ID
+		}
+		return addFooterKey{kind: kind, isCustom: kind == 2 || chosen == nil, chosenID: chosenID}
+	}, func(k addFooterKey) {
+		if k.kind == 0 {
 			return
 		}
 		ui.Box().Key("provider-add-footer-spacer").Style(style.Grow(1))
-		if kind == 2 || chosen == nil {
-			providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), endpointBusy, func() { saveCustomEndpoint(st) })
+		if k.isCustom {
+			providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), func() bool {
+				st.domainSignal(settingsDomainProviders).Get()
+				st.mu.Lock()
+				defer st.mu.Unlock()
+				return st.endpoints.saving
+			}, func() { saveCustomEndpoint(st) })
+			return
+		}
+		st.mu.Lock()
+		chosen, _ := providerAddSelectedPreset(providerAddAvailablePresets(st.presets.items), st.presets.addPresetID)
+		st.mu.Unlock()
+		if chosen == nil {
 			return
 		}
 		p := *chosen
 		p.Enabled = true
 		providerSheetPrimaryButton("provider-add-preset-save", locale.T("commonAdd"), func() bool {
+			st.domainSignal(settingsDomainProviders).Get()
 			st.domainSignal(settingsDomainSave).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
-			return presetBusy || strings.TrimSpace(st.presets.apiKeyDraft) == ""
+			return st.presets.saving || strings.TrimSpace(st.presets.apiKeyDraft) == ""
 		}, func() { savePresetProvider(st, p) })
 	})
 }

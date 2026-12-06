@@ -1,6 +1,8 @@
 package mcodeui
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -88,10 +90,16 @@ var pageSourceControl = settingsPage{
 					Aliases:  []string{"模型", "model", "utility", "会话标题", "提交"},
 					Control: resettableCustomControl{
 						renderFn: func(st *SettingsState, s setting) {
-							ui.Dynamic(func() {
+							pickerKey := ui.NewMemo(func() string {
 								st.domainSignal(settingsDomainPage).Get()
 								st.domainSignal(settingsDomainCfg).Get()
 								st.domainSignal(settingsDomainProviders).Get()
+								catalog := settingsModelPickerCatalog(st)
+								sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)
+								sel = resolveModelPickerSelection(catalog.Providers, sel, func() { st.publish(settingsDomainPage) })
+								return fmt.Sprintf("%s|%s|%s|%t|%d", sel.Provider, sel.Model, sel.Effort, sel.Fast, len(catalog.Providers))
+							})
+							ui.DynamicOn(pickerKey.Get, func(_ string) {
 								catalog := settingsModelPickerCatalog(st)
 								providers := catalog.Providers
 								sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)

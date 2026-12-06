@@ -574,14 +574,27 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 				h.back(ps)
 			}
 		})
-		ui.Dynamic(func() {
+		type historyViewModeKey struct {
+			kind      string
+			blamePath string
+			sha       string
+		}
+		ui.DynamicOn(func() historyViewModeKey {
 			vk := viewKeySig.Get()
 			if vk.mode == "blame" {
-				renderGitHistoryBlamePane(s, threadID, ps, h, vk.blamePath)
-				return
+				return historyViewModeKey{kind: "blame", blamePath: vk.blamePath}
 			}
 			if vk.narrow {
-				renderGitHistoryNarrowCommitPane(s, ps, h, client, vk.sha)
+				return historyViewModeKey{kind: "narrow", sha: vk.sha}
+			}
+			return historyViewModeKey{kind: "list"}
+		}, func(mk historyViewModeKey) {
+			if mk.kind == "blame" {
+				renderGitHistoryBlamePane(s, threadID, ps, h, mk.blamePath)
+				return
+			}
+			if mk.kind == "narrow" {
+				renderGitHistoryNarrowCommitPane(s, ps, h, client, mk.sha)
 				return
 			}
 			renderGitHistoryFilters(ps, h)
@@ -822,8 +835,8 @@ func renderGitHistoryFilters(ps *gitPaneState, h *gitHistoryState) {
 			ui.Spacer().Style(style.Grow(1), style.MinWidth(0))
 		})
 		renderGitHistoryScopeDropdown(ps, h, allSig.Peek())
-		ui.Dynamic(func() {
-			renderGitHistoryFileChip(ps, h, pathSig.Get())
+		ui.DynamicOn(pathSig.Get, func(p string) {
+			renderGitHistoryFileChip(ps, h, p)
 		})
 		ui.Show(writeIndicatorSig.Get, func() {
 			LoadingIndicator("git-history-writing", "", IconSM)
@@ -937,19 +950,29 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 	})
 
 	ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
-		ui.Dynamic(func() {
+		ui.DynamicOn(func() string {
 			rev.Get()
 			h.mu.Lock()
 			loading, indicator, query := h.loading, h.showLoading, h.opts.Query
 			h.mu.Unlock()
 			if indicator {
-				LoadingIndicator("git-history-loading", "", IconSM)
-			} else if !loading {
-				label := locale.T("gitNoCommits")
+				return "loading"
+			}
+			if !loading {
 				if query != "" {
-					label = locale.T("gitNoMatchingCommits")
+					return "empty_query"
 				}
-				renderGitPaneEmpty(label, IconGitBranch())
+				return "empty"
+			}
+			return ""
+		}, func(state string) {
+			switch state {
+			case "loading":
+				LoadingIndicator("git-history-loading", "", IconSM)
+			case "empty":
+				renderGitPaneEmpty(locale.T("gitNoCommits"), IconGitBranch())
+			case "empty_query":
+				renderGitPaneEmpty(locale.T("gitNoMatchingCommits"), IconGitBranch())
 			}
 		})
 	}, func() {
@@ -1046,30 +1069,20 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 			diffLen:       len(files),
 		}
 	}
-	var (
-		snapSig     *ui.Signal[gitHistoryDetailSnap]
-		expandedSig *ui.Signal[bool]
-		copiedSig   *ui.Signal[bool]
-	)
+	expanded, copied, snap := readDetail()
+	snapSig := ui.NewSignal(snap)
+	expandedSig := ui.NewSignal(expanded)
+	copiedSig := ui.NewSignal(copied)
 	if s != nil {
-		snapSig = ui.NewSignal(gitHistoryDetailSnap{})
-		expandedSig = ui.NewSignal(false)
-		copiedSig = ui.NewSignal(false)
 		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) {
 			expanded, copied, snap := readDetail()
 			expandedSig.Set(expanded)
 			copiedSig.Set(copied)
 			snapSig.Set(snap)
 		})
-	} else {
-		expanded, copied, snap := readDetail()
-		expandedSig = ui.NewSignal(expanded)
-		copiedSig = ui.NewSignal(copied)
-		snapSig = ui.NewSignal(snap)
 	}
 
-	ui.Dynamic(func() {
-		snap := snapSig.Get()
+	ui.DynamicOn(snapSig.Get, func(snap gitHistoryDetailSnap) {
 		h.mu.Lock()
 		detail, files := h.detail, h.diff
 		h.mu.Unlock()
@@ -1135,14 +1148,10 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 						_, lineHeight := cachedMeasureTextWith(c, 0, ui.Span{Text: "字", Style: style.FontSize(uiFont(TypeFootnote))})
 						return expandedSig.Get() || strings.Count(body, "\n") >= 6 || (w > 0 && fullHeight > lineHeight*6+Hairline)
 					}, func() {
-						label := func() string {
-							if expandedSig.Get() {
-								return locale.T("gitCollapse")
-							}
-							return locale.T("gitExpand")
-						}
-						ui.Dynamic(func() {
-							Button(ButtonOpts{Key: "git-history-body-expand", Text: label(), Variant: ButtonGhost, OnClick: func() { h.mu.Lock(); h.bodyExpanded = !h.bodyExpanded; h.mu.Unlock(); gitHistoryInvalidate(ps) }})
+						ui.Show(expandedSig, func() {
+							Button(ButtonOpts{Key: "git-history-body-expand", Text: locale.T("gitCollapse"), Variant: ButtonGhost, OnClick: func() { h.mu.Lock(); h.bodyExpanded = !h.bodyExpanded; h.mu.Unlock(); gitHistoryInvalidate(ps) }})
+						}, func() {
+							Button(ButtonOpts{Key: "git-history-body-expand", Text: locale.T("gitExpand"), Variant: ButtonGhost, OnClick: func() { h.mu.Lock(); h.bodyExpanded = !h.bodyExpanded; h.mu.Unlock(); gitHistoryInvalidate(ps) }})
 						})
 					})
 				}
@@ -1422,9 +1431,11 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 		}
 	})
 
-	ui.Dynamic(func() {
-		kind := kindSig.Get()
-		sha := shaSig.Get()
+	type historyDialogKey struct{ kind, sha string }
+	ui.DynamicOn(func() historyDialogKey {
+		return historyDialogKey{kind: kindSig.Get(), sha: shaSig.Get()}
+	}, func(dk historyDialogKey) {
+		kind, sha := dk.kind, dk.sha
 		if kind == "" {
 			RenderConfirmDialog(ConfirmDialog{Key: "git-history-dialog"})
 			return
@@ -1526,8 +1537,8 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 					}
 					return tip
 				})
-				ui.Dynamic(func() {
-					Button(ButtonOpts{Key: "git-history-dialog-confirm", Text: locale.T("gitCreate"), Variant: ButtonPrimary, Disabled: confirmDisabled, Tooltip: confirmTipMemo.Get(), OnClick: func() {
+				ui.DynamicOn(confirmTipMemo.Get, func(tip string) {
+					Button(ButtonOpts{Key: "git-history-dialog-confirm", Text: locale.T("gitCreate"), Variant: ButtonPrimary, Disabled: confirmDisabled, Tooltip: tip, OnClick: func() {
 						curName := strings.TrimSpace(h.dialogNameSig.Peek())
 						kind := kindSig.Peek()
 						sha := shaSig.Peek()

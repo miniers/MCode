@@ -986,20 +986,16 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 
 	btn.Children(func() {
 		// 头像容器（约 14pt，未结束保留人设色，已结束退成中性灰）
-		ui.Dynamic(func() {
-			settled := settledMemo.Get()
-			fg := persona.Color
-			bg := persona.Color.Alpha(0.16)
-			border := persona.Color.Alpha(0.32)
-			if settled {
-				secondary := ThemeSecondaryText()
-				fg = secondary.Alpha(0.7)
-				bg = secondary.Alpha(0.10)
-				border = secondary.Alpha(0.25)
-			}
+		ui.Show(settledMemo, func() {
+			secondary := ThemeSecondaryText()
 			Avatar(AvatarProps{
 				Key: btnKey + "-glyph", Name: name, Icon: icon, Size: avatarSize, FontSize: avatarSize * 0.48,
-				Foreground: fg, Background: bg, Border: border, Gradient: !settled,
+				Foreground: secondary.Alpha(0.7), Background: secondary.Alpha(0.10), Border: secondary.Alpha(0.25), Gradient: false,
+			})
+		}, func() {
+			Avatar(AvatarProps{
+				Key: btnKey + "-glyph", Name: name, Icon: icon, Size: avatarSize, FontSize: avatarSize * 0.48,
+				Foreground: persona.Color, Background: persona.Color.Alpha(0.16), Border: persona.Color.Alpha(0.32), Gradient: true,
 			})
 		})
 

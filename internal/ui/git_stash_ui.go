@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -361,63 +362,86 @@ func renderGitStashDialog(f *gitStashDialog) {
 
 				ui.Row().Key("modal-git-stash-create").Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 					TextField(TextFieldProps{Key: "modal-git-stash-message", Value: msgSig, Label: locale.T("gitStashMessage"), Placeholder: locale.T("gitStashMessage"), FillWidth: true})
-					ui.Dynamic(func() {
+					pushTipMemo := ui.NewMemo(func() string {
 						gitPaneAreaSignal(f.s, "stash").Get()
 						f.mu.Lock()
 						busy := f.busy
 						f.mu.Unlock()
 						_, supported := f.s.client.(gitStashPushClient)
 						running := f.s.isThreadRunning(f.threadID)
-						tip := ""
 						if !supported {
-							tip = locale.T("gitStashPushUnsupported")
-						} else if running {
-							tip = locale.T("gitAgentBusy")
-						} else if busy != "" {
-							tip = locale.T("gitOpInProgress")
+							return locale.T("gitStashPushUnsupported")
 						}
+						if running {
+							return locale.T("gitAgentBusy")
+						}
+						if busy != "" {
+							return locale.T("gitOpInProgress")
+						}
+						return ""
+					})
+					ui.DynamicOn(pushTipMemo.Get, func(tip string) {
 						Button(ButtonOpts{
-							Key:      "modal-git-stash-push",
-							Text:     locale.T("gitStash"),
-							Variant:  ButtonPrimary,
-							Disabled: func() bool { return !supported || running || busy != "" },
-							Tooltip:  tip,
-							OnClick:  f.pushStash,
+							Key:     "modal-git-stash-push",
+							Text:    locale.T("gitStash"),
+							Variant: ButtonPrimary,
+							Disabled: func() bool {
+								gitPaneAreaSignal(f.s, "stash").Get()
+								f.mu.Lock()
+								busy := f.busy
+								f.mu.Unlock()
+								_, supported := f.s.client.(gitStashPushClient)
+								return !supported || f.s.isThreadRunning(f.threadID) || busy != ""
+							},
+							Tooltip: tip,
+							OnClick: f.pushStash,
 						})
 					})
 				})
 
-				ui.Dynamic(func() {
+				stashModeMemo := ui.NewMemo(func() string {
 					gitPaneAreaSignal(f.s, "stash").Get()
 					f.mu.Lock()
 					loading := f.loading
-					errText := f.err
-					busy := f.busy
-					confirmAt := f.confirmAt
-					entries := append([]git.StashEntry(nil), f.entries...)
+					empty := len(f.entries) == 0
 					f.mu.Unlock()
-					switch {
-					case loading:
+					if loading {
+						return "loading"
+					}
+					if empty {
+						return "empty"
+					}
+					return "list"
+				})
+				ui.DynamicOn(stashModeMemo.Get, func(mode string) {
+					switch mode {
+					case "loading":
 						ui.Row().Key("modal-git-stash-loading").
 							Style(style.Gap(Space2), style.Align(style.Center)).
 							Children(func() {
 								LoadingIndicator(nil, locale.T("gitStashLoading"), IconSM)
 							})
-					case len(entries) == 0:
+					case "empty":
 						ui.Text(locale.T("gitStashEmpty")).
 							Style(style.Dynamic(func() style.Attr {
 								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 							}))
-					default:
-						renderGitStashList(f, entries, busy, confirmAt)
+					case "list":
+						renderGitStashList(f)
 					}
-
-					if errText != "" {
-						ui.Text(errText).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(3))
-							}))
-					}
+				})
+				errMemo := ui.NewMemo(func() string {
+					gitPaneAreaSignal(f.s, "stash").Get()
+					f.mu.Lock()
+					errText := f.err
+					f.mu.Unlock()
+					return errText
+				})
+				ui.Show(func() bool { return errMemo.Get() != "" }, func() {
+					ui.Text(errMemo).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(3))
+						}))
 				})
 
 				ui.Row().Key("modal-git-stash-actions").
@@ -453,26 +477,52 @@ func renderGitStashDialog(f *gitStashDialog) {
 }
 
 // renderGitStashList 渲染贮藏条目列表：消息在上，序号、分支与相对时间在下，右侧是操作按钮。
-func renderGitStashList(f *gitStashDialog, entries []git.StashEntry, busy string, confirmAt int) {
+func renderGitStashList(f *gitStashDialog) {
+	entriesMemo := ui.NewMemoFunc(func() []git.StashEntry {
+		gitPaneAreaSignal(f.s, "stash").Get()
+		f.mu.Lock()
+		entries := append([]git.StashEntry(nil), f.entries...)
+		f.mu.Unlock()
+		return entries
+	}, slices.Equal)
 	ui.ScrollView().Key("modal-git-stash-scroll").
 		Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 		Children(func() {
 			ui.Column().Key("modal-git-stash-list").
 				Style(style.Width(style.Fill), style.Gap(Space2)).
 				Children(func() {
-					for _, entry := range entries {
-						renderGitStashRow(f, entry, busy, confirmAt == entry.Index)
-					}
+					ui.For(entriesMemo, func(entry git.StashEntry) string {
+						if entry.Ref != "" {
+							return entry.Ref
+						}
+						return fmt.Sprintf("stash@{%d}", entry.Index)
+					}, func(entry git.StashEntry) {
+						renderGitStashRow(f, entry)
+					})
 				})
 		})
 }
 
 // renderGitStashRow 渲染一条贮藏记录；待确认删除的那一行把按钮换成「确认删除 / 取消」。
-func renderGitStashRow(f *gitStashDialog, entry git.StashEntry, busy string, confirming bool) {
+func renderGitStashRow(f *gitStashDialog, entry git.StashEntry) {
 	key := fmt.Sprintf("modal-git-stash-row-%d", entry.Index)
 	title := strings.TrimSpace(entry.Message)
 	if title == "" {
 		title = entry.Ref
+	}
+	isBusy := func() bool {
+		gitPaneAreaSignal(f.s, "stash").Get()
+		f.mu.Lock()
+		b := f.busy != ""
+		f.mu.Unlock()
+		return b
+	}
+	isConfirming := func() bool {
+		gitPaneAreaSignal(f.s, "stash").Get()
+		f.mu.Lock()
+		ok := f.confirmAt == entry.Index
+		f.mu.Unlock()
+		return ok
 	}
 
 	ui.Row().Key(key).
@@ -497,13 +547,12 @@ func renderGitStashRow(f *gitStashDialog, entry git.StashEntry, busy string, con
 						}))
 				})
 
-			disabled := busy != ""
-			if confirming {
+			ui.Show(isConfirming, func() {
 				Button(ButtonOpts{
 					Key:      key + "-confirm",
 					Text:     locale.T("gitConfirmDelete"),
 					Variant:  ButtonDanger,
-					Disabled: func() bool { return disabled },
+					Disabled: isBusy,
 					OnClick: func() {
 						f.dropStash(entry.Index)
 					},
@@ -512,47 +561,49 @@ func renderGitStashRow(f *gitStashDialog, entry git.StashEntry, busy string, con
 					Key:      key + "-cancel",
 					Text:     locale.T("commonCancel"),
 					Variant:  ButtonSecondary,
-					Disabled: func() bool { return disabled },
+					Disabled: isBusy,
 					OnClick: func() {
 						f.cancelDropStash()
 					},
 				})
-				return
-			}
-
-			running := f.s.isThreadRunning(f.threadID)
-			tip := ""
-			if running {
-				tip = locale.T("gitAgentBusy")
-			}
-			Button(ButtonOpts{
-				Key:      key + "-apply",
-				Text:     locale.T("gitStashApply"),
-				Variant:  ButtonSecondary,
-				Disabled: func() bool { return disabled || running },
-				Tooltip:  tip,
-				OnClick: func() {
-					f.applyStash(entry.Index)
-				},
-			})
-			Button(ButtonOpts{
-				Key:      key + "-pop",
-				Text:     locale.T("gitStashPop"),
-				Variant:  ButtonSecondary,
-				Disabled: func() bool { return disabled || running },
-				Tooltip:  tip,
-				OnClick: func() {
-					f.popStash(entry.Index)
-				},
-			})
-			Button(ButtonOpts{
-				Key:      key + "-drop",
-				Text:     locale.T("commonDelete"),
-				Variant:  ButtonDanger,
-				Disabled: func() bool { return disabled },
-				OnClick: func() {
-					f.confirmDropStash(entry.Index)
-				},
+			}, func() {
+				tipMemo := ui.NewMemo(func() string {
+					if f.s.isThreadRunning(f.threadID) {
+						return locale.T("gitAgentBusy")
+					}
+					return ""
+				})
+				ui.DynamicOn(tipMemo.Get, func(tip string) {
+					Button(ButtonOpts{
+						Key:      key + "-apply",
+						Text:     locale.T("gitStashApply"),
+						Variant:  ButtonSecondary,
+						Disabled: func() bool { return isBusy() || f.s.isThreadRunning(f.threadID) },
+						Tooltip:  tip,
+						OnClick: func() {
+							f.applyStash(entry.Index)
+						},
+					})
+					Button(ButtonOpts{
+						Key:      key + "-pop",
+						Text:     locale.T("gitStashPop"),
+						Variant:  ButtonSecondary,
+						Disabled: func() bool { return isBusy() || f.s.isThreadRunning(f.threadID) },
+						Tooltip:  tip,
+						OnClick: func() {
+							f.popStash(entry.Index)
+						},
+					})
+				})
+				Button(ButtonOpts{
+					Key:      key + "-drop",
+					Text:     locale.T("commonDelete"),
+					Variant:  ButtonDanger,
+					Disabled: isBusy,
+					OnClick: func() {
+						f.confirmDropStash(entry.Index)
+					},
+				})
 			})
 		})
 }

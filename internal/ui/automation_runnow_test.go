@@ -52,7 +52,7 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 	releaseRun := sync.OnceFunc(func() { close(client.release) })
 	t.Cleanup(releaseRun)
 	oldWindow := tt
-	waitFor(t, tt, func() bool { return hasText(tt, "a") })
+	waitFor(t, tt, func() bool { _, ok := tt.Find("a"); return ok })
 	if err := tt.Click("a"); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 		s.applyWorkspaceUpdates()
 		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: "p2"})
 	}, 1320, 860)
-	waitFor(t, tt, func() bool { return hasText(tt, "b") })
+	waitFor(t, tt, func() bool { _, ok := tt.Find("b"); return ok })
 	if err := tt.Click("b"); err != nil {
 		t.Fatal(err)
 	}

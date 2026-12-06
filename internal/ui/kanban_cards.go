@@ -795,93 +795,118 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 						s.invalidateKanban()
 					}, func() {
 						popoverCard(ui.Column().Key("kanban-task-more-menu-" + task.ID)).Style(style.Padding(Space2)).Children(func() {
-							ui.Dynamic(func() {
+							// 移动选项菜单展开
+							ui.Show(func() bool {
 								kanbanStateSignal(s).Get()
 								kanbanMu.Lock()
-								moveTaskID, rescueTaskID := ks.moveMenuTaskID, ks.rescueMenuTaskID
+								moveTaskID := ks.moveMenuTaskID
 								kanbanMu.Unlock()
-								curBusy := kanbanTaskBusy(ks, task.ID)
-								curActions := kanbanActions(task, curBusy)
-								// 移动选项菜单展开
-								if moveTaskID == task.ID {
-									ui.Row().Key("kanban-task-move-options-"+task.ID).
-										Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
-										Children(func() {
-											for _, opt := range curActions.menu {
-												optVal := opt
-												Button(ButtonOpts{
-													Text:    optVal.label,
-													Label:   optVal.key,
-													Size:    ControlXS,
-													Variant: ButtonSecondary,
-													OnClick: func() {
-														kanbanMu.Lock()
-														ks.moveMenuTaskID = ""
-														kanbanMu.Unlock()
-														s.performKanbanTarget(task, optVal.status)
-													},
-												})
-											}
-										})
-								}
+								return moveTaskID == task.ID
+							}, func() {
+								curActions := kanbanActions(task, kanbanTaskBusy(ks, task.ID))
+								ui.Row().Key("kanban-task-move-options-"+task.ID).
+									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
+									Children(func() {
+										for _, opt := range curActions.menu {
+											optVal := opt
+											Button(ButtonOpts{
+												Text:    optVal.label,
+												Label:   optVal.key,
+												Size:    ControlXS,
+												Variant: ButtonSecondary,
+												OnClick: func() {
+													kanbanMu.Lock()
+													ks.moveMenuTaskID = ""
+													kanbanMu.Unlock()
+													s.performKanbanTarget(task, optVal.status)
+												},
+											})
+										}
+									})
+							})
 
-								// 救援菜单展开：打开会话、提醒 Agent、中断并重置、删除
-								if rescueTaskID == task.ID && !curBusy {
-									rescuable := task.Status == "in_progress" || len(task.AttentionFlags) > 0
-									ui.Row().Key("kanban-task-rescue-options-"+task.ID).
-										Label("kanban-task-rescue-options-"+task.ID).
-										Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
-										Children(func() {
-											if (task.Status == "done" || task.Column == "done") && curActions.targets["todo"] != "" {
-												Button(ButtonOpts{
-													Text: locale.T("swmKanbanReopen"), Label: "kanban-task-" + task.ID + "-reopen", Size: ControlXS, Variant: ButtonSecondary,
-													OnClick: func() { s.performKanbanTarget(task, "todo") },
-												})
-											}
-											if len(curActions.menu) > 0 && task.Status != "done" && !(task.Status == "cancelled" && task.Column == "done") {
-												Button(ButtonOpts{
-													Text: locale.T("swmKanbanMove"), Label: "kanban-task-" + task.ID + "-move", Size: ControlXS, Variant: ButtonSecondary,
-													OnClick: func() {
-														kanbanMu.Lock()
-														ks.rescueMenuTaskID = ""
-														ks.moveMenuTaskID = task.ID
-														kanbanMu.Unlock()
-														s.invalidateKanban()
-													},
-												})
-											}
+							// 救援菜单展开：打开会话、提醒 Agent、中断并重置、删除
+							ui.Show(func() bool {
+								kanbanStateSignal(s).Get()
+								kanbanMu.Lock()
+								rescueTaskID := ks.rescueMenuTaskID
+								kanbanMu.Unlock()
+								return rescueTaskID == task.ID && !kanbanTaskBusy(ks, task.ID)
+							}, func() {
+								curActions := kanbanActions(task, false)
+								rescuable := task.Status == "in_progress" || len(task.AttentionFlags) > 0
+								ui.Row().Key("kanban-task-rescue-options-"+task.ID).
+									Label("kanban-task-rescue-options-"+task.ID).
+									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
+									Children(func() {
+										if (task.Status == "done" || task.Column == "done") && curActions.targets["todo"] != "" {
+											Button(ButtonOpts{
+												Text: locale.T("swmKanbanReopen"), Label: "kanban-task-" + task.ID + "-reopen", Size: ControlXS, Variant: ButtonSecondary,
+												OnClick: func() { s.performKanbanTarget(task, "todo") },
+											})
+										}
+										if len(curActions.menu) > 0 && task.Status != "done" && !(task.Status == "cancelled" && task.Column == "done") {
+											Button(ButtonOpts{
+												Text: locale.T("swmKanbanMove"), Label: "kanban-task-" + task.ID + "-move", Size: ControlXS, Variant: ButtonSecondary,
+												OnClick: func() {
+													kanbanMu.Lock()
+													ks.rescueMenuTaskID = ""
+													ks.moveMenuTaskID = task.ID
+													kanbanMu.Unlock()
+													s.invalidateKanban()
+												},
+											})
+										}
 
-											if task.ThreadID != "" {
-												Button(ButtonOpts{
-													Text:    locale.T("swmOpenThread"),
-													Label:   "kanban-task-rescue-open-" + task.ID,
-													Size:    ControlXS,
-													Variant: ButtonSecondary,
-													OnClick: func() {
-														kanbanMu.Lock()
-														ks.rescueMenuTaskID = ""
-														kanbanMu.Unlock()
-														s.closeWorkspace()
-														s.loadThreads(task.ProjectID, false)
-														s.revealThread(task.ThreadID)
-													},
-												})
-											}
+										if task.ThreadID != "" {
+											Button(ButtonOpts{
+												Text:    locale.T("swmOpenThread"),
+												Label:   "kanban-task-rescue-open-" + task.ID,
+												Size:    ControlXS,
+												Variant: ButtonSecondary,
+												OnClick: func() {
+													kanbanMu.Lock()
+													ks.rescueMenuTaskID = ""
+													kanbanMu.Unlock()
+													s.closeWorkspace()
+													s.loadThreads(task.ProjectID, false)
+													s.revealThread(task.ThreadID)
+												},
+											})
+										}
 
-											if rescuable {
-												Button(ButtonOpts{
-													Text:    locale.T("swmKanbanNudgeAgent"),
-													Label:   "kanban-task-rescue-nudge-" + task.ID,
-													Size:    ControlXS,
-													Variant: ButtonSecondary,
-													OnClick: func() {
-														s.nudgeTaskAgent(task)
-													},
-												})
+										if rescuable {
+											Button(ButtonOpts{
+												Text:    locale.T("swmKanbanNudgeAgent"),
+												Label:   "kanban-task-rescue-nudge-" + task.ID,
+												Size:    ControlXS,
+												Variant: ButtonSecondary,
+												OnClick: func() {
+													s.nudgeTaskAgent(task)
+												},
+											})
 
+											Button(ButtonOpts{
+												Text:    locale.T("swmKanbanInterruptReset"),
+												Label:   "kanban-task-rescue-interrupt-" + task.ID,
+												Size:    ControlXS,
+												Variant: ButtonSecondary,
+												OnClick: func() {
+													kanbanMu.Lock()
+													ks.rescueMenuTaskID = ""
+													ks.moveMenuTaskID = ""
+													ks.deleteTaskID = ""
+													ks.interruptTaskID = task.ID
+													ks.interruptTarget = "todo"
+													kanbanMu.Unlock()
+													s.invalidateKanban()
+												},
+											})
+
+											if kanban.CanTransition(kanban.TaskStatus(task.Status), kanban.TaskStatusDone) && task.Status != "done" {
 												Button(ButtonOpts{
-													Text:    locale.T("swmKanbanInterruptReset"),
-													Label:   "kanban-task-rescue-interrupt-" + task.ID,
+													Text:    locale.T("swmKanbanInterruptComplete"),
+													Label:   "kanban-task-rescue-complete-" + task.ID,
 													Size:    ControlXS,
 													Variant: ButtonSecondary,
 													OnClick: func() {
@@ -890,50 +915,31 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 														ks.moveMenuTaskID = ""
 														ks.deleteTaskID = ""
 														ks.interruptTaskID = task.ID
-														ks.interruptTarget = "todo"
+														ks.interruptTarget = "done"
 														kanbanMu.Unlock()
 														s.invalidateKanban()
 													},
 												})
-
-												if kanban.CanTransition(kanban.TaskStatus(task.Status), kanban.TaskStatusDone) && task.Status != "done" {
-													Button(ButtonOpts{
-														Text:    locale.T("swmKanbanInterruptComplete"),
-														Label:   "kanban-task-rescue-complete-" + task.ID,
-														Size:    ControlXS,
-														Variant: ButtonSecondary,
-														OnClick: func() {
-															kanbanMu.Lock()
-															ks.rescueMenuTaskID = ""
-															ks.moveMenuTaskID = ""
-															ks.deleteTaskID = ""
-															ks.interruptTaskID = task.ID
-															ks.interruptTarget = "done"
-															kanbanMu.Unlock()
-															s.invalidateKanban()
-														},
-													})
-												}
 											}
+										}
 
-											Button(ButtonOpts{
-												Text:    locale.T("commonDelete"),
-												Label:   "kanban-task-rescue-delete-" + task.ID,
-												Size:    ControlXS,
-												Variant: ButtonDanger,
-												OnClick: func() {
-													kanbanMu.Lock()
-													ks.rescueMenuTaskID = ""
-													ks.moveMenuTaskID = ""
-													ks.interruptTaskID = ""
-													ks.interruptTarget = ""
-													ks.deleteTaskID = task.ID
-													kanbanMu.Unlock()
-													s.invalidateKanban()
-												},
-											})
+										Button(ButtonOpts{
+											Text:    locale.T("commonDelete"),
+											Label:   "kanban-task-rescue-delete-" + task.ID,
+											Size:    ControlXS,
+											Variant: ButtonDanger,
+											OnClick: func() {
+												kanbanMu.Lock()
+												ks.rescueMenuTaskID = ""
+												ks.moveMenuTaskID = ""
+												ks.interruptTaskID = ""
+												ks.interruptTarget = ""
+												ks.deleteTaskID = task.ID
+												kanbanMu.Unlock()
+												s.invalidateKanban()
+											},
 										})
-								}
+									})
 							})
 						})
 					})

@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -169,38 +170,56 @@ func renderOpenInSheetFooter(st *SettingsState) {
 func renderPageOpenIn(st *SettingsState) {
 	st.bindUI(ui.Current())
 	ps := getOpenInPageState(st)
+	appsMemo := ui.NewMemoFunc(func() []config.OpenInAppConfig {
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
+		return st.openInAppsDraft()
+	}, nil)
+
+	type openInRowItem struct {
+		app       config.OpenInAppConfig
+		idx       int
+		isDefault bool
+		apps      []config.OpenInAppConfig
+	}
+	rowsMemo := ui.NewMemoFunc(func() []openInRowItem {
+		apps := appsMemo.Get()
+		defaultIdx := -1
+		for i := range apps {
+			if apps[i].Enabled {
+				defaultIdx = i
+				break
+			}
+		}
+		out := make([]openInRowItem, len(apps))
+		for i := range apps {
+			out[i] = openInRowItem{app: apps[i], idx: i, isDefault: i == defaultIdx, apps: apps}
+		}
+		return out
+	}, nil)
+
 	ui.Column().Key("openin-sections-container").Style(s.Gap(Space5)).Children(func() {
 		renderSettingsSection("sec-openin-apps", "", func() {
-			ui.Dynamic(func() {
-				st.domainSignal(settingsDomainPage).Get()
-				st.domainSignal(settingsDomainCfg).Get()
-				apps := st.openInAppsDraft()
-				defaultIdx := -1
-				for i := range apps {
-					if apps[i].Enabled {
-						defaultIdx = i
-						break
-					}
-				}
-				for i := range apps {
-					renderOpenInAppRow(st, ps, apps, i, i == defaultIdx)
-				}
+			ui.For(rowsMemo, func(it openInRowItem) string { return it.app.Name }, func(it openInRowItem) {
+				renderOpenInAppRow(st, ps, it.apps, it.idx, it.isDefault)
 			})
 			renderOpenInAddApp(st, ps)
 		})
 	})
 
-	ui.Dynamic(func() {
-		st.domainSignal(settingsDomainPage).Get()
-		st.domainSignal(settingsDomainCfg).Get()
-		apps := st.openInAppsDraft()
+	pendingDeleteTarget := ui.NewMemo(func() string {
+		apps := appsMemo.Get()
 		if ps.pendingDelete && (ps.pendingDeleteIdx < 0 || ps.pendingDeleteIdx >= len(apps)) {
 			ps.pendingDelete = false
 		}
 		if !ps.pendingDelete {
 			modalDragReset("openin-delete")
-			return
+			return ""
 		}
+		return fmt.Sprintf("%d:%s", ps.pendingDeleteIdx, apps[ps.pendingDeleteIdx].Name)
+	})
+	ui.Show(func() bool { return pendingDeleteTarget.Get() != "" }, func() {
+		apps := appsMemo.Peek()
 		openSig := ui.NewSignal(true)
 		targetName := apps[ps.pendingDeleteIdx].Name
 		RenderConfirmDialog(ConfirmDialog{

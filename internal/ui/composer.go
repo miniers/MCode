@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -115,6 +116,7 @@ type quotaOpenSnapshot struct {
 }
 
 var composerControlsRenderHook func()
+var composerPanelRenderHook func()
 
 func composerPubSignal(s *chatState, pick func(*composerViewState) *snapPub[uint64]) *ui.Signal[uint64] {
 	if s == nil {
@@ -827,31 +829,34 @@ func renderDraftThreadMentions(s *chatState, mentions []ThreadMention) {
 		Style(style.Gap(Space2), style.Wrap(true), style.Align(style.Center), style.Padding(0, 0, Space0, 0)).
 		Children(func() {
 			for _, m := range mentions {
-				mention := m
-				title := mention.Title
-				if title == "" {
-					title = locale.T("miscUntitledChat")
-				}
-				ui.Row().Key("composer-mention-"+mention.ThreadID).
-					Style(style.Gap(Space1), style.Padding(Space0, Space3, Space0, Space1), style.Radius(RadiusLG), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center)).
-					Children(func() {
-						ui.Icon(IconMessageSquarePlus()).
-							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-						ui.Text(draftThreadMentionLabel(title)).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
-						ui.ButtonBase().Key("composer-mention-remove-"+mention.ThreadID).
-							Label(locale.T("miscRemoveMentionLabel", "title", title)).
-							Tooltip(locale.T("miscRemoveMention")).
-							Style(style.Width(IconMD), style.Height(IconMD), style.Radius(RadiusMD), style.Background(style.Transparent)).
-							OnClick(func() {
-								s.removeDraftThreadMention(mention.ThreadID)
-							}).
-							Children(func() {
-								ui.Text("✕").
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-							})
-					})
+				renderDraftThreadMentionChip(s, m)
 			}
+		})
+}
+
+func renderDraftThreadMentionChip(s *chatState, mention ThreadMention) {
+	title := mention.Title
+	if title == "" {
+		title = locale.T("miscUntitledChat")
+	}
+	ui.Row().Key("composer-mention-"+mention.ThreadID).
+		Style(style.Gap(Space1), style.Padding(Space0, Space3, Space0, Space1), style.Radius(RadiusLG), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center)).
+		Children(func() {
+			ui.Icon(IconMessageSquarePlus()).
+				Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+			ui.Text(draftThreadMentionLabel(title)).
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+			ui.ButtonBase().Key("composer-mention-remove-"+mention.ThreadID).
+				Label(locale.T("miscRemoveMentionLabel", "title", title)).
+				Tooltip(locale.T("miscRemoveMention")).
+				Style(style.Width(IconMD), style.Height(IconMD), style.Radius(RadiusMD), style.Background(style.Transparent)).
+				OnClick(func() {
+					s.removeDraftThreadMention(mention.ThreadID)
+				}).
+				Children(func() {
+					ui.Text("✕").
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				})
 		})
 }
 
@@ -1371,9 +1376,28 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 
 			// PR 审查会话合并并归档后进入只读已合并态：隐藏输入卡片，改为「已合并」状态条与「新建会话」按钮。
 			ui.Show(prMergedMemo, func() {
-				ui.Dynamic(func() {
+				ui.DynamicOn(func() struct {
+					tid       string
+					number    int
+					projectID string
+				} {
 					snap := snapMemo.Get()
-					renderComposerPRMergedBar(s, snap.currentThreadID, snap.currentThread)
+					if snap.currentThreadID != "" {
+						_ = composerPRThreadSignal(s, snap.currentThreadID).Get()
+						_ = sidebarSettingsSignal(s).Get()
+					}
+					_, number, projectID := composerPRMergedSnapshot(s, snap.currentThreadID, snap.currentThread)
+					return struct {
+						tid       string
+						number    int
+						projectID string
+					}{tid: snap.currentThreadID, number: number, projectID: projectID}
+				}, func(k struct {
+					tid       string
+					number    int
+					projectID string
+				}) {
+					renderComposerPRMergedBar(s, k.tid, ui.Untrack(snapMemo.Get).currentThread)
 				})
 			})
 
@@ -1412,8 +1436,10 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 					}
 					return b.String()
 				})
-				ui.Dynamic(func() {
-					_ = tabCapsKey.Get()
+				ui.DynamicOn(tabCapsKey.Get, func(_ string) {
+					if composerPanelRenderHook != nil {
+						composerPanelRenderHook()
+					}
 					snap := ui.Untrack(snapMemo.Get)
 					pillKind := continuePillNone
 					if snap.canShowContinue {
@@ -1436,8 +1462,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 				threadKeyMemo := ui.NewMemo(func() string {
 					return snapMemo.Get().currentThreadID
 				})
-				ui.Dynamic(func() {
-					tid := threadKeyMemo.Get()
+				ui.DynamicOn(threadKeyMemo.Get, func(tid string) {
 					ui.Column().Style(style.Width(style.Fill)).PassThrough(true).Children(func() {
 						renderComposerPlanBar(s, tid)
 						renderComposerPRBar(s, tid)
@@ -1491,13 +1516,18 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 					ui.Row().Key("composer-top-row").Style(style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Start), style.Grow(1)).Children(func() {
 						ui.Column().Key("composer-text-col").Style(style.Grow(1)).Children(func() {
 							// 会话引用胶囊行位于输入框上方：引用的会话不再写进正文，而是排成独立胶囊。
-							ui.Dynamic(func() {
-								snap := snapMemo.Get()
-								if len(snap.draftMentions) == 0 {
-									return
-								}
+							mentionsMemo := ui.NewMemoFunc(func() []ThreadMention {
+								return snapMemo.Get().draftMentions
+							}, slices.Equal)
+							ui.Show(func() bool { return len(mentionsMemo.Get()) > 0 }, func() {
 								ui.Column().Style(style.Width(style.Fill)).Children(func() {
-									renderDraftThreadMentions(s, snap.draftMentions)
+									ui.Row().Key("composer-mention-row").
+										Style(style.Gap(Space2), style.Wrap(true), style.Align(style.Center), style.Padding(0, 0, Space0, 0)).
+										Children(func() {
+											ui.For(mentionsMemo, func(m ThreadMention) string { return m.ThreadID }, func(m ThreadMention) {
+												renderDraftThreadMentionChip(s, m)
+											})
+										})
 								})
 							})
 
@@ -1956,6 +1986,9 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 
 						// 右侧控制按钮组：用 ui.Show 按会话身份挂载各子控件，保持权限/模型/上下文节点持久不重建。
 						ui.Row().Key("composer-controls").Style(style.Align(style.Center), style.NoShrink(true), style.Gap(composerControlGap)).Children(func() {
+							if composerPanelRenderHook != nil {
+								composerPanelRenderHook()
+							}
 							isStewardMemo := ui.NewMemo(func() bool {
 								snap := snapMemo.Get()
 								stewardID := s.stewardThreadID()
@@ -2448,20 +2481,22 @@ func renderModePermissionComboWith(s *chatState,
 			Style(style.Padding(Space1), style.MinWidth(168), style.Gap(Space0)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
-				ui.Dynamic(func() {
+				ui.DynamicOn(func() struct{ tid, pm string } {
 					tid, _, pm, _ := liveState()
 					if tid == "" {
 						tid = initial.threadID
 					}
+					return struct{ tid, pm string }{tid: tid, pm: pm}
+				}, func(st struct{ tid, pm string }) {
 					ui.Column().Style(style.Gap(Space0)).Children(func() {
 						for _, opt := range runtimeModeOptions {
 							o := opt
-							targetTID := tid
+							targetTID := st.tid
 							menuRow(menuRowProps{
 								Key:     "composer-permission-option-" + o.mode,
 								Icon:    composerPermissionIcon(o.mode),
 								Title:   locale.T(o.titleKey),
-								Checked: o.mode == pm,
+								Checked: o.mode == st.pm,
 								OnClick: func() {
 									s.composerView.setPermissionMenuOpen(false)
 									s.invalidate()
@@ -2801,7 +2836,7 @@ func runtimeModeTitle(mode string) string {
 
 // renderProviderIcon 根据 provider 标识渲染对应的 Agent 图标。
 func renderProviderIcon(provider string, size float32) {
-	renderProviderIconColor(provider, size, ThemeSecondaryText())
+	renderProviderIconColor(provider, size, ThemeSecondaryText)
 }
 
 // composerModelPickerState 是 Composer 模型选择组件的展开状态（弹层、分段、二级列表与并发上限菜单）。

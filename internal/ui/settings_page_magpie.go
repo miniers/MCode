@@ -49,28 +49,29 @@ var pageMagpie = settingsPage{
 				}
 				return "list"
 			}
+			errMsg := ui.NewMemo(func() string {
+				st.domainSignal(settingsDomainProviders).Get()
+				_, _, _, errText, _ := magpieEndpointsFor(st, "pi")
+				return errText
+			})
 			ui.Show(func() bool { return phase() == "unknown" }, func() {
-				ui.Dynamic(func() {
-					st.domainSignal(settingsDomainProviders).Get()
-					_, _, _, errText, _ := magpieEndpointsFor(st, "pi")
-					if errText != "" {
-						ui.Row().Key("row-magpie-gateways-load-err").
-							Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.Align(s.Center), s.Gap(Space3)).
-							Children(func() {
-								ui.Text(locale.T("setExtLoadFailed", "err", errText)).
-									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Grow(1))
-								retryLabel := locale.T("commonRetry")
-								Button(ButtonOpts{
-									Key:     "btn-magpie-gateways-retry",
-									Text:    retryLabel,
-									Label:   retryLabel,
-									Variant: ButtonSecondary,
-									Size:    ControlSM,
-									OnClick: func() { retryPiMagpieLoad(st) },
-								})
+				ui.Show(func() bool { return errMsg.Get() != "" }, func() {
+					ui.Row().Key("row-magpie-gateways-load-err").
+						Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.Align(s.Center), s.Gap(Space3)).
+						Children(func() {
+							ui.Text(func() string { return locale.T("setExtLoadFailed", "err", errMsg.Get()) }).
+								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Grow(1))
+							retryLabel := locale.T("commonRetry")
+							Button(ButtonOpts{
+								Key:     "btn-magpie-gateways-retry",
+								Text:    retryLabel,
+								Label:   retryLabel,
+								Variant: ButtonSecondary,
+								Size:    ControlSM,
+								OnClick: func() { retryPiMagpieLoad(st) },
 							})
-						return
-					}
+						})
+				}, func() {
 					ui.Row().Key("row-magpie-gateways-loading").
 						Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 						Children(func() {
@@ -82,19 +83,13 @@ var pageMagpie = settingsPage{
 				renderMagpieConnectForm(st)
 			})
 			ui.Show(func() bool { return phase() == "list" }, func() {
-				ui.Dynamic(func() {
+				ui.For(func() []CustomEndpoint {
 					st.domainSignal(settingsDomainProviders).Get()
 					gateways, _ := magpieGateways(st)
-					for i, gateway := range gateways {
-						gw := gateway
-						if i > 0 {
-							renderSettingsDivider("div-magpie-gateway-" + gw.ID)
-						}
-						renderMagpieGatewayListRow(st, gw, func() { openMagpieGatewaySheet(st, gw.ID) })
-					}
-					if len(gateways) > 0 {
-						renderSettingsDivider("div-magpie-gateway-add")
-					}
+					return gateways
+				}, func(gw CustomEndpoint) string { return gw.ID }, func(gw CustomEndpoint) {
+					renderMagpieGatewayListRow(st, gw, func() { openMagpieGatewaySheet(st, gw.ID) })
+					renderSettingsDivider("div-magpie-gateway-" + gw.ID)
 				})
 				addGatewayLabel := locale.T("setExtMagpieAddGateway")
 				button := ui.ButtonBase().Key("row-magpie-gateway-add").Label(addGatewayLabel).

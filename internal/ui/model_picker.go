@@ -1368,14 +1368,17 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 					curP := liveProps()
 					state.bodySignal().Get()
 					_ = menuOpen.Get()
-					lead, bees, showBee, twoLine, leadBrand, beeBrand, capsuleLabel, beeLabel := modelPickerDisplayMetrics(curP, state)
-					// 无 key 包装行隔离同一父节点下的新旧交替，避免重建时重复 key。
-					ui.Row().Style(style.Align(style.Center)).Children(func() {
-						if twoLine {
-							renderTwoLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
-							return
-						}
-						renderSingleLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+					ui.Untrack(func() struct{} {
+						lead, bees, showBee, twoLine, leadBrand, beeBrand, capsuleLabel, beeLabel := modelPickerDisplayMetrics(curP, state)
+						// 无 key 包装行隔离同一父节点下的新旧交替，避免重建时重复 key。
+						ui.Row().Style(style.Align(style.Center)).Children(func() {
+							if twoLine {
+								renderTwoLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+								return
+							}
+							renderSingleLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+						})
+						return struct{}{}
 					})
 				})
 			})
@@ -1528,6 +1531,19 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 		curP := liveProps()
 		return curP.Mode == ModelPickerSwarm && modelPickerPageDepth(curP, state, curSide(curP)) > 0
 	})
+	tabsKey := ui.NewMemo(func() string {
+		if !tabsVisible.Get() {
+			return ""
+		}
+		curP := liveProps()
+		lead := modelPickerSideInfo(curP, ModelPickerSideLead)
+		bees := modelPickerSideInfo(curP, ModelPickerSideBees)
+		tab := "lead"
+		if curP.SwarmOn && state != nil && state.Tab == "bees" {
+			tab = "bees"
+		}
+		return fmt.Sprintf("%s:%v:%s:%s:%s", curP.ScopeKey, curP.SwarmOn, tab, modelPickerSideEffort(lead), modelPickerSideEffort(bees))
+	})
 	listMode := ui.NewMemo(func() string {
 		if state != nil {
 			state.bodySignal().Get()
@@ -1544,11 +1560,11 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 			ui.Row().Key(p.KeyPrefix+"model-tabs-wrap").
 				Style(style.Padding(Space3, Space4, Space0, Space4), style.AlignSelf(style.Stretch), style.NoShrink(true)).
 				Children(func() {
-					ui.Dynamic(func() {
-						if !tabsVisible.Get() {
+					ui.DynamicOn(tabsKey.Get, func(key string) {
+						if key == "" {
 							return
 						}
-						curP := liveProps()
+						curP := ui.Untrack(liveProps)
 						ui.Row().Style(style.Grow(1)).Children(func() {
 							renderModelPickerSideTabs(curP, state)
 						})
@@ -1558,13 +1574,13 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 		ui.Show(func() bool { return listMode.Get() != "" }, func() {
 			// 换页过渡由列表页自己的容器负责，这里只给内边距，避免同一页动画挂在两层上。
 			ui.Column().Key(p.KeyPrefix+"model-list-wrap").Style(style.Padding(Space2), style.MinHeight(0)).Children(func() {
-				ui.Dynamic(func() {
-					if listMode.Get() == "" {
+				ui.DynamicOn(listMode.Get, func(mode string) {
+					if mode == "" {
 						return
 					}
-					curP := liveProps()
+					curP := ui.Untrack(liveProps)
 					ui.Column().Style(style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-						renderModelPickerListPageWithProps(curP, state, curSide(curP), propsMemo)
+						renderModelPickerListPageWithProps(curP, state, ui.Untrack(func() ModelPickerSide { return curSide(curP) }), propsMemo)
 					})
 				})
 			})
@@ -1581,8 +1597,11 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 						if state != nil {
 							state.bodySignal().Get()
 						}
-						ui.Column().Style(style.Width(style.Fill)).Children(func() {
-							renderModelPickerCard(curP, state, curSide(curP))
+						ui.Untrack(func() struct{} {
+							ui.Column().Style(style.Width(style.Fill)).Children(func() {
+								renderModelPickerCard(curP, state, curSide(curP))
+							})
+							return struct{}{}
 						})
 					})
 				})

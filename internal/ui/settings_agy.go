@@ -1030,9 +1030,10 @@ const agyClipboardNoticeDuration = 2 * time.Second
 
 // renderAgyCopyButton 画复制按钮：把 text 写进剪贴板，短暂显示「已复制」作为反馈。
 func renderAgyCopyButton(st *SettingsState, key, text, label string) {
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() bool {
 		st.domainSignal(settingsDomainAgy).Get()
-		copied := agyClipboardCopied(st, key)
+		return agyClipboardCopied(st, key)
+	}, func(copied bool) {
 		shown := label
 		if copied {
 			shown = locale.T("commonCopied")
@@ -1139,10 +1140,14 @@ func renderAgyStrategyBody(st *SettingsState) {
 		{value: string(multiaccount.StrategyPace), label: locale.T("setExtAgyStratPace"), icon: IconEqual()},
 		{value: string(multiaccount.StrategyWeight), label: locale.T("setExtAgyStratWeight"), icon: IconScale()},
 	}
+	type pickerKey struct {
+		val      string
+		disabled bool
+	}
 	ui.Column().Key("agy-strategy-control").
 		Style(style.Width(style.Fill), style.Gap(Space4)).
 		Children(func() {
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() pickerKey {
 				st.domainSignal(settingsDomainAgy).Get()
 				st.mu.Lock()
 				strategyStr := string(st.agy.routing.Strategy)
@@ -1151,7 +1156,10 @@ func renderAgyStrategyBody(st *SettingsState) {
 				if strategyStr == "" {
 					strategyStr = string(multiaccount.StrategySmart)
 				}
-				renderVisualPicker("picker-agy-strategy", &strategyStr, stratOptions, disabled, func(val string) {
+				return pickerKey{val: strategyStr, disabled: disabled}
+			}, func(k pickerKey) {
+				strategyStr := k.val
+				renderVisualPicker("picker-agy-strategy", &strategyStr, stratOptions, k.disabled, func(val string) {
 					st.updateAgyRouting(func(cfg *multiaccount.Config) {
 						cfg.Strategy = multiaccount.Strategy(val)
 					})
@@ -1167,10 +1175,14 @@ func renderAgyAffinityBody(st *SettingsState) {
 		{value: string(multiaccount.AffinityTurn), label: locale.T("setExtAgyAffTurn"), icon: IconShuffle()},
 		{value: string(multiaccount.AffinityStrict), label: locale.T("setExtAgyAffStrict"), icon: IconAnchor()},
 	}
+	type pickerKey struct {
+		val      string
+		disabled bool
+	}
 	ui.Column().Key("agy-affinity-control").
 		Style(style.Width(style.Fill), style.Gap(Space4)).
 		Children(func() {
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() pickerKey {
 				st.domainSignal(settingsDomainAgy).Get()
 				st.mu.Lock()
 				affStr := string(st.agy.routing.Affinity)
@@ -1179,7 +1191,10 @@ func renderAgyAffinityBody(st *SettingsState) {
 				if affStr == "" {
 					affStr = string(multiaccount.AffinitySession)
 				}
-				renderVisualPicker("picker-agy-affinity", &affStr, affOptions, disabled, func(val string) {
+				return pickerKey{val: affStr, disabled: disabled}
+			}, func(k pickerKey) {
+				affStr := k.val
+				renderVisualPicker("picker-agy-affinity", &affStr, affOptions, k.disabled, func(val string) {
 					st.updateAgyRouting(func(cfg *multiaccount.Config) {
 						cfg.Affinity = multiaccount.Affinity(val)
 					})
@@ -1359,130 +1374,145 @@ func registerAgyProviderSheetSections() {
 // renderAgyTerminalLoginBody 画终端登录块：生成命令、复制命令、采纳登录与错误原文。
 func renderAgyTerminalLoginBody(st *SettingsState) {
 	client := st.agyClient()
-
-	ui.Dynamic(func() {
+	termLoginIDMemo := ui.NewMemo(func() string {
 		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
-		terminalLoginID := st.agy.terminalLoginID
-		terminalLoginEnv := append([]string(nil), st.agy.terminalLoginEnv...)
-		terminalLoginArgs := append([]string(nil), st.agy.terminalLoginArgs...)
-		terminalLoginBusy := st.agy.terminalLoginBusy
-		terminalLoginErr := st.agy.terminalLoginErr
-		st.cfgMu.Lock()
-		terminalBinary := st.cfg.Providers.Agy.Bin
-		st.cfgMu.Unlock()
-		st.mu.Unlock()
+		defer st.mu.Unlock()
+		return st.agy.terminalLoginID
+	})
+	termBusyMemo := ui.NewMemo(func() bool {
+		st.domainSignal(settingsDomainAgy).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.terminalLoginBusy
+	})
+	termErrMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainAgy).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.terminalLoginErr
+	})
 
-		ui.Column().Key("col-agy-terminal-login").
-			Style(style.Gap(Space3), style.Width(style.Fill)).
-			Children(func() {
-				termLoginLabel := locale.T("setExtAgyTerminalLogin")
-				startTermBtn := ui.ButtonBase().Key("agy-btn-terminal-start").
-					Label(termLoginLabel).
-					Disabled(terminalLoginBusy).
-					Style(style.Dynamic(func() style.Attr {
-						s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeHover()))
-						if !terminalLoginBusy {
-							s = style.Of(s, style.Hover(style.Background(ThemeOverlay(0.12))))
-						}
-						return s
-					}))
-				startTermBtn.OnClick(func() {
-					if client == nil {
-						return
+	ui.Column().Key("col-agy-terminal-login").
+		Style(style.Gap(Space3), style.Width(style.Fill)).
+		Children(func() {
+			termLoginLabel := locale.T("setExtAgyTerminalLogin")
+			startTermBtn := ui.ButtonBase().Key("agy-btn-terminal-start").
+				Label(termLoginLabel).
+				Disabled(termBusyMemo.Get).
+				Style(style.Dynamic(func() style.Attr {
+					s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeHover()))
+					if !termBusyMemo.Get() {
+						s = style.Of(s, style.Hover(style.Background(ThemeOverlay(0.12))))
 					}
-					id, env, args, err := client.AgyTerminalLogin()
-					st.mu.Lock()
-					if err != nil {
-						st.agy.terminalLoginErr = err.Error()
-					} else {
-						st.agy.terminalLoginErr = ""
-						st.agy.terminalLoginID = id
-						st.agy.terminalLoginEnv = env
-						st.agy.terminalLoginArgs = args
-					}
-					st.mu.Unlock()
-					st.publish(settingsDomainAgy)
-				})
-				startTermBtn.Children(func() {
-					ui.Text(termLoginLabel).
-						Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
-				})
+					return s
+				}))
+			startTermBtn.OnClick(func() {
+				if client == nil {
+					return
+				}
+				id, env, args, err := client.AgyTerminalLogin()
+				st.mu.Lock()
+				if err != nil {
+					st.agy.terminalLoginErr = err.Error()
+				} else {
+					st.agy.terminalLoginErr = ""
+					st.agy.terminalLoginID = id
+					st.agy.terminalLoginEnv = env
+					st.agy.terminalLoginArgs = args
+				}
+				st.mu.Unlock()
+				st.publish(settingsDomainAgy)
+			})
+			startTermBtn.Children(func() {
+				ui.Text(termLoginLabel).
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+			})
 
-				if terminalLoginID != "" {
-					fullCmd := agyTerminalCommand(terminalBinary, terminalLoginEnv, terminalLoginArgs)
+			ui.DynamicOn(termLoginIDMemo.Get, func(terminalLoginID string) {
+				if terminalLoginID == "" {
+					return
+				}
+				st.mu.Lock()
+				terminalLoginEnv := append([]string(nil), st.agy.terminalLoginEnv...)
+				terminalLoginArgs := append([]string(nil), st.agy.terminalLoginArgs...)
+				st.cfgMu.Lock()
+				terminalBinary := st.cfg.Providers.Agy.Bin
+				st.cfgMu.Unlock()
+				st.mu.Unlock()
 
-					ui.Column().Key("col-agy-terminal-cmd-box").
-						Style(style.Gap(Space2)).
-						Children(func() {
-							ui.Text(fullCmd).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+				fullCmd := agyTerminalCommand(terminalBinary, terminalLoginEnv, terminalLoginArgs)
 
-							ui.Row().Key("row-agy-terminal-adopt").
-								Style(style.Align(style.Center), style.Gap(Space3)).
-								Children(func() {
-									renderAgyCopyButton(st, "terminal-cmd", fullCmd, locale.T("setExtCopyCommand"))
+				ui.Column().Key("col-agy-terminal-cmd-box").
+					Style(style.Gap(Space2)).
+					Children(func() {
+						ui.Text(fullCmd).
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 
-									completeLoginLabel := locale.T("setExtAgyCompleteLogin")
-									adoptBtn := ui.ButtonBase().Key("agy-btn-terminal-adopt").
-										Label(completeLoginLabel).
-										Disabled(terminalLoginBusy).
-										Style(style.Dynamic(func() style.Attr {
-											s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeAccent().Alpha(0.12)))
-											if !terminalLoginBusy {
-												s = style.Of(s, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
-											}
-											return s
-										}))
-									adoptBtn.OnClick(func() {
-										if terminalLoginBusy || client == nil {
-											return
+						ui.Row().Key("row-agy-terminal-adopt").
+							Style(style.Align(style.Center), style.Gap(Space3)).
+							Children(func() {
+								renderAgyCopyButton(st, "terminal-cmd", fullCmd, locale.T("setExtCopyCommand"))
+
+								completeLoginLabel := locale.T("setExtAgyCompleteLogin")
+								adoptBtn := ui.ButtonBase().Key("agy-btn-terminal-adopt").
+									Label(completeLoginLabel).
+									Disabled(termBusyMemo.Get).
+									Style(style.Dynamic(func() style.Attr {
+										s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeAccent().Alpha(0.12)))
+										if !termBusyMemo.Get() {
+											s = style.Of(s, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
 										}
+										return s
+									}))
+								adoptBtn.OnClick(func() {
+									if termBusyMemo.Peek() || client == nil {
+										return
+									}
+									st.mu.Lock()
+									st.agy.terminalLoginBusy = true
+									st.mu.Unlock()
+									st.publish(settingsDomainAgy)
+
+									go func(tid string) {
+										acc, err := client.AgyAdoptTerminalLogin(context.Background(), tid)
 										st.mu.Lock()
-										st.agy.terminalLoginBusy = true
+										st.agy.terminalLoginBusy = false
+										if err != nil {
+											st.agy.terminalLoginErr = err.Error()
+										} else {
+											st.agy.terminalLoginErr = ""
+											st.agy.terminalLoginID = ""
+											st.agy.terminalLoginEnv = nil
+											st.agy.terminalLoginArgs = nil
+										}
 										st.mu.Unlock()
 										st.publish(settingsDomainAgy)
 
-										go func(tid string) {
-											acc, err := client.AgyAdoptTerminalLogin(context.Background(), tid)
-											st.mu.Lock()
-											st.agy.terminalLoginBusy = false
-											if err != nil {
-												st.agy.terminalLoginErr = err.Error()
-											} else {
-												st.agy.terminalLoginErr = ""
-												st.agy.terminalLoginID = ""
-												st.agy.terminalLoginEnv = nil
-												st.agy.terminalLoginArgs = nil
-											}
-											st.mu.Unlock()
-											st.publish(settingsDomainAgy)
-
-											if err == nil {
-												st.noteAgyQuotaRefresh(acc.ID, client.AgyRefreshQuota(context.Background(), acc.ID))
-												st.loadAgy(false)
-												st.loadProviderRows()
-												refreshCustomEndpointProviders(st, client)
-											}
-										}(terminalLoginID)
-									})
-									adoptBtn.Children(func() {
-										ui.Text(completeLoginLabel).
-											Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
-									})
-
-									if terminalLoginBusy {
-										ui.Text(locale.T("setExtAgyVerifyingLogin")).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-									}
+										if err == nil {
+											st.noteAgyQuotaRefresh(acc.ID, client.AgyRefreshQuota(context.Background(), acc.ID))
+											st.loadAgy(false)
+											st.loadProviderRows()
+											refreshCustomEndpointProviders(st, client)
+										}
+									}(terminalLoginID)
 								})
-						})
-				}
+								adoptBtn.Children(func() {
+									ui.Text(completeLoginLabel).
+										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
+								})
 
-				if terminalLoginErr != "" {
-					ui.Text(terminalLoginErr).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-				}
+								ui.Show(termBusyMemo.Get, func() {
+									ui.Text(locale.T("setExtAgyVerifyingLogin")).
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								})
+							})
+					})
 			})
-	})
+
+			ui.Show(func() bool { return termErrMemo.Get() != "" }, func() {
+				ui.Text(termErrMemo.Get).
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+			})
+		})
 }

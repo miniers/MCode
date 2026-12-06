@@ -1,6 +1,9 @@
 package mcodeui
 
 import (
+	"fmt"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -197,10 +200,29 @@ func groupStorageItems(items []StorageItem) []storageGroupView {
 
 func renderStorageCleanupSection(st *SettingsState) {
 	ensureStorageScan(st)
-	ui.Dynamic(func() {
+	snapMemo := ui.NewMemoFunc(func() storagePageSnapshot {
 		st.domainSignal(settingsDomainPage).Get()
+		return snapshotStoragePage(st)
+	}, nil)
+	stateKey := ui.NewMemo(func() string {
 		client := archiveClient(st)
-		snap := snapshotStoragePage(st)
+		snap := snapMemo.Get()
+		if client == nil {
+			return "no_client"
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "%t|%t|%s|%s|%t|%d|%d",
+			snap.loaded, snap.scanning, snap.scanErr, snap.cleanErr, snap.cleaning,
+			snap.report.TotalBytes, len(snap.report.Items))
+		for _, g := range groupStorageItems(snap.report.Items) {
+			fmt.Fprintf(&b, "|%s:%d:%d:%t:%t",
+				g.def.cat, len(g.items), g.bytes, snap.selected[g.def.cat], snap.expanded[g.def.cat])
+		}
+		return b.String()
+	})
+	ui.DynamicOn(stateKey.Get, func(_ string) {
+		client := archiveClient(st)
+		snap := snapMemo.Peek()
 
 		groups := groupStorageItems(snap.report.Items)
 		var selectedBytes int64
@@ -313,10 +335,32 @@ func renderStorageCleanupSection(st *SettingsState) {
 					})
 			}
 		})
+	})
 
-		if !snap.confirmOpen || len(selectedIDs) == 0 {
+	ui.Show(func() bool {
+		snap := snapMemo.Get()
+		if !snap.confirmOpen {
 			modalDragReset(modalDragStorageClean)
-			return
+			return false
+		}
+		for _, g := range groupStorageItems(snap.report.Items) {
+			if snap.selected[g.def.cat] && len(g.items) > 0 {
+				return true
+			}
+		}
+		modalDragReset(modalDragStorageClean)
+		return false
+	}, func() {
+		snap := snapMemo.Peek()
+		var selectedBytes int64
+		var selectedIDs []string
+		for _, g := range groupStorageItems(snap.report.Items) {
+			if snap.selected[g.def.cat] {
+				selectedBytes += g.bytes
+				for _, it := range g.items {
+					selectedIDs = append(selectedIDs, it.ID)
+				}
+			}
 		}
 		openSig := ui.NewSignal(true)
 		RenderConfirmDialog(ConfirmDialog{

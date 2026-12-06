@@ -624,15 +624,7 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 				})
 			}
 
-			ui.Dynamic(func() {
-				// 流式输出时不折叠：和独立思考行一样把正在生成的正文整段渲染出来
-				if long && !full.Get() && !isLive && autoCollapse {
-					ui.Text(strings.TrimSpace(m.Text)).
-						Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
-					renderToolBeatReasoningToggle(s, m, false)
-					return
-				}
-
+			if !long || isLive || !autoCollapse {
 				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
 					if isLive {
 						renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
@@ -640,9 +632,18 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 						markdown.View(m.Text, toolBeatMarkdownOptions(s))
 					}
 				})
-				if long && !isLive && autoCollapse {
-					renderToolBeatReasoningToggle(s, m, true)
-				}
+				return
+			}
+
+			ui.Show(func() bool { return !full.Get() }, func() {
+				ui.Text(strings.TrimSpace(m.Text)).
+					Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
+				renderToolBeatReasoningToggle(s, m, false)
+			}, func() {
+				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
+					markdown.View(m.Text, toolBeatMarkdownOptions(s))
+				})
+				renderToolBeatReasoningToggle(s, m, true)
 			})
 		})
 }

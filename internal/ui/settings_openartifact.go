@@ -717,19 +717,42 @@ type openArtifactNodeControl struct{}
 func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	ui.Dynamic(func() {
+	type nodeViewKey struct {
+		mode string
+		ver  string
+		path string
+		err  string
+	}
+	ui.DynamicOn(func() nodeViewKey {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		openArtifactUI.mu.Lock()
 		loaded := openArtifactUI.nodeLoaded
 		status := openArtifactUI.nodeStatus
 		downloading := openArtifactUI.downloading
-		pct := openArtifactUI.downloadPct
 		downloadErr := openArtifactUI.downloadErr
 		openArtifactUI.mu.Unlock()
-
 		if downloading {
-			ui.Text(locale.T("setExtDownloadingPct", "pct", pct)).
+			return nodeViewKey{mode: "downloading"}
+		}
+		if !loaded {
+			return nodeViewKey{mode: "loading"}
+		}
+		if status.OK {
+			return nodeViewKey{mode: "ok", ver: status.Version, path: status.Path}
+		}
+		return nodeViewKey{mode: "err", ver: status.Version, err: downloadErr}
+	}, func(k nodeViewKey) {
+		switch k.mode {
+		case "downloading":
+			ui.Text(func() string {
+				st.domainSignal(settingsDomainPage).Get()
+				st.domainSignal(settingsDomainCfg).Get()
+				openArtifactUI.mu.Lock()
+				pct := openArtifactUI.downloadPct
+				openArtifactUI.mu.Unlock()
+				return locale.T("setExtDownloadingPct", "pct", pct)
+			}).
 				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 			ui.Column().Key("artifact-node-progress-wrap").Style(style.Width(96)).Children(func() {
 				ProgressBar(ProgressBarProps{
@@ -754,45 +777,38 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 				Variant: ButtonSecondary,
 				OnClick: cancelOpenArtifactNodeDownload,
 			})
-			return
-		}
-
-		if !loaded {
+		case "loading":
 			ui.Text(locale.T("setExtDetecting")).
 				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-			return
-		}
-
-		if status.OK {
+		case "ok":
 			verText := locale.T("setExtAvailable")
-			if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
+			if ver := strings.TrimPrefix(strings.TrimSpace(k.ver), "v"); ver != "" {
 				verText = "v" + ver
 			}
 			ui.Text(verText).
 				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-			if status.Path != "" {
-				ui.Text(status.Path).
+			if k.path != "" {
+				ui.Text(k.path).
 					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).
-					Tooltip(status.Path)
+					Tooltip(k.path)
 			}
-			return
+		default:
+			statusText := locale.T("setExtNodeNotFound", "min", noderuntime.MinVersion)
+			if ver := strings.TrimPrefix(strings.TrimSpace(k.ver), "v"); ver != "" {
+				statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
+			}
+			ui.Text(statusText).
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+			if k.err != "" {
+				renderOpenArtifactErrorText(func() string { return k.err })
+			}
+			Button(ButtonOpts{
+				Key:     "btn-artifact-download-node",
+				Text:    locale.T("setExtDownloadNode"),
+				Variant: ButtonSecondary,
+				OnClick: func() { startOpenArtifactNodeDownload(st) },
+			})
 		}
-
-		statusText := locale.T("setExtNodeNotFound", "min", noderuntime.MinVersion)
-		if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
-			statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
-		}
-		ui.Text(statusText).
-			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-		if downloadErr != "" {
-			renderOpenArtifactErrorText(func() string { return downloadErr })
-		}
-		Button(ButtonOpts{
-			Key:     "btn-artifact-download-node",
-			Text:    locale.T("setExtDownloadNode"),
-			Variant: ButtonSecondary,
-			OnClick: func() { startOpenArtifactNodeDownload(st) },
-		})
 	})
 }
 
@@ -801,40 +817,69 @@ type openArtifactVersionControl struct{}
 func (openArtifactVersionControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	ui.Dynamic(func() {
+	readVerState := func() (nodeOK bool, version string, updating bool, upToDate bool, updateErr string) {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		openArtifactUI.mu.Lock()
-		nodeOK := openArtifactUI.nodeStatus.OK
-		version := openArtifactUI.version
-		updating := openArtifactUI.updating
-		upToDate := openArtifactUI.updateUpToDate
-		updateErr := openArtifactUI.updateErr
+		nodeOK = openArtifactUI.nodeStatus.OK
+		version = openArtifactUI.version
+		updating = openArtifactUI.updating
+		upToDate = openArtifactUI.updateUpToDate
+		updateErr = openArtifactUI.updateErr
 		openArtifactUI.mu.Unlock()
+		return
+	}
 
-		if ver := strings.TrimPrefix(strings.TrimSpace(version), "v"); ver != "" {
-			ui.Text("v"+ver).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-		}
-		if upToDate && updateErr == "" && !updating {
-			ui.Text(locale.T("setExtLatestShort")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-		}
-		if updateErr != "" {
-			renderOpenArtifactErrorText(func() string { return updateErr })
-		}
+	ui.Show(func() bool {
+		_, version, _, _, _ := readVerState()
+		return strings.TrimPrefix(strings.TrimSpace(version), "v") != ""
+	}, func() {
+		ui.Text(func() string {
+			_, version, _, _, _ := readVerState()
+			return "v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
+		}).
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+	})
 
+	ui.Show(func() bool {
+		_, _, updating, upToDate, updateErr := readVerState()
+		return upToDate && updateErr == "" && !updating
+	}, func() {
+		ui.Text(locale.T("setExtLatestShort")).
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+	})
+
+	ui.Show(func() bool {
+		_, _, _, _, updateErr := readVerState()
+		return updateErr != ""
+	}, func() {
+		renderOpenArtifactErrorText(func() string {
+			_, _, _, _, updateErr := readVerState()
+			return updateErr
+		})
+	})
+
+	ui.DynamicOn(func() bool {
+		_, _, updating, _, _ := readVerState()
+		return updating
+	}, func(updating bool) {
 		label := locale.T("setExtCheckUpdate")
 		if updating {
 			label = locale.T("setExtChecking")
 		}
 		Button(ButtonOpts{
-			Key:      "btn-artifact-check-update",
-			Text:     label,
-			Variant:  ButtonSecondary,
-			Disabled: func() bool { return !nodeOK || updating },
-			Loading:  func() bool { return updating },
-			OnClick:  func() { checkOpenArtifactUpdate(st) },
+			Key:     "btn-artifact-check-update",
+			Text:    label,
+			Variant: ButtonSecondary,
+			Disabled: func() bool {
+				nodeOK, _, updatingNow, _, _ := readVerState()
+				return !nodeOK || updatingNow
+			},
+			Loading: func() bool {
+				_, _, updatingNow, _, _ := readVerState()
+				return updatingNow
+			},
+			OnClick: func() { checkOpenArtifactUpdate(st) },
 		})
 	})
 }

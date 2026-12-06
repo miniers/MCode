@@ -288,7 +288,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							ui.Box().Key(groupKey+"-icon-box").
 								Style(s.Width(IconMD), s.Height(IconMD), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
 								Children(func() {
-									renderProviderIconColor(g.IconID, IconMD, ThemeSecondaryText())
+									renderProviderIconColor(g.IconID, IconMD, ThemeSecondaryText)
 								})
 
 							ui.Text(g.Title).

@@ -451,34 +451,34 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							}
 							renderModelPickerReactive(props, propsMemo)
 						})
-						ui.Dynamic(func() {
+						ui.Show(func() bool {
 							st.domainSignal(settingsDomainSwarm).Get()
-							if uiSt.draft.Model != "" {
-								followChat := locale.T("setPageTierFollowChat")
-								btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
-									Label(followChat).
-									Style(s.Dynamic(func() s.Attr {
-										st := s.Of(
-											s.Padding(Space1, Space4),
-											s.Radius(RadiusSM),
-											s.Background(s.Transparent),
-											s.Hover(s.Background(ThemeHover())),
-											s.Pressed(s.Scale(buttonPressScale)),
-										)
-										return s.Of(st, motionPressScale(false))
-									}))
-								btnClear.OnClick(func() {
-									uiSt.draft.Provider = ""
-									uiSt.draft.Model = ""
-									uiSt.draft.Effort = ""
-									uiSt.draft.FastMode = false
-									st.publish(settingsDomainSwarm)
-								})
-								btnClear.Children(func() {
-									ui.Text(followChat).
-										Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
-								})
-							}
+							return uiSt.draft.Model != ""
+						}, func() {
+							followChat := locale.T("setPageTierFollowChat")
+							btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
+								Label(followChat).
+								Style(s.Dynamic(func() s.Attr {
+									st := s.Of(
+										s.Padding(Space1, Space4),
+										s.Radius(RadiusSM),
+										s.Background(s.Transparent),
+										s.Hover(s.Background(ThemeHover())),
+										s.Pressed(s.Scale(buttonPressScale)),
+									)
+									return s.Of(st, motionPressScale(false))
+								}))
+							btnClear.OnClick(func() {
+								uiSt.draft.Provider = ""
+								uiSt.draft.Model = ""
+								uiSt.draft.Effort = ""
+								uiSt.draft.FastMode = false
+								st.publish(settingsDomainSwarm)
+							})
+							btnClear.Children(func() {
+								ui.Text(followChat).
+									Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
+							})
 						})
 					})
 			})
@@ -697,10 +697,14 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			})
 	})
 
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() string {
 		st.domainSignal(settingsDomainSwarm).Get()
-		confirmOpen := !uiSt.isNew && uiSt.deleteConfirmID != "" && uiSt.deleteConfirmID == uiSt.draft.ID
-		if !confirmOpen {
+		if !uiSt.isNew && uiSt.deleteConfirmID != "" && uiSt.deleteConfirmID == uiSt.draft.ID {
+			return uiSt.deleteConfirmID
+		}
+		return ""
+	}, func(confirmID string) {
+		if confirmID == "" {
 			modalDragReset("modal-drag-swarm-tier-delete")
 			return
 		}

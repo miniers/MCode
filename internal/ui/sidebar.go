@@ -2537,19 +2537,24 @@ func renderSidebar(s *chatState) {
 		})
 
 		// 3. 聚焦区 + 项目与会话列表
-		modeMemo := ui.NewMemo(func() sidebarContentMode {
+		type contentModeKey struct {
+			mode sidebarContentMode
+			lang string
+		}
+		modeMemo := ui.NewMemo(func() contentModeKey {
 			f := frameMemo.Get()
+			lang := locale.Current()
 			if f.lowerQuery != "" && f.noMatch {
-				return sidebarModeNoResults
+				return contentModeKey{mode: sidebarModeNoResults, lang: lang}
 			}
 			if f.activityView {
-				return sidebarModeActivity
+				return contentModeKey{mode: sidebarModeActivity, lang: lang}
 			}
-			return sidebarModeTree
+			return contentModeKey{mode: sidebarModeTree, lang: lang}
 		})
 		ui.ScrollView().Key("sidebar-projects-list").Style(style.Grow(1)).Children(func() {
-			ui.Dynamic(func() {
-				switch modeMemo.Get() {
+			ui.DynamicOn(modeMemo.Get, func(mk contentModeKey) {
+				switch mk.mode {
 				case sidebarModeNoResults:
 					renderSidebarNoResultsCard()
 				case sidebarModeActivity:
@@ -2580,12 +2585,10 @@ func renderSidebarActivityMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 		return frameMemo.Get().lowerQuery != ""
 	})
 	ui.Show(noResultsMemo, func() {
-		ui.Dynamic(func() {
-			if emptySearchMemo.Get() {
-				renderSidebarNoResultsCard()
-			} else {
-				EmptyState(EmptyStateProps{Title: locale.T("sideActivityEmptyChats"), Compact: true}).Style(style.Padding(Space1, sidebarEmptyPadX))
-			}
+		ui.Show(emptySearchMemo, func() {
+			renderSidebarNoResultsCard()
+		}, func() {
+			EmptyState(EmptyStateProps{Title: locale.T("sideActivityEmptyChats"), Compact: true}).Style(style.Padding(Space1, sidebarEmptyPadX))
 		})
 	})
 
@@ -3656,8 +3659,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			}
 			return prefixKey{busy: busy, turnDone: td, provider: live.Provider}
 		})
-		ui.Dynamic(func() {
-			p := prefixMemo.Get()
+		ui.DynamicOn(prefixMemo.Get, func(p prefixKey) {
 			if p.busy {
 				renderRunningGlyph(o.keyPrefix+"th-run-"+o.projectID+"-"+thID, 14, ThemeAccent())
 			} else if p.turnDone != "" {
@@ -3732,8 +3734,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		})
 		compactMemo := ui.NewMemo(func() bool { return titleMemo.Get().compact })
 		ui.Show(compactMemo, func() {
-			ui.Dynamic(func() {
-				ts := titleMemo.Get()
+			ui.DynamicOn(titleMemo.Get, func(ts titleState) {
 				renderSidebarScrollingTitle(o.keyPrefix+"th-title-"+o.projectID+"-"+thID, ts.title, ts.hovered, 0, ts.size, ts.weight, ts.color)
 			})
 		})
@@ -3868,8 +3869,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 						}
 						return key
 					})
-					ui.Dynamic(func() {
-						sk := statusMemo.Get()
+					ui.DynamicOn(statusMemo.Get, func(sk sidebarStatusSlotKey) {
 						renderSidebarStatusSlotFromKey(o.keyPrefix, thID, sk)
 					})
 				})
@@ -3932,9 +3932,8 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			ui.Column().Key(o.keyPrefix + "th-bees-slot-" + o.projectID + "-" + thID).
 				Style(style.Width(style.Fill)).
 				Children(func() {
-					ui.Dynamic(func() {
-						_ = beeSlotMemo.Get()
-						cur := getOpt()
+					ui.DynamicOn(beeSlotMemo.Get, func(_ sidebarBeeSlotKey) {
+						cur := ui.Untrack(getOpt)
 						cur.selected = selectionSig.Peek() == thID
 						if len(cur.bees) > 0 || cur.hiddenBeeCount > 0 {
 							renderSidebarBeeSubRow(s, cur)
@@ -4486,11 +4485,7 @@ func renderDeleteThreadModal(s *chatState) {
 	openMemo := ui.NewMemo(func() bool {
 		return layoutSig.Get().deleteModalOpen
 	})
-	ui.Dynamic(func() {
-		if !openMemo.Get() {
-			RenderConfirmDialog(ConfirmDialog{Key: modalDragDeleteThread})
-			return
-		}
+	ui.Show(openMemo, func() {
 		s.mu.Lock()
 		title := s.deleteThreadTitle
 		s.mu.Unlock()
@@ -4517,6 +4512,8 @@ func renderDeleteThreadModal(s *chatState) {
 				s.closeDeleteModal()
 			},
 		})
+	}, func() {
+		RenderConfirmDialog(ConfirmDialog{Key: modalDragDeleteThread})
 	})
 }
 
@@ -4526,11 +4523,7 @@ func renderRemoveProjectModal(s *chatState) {
 	openMemo := ui.NewMemo(func() bool {
 		return layoutSig.Get().removeProjModalOpen
 	})
-	ui.Dynamic(func() {
-		if !openMemo.Get() {
-			RenderConfirmDialog(ConfirmDialog{Key: modalDragRemoveProject})
-			return
-		}
+	ui.Show(openMemo, func() {
 		s.mu.Lock()
 		name := s.removeProjName
 		s.mu.Unlock()
@@ -4556,6 +4549,8 @@ func renderRemoveProjectModal(s *chatState) {
 				s.closeRemoveProjectModal()
 			},
 		})
+	}, func() {
+		RenderConfirmDialog(ConfirmDialog{Key: modalDragRemoveProject})
 	})
 }
 
@@ -5039,8 +5034,10 @@ func renderWorktreeManageModal(s *chatState) {
 						Style(style.FontSize(sidebarFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 				}))
 
-				ui.Dynamic(func() {
-					_ = bodyMemo.Get()
+				ui.DynamicOn(bodyMemo.Get, func(rev uint64) {
+					if rev == 0 {
+						return
+					}
 					ws.mu.Lock()
 					projectPath := ws.manageProjectPath
 					scanning := ws.scanning

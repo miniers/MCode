@@ -344,33 +344,42 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 			s.invalidate()
 		}
 	}, func() {
-		ui.Dynamic(func() {
-			_ = mentionPreviewRevision.Get()
-			if s != nil {
-				_ = s.catalogSignal().Get()
+		type mentionPreviewStateKey struct {
+			rev    uint64
+			exists bool
+		}
+		maxHFn := func() float32 {
+			h := max(160, sizeR.Get().Height-200)
+			if h > mentionPreviewMaxHeight {
+				return mentionPreviewMaxHeight
 			}
-			winHeight := sizeR.Get().Height
-			maxH := max(160, winHeight-200)
-			if maxH > mentionPreviewMaxHeight {
-				maxH = mentionPreviewMaxHeight
-			}
-			exists := mentionThreadExists(s, seg.ThreadID)
-			digest := mentionPreviewDigestOf(seg.ThreadID)
-			card := ui.Column().Key("mention-preview-card-"+key).
-				Style(
-					style.Width(mentionPreviewWidth),
-					style.Padding(Space4, Space5, Space4, Space5),
-					style.Gap(Space3),
-					style.Radius(RadiusLG),
-					style.Background(ThemeSurface()),
-					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()),
-					elevationShadowAttr(ElevPopover),
-				)
-			card.Children(func() {
-				renderMentionPreviewHeader(s, seg)
+			return h
+		}
+		card := ui.Column().Key("mention-preview-card-"+key).
+			Style(
+				style.Width(mentionPreviewWidth),
+				style.Padding(Space4, Space5, Space4, Space5),
+				style.Gap(Space3),
+				style.Radius(RadiusLG),
+				style.Background(ThemeSurface()),
+				style.BorderWidth(Hairline),
+				style.BorderColor(ThemeBorder()),
+				elevationShadowAttr(ElevPopover),
+			)
+		card.Children(func() {
+			renderMentionPreviewHeader(s, seg)
+			ui.DynamicOn(func() mentionPreviewStateKey {
+				if s != nil {
+					_ = s.catalogSignal().Get()
+				}
+				return mentionPreviewStateKey{
+					rev:    mentionPreviewRevision.Get(),
+					exists: mentionThreadExists(s, seg.ThreadID),
+				}
+			}, func(st mentionPreviewStateKey) {
+				digest := mentionPreviewDigestOf(seg.ThreadID)
 				switch {
-				case !exists || (digest != nil && digest.missing):
+				case !st.exists || (digest != nil && digest.missing):
 					ui.Text(locale.T("tlMentionChatMissing")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				case digest == nil || digest.loading:
 					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
@@ -378,11 +387,16 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 					ui.Text(locale.T("tlMentionLoadFailed", "err", digest.err)).
 						Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemeDanger()))
 				default:
-					renderMentionPreviewBody(key, digest, maxH)
+					renderMentionPreviewBody(key, digest, maxHFn)
 				}
-				if exists {
-					renderMentionPreviewJump(s, key, seg, func() { openSig.Set(false) })
+			})
+			ui.Show(func() bool {
+				if s != nil {
+					_ = s.catalogSignal().Get()
 				}
+				return mentionThreadExists(s, seg.ThreadID)
+			}, func() {
+				renderMentionPreviewJump(s, key, seg, func() { openSig.Set(false) })
 			})
 		})
 	})
@@ -390,21 +404,28 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 
 // renderMentionPreviewHeader 渲染浮层头部：被引用会话的当前标题。
 func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
-	title := mentionThreadTitle(s, seg.ThreadID)
-	if title == "" {
-		title = strings.TrimPrefix(seg.Text, "@")
-	}
-	ui.Text(title).
+	ui.Text(func() string {
+		if s != nil {
+			_ = s.catalogSignal().Get()
+		}
+		title := mentionThreadTitle(s, seg.ThreadID)
+		if title == "" {
+			title = strings.TrimPrefix(seg.Text, "@")
+		}
+		return title
+	}).
 		Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。
-func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxH float32) {
+func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxHFn func() float32) {
 	if strings.TrimSpace(digest.goal) == "" && strings.TrimSpace(digest.conclusion) == "" && len(digest.recent) == 0 {
 		ui.Text(locale.T("tlMentionEmpty")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 		return
 	}
-	ui.ScrollView().Key("mention-preview-scroll-"+key).Style(style.Width(style.Fill), style.MaxHeight(maxH)).Children(func() {
+	ui.ScrollView().Key("mention-preview-scroll-" + key).Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Width(style.Fill), style.MaxHeight(maxHFn()))
+	})).Children(func() {
 		ui.Column().Key("mention-preview-body-"+key).Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			renderMentionPreviewSection(key+"-goal", locale.T("tlMentionGoal"), digest.goal)
 			if len(digest.recent) > 0 {

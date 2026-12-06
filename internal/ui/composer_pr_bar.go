@@ -636,13 +636,7 @@ func renderComposerPRBar(s *chatState, threadID string) {
 						return snap.merging || snap.mergeErr != ""
 					})
 					ui.Show(modeMemo, func() {
-						ui.Dynamic(func() {
-							snap := prSig.Get()
-							ui.Untrack(func() struct{} {
-								renderComposerPRFlowBar(s, threadID, snap)
-								return struct{}{}
-							})
-						})
+						renderComposerPRFlowBar(s, threadID, prSig)
 					}, func() {
 						renderComposerPRIdleBar(s, threadID)
 					})
@@ -663,43 +657,43 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 			ui.Row().Key("composer-pr-bar-left").
 				Style(style.Grow(1), style.MinWidth(0), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
-					ui.Dynamic(func() {
-						if composerPRIdleRenderHook != nil {
-							composerPRIdleRenderHook()
-						}
-						cur := snap()
-						prNumText := fmt.Sprintf("#%d", cur.state.Number)
-						ui.Icon(IconGitPullRequest()).Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+					if composerPRIdleRenderHook != nil {
+						composerPRIdleRenderHook()
+					}
+					ui.Icon(IconGitPullRequest()).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+					}))
+					ui.Text(func() string {
+						return fmt.Sprintf("#%d", snap().state.Number)
+					}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
 						}))
-						ui.Text(prNumText).
+					ui.Show(func() bool { return snap().state.LocalCommits > 0 }, func() {
+						ui.Row().
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
-							}))
-						if cur.state.LocalCommits > 0 {
-							ui.Row().
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.12)), style.NoShrink(true))
-								})).
-								Children(func() {
-									ui.Text(locale.T("cmpPRLocalCommitsBadge", "count", cur.state.LocalCommits)).
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()), style.SingleLine(true))
-										}))
-								})
-						}
-						if cur.state.CrossRepo {
-							ui.Row().
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)), style.NoShrink(true))
-								})).
-								Children(func() {
-									ui.Text("Fork").
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
-										}))
-								})
-						}
+								return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.12)), style.NoShrink(true))
+							})).
+							Children(func() {
+								ui.Text(func() string {
+									return locale.T("cmpPRLocalCommitsBadge", "count", snap().state.LocalCommits)
+								}).
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()), style.SingleLine(true))
+									}))
+							})
+					})
+					ui.Show(func() bool { return snap().state.CrossRepo }, func() {
+						ui.Row().
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)), style.NoShrink(true))
+							})).
+							Children(func() {
+								ui.Text("Fork").
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
+									}))
+							})
 					})
 				})
 
@@ -757,152 +751,160 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 	confirmSig := v.prConfirmOpenSignal()
 	prSig := composerPRThreadSignal(s, threadID)
 
-	ui.Dynamic(func() {
-		snap := prSig.Get()
-		method := gitPRCurrentMergeMethod(snap.mergeMethod)
-
-		popoverCard(ui.Column()).
-			Style(style.Width(composerPRPopoverMaxWidth), style.Padding(Space4), style.Gap(Space3)).
-			Children(func() {
-				ui.Row().Key("composer-pr-merge-popover-head").
-					Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space2)).
-					Children(func() {
-						ui.Text(locale.T("cmpPRMergeModalTitle", "number", snap.state.Number)).
+	popoverCard(ui.Column()).
+		Style(style.Width(composerPRPopoverMaxWidth), style.Padding(Space4), style.Gap(Space3)).
+		Children(func() {
+			ui.Row().Key("composer-pr-merge-popover-head").
+				Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space2)).
+				Children(func() {
+					ui.Text(func() string {
+						return locale.T("cmpPRMergeModalTitle", "number", prSig.Get().state.Number)
+					}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeHeading)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+						}))
+					ui.Show(func() bool { return prSig.Get().state.CrossRepo }, func() {
+						ui.Row().Key("composer-pr-merge-popover-fork").
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeHeading)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-							}))
-						if snap.state.CrossRepo {
-							ui.Row().Key("composer-pr-merge-popover-fork").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)))
-								})).
-								Children(func() {
-									ui.Text("Fork").
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
-										}))
-								})
-						}
-					})
-
-				ui.Row().Key("composer-pr-merge-methods").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(style.Fill), style.Padding(Space0), style.Gap(Space0), style.Radius(RadiusSM), style.Background(ThemeOverlayHover()))
-					})).
-					Children(func() {
-						feedbackMotion := motionFeedback()
-						for _, m := range []string{"squash", "merge", "rebase"} {
-							methodVal := m
-							active := method == methodVal
-							btn := ui.ButtonBase().Key("composer-pr-method-" + methodVal).
-								Label(gitPRMergeMethodShortLabel(methodVal)).
-								Style(style.Dynamic(func() style.Attr {
-									st := style.Of(
-										style.Grow(1),
-										style.Height(ControlSM),
-										style.Align(style.Center),
-										style.Justify(style.Center),
-										style.Radius(RadiusXS),
-									)
-									if active {
-										st = style.Of(st, style.Background(ThemeSurface()))
-										st = style.Of(st, style.BorderWidth(Hairline))
-										st = style.Of(st, style.BorderColor(ThemeHairline()))
-									} else {
-										st = style.Of(st, style.Hover(style.Background(ThemeOverlayHover())))
-									}
-									return style.Of(st, feedbackMotion)
-								})).
-								OnClick(func() {
-									composerPRBarMu.Lock()
-									st := getComposerPRBarStateLocked(s)
-									entry := getComposerPRThreadEntryLocked(st, threadID)
-									entry.mergeMethod = methodVal
-									composerPRBarMu.Unlock()
-									entry.publish(s)
-									s.invalidate()
-								})
-							focusRing(btn)
-							btn.Children(func() {
-								ui.Text(gitPRMergeMethodShortLabel(methodVal)).
+								return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)))
+							})).
+							Children(func() {
+								ui.Text("Fork").
 									Style(style.Dynamic(func() style.Attr {
-										fg := ThemeSecondaryText()
-										if active {
-											fg = ThemePrimaryText()
-										}
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
 									}))
 							})
+					})
+				})
+
+			ui.Row().Key("composer-pr-merge-methods").
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(style.Fill), style.Padding(Space0), style.Gap(Space0), style.Radius(RadiusSM), style.Background(ThemeOverlayHover()))
+				})).
+				Children(func() {
+					feedbackMotion := motionFeedback()
+					for _, m := range []string{"squash", "merge", "rebase"} {
+						methodVal := m
+						isActive := func() bool {
+							return gitPRCurrentMergeMethod(prSig.Get().mergeMethod) == methodVal
 						}
-					})
-
-				commitSummary := locale.T("cmpPRSummaryRemoteOnly")
-				isDirty := snap.state.Dirty
-				switch {
-				case snap.state.Dirty:
-					commitSummary = locale.T("cmpPRSummaryDirty")
-				case snap.state.LocalCommits > 0 && snap.state.CrossRepo:
-					commitSummary = locale.T("cmpPRSummaryFork", "count", snap.state.LocalCommits)
-				case snap.state.LocalCommits > 0:
-					commitSummary = locale.T("cmpPRSummaryPush", "count", snap.state.LocalCommits)
-				}
-				ui.Row().Key("composer-pr-merge-commits").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(style.Fill),
-							style.Padding(Space2, Space3),
-							style.Radius(RadiusSM),
-							style.BorderWidth(Hairline),
-							style.BorderColor(ThemeHairline()),
-							style.Background(ThemeSurface()),
-						)
-					})).
-					Children(func() {
-						ui.Text(commitSummary).
+						btn := ui.ButtonBase().Key("composer-pr-method-" + methodVal).
+							Label(gitPRMergeMethodShortLabel(methodVal)).
 							Style(style.Dynamic(func() style.Attr {
-								summaryColor := ThemeSecondaryText()
-								if isDirty {
-									summaryColor = ThemeWarning()
+								st := style.Of(
+									style.Grow(1),
+									style.Height(ControlSM),
+									style.Align(style.Center),
+									style.Justify(style.Center),
+									style.Radius(RadiusXS),
+								)
+								if isActive() {
+									st = style.Of(st, style.Background(ThemeSurface()))
+									st = style.Of(st, style.BorderWidth(Hairline))
+									st = style.Of(st, style.BorderColor(ThemeHairline()))
+								} else {
+									st = style.Of(st, style.Hover(style.Background(ThemeOverlayHover())))
 								}
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor))
-							}))
-					})
-
-				confirmText := locale.T("cmpHeaderConfirmMerge")
-				if snap.state.LocalCommits > 0 && !snap.state.CrossRepo {
-					confirmText = locale.T("cmpPRConfirmPushAndMerge")
-				}
-				ui.Row().Key("composer-pr-merge-actions").
-					Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space2)).
-					Children(func() {
-						Button(ButtonOpts{
-							Key:     "composer-pr-merge-cancel",
-							Text:    locale.T("commonCancel"),
-							Variant: ButtonGhost,
-							Size:    ControlSM,
-							OnClick: func() { confirmSig.Set(false) },
+								return style.Of(st, feedbackMotion)
+							})).
+							OnClick(func() {
+								composerPRBarMu.Lock()
+								st := getComposerPRBarStateLocked(s)
+								entry := getComposerPRThreadEntryLocked(st, threadID)
+								entry.mergeMethod = methodVal
+								composerPRBarMu.Unlock()
+								entry.publish(s)
+								s.invalidate()
+							})
+						focusRing(btn)
+						btn.Children(func() {
+							ui.Text(gitPRMergeMethodShortLabel(methodVal)).
+								Style(style.Dynamic(func() style.Attr {
+									fg := ThemeSecondaryText()
+									if isActive() {
+										fg = ThemePrimaryText()
+									}
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
+								}))
 						})
+					}
+				})
+
+			ui.Row().Key("composer-pr-merge-commits").
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(style.Fill),
+						style.Padding(Space2, Space3),
+						style.Radius(RadiusSM),
+						style.BorderWidth(Hairline),
+						style.BorderColor(ThemeHairline()),
+						style.Background(ThemeSurface()),
+					)
+				})).
+				Children(func() {
+					ui.Text(func() string {
+						st := prSig.Get().state
+						switch {
+						case st.Dirty:
+							return locale.T("cmpPRSummaryDirty")
+						case st.LocalCommits > 0 && st.CrossRepo:
+							return locale.T("cmpPRSummaryFork", "count", st.LocalCommits)
+						case st.LocalCommits > 0:
+							return locale.T("cmpPRSummaryPush", "count", st.LocalCommits)
+						default:
+							return locale.T("cmpPRSummaryRemoteOnly")
+						}
+					}).
+						Style(style.Dynamic(func() style.Attr {
+							summaryColor := ThemeSecondaryText()
+							if prSig.Get().state.Dirty {
+								summaryColor = ThemeWarning()
+							}
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor))
+						}))
+				})
+
+			ui.Row().Key("composer-pr-merge-actions").
+				Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space2)).
+				Children(func() {
+					Button(ButtonOpts{
+						Key:     "composer-pr-merge-cancel",
+						Text:    locale.T("commonCancel"),
+						Variant: ButtonGhost,
+						Size:    ControlSM,
+						OnClick: func() { confirmSig.Set(false) },
+					})
+					renderConfirm := func(text string) {
 						Button(ButtonOpts{
 							Key:      "composer-pr-merge-confirm",
-							Text:     confirmText,
+							Text:     text,
 							Variant:  ButtonPrimary,
 							Size:     ControlSM,
-							Disabled: func() bool { return snap.state.Dirty || snap.merging },
+							Disabled: func() bool { snap := prSig.Get(); return snap.state.Dirty || snap.merging },
 							OnClick: func() {
 								confirmSig.Set(false)
-								startComposerPRMergeFlow(s, threadID, snap.state.Number, method, "")
+								snap := prSig.Peek()
+								startComposerPRMergeFlow(s, threadID, snap.state.Number, gitPRCurrentMergeMethod(snap.mergeMethod), "")
 							},
 						})
+					}
+					ui.Show(func() bool {
+						st := prSig.Get().state
+						return st.LocalCommits > 0 && !st.CrossRepo
+					}, func() {
+						renderConfirm(locale.T("cmpPRConfirmPushAndMerge"))
+					}, func() {
+						renderConfirm(locale.T("cmpHeaderConfirmMerge"))
 					})
-			})
-	})
+				})
+		})
 }
 
-func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThreadSnapshot) {
-	prNum := snap.mergedNumber
-	if prNum <= 0 {
-		prNum = snap.state.Number
-	}
+func renderComposerPRFlowBar(s *chatState, threadID string, prSig *ui.Signal[composerPRThreadSnapshot]) {
+	showErrMemo := ui.NewMemo(func() bool {
+		snap := prSig.Get()
+		return !snap.merging && snap.mergeErr != ""
+	})
 
 	ui.Column().
 		Style(style.Width(style.Fill), style.Padding(Space2, Space3, Space2, Space4), style.Gap(Space2)).
@@ -918,74 +920,94 @@ func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThrea
 									ui.Text("→").
 										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 								}
-								renderComposerPRStepItem(step.key, locale.T(step.labelKey), snap)
+								renderComposerPRStepItem(step.key, locale.T(step.labelKey), prSig)
 							}
 						})
 
-					if !snap.merging && snap.mergeErr != "" {
+					ui.Show(showErrMemo, func() {
 						Button(ButtonOpts{
 							Key:     "composer-pr-retry-btn",
 							Text:    locale.T("commonRetry"),
 							Variant: ButtonPrimary,
 							Size:    ControlSM,
 							OnClick: func() {
+								snap := prSig.Peek()
+								prNum := snap.mergedNumber
+								if prNum <= 0 {
+									prNum = snap.state.Number
+								}
 								startComposerPRMergeFlow(s, threadID, prNum, snap.mergeMethod, snap.failedStep)
 							},
 						})
-					}
+					})
 				})
 
-			if !snap.merging && snap.mergeErr != "" {
-				errText := locale.T("cmpPRMergeFailedWithErr", "err", snap.mergeErr)
-				if snap.failedStep != "" {
-					errText = locale.T("cmpPRStepFailedWithErr", "step", composerPRStepLabel(snap.failedStep), "err", snap.mergeErr)
-				}
+			ui.Show(showErrMemo, func() {
 				ui.Row().Key("composer-pr-flow-error").
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.BorderWidth(Hairline), style.BorderColor(ThemeDanger().Alpha(0.30)), style.Background(ThemeDanger().Alpha(0.12))).
 					Children(func() {
 						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
-						ui.Text(errText).
+						ui.Text(func() string {
+							snap := prSig.Get()
+							if snap.failedStep != "" {
+								return locale.T("cmpPRStepFailedWithErr", "step", composerPRStepLabel(snap.failedStep), "err", snap.mergeErr)
+							}
+							return locale.T("cmpPRMergeFailedWithErr", "err", snap.mergeErr)
+						}).
 							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.MinWidth(0))
 					})
-			}
+			})
 		})
 }
 
-func renderComposerPRStepItem(stepKey, stepLabel string, snap composerPRThreadSnapshot) {
+func renderComposerPRStepItem(stepKey, stepLabel string, prSig *ui.Signal[composerPRThreadSnapshot]) {
 	const (
 		stepPending = iota
 		stepRunning
 		stepDone
 		stepFailed
 	)
-	state := stepPending
-	switch {
-	case snap.completedSteps[stepKey]:
-		state = stepDone
-	case snap.merging && snap.activeStep == stepKey:
-		state = stepRunning
-	case !snap.merging && snap.mergeErr != "" && snap.failedStep == stepKey:
-		state = stepFailed
+	stepState := func() int {
+		snap := prSig.Get()
+		switch {
+		case snap.completedSteps[stepKey]:
+			return stepDone
+		case snap.merging && snap.activeStep == stepKey:
+			return stepRunning
+		case !snap.merging && snap.mergeErr != "" && snap.failedStep == stepKey:
+			return stepFailed
+		default:
+			return stepPending
+		}
 	}
 
 	ui.Row().Key("composer-pr-step-"+stepKey).
 		Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).
 		Children(func() {
-			textColor := ThemeTertiaryText()
-			switch state {
-			case stepDone:
-				ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
-				textColor = ThemeSecondaryText()
-			case stepRunning:
-				renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, ThemeAccent())
-				textColor = ThemePrimaryText()
-			case stepFailed:
-				ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
-				textColor = ThemeDanger()
-			default:
-				ui.Icon(IconCircleSmall()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
-			}
+			ui.DynamicOn(stepState, func(state int) {
+				switch state {
+				case stepDone:
+					ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
+				case stepRunning:
+					renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, ThemeAccent())
+				case stepFailed:
+					ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
+				default:
+					ui.Icon(IconCircleSmall()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+				}
+			})
 			ui.Text(stepLabel).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(textColor), style.SingleLine(true))
+				Style(style.Dynamic(func() style.Attr {
+					textColor := ThemeTertiaryText()
+					switch stepState() {
+					case stepDone:
+						textColor = ThemeSecondaryText()
+					case stepRunning:
+						textColor = ThemePrimaryText()
+					case stepFailed:
+						textColor = ThemeDanger()
+					}
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(textColor), style.SingleLine(true))
+				}))
 		})
 }

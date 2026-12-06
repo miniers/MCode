@@ -67,18 +67,28 @@ func renderBackupStartupResult(s *chatState) {
 			}
 		}()
 	})
-	ui.Dynamic(func() {
+	type backupResultSnap struct {
+		failures  []backup.SecretFailure
+		errorText string
+	}
+	readResult := func() backupResultSnap {
 		if st := getChatSettings(s); st != nil {
 			st.domainSignal(settingsDomainPage).Get()
 		}
 		backupResultUI.mu.Lock()
-		failures := append([]backup.SecretFailure(nil), backupResultUI.failures...)
-		errorText := backupResultUI.errorText
-		backupResultUI.mu.Unlock()
-		if errorText == "" && len(failures) == 0 {
-			modalDragReset("backup-result")
-			return
+		snap := backupResultSnap{
+			failures:  append([]backup.SecretFailure(nil), backupResultUI.failures...),
+			errorText: backupResultUI.errorText,
 		}
+		backupResultUI.mu.Unlock()
+		return snap
+	}
+	ui.Show(func() bool {
+		snap := readResult()
+		return snap.errorText != "" || len(snap.failures) > 0
+	}, func() {
+		snap := ui.Untrack(readResult)
+		failures, errorText := snap.failures, snap.errorText
 		title, detail := locale.T("setExtBackupPartialSecretsTitle"), backupFailureDetails(failures)
 		if errorText != "" {
 			title, detail = locale.T("setExtBackupRestoreRevertedTitle"), []string{errorText}
@@ -96,6 +106,8 @@ func renderBackupStartupResult(s *chatState) {
 				s.invalidate()
 			}
 		}})
+	}, func() {
+		modalDragReset("backup-result")
 	})
 }
 
@@ -288,26 +300,40 @@ func renderBackupControl(st *SettingsState) {
 				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(backupResultColor(isErr)), style.SingleLine(true), style.MinWidth(0))
 			})).Tooltip(msgFn)
 		})
-		ui.Dynamic(func() {
+		isWorking := func() bool {
 			st.domainSignal(settingsDomainPage).Get()
-			working, operation, _, _, _, _, _ := backupStateSnapshot()
-			label := locale.T("setExtBackupEllipsis")
-			if operation == "backup" {
-				label = locale.T("setExtBackingUp")
-			}
+			working, _, _, _, _, _, _ := backupStateSnapshot()
+			return working
+		}
+		isBackingUp := func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			_, operation, _, _, _, _, _ := backupStateSnapshot()
+			return operation == "backup"
+		}
+		onBackupClick := func() {
+			backupUI.mu.Lock()
+			backupUI.mode = "backup"
+			backupUI.mu.Unlock()
+			backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
+			st.publish(settingsDomainPage)
+		}
+		ui.Show(isBackingUp, func() {
 			Button(ButtonOpts{
 				Key:      "backup-start-btn",
-				Text:     label,
+				Text:     locale.T("setExtBackingUp"),
 				Variant:  ButtonSecondary,
-				Disabled: func() bool { return working },
-				Loading:  func() bool { return operation == "backup" },
-				OnClick: func() {
-					backupUI.mu.Lock()
-					backupUI.mode = "backup"
-					backupUI.mu.Unlock()
-					backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
-					st.publish(settingsDomainPage)
-				},
+				Disabled: isWorking,
+				Loading:  isBackingUp,
+				OnClick:  onBackupClick,
+			})
+		}, func() {
+			Button(ButtonOpts{
+				Key:      "backup-start-btn",
+				Text:     locale.T("setExtBackupEllipsis"),
+				Variant:  ButtonSecondary,
+				Disabled: isWorking,
+				Loading:  isBackingUp,
+				OnClick:  onBackupClick,
 			})
 		})
 	})
@@ -330,19 +356,37 @@ func renderRestoreControl(st *SettingsState) {
 				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 			}))
 		})
-		ui.Dynamic(func() {
+		isWorking := func() bool {
 			st.domainSignal(settingsDomainPage).Get()
-			working, operation, _, _, _, _, _ := backupStateSnapshot()
-			label := locale.T("setExtRestoreEllipsis")
-			if operation == "restore" {
-				label = locale.T("setExtVerifying")
-			}
+			working, _, _, _, _, _, _ := backupStateSnapshot()
+			return working
+		}
+		isRestoring := func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			_, operation, _, _, _, _, _ := backupStateSnapshot()
+			return operation == "restore"
+		}
+		isRestoreLoading := func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			_, operation, _, _, _, _, _ := backupStateSnapshot()
+			return operation == "open" || operation == "restore"
+		}
+		ui.Show(isRestoring, func() {
 			Button(ButtonOpts{
 				Key:      "backup-restore-btn",
-				Text:     label,
+				Text:     locale.T("setExtVerifying"),
 				Variant:  ButtonSecondary,
-				Disabled: func() bool { return working },
-				Loading:  func() bool { return operation == "open" || operation == "restore" },
+				Disabled: isWorking,
+				Loading:  isRestoreLoading,
+				OnClick:  func() { chooseBackupRestore(st) },
+			})
+		}, func() {
+			Button(ButtonOpts{
+				Key:      "backup-restore-btn",
+				Text:     locale.T("setExtRestoreEllipsis"),
+				Variant:  ButtonSecondary,
+				Disabled: isWorking,
+				Loading:  isRestoreLoading,
 				OnClick:  func() { chooseBackupRestore(st) },
 			})
 		})

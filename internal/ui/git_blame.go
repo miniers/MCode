@@ -167,7 +167,9 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 
 	ui.Column().Key("git-blame-content").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 		ui.Show(func() bool { return viewSig.Get().err != "" }, func() {
-			ui.Dynamic(func() { renderGitPaneEmpty(viewSig.Get().err, IconGitBranch()) })
+			ui.DynamicOn(func() string { return viewSig.Get().err }, func(errText string) {
+				renderGitPaneEmpty(errText, IconGitBranch())
+			})
 		})
 		ui.Show(func() bool { return viewSig.Get().loading }, func() {
 			LoadingIndicator("git-blame-loading", "", IconSM)

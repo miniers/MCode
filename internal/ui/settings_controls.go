@@ -638,15 +638,36 @@ func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disable
 		return
 	}
 	if len(ch.options) <= 3 {
-		ui.Dynamic(func() {
+		initIdx := ui.Untrack(func() int {
+			idx, _ := ch.clampedIndex(st)
+			return idx
+		})
+		idxSig := ui.NewSignal(initIdx)
+		if st != nil {
+			ui.Watch(func() int {
+				trackSettings(st)
+				idx, _ := ch.clampedIndex(st)
+				return idx
+			}, func(v, _ int) {
+				idxSig.Set(v)
+			})
+		}
+		disabledKey := func() [4]bool {
 			trackSettings(st)
-			idx, busy := ch.clampedIndex(st)
+			_, busy := ch.clampedIndex(st)
 			off := disabled || busy || (ch.disabled != nil && ch.disabled(st))
+			var k [4]bool
+			k[0] = off
+			for i := range ch.options {
+				k[i+1] = off || ch.itemOff(st, i)
+			}
+			return k
+		}
+		ui.DynamicOn(disabledKey, func(k [4]bool) {
 			segments := make([]Segment, len(ch.options))
 			for i, opt := range ch.options {
-				segments[i] = Segment{Label: opt, Disabled: off || ch.itemOff(st, i)}
+				segments[i] = Segment{Label: opt, Disabled: k[i+1]}
 			}
-			idxSig := ui.NewSignal(idx)
 			apply := func(next int) {
 				cur, _ := ch.clampedIndex(st)
 				if cur == next {
@@ -654,6 +675,9 @@ func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disable
 				}
 				if ch.set != nil && next >= 0 && next < len(ch.options) {
 					ch.set(st, next)
+				}
+				if after, _ := ch.clampedIndex(st); after != next {
+					idxSig.Set(after)
 				}
 			}
 			if ch.fill {
@@ -859,11 +883,13 @@ func list(prefix string, rows func(st *SettingsState) []settingListRow) listCont
 
 func (l listControl) render(st *SettingsState, s setting) {
 	ui.Column().Key(s.ID + "-list").Style(style.Gap(Space0)).Children(func() {
-		ui.Dynamic(func() {
+		ui.For(func() []settingListRow {
 			st.domainSignal(settingsDomainCfg).Get()
-			for _, r := range l.rows(st) {
-				renderSettingRow(l.prefix+r.ID, r.Title, func() {})
-			}
+			return l.rows(st)
+		}, func(r settingListRow) string {
+			return r.ID + "\x00" + r.Title
+		}, func(r settingListRow) {
+			renderSettingRow(l.prefix+r.ID, r.Title, func() {})
 		})
 	})
 }

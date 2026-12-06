@@ -2012,7 +2012,12 @@ func renderAttachmentManageModal(s *chatState) {
 				)
 			})).
 			Children(func() {
-				ui.Dynamic(func() {
+				type attachManageSnap struct {
+					attachments []composerAttachment
+					snippets    []composerSnippet
+					sending     bool
+				}
+				manageSnapMemo := ui.NewMemoFunc(func() attachManageSnap {
 					_ = s.composerInputSignal().Get()
 					_ = s.composerAttachExtraSignal().Get()
 					s.mu.Lock()
@@ -2020,147 +2025,165 @@ func renderAttachmentManageModal(s *chatState) {
 					snippets := append([]composerSnippet(nil), s.snippets...)
 					sending := s.sending
 					s.mu.Unlock()
-					totalCount := len(attachments) + len(snippets)
+					return attachManageSnap{
+						attachments: attachments,
+						snippets:    snippets,
+						sending:     sending,
+					}
+				}, func(a, b attachManageSnap) bool {
+					return a.sending == b.sending &&
+						slices.Equal(a.snippets, b.snippets) &&
+						slices.EqualFunc(a.attachments, b.attachments, composerAttachmentEqual)
+				})
+				snippetsMemo := ui.NewMemoFunc(func() []composerSnippet {
+					return manageSnapMemo.Get().snippets
+				}, slices.Equal)
+				attachmentsMemo := ui.NewMemoFunc(func() []composerAttachment {
+					return manageSnapMemo.Get().attachments
+				}, func(a, b []composerAttachment) bool {
+					return slices.EqualFunc(a, b, composerAttachmentEqual)
+				})
+				isSending := func() bool { return manageSnapMemo.Get().sending }
 
-					ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-						ui.Row().Key("composer-attach-manage-header").
-							Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
-							Children(func() {
-								ui.Text(locale.T("cmpAttachAllCount", "count", totalCount)).
-									Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.Grow(1))
-								IconButton(IconButtonProps{
-									Key:     "composer-attach-manage-header-close",
-									Icon:    IconX(),
-									Label:   locale.T("cmpAttachCloseAll"),
-									Tooltip: locale.T("commonClose"),
-									Size:    ControlSM,
-									Variant: ButtonGhost,
-									OnClick: func() {
-										s.composerView.setAttachManageOpen(false)
-										s.publishComposerAttachExtra()
-										s.invalidate()
-									},
-								})
+				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+					ui.Row().Key("composer-attach-manage-header").
+						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
+						Children(func() {
+							ui.Text(func() string {
+								snap := manageSnapMemo.Get()
+								return locale.T("cmpAttachAllCount", "count", len(snap.attachments)+len(snap.snippets))
+							}).
+								Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.Grow(1))
+							IconButton(IconButtonProps{
+								Key:     "composer-attach-manage-header-close",
+								Icon:    IconX(),
+								Label:   locale.T("cmpAttachCloseAll"),
+								Tooltip: locale.T("commonClose"),
+								Size:    ControlSM,
+								Variant: ButtonGhost,
+								OnClick: func() {
+									s.composerView.setAttachManageOpen(false)
+									s.publishComposerAttachExtra()
+									s.invalidate()
+								},
 							})
+						})
 
-						ui.ScrollView().Key("composer-attach-manage-scroll").
-							Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
-							TrackScroll(s.composerView.attachManageScrollState()).
-							Children(func() {
-								ui.Column().Key("composer-attach-manage-list").
-									Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space2)).
-									Children(func() {
-										for _, sn := range snippets {
-											snVal := sn
-											title := snippetChipTitle(snVal.Text)
-											ui.Row().Key(fmt.Sprintf("composer-attach-manage-sn-%d", snVal.ID)).
-												Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
-												Children(func() {
-													renderAttachmentExtBadge(fmt.Sprintf("composer-attach-manage-sn-badge-%d", snVal.ID), categoryMDText, locale.T("cmpAttachBadgeLongText"), ThemeSecondaryText())
-													ui.Column().Key(fmt.Sprintf("composer-attach-manage-sn-meta-%d", snVal.ID)).
-														Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
-														Children(func() {
-															ui.Text(title).
-																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
-															ui.Text(formatContextTextStats(snVal.Text)).
-																Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-														})
-													Button(ButtonOpts{
-														Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
-														Text:     locale.T("cmpRemove"),
-														Label:    locale.T("cmpAttachRemoveSnippet", "name", title),
-														Size:     ControlSM,
-														Variant:  ButtonDanger,
-														Disabled: func() bool { return sending },
-														OnClick: func() {
-															s.removeSnippet(snVal.ID)
-														},
+					ui.ScrollView().Key("composer-attach-manage-scroll").
+						Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
+						TrackScroll(s.composerView.attachManageScrollState()).
+						Children(func() {
+							ui.Column().Key("composer-attach-manage-list").
+								Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space2)).
+								Children(func() {
+									ui.For(snippetsMemo, func(sn composerSnippet) int { return sn.ID }, func(snVal composerSnippet) {
+										title := snippetChipTitle(snVal.Text)
+										ui.Row().Key(fmt.Sprintf("composer-attach-manage-sn-%d", snVal.ID)).
+											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
+											Children(func() {
+												renderAttachmentExtBadge(fmt.Sprintf("composer-attach-manage-sn-badge-%d", snVal.ID), categoryMDText, locale.T("cmpAttachBadgeLongText"), ThemeSecondaryText())
+												ui.Column().Key(fmt.Sprintf("composer-attach-manage-sn-meta-%d", snVal.ID)).
+													Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
+													Children(func() {
+														ui.Text(title).
+															Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
+														ui.Text(formatContextTextStats(snVal.Text)).
+															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 													})
+												Button(ButtonOpts{
+													Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
+													Text:     locale.T("cmpRemove"),
+													Label:    locale.T("cmpAttachRemoveSnippet", "name", title),
+													Size:     ControlSM,
+													Variant:  ButtonDanger,
+													Disabled: isSending,
+													OnClick: func() {
+														s.removeSnippet(snVal.ID)
+													},
 												})
-										}
-										for _, att := range attachments {
-											a := att
-											cat, tag, catCol := attachmentExtBadgeInfo(a)
-											sub := ""
-											switch {
-											case a.Err != "":
-												sub = a.Err
-											case a.Size > 0:
-												sub = formatFileSize(int64(a.Size))
-											}
-											rowKey := "composer-attach-manage-att-" + a.LocalID
-											ui.Row().Key(rowKey).
-												Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
-												Children(func() {
-													if cat == categoryDir {
-														ui.Icon(IconFolder()).
-															Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
-													} else {
-														renderAttachmentExtBadge(rowKey+"-badge", cat, tag, catCol)
-													}
-													ui.Column().Key(rowKey+"-meta").
-														Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
-														Children(func() {
-															ui.Text(a.Name).
-																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
-															if sub != "" {
-																subColor := ThemeSecondaryText()
-																if a.Err != "" {
-																	subColor = ThemeDanger()
-																}
-																ui.Text(sub).
-																	Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
-															}
-														})
-													Button(ButtonOpts{
-														Key:      rowKey + "-remove",
-														Text:     locale.T("cmpRemove"),
-														Label:    locale.T("cmpRemoveItem", "name", a.Name),
-														Size:     ControlSM,
-														Variant:  ButtonDanger,
-														Disabled: func() bool { return sending },
-														OnClick: func() {
-															s.removeAttachment(a.LocalID)
-														},
-													})
-												})
-										}
+											})
 									})
-							})
+									ui.For(attachmentsMemo, func(a composerAttachment) string { return a.LocalID }, func(a composerAttachment) {
+										cat, tag, catCol := attachmentExtBadgeInfo(a)
+										sub := ""
+										switch {
+										case a.Err != "":
+											sub = a.Err
+										case a.Size > 0:
+											sub = formatFileSize(int64(a.Size))
+										}
+										rowKey := "composer-attach-manage-att-" + a.LocalID
+										ui.Row().Key(rowKey).
+											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
+											Children(func() {
+												if cat == categoryDir {
+													ui.Icon(IconFolder()).
+														Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+												} else {
+													renderAttachmentExtBadge(rowKey+"-badge", cat, tag, catCol)
+												}
+												ui.Column().Key(rowKey+"-meta").
+													Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
+													Children(func() {
+														ui.Text(a.Name).
+															Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
+														if sub != "" {
+															subColor := ThemeSecondaryText()
+															if a.Err != "" {
+																subColor = ThemeDanger()
+															}
+															ui.Text(sub).
+																Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
+														}
+													})
+												Button(ButtonOpts{
+													Key:      rowKey + "-remove",
+													Text:     locale.T("cmpRemove"),
+													Label:    locale.T("cmpRemoveItem", "name", a.Name),
+													Size:     ControlSM,
+													Variant:  ButtonDanger,
+													Disabled: isSending,
+													OnClick: func() {
+														s.removeAttachment(a.LocalID)
+													},
+												})
+											})
+									})
+								})
+						})
 
-						ui.Row().Key("composer-attach-manage-footer").
-							Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space2), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).
-							Children(func() {
-								ui.Box().Style(style.Grow(1))
-								Button(ButtonOpts{
-									Key:      "composer-attach-manage-clear",
-									Text:     locale.T("cmpClearAll"),
-									Label:    locale.T("cmpAttachClearAllLabel"),
-									Size:     ControlSM,
-									Variant:  ButtonDanger,
-									Disabled: func() bool { return sending },
-									OnClick: func() {
-										s.clearContextDrafts()
-										s.clearAttachmentNotice()
-										s.composerView.setAttachManageOpen(false)
-										s.publishComposerAttachExtra()
-										s.invalidate()
-									},
-								})
-								Button(ButtonOpts{
-									Key:     "composer-attach-manage-done",
-									Text:    locale.T("commonDone"),
-									Label:   locale.T("commonDone"),
-									Size:    ControlSM,
-									Variant: ButtonPrimary,
-									OnClick: func() {
-										s.composerView.setAttachManageOpen(false)
-										s.publishComposerAttachExtra()
-										s.invalidate()
-									},
-								})
+					ui.Row().Key("composer-attach-manage-footer").
+						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space2), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).
+						Children(func() {
+							ui.Box().Style(style.Grow(1))
+							Button(ButtonOpts{
+								Key:      "composer-attach-manage-clear",
+								Text:     locale.T("cmpClearAll"),
+								Label:    locale.T("cmpAttachClearAllLabel"),
+								Size:     ControlSM,
+								Variant:  ButtonDanger,
+								Disabled: isSending,
+								OnClick: func() {
+									s.clearContextDrafts()
+									s.clearAttachmentNotice()
+									s.composerView.setAttachManageOpen(false)
+									s.publishComposerAttachExtra()
+									s.invalidate()
+								},
 							})
-					})
+							Button(ButtonOpts{
+								Key:     "composer-attach-manage-done",
+								Text:    locale.T("commonDone"),
+								Label:   locale.T("commonDone"),
+								Size:    ControlSM,
+								Variant: ButtonPrimary,
+								OnClick: func() {
+									s.composerView.setAttachManageOpen(false)
+									s.publishComposerAttachExtra()
+									s.invalidate()
+								},
+							})
+						})
 				})
 			})
 	})

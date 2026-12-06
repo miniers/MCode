@@ -162,8 +162,7 @@ func renderSettingsResetConfirm(st *SettingsState) {
 		st.domainSignal(settingsDomainPage).Get()
 		return st.resetPendingPage
 	})
-	ui.Dynamic(func() {
-		page := pending.Get()
+	ui.DynamicOn(pending.Get, func(page string) {
 		if page == "" {
 			modalDragReset("settings-reset-" + page)
 			return

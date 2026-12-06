@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -63,6 +64,31 @@ type modelPickerCustom struct {
 	Add       func(id string)                         // 点击后的写入动作
 }
 
+type modelPickerCustomCandidate struct {
+	id string
+	ok bool
+}
+
+type modelPickerFlatKind uint8
+
+const (
+	modelPickerFlatDivider modelPickerFlatKind = iota
+	modelPickerFlatProviderHeader
+	modelPickerFlatSectionHeader
+	modelPickerFlatFamilyHeader
+	modelPickerFlatItem
+	modelPickerFlatEmpty
+)
+
+type modelPickerFlatEntry struct {
+	Key       string
+	Kind      modelPickerFlatKind
+	Section   string
+	Title     string
+	IconKey   string
+	Item      modelPickerItem
+	EmptyText string
+}
 type modelPickerPopoverData struct {
 	items    []modelPickerItem
 	notice   string
@@ -107,26 +133,30 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 						renderProviderModelSearchBox(st, popoverKey, query).Style(s.Width(s.Fill), s.Margin(0))
 					})
 				if custom.Candidate != nil {
-					ui.Dynamic(func() {
-						if id, ok := custom.Candidate(strings.TrimSpace(query.Get())); ok {
-							label := locale.T("cmpAddCustomModel", "id", id)
-							btn := ui.ButtonBase().Key("model-picker-custom-"+popoverKey).
-								Label(label).
-								Style(
-									s.Width(s.Fill), s.Align(s.Start), s.Padding(Space3, Space3),
-									s.Radius(RadiusXS), s.Background(s.Transparent),
-									s.Hover(s.Background(ThemeHover())),
-								)
-							btn.OnClick(func() {
-								if custom.Add != nil {
-									custom.Add(id)
-								}
-							})
-							btn.Children(func() {
-								ui.Text(label).
-									Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent())) }))
-							})
-						}
+					candMemo := ui.NewMemo(func() modelPickerCustomCandidate {
+						id, ok := custom.Candidate(strings.TrimSpace(query.Get()))
+						return modelPickerCustomCandidate{id: id, ok: ok}
+					})
+					labelFn := func() string {
+						return locale.T("cmpAddCustomModel", "id", candMemo.Get().id)
+					}
+					ui.Show(func() bool { return candMemo.Get().ok }, func() {
+						btn := ui.ButtonBase().Key("model-picker-custom-"+popoverKey).
+							Label(labelFn).
+							Style(
+								s.Width(s.Fill), s.Align(s.Start), s.Padding(Space3, Space3),
+								s.Radius(RadiusXS), s.Background(s.Transparent),
+								s.Hover(s.Background(ThemeHover())),
+							)
+						btn.OnClick(func() {
+							if c := candMemo.Peek(); c.ok && custom.Add != nil {
+								custom.Add(c.id)
+							}
+						})
+						btn.Children(func() {
+							ui.Text(labelFn).
+								Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent())) }))
+						})
 					})
 				}
 				ui.Show(func() bool { return notice.Get() != "" }, func() {
@@ -135,14 +165,21 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space1))
 						}))
 				})
+				entriesMemo := ui.NewMemoFunc(func() []modelPickerFlatEntry {
+					cur := latest.Get()
+					return flattenModelPickerSections(popoverKey, cur.items, strings.TrimSpace(query.Get()), emptyHint)
+				}, slices.Equal)
 				ui.ScrollView().Key(popoverKey+"-scroll").
 					Label(popoverKey+"-scroll").
 					Style(s.Width(s.Fill), s.MaxHeight(360)).
 					Children(func() {
 						ui.Column().Key(popoverKey + "-list").Style(s.Width(s.Fill)).Children(func() {
-							ui.Dynamic(func() {
-								cur := latest.Get()
-								renderModelPickerSections(st, ps, popoverKey, cur.items, strings.TrimSpace(query.Get()), emptyHint, cur.onToggle)
+							ui.For(entriesMemo, func(e modelPickerFlatEntry) string { return e.Key }, func(e modelPickerFlatEntry) {
+								renderModelPickerFlatEntry(st, ps, popoverKey, e, func(item modelPickerItem, checked bool) {
+									if fn := latest.Peek().onToggle; fn != nil {
+										fn(item, checked)
+									}
+								})
 							})
 						})
 					})
@@ -291,60 +328,109 @@ func getSortedModelPickerSections(popoverKey string, items []modelPickerItem, qu
 	return res
 }
 
-// renderModelPickerSections 按供应商或分段和模型系列渲染选择行；搜索词为空时展示全部。
-func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKey string, items []modelPickerItem, query, emptyHint string, onToggle func(item modelPickerItem, checked bool)) {
+func flattenModelPickerSections(popoverKey string, items []modelPickerItem, query, emptyHint string) []modelPickerFlatEntry {
 	layout := getSortedModelPickerSections(popoverKey, items, query)
-
+	var entries []modelPickerFlatEntry
 	rendered := false
 	for _, sec := range layout.sections {
 		section := sec.section
 		if layout.byProvider {
 			if rendered {
-				renderSettingsDivider("model-picker-provider-div-" + section)
-			}
-			ui.Row().Key("model-picker-provider-"+section).
-				Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space1, Space1, Space1)).
-				Children(func() {
-					ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
-						renderProviderRowIcon(section, IconSM)
-					})
-					ui.Text(sec.sectionName).
-						Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+				entries = append(entries, modelPickerFlatEntry{
+					Key:     "div:" + section,
+					Kind:    modelPickerFlatDivider,
+					Section: section,
 				})
+			}
+			entries = append(entries, modelPickerFlatEntry{
+				Key:     "prov:" + section,
+				Kind:    modelPickerFlatProviderHeader,
+				Section: section,
+				Title:   sec.sectionName,
+			})
 		}
 		rendered = true
 		if !layout.byProvider && layout.multi && section != "" {
-			ui.Text(section).
-				Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.Padding(Space1, Space1, Space0, Space1))
+			entries = append(entries, modelPickerFlatEntry{
+				Key:   "sec:" + section,
+				Kind:  modelPickerFlatSectionHeader,
+				Title: section,
+			})
 		}
 		for _, group := range sec.groups {
 			if !layout.byProvider {
-				ui.Row().
-					Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, Space1, Space0, Space1)).
-					Children(func() {
-						if key := modelFamilyIconKey(group.title); key != "" {
-							ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
-								renderProviderRowIcon(key, IconSM)
-							})
-						}
-						ui.Text(group.title).
-							Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()))
-					})
+				entries = append(entries, modelPickerFlatEntry{
+					Key:     "fam:" + section + ":" + group.title,
+					Kind:    modelPickerFlatFamilyHeader,
+					Title:   group.title,
+					IconKey: modelFamilyIconKey(group.title),
+				})
 			}
 			for _, item := range group.items {
-				renderModelPickerRow(st, ps, popoverKey, item, onToggle)
+				entries = append(entries, modelPickerFlatEntry{
+					Key:  "item:" + item.Key,
+					Kind: modelPickerFlatItem,
+					Item: item,
+				})
 			}
 		}
 	}
-	if rendered {
-		return
+	if !rendered {
+		text := locale.T("cmpNoMatchingModel")
+		if query == "" {
+			text = emptyHint
+		}
+		entries = append(entries, modelPickerFlatEntry{
+			Key:       "empty",
+			Kind:      modelPickerFlatEmpty,
+			EmptyText: text,
+		})
 	}
-	text := locale.T("cmpNoMatchingModel")
-	if query == "" {
-		text = emptyHint
+	return entries
+}
+
+func renderModelPickerFlatEntry(st *SettingsState, ps *modelsPageState, popoverKey string, e modelPickerFlatEntry, onToggle func(item modelPickerItem, checked bool)) {
+	switch e.Kind {
+	case modelPickerFlatDivider:
+		renderSettingsDivider("model-picker-provider-div-" + e.Section)
+	case modelPickerFlatProviderHeader:
+		ui.Row().Key("model-picker-provider-"+e.Section).
+			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space1, Space1, Space1)).
+			Children(func() {
+				ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
+					renderProviderRowIcon(e.Section, IconSM)
+				})
+				ui.Text(e.Title).
+					Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+			})
+	case modelPickerFlatSectionHeader:
+		ui.Text(e.Title).
+			Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.Padding(Space1, Space1, Space0, Space1))
+	case modelPickerFlatFamilyHeader:
+		ui.Row().
+			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, Space1, Space0, Space1)).
+			Children(func() {
+				if e.IconKey != "" {
+					ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
+						renderProviderRowIcon(e.IconKey, IconSM)
+					})
+				}
+				ui.Text(e.Title).
+					Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()))
+			})
+	case modelPickerFlatItem:
+		renderModelPickerRow(st, ps, popoverKey, e.Item, onToggle)
+	case modelPickerFlatEmpty:
+		ui.Text(e.EmptyText).
+			Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space2, Space1))
 	}
-	ui.Text(text).
-		Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space2, Space1))
+}
+
+// renderModelPickerSections 按供应商或分段和模型系列渲染选择行；搜索词为空时展示全部。
+func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKey string, items []modelPickerItem, query, emptyHint string, onToggle func(item modelPickerItem, checked bool)) {
+	for _, e := range flattenModelPickerSections(popoverKey, items, query, emptyHint) {
+		renderModelPickerFlatEntry(st, ps, popoverKey, e, onToggle)
+	}
 }
 
 func modelFamilyIconKey(title string) string {

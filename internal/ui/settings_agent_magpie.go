@@ -563,9 +563,9 @@ func magpieAgentRouteHasModels(st *SettingsState, agent string) bool {
 
 // renderMagpieAgentRouteExtras 画路由错误、全局配置状态与写配置确认框。
 func renderMagpieAgentRouteExtras(st *SettingsState, agent string) {
-	_, known := magpieAgentRouteValue(st, agent)
 	st.mu.Lock()
 	state := st.agentMagpieFor(agent)
+	loaded := state.loaded
 	setting := state.setting
 	setting.Agent = agent
 	setting.Endpoints = append([]PiMagpieEndpoint(nil), setting.Endpoints...)
@@ -579,7 +579,8 @@ func renderMagpieAgentRouteExtras(st *SettingsState, agent string) {
 	if loadErr != "" {
 		renderAgentMagpieNotice(agent+"-route-load-err", locale.T("setExtMagpieLoadErr", "err", loadErr), ThemeDanger())
 	}
-	if known && agentMagpieModeOf(setting) == agentMagpieModeGlobal {
+	// 用已加载标记而非 magpieAgentRouteValue 的 known：重新加载期间保留上一份全局状态，避免按钮闪烁消失。
+	if loaded && agentMagpieModeOf(setting) == agentMagpieModeGlobal {
 		renderAgentMagpieGlobalStatus(st, agent, setting.Global, globalErr)
 	}
 	if !confirmOpen {

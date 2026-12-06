@@ -992,8 +992,11 @@ func renderChatActive(s *chatState) {
 
 			// 会话头部：显示会话标题与项目动作
 			renderChatHeader(s, initSnap.selectedID, ThreadUsage{}, sidebarVisibleProgress(s))
-			ui.Dynamic(func() {
-				renderStewardTaskBand(s, selectedIDMemo.Get())
+			ui.DynamicOn(selectedIDMemo.Get, func(tid string) {
+				ui.Untrack(func() struct{} {
+					renderStewardTaskBand(s, tid)
+					return struct{}{}
+				})
 			})
 
 			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
@@ -1038,27 +1041,31 @@ func renderChatActive(s *chatState) {
 								ui.Column().Key("chat-new-thread-prompt").
 									Style(style.Width(style.Fill), style.Align(style.Center)).
 									Children(func() {
-										ui.Dynamic(func() {
-											k := heroPromptMemo.Get()
+										ui.DynamicOn(heroPromptMemo.Get, func(k chatHeroPromptKey) {
 											if !k.isEmpty || k.selectedID == "" {
 												return
 											}
-											// 转发/分叉出来的新会话还没有消息：改为展示来源引导卡片，不再显示通用的新会话引导。
-											if !renderContinuationStartCard(s, k.selectedID) && !renderTerminalOriginCard(s, k.selectedID) {
-												renderNewThreadPrompt(s, k.selectedID)
-											}
+											ui.Untrack(func() struct{} {
+												// 转发/分叉出来的新会话还没有消息：改为展示来源引导卡片，不再显示通用的新会话引导。
+												if !renderContinuationStartCard(s, k.selectedID) && !renderTerminalOriginCard(s, k.selectedID) {
+													renderNewThreadPrompt(s, k.selectedID)
+												}
+												return struct{}{}
+											})
 										})
 									})
 								ui.Show(heroRunningMemo, func() {
-									ui.Dynamic(func() {
-										renderRunningIndicator(runningIndicatorKey(selectedIDMemo.Get()) + "-row")
+									ui.DynamicOn(selectedIDMemo.Get, func(tid string) {
+										renderRunningIndicator(runningIndicatorKey(tid) + "-row")
 									})
 								})
 								// 总管会话还没开口时，输入框上方给三枚起步胶囊。
 								renderStewardStarterCapsules(s)
-								ui.Dynamic(func() {
-									_ = stewardStripMemo.Get()
-									renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
+								ui.DynamicOn(stewardStripMemo.Get, func(_ stewardStripKey) {
+									ui.Untrack(func() struct{} {
+										renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
+										return struct{}{}
+									})
 								})
 							})
 					})
@@ -1309,20 +1316,24 @@ func renderChatActive(s *chatState) {
 							renderApproval(s)
 
 							// 长会话压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
-							ui.Dynamic(func() {
-								k := suggestionCardMemo.Get()
-								if k.kind == 1 {
-									renderCompactSuggestionCard(s, k.threadID)
-								} else if k.kind == 2 {
-									renderForwardSuggestionCard(s, k.threadID, false)
-								}
+							ui.DynamicOn(suggestionCardMemo.Get, func(k suggestionCardKey) {
+								ui.Untrack(func() struct{} {
+									if k.kind == 1 {
+										renderCompactSuggestionCard(s, k.threadID)
+									} else if k.kind == 2 {
+										renderForwardSuggestionCard(s, k.threadID, false)
+									}
+									return struct{}{}
+								})
 							})
 
 							// 总管会话的起步胶囊：用户还没开口时停在输入框上方，发出后条件不再满足自然消失。
 							renderStewardStarterCapsules(s)
-							ui.Dynamic(func() {
-								_ = stewardStripMemo.Get()
-								renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
+							ui.DynamicOn(stewardStripMemo.Get, func(_ stewardStripKey) {
+								ui.Untrack(func() struct{} {
+									renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
+									return struct{}{}
+								})
 							})
 						})
 
@@ -1401,9 +1412,11 @@ func renderChatActive(s *chatState) {
 			})
 		})
 		ui.Show(showBoardSig, func() {
-			ui.Dynamic(func() {
-				_ = stewardBoardKeyMemo.Get()
-				renderStewardBoard(s, s.stewardBoardGroupsCached())
+			ui.DynamicOn(stewardBoardKeyMemo.Get, func(_ stewardBoardKey) {
+				ui.Untrack(func() struct{} {
+					renderStewardBoard(s, s.stewardBoardGroupsCached())
+					return struct{}{}
+				})
 			})
 		})
 	})

@@ -908,12 +908,18 @@ func renderToolDetail(s *chatState, m Message) {
 								ui.Text(locale.T("tlHideChanges")).
 									Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeAccent()))
 							})
-						ui.Dynamic(func() {
-							if s != nil {
-								_ = s.timelineToolDiffSignal().Get()
-							}
-							renderInlineToolDiff(s, m)
-						})
+						if _, ok := s.client.(reviewClient); ok && (m.TurnID != "" || toolEmbeddedDiff(m.Text) == "") {
+							renderTimelineReview(s, m)
+						} else {
+							ui.DynamicOn(func() uint64 {
+								if s != nil {
+									return s.timelineToolDiffSignal().Get()
+								}
+								return 0
+							}, func(uint64) {
+								renderInlineToolDiff(s, m)
+							})
+						}
 					}
 
 					if strings.TrimSpace(m.Text) != "" {

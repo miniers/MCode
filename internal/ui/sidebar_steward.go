@@ -42,6 +42,7 @@ type sidebarStewardMode struct {
 	threadID string
 	nickname string
 	avatar   string
+	lang     string
 }
 
 func renderSidebarStewardSection(s *chatState) {
@@ -51,23 +52,25 @@ func renderSidebarStewardSection(s *chatState) {
 	if c := ui.Current(); c != nil {
 		s.bindUIContext(c)
 	}
+	settingsSig := sidebarSettingsSignal(s)
 	mode := ui.NewMemo(func() sidebarStewardMode {
 		_ = stewardStateSignal(s).Get()
+		_ = settingsSig.Get()
+		lang := locale.Current()
 		if _, ok := s.stewardClient(); !ok {
-			return sidebarStewardMode{kind: "attention"}
+			return sidebarStewardMode{kind: "attention", lang: lang}
 		}
 		if enabled, known := s.stewardEnabledState(); known && !enabled {
 			nickname, avatar := s.stewardIdentity()
-			return sidebarStewardMode{kind: "disabled", nickname: nickname, avatar: avatar}
+			return sidebarStewardMode{kind: "disabled", nickname: nickname, avatar: avatar, lang: lang}
 		}
 		if threadID := s.stewardThreadID(); threadID != "" {
 			nickname, avatar := s.stewardIdentity()
-			return sidebarStewardMode{kind: "steward", threadID: threadID, nickname: nickname, avatar: avatar}
+			return sidebarStewardMode{kind: "steward", threadID: threadID, nickname: nickname, avatar: avatar, lang: lang}
 		}
-		return sidebarStewardMode{kind: "attention"}
+		return sidebarStewardMode{kind: "attention", lang: lang}
 	})
-	ui.Dynamic(func() {
-		m := mode.Get()
+	ui.DynamicOn(mode.Get, func(m sidebarStewardMode) {
 		switch m.kind {
 		case "disabled":
 			renderSidebarStewardDisabledRow(s, m.nickname, m.avatar)
@@ -209,12 +212,10 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			_ = stewardStateSignal(s).Get()
 			return s.stewardRowBusy(threadID)
 		})
-		ui.Dynamic(func() {
-			if busyMemo.Get() {
-				renderStewardSectionAvatarBusy("sidebar-steward-avatar-busy", avatar, ThemeAccent())
-			} else {
-				renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
-			}
+		ui.Show(busyMemo, func() {
+			renderStewardSectionAvatarBusy("sidebar-steward-avatar-busy", avatar, ThemeAccent())
+		}, func() {
+			renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
 		})
 		ui.Text(label).
 			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.SingleLine(true))
@@ -235,8 +236,8 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			}
 			return dc
 		})
-		ui.Dynamic(func() {
-			if dc := decisionCountMemo.Get(); dc > 0 {
+		ui.DynamicOn(decisionCountMemo.Get, func(dc int) {
+			if dc > 0 {
 				renderAttentionCountBadge("sidebar-steward-decisions", locale.T("sideStewardDecisionsBadge", "count", dc), dc).
 					OnClick(func() {
 						s.openTasksWindowTarget(taskCenterTarget{Kind: "attention"})
@@ -254,8 +255,8 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			st.mu.Unlock()
 			return c
 		})
-		ui.Dynamic(func() {
-			if cnt := attnCountMemo.Get(); cnt > 0 && st != nil {
+		ui.DynamicOn(attnCountMemo.Get, func(cnt int) {
+			if cnt > 0 && st != nil {
 				renderAttentionCountBadge("sidebar-steward-attention", locale.T("sideStewardAttentionBadge", "count", cnt), cnt).
 					OnClick(func() {
 						togglePopoverOpen(attnOpen)
@@ -459,20 +460,26 @@ func stewardWantsStarter(s *chatState) bool {
 
 // renderStewardStarterCapsules 在总管会话开头渲染三枚起步胶囊，点击即按正常发送路径发出去。
 func renderStewardStarterCapsules(s *chatState) {
-	starterThread := ui.NewMemo(func() string {
+	type starterKey struct {
+		threadID string
+		lang     string
+	}
+	settingsSig := sidebarSettingsSignal(s)
+	starterThread := ui.NewMemo(func() starterKey {
 		_ = stewardStateSignal(s).Get()
 		_ = s.selectionSignal().Get()
 		_ = s.timelineSignal().Get()
+		_ = settingsSig.Get()
 		if !stewardWantsStarter(s) {
-			return ""
+			return starterKey{}
 		}
 		s.mu.Lock()
 		id := s.selectedThreadID
 		s.mu.Unlock()
-		return id
+		return starterKey{threadID: id, lang: locale.Current()}
 	})
-	ui.Dynamic(func() {
-		threadID := starterThread.Get()
+	ui.DynamicOn(starterThread.Get, func(k starterKey) {
+		threadID := k.threadID
 		if threadID == "" {
 			return
 		}

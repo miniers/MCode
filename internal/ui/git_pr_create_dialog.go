@@ -416,14 +416,21 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 				return ok
 			}
 			ui.Show(hasCreated, func() {
-				ui.Dynamic(func() {
+				type createdInfo struct {
+					url    string
+					number int
+				}
+				createdMemo := ui.NewMemo(func() createdInfo {
 					gitPaneAreaSignal(d.s, "pr-create").Get()
 					d.mu.Lock()
-					createdURL, createdNumber := d.createdURL, d.createdNumber
+					info := createdInfo{url: d.createdURL, number: d.createdNumber}
 					d.mu.Unlock()
+					return info
+				})
+				ui.DynamicOn(createdMemo.Get, func(info createdInfo) {
 					statusText := locale.T("gitPRCreated")
-					if createdNumber > 0 {
-						statusText = locale.T("gitPRNumberCreated", "number", createdNumber)
+					if info.number > 0 {
+						statusText = locale.T("gitPRNumberCreated", "number", info.number)
 					}
 					modalDragHandle(modalDragGitPRCreate, ui.Column().Key("git-pr-create-success").
 						Style(style.Width(style.Fill), style.MinHeight(200), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space4), motionFeedback()).
@@ -455,15 +462,15 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 										Text:    locale.T("gitView"),
 										Variant: ButtonPrimary,
 										OnClick: func() {
-											if createdNumber > 0 {
+											if info.number > 0 {
 												s := d.s
 												d.close()
 												s.openGitPRDialog()
-												s.selectGitPR(createdNumber)
+												s.selectGitPR(info.number)
 												return
 											}
-											if createdURL != "" {
-												c.OpenURL(createdURL)
+											if info.url != "" {
+												c.OpenURL(info.url)
 											}
 											d.close()
 										},
@@ -555,27 +562,35 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 									Style(style.Width(220), style.Padding(Space1), style.Gap(Space0)).
 									FocusGroup(ui.Vertical).
 									Children(func() {
-										ui.Dynamic(func() {
+										type baseBranchOpt struct {
+											branch  string
+											checked bool
+										}
+										baseOptsMemo := ui.NewMemoFunc(func() []baseBranchOpt {
 											branches := branchesSig.Get()
 											base := baseSig.Get()
-											if len(branches) == 0 {
-												ui.Text(locale.T("gitNoBranchesAvailable")).
-													Style(style.Dynamic(func() style.Attr {
-														return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Padding(Space2, Space3))
-													}))
-												return
+											out := make([]baseBranchOpt, len(branches))
+											for i, b := range branches {
+												out[i] = baseBranchOpt{branch: b, checked: b == base}
 											}
+											return out
+										}, slices.Equal)
+										ui.Show(func() bool { return len(branchesSig.Get()) == 0 }, func() {
+											ui.Text(locale.T("gitNoBranchesAvailable")).
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Padding(Space2, Space3))
+												}))
+										}, func() {
 											ui.ScrollView().Key("git-pr-create-base-scroll").Style(style.Width(style.Fill), style.MaxHeight(240)).Children(func() {
 												ui.Column().Key("git-pr-create-base-list").Style(style.Width(style.Fill)).Children(func() {
-													for _, branch := range branches {
-														branch := branch
+													ui.For(baseOptsMemo, func(it baseBranchOpt) string { return it.branch }, func(it baseBranchOpt) {
 														menuRow(menuRowProps{
-															Key:     "git-pr-create-base-opt-" + branch,
-															Title:   branch,
-															Checked: branch == base,
+															Key:     "git-pr-create-base-opt-" + it.branch,
+															Title:   it.branch,
+															Checked: it.checked,
 															OnClick: func() {
 																d.mu.Lock()
-																d.base = branch
+																d.base = it.branch
 																d.basePicked = true
 																d.baseMenuOpen = false
 																d.mu.Unlock()
@@ -583,7 +598,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 																invalidateGitPaneArea(d.s, "pr-create")
 															},
 														})
-													}
+													})
 												})
 											})
 										})
@@ -639,17 +654,18 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 						}).Style(style.Position(style.Absolute), style.Top(Space2), style.Right(Space2))
 					})
 
-					ui.Dynamic(func() {
+					errMemo := ui.NewMemo(func() string {
 						gitPaneAreaSignal(d.s, "pr-create").Get()
 						d.mu.Lock()
 						errText := d.err
 						d.mu.Unlock()
-						if errText != "" {
-							ui.Text(errText).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Width(style.Fill), style.MaxLines(3))
-								}))
-						}
+						return errText
+					})
+					ui.Show(func() bool { return errMemo.Get() != "" }, func() {
+						ui.Text(errMemo).
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Width(style.Fill), style.MaxLines(3))
+							}))
 					})
 
 					FormActions("git-pr-create-actions", func() {
@@ -659,21 +675,31 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 							Variant: ButtonSecondary,
 							OnClick: d.close,
 						})
-						ui.Dynamic(func() {
-							areaVersion := gitPaneAreaSignal(d.s, "pr-create").Get()
+						type submitBtnKey struct {
+							needsPush  bool
+							generating bool
+						}
+						submitKeyMemo := ui.NewMemo(func() submitBtnKey {
+							gitPaneAreaSignal(d.s, "pr-create").Get()
 							d.mu.Lock()
 							st := d.state
 							d.mu.Unlock()
+							return submitBtnKey{
+								needsPush:  !st.HasUpstream || st.Ahead > 0,
+								generating: isGenerating(),
+							}
+						})
+						ui.DynamicOn(submitKeyMemo.Get, func(k submitBtnKey) {
 							submitText := locale.T("gitCreate")
-							if !st.HasUpstream || st.Ahead > 0 {
+							if k.needsPush {
 								submitText = locale.T("gitPushAndCreate")
 							}
 							tip := ""
-							if isGenerating() {
+							if k.generating {
 								tip = locale.T("gitGeneratingPRContent")
 							}
 							Button(ButtonOpts{
-								Key:      "git-pr-create-submit-" + strconv.FormatUint(areaVersion, 10),
+								Key:      "git-pr-create-submit",
 								Text:     submitText,
 								Variant:  ButtonPrimary,
 								Disabled: func() bool { return strings.TrimSpace(titleSig.Get()) == "" || isGenerating() || isBusy() },

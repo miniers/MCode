@@ -1010,19 +1010,35 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 							})
 					})
 			}, func() {
-				ui.Dynamic(func() {
+				type listEmptyKey struct {
+					mode             string
+					errText          string
+					threadID         string
+					view             string
+					hasFilterOrQuery bool
+				}
+				emptyKeyMemo := ui.NewMemo(func() listEmptyKey {
 					snap := snapMemo.Get()
-					switch listModeMemo.Get() {
+					mode := listModeMemo.Get()
+					activeCount := gitPRActiveFilterCount(snap.prState, snap.filterAuthor, snap.filterLabel, snap.filterBase, snap.hideDraft)
+					return listEmptyKey{
+						mode:             mode,
+						errText:          snap.errText,
+						threadID:         snap.threadID,
+						view:             snap.view,
+						hasFilterOrQuery: activeCount > 0 || strings.TrimSpace(querySig.Get()) != "",
+					}
+				})
+				ui.DynamicOn(emptyKeyMemo.Get, func(k listEmptyKey) {
+					switch k.mode {
 					case "loading":
 						ui.Column().Key("modal-git-pr-list-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingList")).Children(func() {
 							renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
 						})
 					case "error":
-						renderGitPRListError(s, snap.errText)
+						renderGitPRListError(s, k.errText)
 					default:
-						activeCount := gitPRActiveFilterCount(snap.prState, snap.filterAuthor, snap.filterLabel, snap.filterBase, snap.hideDraft)
-						hasFilterOrQuery := activeCount > 0 || strings.TrimSpace(querySig.Get()) != ""
-						renderGitPRListEmptyState(s, snap.threadID, snap.view, hasFilterOrQuery, listHMemo.Get())
+						renderGitPRListEmptyState(s, k.threadID, k.view, k.hasFilterOrQuery, ui.Untrack(listHMemo.Get))
 					}
 				})
 			})
@@ -1030,10 +1046,9 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 				snap := snapMemo.Get()
 				return snap.errText != "" && len(snap.prs) > 0
 			}, func() {
-				ui.Dynamic(func() {
-					snap := snapMemo.Get()
-					if snap.errText != "" && len(snap.prs) > 0 {
-						renderGitPRListError(s, snap.errText)
+				ui.DynamicOn(func() string { return snapMemo.Get().errText }, func(errText string) {
+					if errText != "" {
+						renderGitPRListError(s, errText)
 					}
 				})
 			})
@@ -1311,11 +1326,21 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 			return detailKey{mode: "detail", selected: selected, detailNum: detailNum}
 		}
 	})
+	detailErrMemo := ui.NewMemo(func() string {
+		gitPaneAreaSignal(s, "pr").Get()
+		st.mu.Lock()
+		hasDetail := st.detail != nil
+		errText := st.detailErr
+		st.mu.Unlock()
+		if !hasDetail {
+			return ""
+		}
+		return errText
+	})
 	ui.Column().Key("modal-git-pr-detail-pane").
 		Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3)).
 		Children(func() {
-			ui.Dynamic(func() {
-				k := keyMemo.Get()
+			ui.DynamicOn(keyMemo.Get, func(k detailKey) {
 				switch k.mode {
 				case "empty", "nil":
 				case "loading":
@@ -1340,13 +1365,8 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 					}
 				}
 			})
-			ui.Dynamic(func() {
-				gitPaneAreaSignal(s, "pr").Get()
-				st.mu.Lock()
-				hasDetail := st.detail != nil
-				errText := st.detailErr
-				st.mu.Unlock()
-				if errText != "" && hasDetail {
+			ui.DynamicOn(detailErrMemo.Get, func(errText string) {
+				if errText != "" {
 					ui.Text(errText).
 						Style(style.Dynamic(func() style.Attr {
 							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
@@ -1643,16 +1663,26 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 										invalidateGitPaneArea(s, "pr")
 									}, func() {
 										popoverCard(ui.Column().Key("modal-git-pr-more-menu").Style(style.Width(216))).Style(style.Padding(Space1), style.Gap(Space0)).Children(func() {
-											ui.Dynamic(func() {
+											type moreMenuKey struct {
+												checkoutDisabled bool
+												checkoutTip      string
+												url              string
+											}
+											moreKeyMemo := ui.NewMemo(func() moreMenuKey {
 												d := detailNow()
 												busy := busySig.Get()
-												checkoutDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(d)
-												checkoutTip := gitPRActionTip(busy, "checkout", "")
+												return moreMenuKey{
+													checkoutDisabled: busy != "" || !canCheckout || !gitPRActionsVisible(d),
+													checkoutTip:      gitPRActionTip(busy, "checkout", ""),
+													url:              d.URL,
+												}
+											})
+											ui.DynamicOn(moreKeyMemo.Get, func(mk moreMenuKey) {
 												elCheckout := menuRow(menuRowProps{
 													Key:      "modal-git-pr-more-checkout",
 													Icon:     IconGitBranch(),
 													Title:    locale.T("gitPRCheckoutWorktree"),
-													Disabled: checkoutDisabled,
+													Disabled: mk.checkoutDisabled,
 													OnClick: func() {
 														st.mu.Lock()
 														st.moreMenuOpen = false
@@ -1661,21 +1691,21 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 														s.runGitPRCheckout()
 													},
 												})
-												if checkoutTip != "" {
-													elCheckout.Tooltip(checkoutTip)
+												if mk.checkoutTip != "" {
+													elCheckout.Tooltip(mk.checkoutTip)
 												}
 
 												menuRow(menuRowProps{
 													Key:      "modal-git-pr-more-copy",
 													Icon:     IconCopy(),
 													Title:    locale.T("gitCopyLink"),
-													Disabled: d.URL == "",
+													Disabled: mk.url == "",
 													OnClick: func() {
 														st.mu.Lock()
 														st.moreMenuOpen = false
 														st.mu.Unlock()
 														moreOpenSig.Set(false)
-														c.WriteClipboard(d.URL)
+														c.WriteClipboard(mk.url)
 														s.setToast(locale.T("gitCopiedLink"))
 														invalidateGitPaneArea(s, "pr")
 													},
@@ -1686,8 +1716,25 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 								})
 						})
 
-					ui.Dynamic(func() {
-						renderGitPRDetailMetaRow(detailNow())
+					type detailMetaKey struct {
+						author    string
+						head      string
+						base      string
+						additions int
+						deletions int
+					}
+					metaKeyMemo := ui.NewMemo(func() detailMetaKey {
+						d := detailNow()
+						return detailMetaKey{
+							author:    d.Author,
+							head:      d.HeadBranch,
+							base:      d.BaseBranch,
+							additions: d.Additions,
+							deletions: d.Deletions,
+						}
+					})
+					ui.DynamicOn(metaKeyMemo.Get, func(_ detailMetaKey) {
+						renderGitPRDetailMetaRow(ui.Untrack(detailNow))
 					})
 
 					renderGitPRStatusStripLive(s, st, detailNow, busySig, mergeMethodSig, mergeConfirmSig, mergeOpenSig, statusDetailsOpenSig, canAction, canReview, canResolve)
@@ -1775,29 +1822,58 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 				})
 			}, func() {
 				// 概览滚动正文。
+				type overviewBodyKey struct {
+					number int
+					body   string
+				}
+				bodyKeyMemo := ui.NewMemo(func() overviewBodyKey {
+					d := detailNow()
+					return overviewBodyKey{number: d.Number, body: d.Body}
+				})
+				checksSig := ui.NewMemoFunc(func() []git.PRCheck {
+					return detailNow().Checks
+				}, slices.Equal)
+				type overviewCommentItem struct {
+					idx     int
+					comment git.PRComment
+				}
+				commentsMemo := ui.NewMemoFunc(func() []overviewCommentItem {
+					d := detailNow()
+					out := make([]overviewCommentItem, len(d.Comments))
+					for i, c := range d.Comments {
+						out[i] = overviewCommentItem{idx: i, comment: c}
+					}
+					return out
+				}, slices.Equal)
 				ui.ScrollView().Key("modal-git-pr-detail-scroll").
 					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					Children(func() {
 						ui.Column().Key("modal-git-pr-overview").
 							Style(style.Width(style.Fill), style.Gap(Space4)).
 							Children(func() {
-								ui.Dynamic(func() {
-									d := detailNow()
-									if strings.TrimSpace(d.Body) != "" {
-										markdown.View(d.Body, &s.mdStaticOpts).Key(fmt.Sprintf("modal-git-pr-body-%d", d.Number))
-									}
-									if len(d.Checks) > 0 {
-										renderGitPRChecksCardLive(s, st, d, checksOpenSig)
-									}
-									if len(d.Comments) > 0 {
-										ui.Column().Key("modal-git-pr-detail-comments").
-											Style(style.Width(style.Fill), style.Gap(Space3)).
-											Children(func() {
-												for i, comment := range d.Comments {
-													renderGitPRCommentRow(s, fmt.Sprintf("modal-git-pr-detail-comment-%d", i), comment)
-												}
+								ui.Show(func() bool { return strings.TrimSpace(bodyKeyMemo.Get().body) != "" }, func() {
+									ui.DynamicOn(bodyKeyMemo.Get, func(bk overviewBodyKey) {
+										if strings.TrimSpace(bk.body) != "" {
+											markdown.View(bk.body, &s.mdStaticOpts).Key(fmt.Sprintf("modal-git-pr-body-%d", bk.number))
+										}
+									})
+								})
+								ui.Show(func() bool { return len(checksSig.Get()) > 0 }, func() {
+									ui.DynamicOn(func() int { return len(checksSig.Get()) }, func(_ int) {
+										d := ui.Untrack(detailNow)
+										if len(d.Checks) > 0 {
+											renderGitPRChecksCardLive(s, st, d, checksOpenSig)
+										}
+									})
+								})
+								ui.Show(func() bool { return len(commentsMemo.Get()) > 0 }, func() {
+									ui.Column().Key("modal-git-pr-detail-comments").
+										Style(style.Width(style.Fill), style.Gap(Space3)).
+										Children(func() {
+											ui.For(commentsMemo, func(it overviewCommentItem) int { return it.idx }, func(it overviewCommentItem) {
+												renderGitPRCommentRow(s, fmt.Sprintf("modal-git-pr-detail-comment-%d", it.idx), it.comment)
 											})
-									}
+										})
 								})
 							})
 					})
@@ -1892,12 +1968,20 @@ func renderGitPRStatusStripLive(
 			ui.Row().Key("modal-git-pr-status-main").
 				Style(style.Width(style.Fill), style.MinHeight(ControlMD), style.Gap(Space3), style.Justify(style.SpaceBetween), style.Align(style.Center)).
 				Children(func() {
-					ui.Dynamic(func() {
+					type statusKey struct {
+						kind string
+						tone string
+						text string
+					}
+					statusKeyMemo := ui.NewMemo(func() statusKey {
 						kind, tone, text := statusInfo()
-						fg := gitPRStatusColor(tone)
-						expandable := kind == "conflict" || kind == "checks-failure"
+						return statusKey{kind: kind, tone: tone, text: text}
+					})
+					ui.DynamicOn(statusKeyMemo.Get, func(sk statusKey) {
+						fg := gitPRStatusColor(sk.tone)
+						expandable := sk.kind == "conflict" || sk.kind == "checks-failure"
 						var statusIcon *ui.SVG
-						switch kind {
+						switch sk.kind {
 						case "ready", "merged":
 							statusIcon = IconCircleCheck()
 						case "checks-pending":
@@ -1915,7 +1999,7 @@ func renderGitPRStatusStripLive(
 							} else {
 								ui.Box().Key("modal-git-pr-status-dot").Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusPill), style.NoShrink(true), style.Background(fg))
 							}
-							ui.Text(text).
+							ui.Text(sk.text).
 								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
 							if expandable {
 								ui.Show(statusDetailsOpenSig, func() {
@@ -1927,7 +2011,7 @@ func renderGitPRStatusStripLive(
 						}
 						if expandable {
 							ui.ButtonBase().Key("modal-git-pr-status-toggle").
-								Label(text).
+								Label(sk.text).
 								Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Gap(Space2), style.Align(style.Center)).
 								OnClick(func() {
 									st.mu.Lock()
@@ -1943,19 +2027,37 @@ func renderGitPRStatusStripLive(
 						}
 					})
 
-					ui.Dynamic(func() {
+					type actionsKey struct {
+						visible      bool
+						kind         string
+						busy         string
+						mergeConfirm string
+						mergeMethod  string
+						crossRepo    bool
+					}
+					actionsKeyMemo := ui.NewMemo(func() actionsKey {
 						detail := detailNow()
 						kind, _, _ := statusInfo()
-						busy := busySig.Get()
-						mergeConfirm := mergeConfirmSig.Get()
-						mergeMethod := mergeMethodSig.Get()
-						if !(gitPRActionsVisible(detail) && !detail.IsDraft) {
+						return actionsKey{
+							visible:      gitPRActionsVisible(detail) && !detail.IsDraft,
+							kind:         kind,
+							busy:         busySig.Get(),
+							mergeConfirm: mergeConfirmSig.Get(),
+							mergeMethod:  mergeMethodSig.Get(),
+							crossRepo:    detail.CrossRepo,
+						}
+					})
+					ui.DynamicOn(actionsKeyMemo.Get, func(ak actionsKey) {
+						if !ak.visible {
 							return
 						}
+						busy := ak.busy
+						mergeConfirm := ak.mergeConfirm
+						mergeMethod := ak.mergeMethod
 						ui.Row().Key("modal-git-pr-status-actions").
 							Style(style.Gap(Space2), style.NoShrink(true), style.Align(style.Center)).
 							Children(func() {
-								switch kind {
+								switch ak.kind {
 								case "ready", "checks-pending", "checks-failure", "changes-requested":
 									if !canAction {
 										return
@@ -1988,10 +2090,10 @@ func renderGitPRStatusStripLive(
 										return
 									}
 									mergeVariant := ButtonSecondary
-									if kind == "ready" {
+									if ak.kind == "ready" {
 										mergeVariant = ButtonPrimary
 									}
-									pendingChecks := kind == "checks-pending"
+									pendingChecks := ak.kind == "checks-pending"
 									pendingTip := ""
 									if pendingChecks {
 										pendingTip = locale.T("gitPRChecksPending")
@@ -2073,7 +2175,7 @@ func renderGitPRStatusStripLive(
 											st.mu.Lock()
 											st.tab = "changes"
 											st.mu.Unlock()
-											preparePRReview(s, detail.Number)
+											preparePRReview(s, ui.Untrack(detailNow).Number)
 											invalidateGitPaneArea(s, "pr")
 										},
 									})
@@ -2082,7 +2184,7 @@ func renderGitPRStatusStripLive(
 										return
 									}
 									resolveTip := ""
-									if detail.CrossRepo {
+									if ak.crossRepo {
 										resolveTip = locale.T("gitPRForkConflictTip")
 									}
 									Button(ButtonOpts{
@@ -2091,7 +2193,7 @@ func renderGitPRStatusStripLive(
 										Variant:  ButtonPrimary,
 										Size:     ControlSM,
 										Loading:  func() bool { return busySig.Get() == "resolve" },
-										Disabled: func() bool { b := busySig.Get(); return (b != "" && b != "resolve") || detail.CrossRepo },
+										Disabled: func() bool { b := busySig.Get(); return (b != "" && b != "resolve") || ak.crossRepo },
 										Tooltip:  gitPRActionTip(busy, "resolve", resolveTip),
 										OnClick:  func() { s.runGitPRResolve() },
 									})

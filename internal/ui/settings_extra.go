@@ -998,18 +998,33 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 					})
 				})
 
-			ui.Dynamic(func() {
+			shortcutNotice := func() (string, bool) {
 				st.domainSignal(settingsDomainSave).Get()
 				if msg := shortcutOverrideError(sig.Get()); msg != "" {
-					ui.Text(msg).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
-				} else if curConflicts := shortcutConflicts(effectiveShortcutBindings())[sc.id]; len(curConflicts) > 0 {
-					ui.Text(shortcutConflictMessage(curConflicts)).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
-				} else if len(conflicts) > 0 && strings.TrimSpace(sig.Get()) == initVal {
-					ui.Text(shortcutConflictMessage(conflicts)).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
+					return msg, true
 				}
+				if curConflicts := shortcutConflicts(effectiveShortcutBindings())[sc.id]; len(curConflicts) > 0 {
+					return shortcutConflictMessage(curConflicts), false
+				}
+				if len(conflicts) > 0 && strings.TrimSpace(sig.Get()) == initVal {
+					return shortcutConflictMessage(conflicts), false
+				}
+				return "", false
+			}
+			ui.Show(func() bool {
+				msg, _ := shortcutNotice()
+				return msg != ""
+			}, func() {
+				ui.Text(func() string {
+					msg, _ := shortcutNotice()
+					return msg
+				}).Style(style.FontSize(uiFont(TypeCaption)), style.Dynamic(func() style.Attr {
+					_, isErr := shortcutNotice()
+					if isErr {
+						return style.TextColor(ThemeDanger())
+					}
+					return style.TextColor(ThemeWarning())
+				}))
 			})
 		})
 }

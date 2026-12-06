@@ -1,6 +1,8 @@
 package mcodeui
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -10,8 +12,18 @@ import (
 
 func renderAgyChannelRow(st *SettingsState, locked bool) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
+	stateKey := ui.NewMemo(func() string {
 		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		setting := st.providerRows.settings["agy"]
+		_, loaded := st.providerRows.settings["agy"]
+		saving := st.providerRows.saving["agy"]
+		version := st.providerRows.versions["agy"].Installed
+		saveErr := st.providerRows.saveErr["agy"]
+		st.mu.Unlock()
+		return fmt.Sprintf("%t|%t|%t|%s|%t|%s", locked, saving, loaded, version, setting.AgyPrintModeConfirmed, saveErr)
+	})
+	ui.DynamicOn(stateKey.Get, func(_ string) {
 		st.mu.Lock()
 		setting := st.providerRows.settings["agy"]
 		_, loaded := st.providerRows.settings["agy"]

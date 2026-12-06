@@ -229,8 +229,17 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 					return task == nil
 				}, func() {
-					ui.Dynamic(func() {
+					ui.DynamicOn(func() string {
 						kanbanStateSignal(s).Get()
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						if task != nil {
+							return ""
+						}
+						return "empty:" + goalBack
+					}, func(key string) {
+						if key == "" {
+							return
+						}
 						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task != nil {
 							return
@@ -255,8 +264,31 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 					return task != nil
 				}, func() {
-					ui.Dynamic(func() {
+					type taskHeaderKey struct {
+						id, status, column, origin, projectID, threadID, goalBack, badgeLabel string
+						revision                                                              int
+					}
+					ui.DynamicOn(func() taskHeaderKey {
 						kanbanStateSignal(s).Get()
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return taskHeaderKey{}
+						}
+						return taskHeaderKey{
+							id:         task.ID,
+							status:     task.Status,
+							column:     task.Column,
+							origin:     task.Origin,
+							projectID:  task.ProjectID,
+							threadID:   task.ThreadID,
+							goalBack:   goalBack,
+							badgeLabel: kanbanTaskBadgeLabel(*task),
+							revision:   task.Revision,
+						}
+					}, func(k taskHeaderKey) {
+						if k.id == "" {
+							return
+						}
 						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
 							return
@@ -270,7 +302,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							Key:           "kanban-detail-header",
 							Leading:       headerLeading(goalBack, goals),
 							OriginSteward: isStewardTaskOrigin(task.Origin),
-							StatusLabel:   kanbanTaskBadgeLabel(*task),
+							StatusLabel:   k.badgeLabel,
 							StatusColor:   kanbanStatusColor(task.Status),
 							ProjectName:   projectNameFor(s, task.ProjectID),
 							ThreadID:      task.ThreadID,
@@ -298,19 +330,37 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									moreOpen.Set(true)
 								}})
 								appPopover(more, moreOpen, nil, func() {
-									ui.Dynamic(func() {
+									type taskMoreMenuKey struct {
+										id, status, column string
+										canStart, busy     bool
+									}
+									ui.DynamicOn(func() taskMoreMenuKey {
 										kanbanStateSignal(s).Get()
+										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+										if curTask == nil {
+											return taskMoreMenuKey{}
+										}
+										return taskMoreMenuKey{
+											id:       curTask.ID,
+											status:   curTask.Status,
+											column:   curTask.Column,
+											canStart: curTask.CanStart,
+											busy:     kanbanTaskBusy(ks, curTask.ID),
+										}
+									}, func(mk taskMoreMenuKey) {
+										if mk.id == "" {
+											return
+										}
 										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
 										if curTask == nil {
 											return
 										}
-										busy := kanbanTaskBusy(ks, curTask.ID)
 										curBusy := func() bool {
 											kanbanStateSignal(s).Get()
-											return kanbanTaskBusy(ks, curTask.ID)
+											return kanbanTaskBusy(ks, mk.id)
 										}
 										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
-											for _, opt := range kanbanActions(*curTask, busy).menu {
+											for _, opt := range kanbanActions(*curTask, mk.busy).menu {
 												opt := opt
 												if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
 													continue
@@ -410,25 +460,26 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						kanbanMu.Unlock()
 						return task != nil && !editing
 					}, func() {
-						ui.Dynamic(func() {
+						ui.Text(func() string {
 							kanbanStateSignal(s).Get()
 							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 							if task == nil {
+								return ""
+							}
+							return task.Title
+						}).Key("kanban-detail-title").Style(style.Padding(0, Space5), style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText())).Focusable().OnClick(func() {
+							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+							if task == nil || !s.kanbanEditAvailable() {
 								return
 							}
 							t := *task
-							ui.Text(t.Title).Key("kanban-detail-title").Style(style.Padding(0, Space5), style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText())).Focusable().OnClick(func() {
-								if !s.kanbanEditAvailable() {
-									return
-								}
-								kanbanMu.Lock()
-								ks.detailEditField, ks.detailEditTaskID = "title", t.ID
-								ks.detailEditTitle, ks.detailEditOrigTitle = t.Title, t.Title
-								ks.detailEditHadFocus = false
-								kanbanMu.Unlock()
-								titleSig.Set(t.Title)
-								s.invalidateKanban()
-							})
+							kanbanMu.Lock()
+							ks.detailEditField, ks.detailEditTaskID = "title", t.ID
+							ks.detailEditTitle, ks.detailEditOrigTitle = t.Title, t.Title
+							ks.detailEditHadFocus = false
+							kanbanMu.Unlock()
+							titleSig.Set(t.Title)
+							s.invalidateKanban()
 						})
 					})
 
@@ -486,37 +537,58 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						)
 					})
 
-					ui.Dynamic(func() {
+					type taskMetaTabsKey struct {
+						id, goalID, goalTitle, reviewStatus, failReason, tab string
+					}
+					ui.DynamicOn(func() taskMetaTabsKey {
 						kanbanStateSignal(s).Get()
 						_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
-							return
+							return taskMetaTabsKey{}
 						}
-						var goalLink *KanbanGoal
+						goalTitle := ""
 						for i := range goals {
 							if goals[i].ID == task.GoalID {
-								goalLink = &goals[i]
+								goalTitle = goals[i].Title
 								break
 							}
 						}
-						if goalLink != nil || task.ReviewStatus == "merge_failed" {
+						failReason := ""
+						if task.ReviewStatus == "merge_failed" {
+							failReason = task.LastFailureReason
+							if failReason == "" {
+								failReason = task.ReviewFeedback
+							}
+						}
+						return taskMetaTabsKey{
+							id:           task.ID,
+							goalID:       task.GoalID,
+							goalTitle:    goalTitle,
+							reviewStatus: task.ReviewStatus,
+							failReason:   failReason,
+							tab:          tab,
+						}
+					}, func(k taskMetaTabsKey) {
+						if k.id == "" {
+							return
+						}
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return
+						}
+						if k.goalTitle != "" || k.reviewStatus == "merge_failed" {
 							ui.Row().Key("kanban-detail-meta").Style(style.Padding(Space3, Space5), style.Gap(Space3)).Children(func() {
-								if goalLink != nil {
-									goal := *goalLink
-									Button(ButtonOpts{Text: goal.Title, Label: locale.T("swmGoalOpenA11y"), Variant: ButtonGhost, OnClick: func() {
+								if k.goalTitle != "" {
+									Button(ButtonOpts{Text: k.goalTitle, Label: locale.T("swmGoalOpenA11y"), Variant: ButtonGhost, OnClick: func() {
 										kanbanMu.Lock()
-										ks.goalID = goal.ID
+										ks.goalID = k.goalID
 										ks.goalDetailOpen = true
 										kanbanMu.Unlock()
 										s.closeTaskDetail()
 									}})
 								}
-								if task.ReviewStatus == "merge_failed" {
-									reason := task.LastFailureReason
-									if reason == "" {
-										reason = task.ReviewFeedback
-									}
-									ui.Text(locale.T("swmMergeFailedErr", "err", reason)).Style(style.TextColor(ThemeDanger()))
+								if k.reviewStatus == "merge_failed" {
+									ui.Text(locale.T("swmMergeFailedErr", "err", k.failReason)).Style(style.TextColor(ThemeDanger()))
 								}
 							})
 						}
@@ -524,7 +596,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							for _, item := range []struct{ id, label string }{{"result", locale.T("swmKanbanTabResult")}, {"diff", locale.T("swmKanbanTabDiff")}, {"session", locale.T("swmKanbanTabSession")}} {
 								item := item
 								variant := ButtonGhost
-								if tab == item.id {
+								if k.tab == item.id {
 									variant = ButtonSecondary
 								}
 								t := *task
@@ -543,19 +615,32 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						ui.Column().Key("kanban-task-detail-body").Style(style.Dynamic(func() style.Attr {
 							return style.Of(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), motionFeedback())
 						})).Children(func() {
-							ui.Dynamic(func() {
+							ui.Show(func() bool {
 								kanbanStateSignal(s).Get()
-								_, _, _, _, _, _, _, _, _, _, _, conflict, boardLoading, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
-								if !conflict {
-									return
-								}
+								_, _, _, _, _, _, _, _, _, _, _, conflict, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+								return conflict
+							}, func() {
 								ui.Text(locale.T("swmKanbanDetailConflict")).Style(style.TextColor(ThemeDanger()))
-								if boardLoading {
+								ui.Show(func() bool {
+									kanbanStateSignal(s).Get()
+									_, _, _, _, _, _, _, _, _, _, _, _, boardLoading, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+									return boardLoading
+								}, func() {
 									ui.Text(locale.T("swmKanbanRefreshing")).Style(style.TextColor(ThemeSecondaryText()))
-								} else if boardErr != "" {
-									ui.Text(locale.T("swmRefreshFailed", "err", boardErr)).Style(style.TextColor(ThemeDanger()))
-									Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
-								}
+								}, func() {
+									ui.Show(func() bool {
+										kanbanStateSignal(s).Get()
+										_, _, _, _, _, _, _, _, _, _, _, _, _, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+										return boardErr != ""
+									}, func() {
+										ui.Text(func() string {
+											kanbanStateSignal(s).Get()
+											_, _, _, _, _, _, _, _, _, _, _, _, _, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+											return locale.T("swmRefreshFailed", "err", boardErr)
+										}).Style(style.TextColor(ThemeDanger()))
+										Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
+									})
+								})
 							})
 
 							ui.Show(func() bool {
@@ -634,30 +719,63 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return tab == "session"
 							}, func() {
-								ui.Dynamic(func() {
+								type taskSessionKey struct {
+									id, threadID, reviewThreadID, detailErr string
+									loading                                 bool
+								}
+								ui.DynamicOn(func() taskSessionKey {
 									kanbanStateSignal(s).Get()
-									_, _, _, tab, loading, detailErr, _, messages, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									_, _, _, tab, loading, detailErr, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab != "session" || task == nil {
+										return taskSessionKey{}
+									}
+									return taskSessionKey{
+										id:             task.ID,
+										threadID:       task.ThreadID,
+										reviewThreadID: task.ReviewThreadID,
+										detailErr:      detailErr,
+										loading:        loading,
+									}
+								}, func(k taskSessionKey) {
+									if k.id == "" {
+										return
+									}
+									_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									if task == nil {
 										return
 									}
 									t := *task
-									if t.ThreadID != "" {
+									if k.threadID != "" {
 										execLabel := locale.T("swmKanbanExecutionThread")
 										Button(ButtonOpts{Text: execLabel, Label: execLabel, OnClick: func() { openExecutionThread(t) }})
 									}
-									if t.ReviewThreadID != "" {
+									if k.reviewThreadID != "" {
 										reviewLabel := locale.T("swmKanbanReviewThread")
-										Button(ButtonOpts{Text: reviewLabel, Label: reviewLabel, OnClick: func() { s.revealThread(t.ReviewThreadID) }})
+										Button(ButtonOpts{Text: reviewLabel, Label: reviewLabel, OnClick: func() { s.revealThread(k.reviewThreadID) }})
 									}
-									if loading {
+									if k.loading {
 										LoadingIndicator(nil, locale.T("swmKanbanLoadingLogs"), IconSM)
-									} else if detailErr != "" {
-										ui.Text(locale.T("swmKanbanLogLoadErr", "err", detailErr)).Style(style.TextColor(ThemeDanger()))
+									} else if k.detailErr != "" {
+										ui.Text(locale.T("swmKanbanLogLoadErr", "err", k.detailErr)).Style(style.TextColor(ThemeDanger()))
 										Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("swmKanbanRetryLogA11y"), OnClick: func() { s.loadTaskDetail(t, false) }})
 									} else {
-										for i, msg := range messages {
-											ui.Text(msg.Text).Key(fmt.Sprintf("kanban-detail-msg-%d", i)).Style(style.TextColor(ThemePrimaryText()))
+										type indexedSessionMsg struct {
+											index int
+											text  string
 										}
+										ui.For(func() []indexedSessionMsg {
+											kanbanStateSignal(s).Get()
+											_, _, _, _, _, _, _, messages, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+											out := make([]indexedSessionMsg, len(messages))
+											for i, msg := range messages {
+												out[i] = indexedSessionMsg{index: i, text: msg.Text}
+											}
+											return out
+										}, func(item indexedSessionMsg) int {
+											return item.index
+										}, func(item indexedSessionMsg) {
+											ui.Text(item.text).Key(fmt.Sprintf("kanban-detail-msg-%d", item.index)).Style(style.TextColor(ThemePrimaryText()))
+										})
 									}
 								})
 							})
@@ -727,30 +845,55 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									kanbanMu.Unlock()
 									return task != nil && !editing && strings.TrimSpace(task.Notes) != ""
 								}, func() {
-									ui.Dynamic(func() {
+									ui.Text(func() string {
 										kanbanStateSignal(s).Get()
 										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
-										if task == nil || strings.TrimSpace(task.Notes) == "" {
+										if task == nil {
+											return ""
+										}
+										return task.Notes
+									}).Key("kanban-detail-notes").Focusable().OnClick(func() {
+										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+										if task == nil || !s.kanbanEditAvailable() {
 											return
 										}
 										t := *task
-										ui.Text(t.Notes).Key("kanban-detail-notes").Focusable().OnClick(func() {
-											if !s.kanbanEditAvailable() {
-												return
-											}
-											kanbanMu.Lock()
-											ks.detailEditField, ks.detailEditTaskID = "notes", t.ID
-											ks.detailEditNotes, ks.detailEditOrigNotes = t.Notes, t.Notes
-											ks.detailEditHadFocus = false
-											kanbanMu.Unlock()
-											notesSig.Set(t.Notes)
-											s.invalidateKanban()
-										})
+										kanbanMu.Lock()
+										ks.detailEditField, ks.detailEditTaskID = "notes", t.ID
+										ks.detailEditNotes, ks.detailEditOrigNotes = t.Notes, t.Notes
+										ks.detailEditHadFocus = false
+										kanbanMu.Unlock()
+										notesSig.Set(t.Notes)
+										s.invalidateKanban()
 									})
 								})
 
-								ui.Dynamic(func() {
+								ui.DynamicOn(func() string {
 									kanbanStateSignal(s).Get()
+									_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, tasks, _, task := kanbanDetailTaskSnapshot(s, ks)
+									if tab == "diff" || tab == "session" || task == nil {
+										return ""
+									}
+									var b strings.Builder
+									fmt.Fprintf(&b, "%s|%s|%s|%s|%s|%s|%s|%s|",
+										task.ID, task.ResultSummary, task.AcceptanceCriteria,
+										task.ReviewFeedback, task.ReviewSummary, task.LastFailureReason,
+										task.WaitKind, task.WakeAt)
+									for _, id := range task.DependsOn {
+										title := ""
+										for _, dep := range tasks {
+											if dep.ID == id {
+												title = dep.Title
+												break
+											}
+										}
+										fmt.Fprintf(&b, "%s:%s;", id, title)
+									}
+									return b.String()
+								}, func(key string) {
+									if key == "" {
+										return
+									}
 									_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, tasks, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab == "diff" || tab == "session" || task == nil {
 										return
@@ -808,16 +951,46 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						kanbanMu.Unlock()
 					})
 
-					ui.Dynamic(func() {
+					type taskFooterKey struct {
+						id, column                           string
+						showReview, showStart, blocked, busy bool
+						canReview, canApprove, conflict      bool
+						boardErr                             string
+						revision                             int
+					}
+					ui.DynamicOn(func() taskFooterKey {
 						kanbanStateSignal(s).Get()
 						_, _, _, _, _, _, _, _, _, _, _, conflict, _, boardErr, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return taskFooterKey{}
+						}
+						showReview := task.CanReview || task.Column == "review"
+						showStart := !showReview && kanbanActions(*task, false).primary == locale.T("swmKanbanActionStart")
+						return taskFooterKey{
+							id:         task.ID,
+							column:     task.Column,
+							showReview: showReview,
+							showStart:  showStart,
+							blocked:    task.Blocked,
+							busy:       kanbanTaskBusy(ks, task.ID),
+							canReview:  task.CanReview,
+							canApprove: task.CanApprove,
+							conflict:   conflict,
+							boardErr:   boardErr,
+							revision:   task.Revision,
+						}
+					}, func(k taskFooterKey) {
+						if k.id == "" {
+							return
+						}
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
 							return
 						}
 						t := *task
 						ui.Column().Key("kanban-task-detail-footer").Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space3)).Children(func() {
-							if t.CanReview || t.Column == "review" {
-								busy := kanbanTaskBusy(ks, t.ID) || (conflict && boardErr != "")
+							if k.showReview {
+								busy := k.busy || (k.conflict && k.boardErr != "")
 								renderChangeReviewApprovalBar("kanban-task-detail", changeReviewApprovalBarOpts{
 									ShowFeedback:        true,
 									FeedbackKey:         "kanban-task-detail-feedback-input",
@@ -829,7 +1002,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										Text:     locale.T("swmKanbanRequestChanges"),
 										Label:    "kanban-task-detail-reject",
 										Variant:  ButtonSecondary,
-										Disabled: func() bool { return busy || !t.CanReview },
+										Disabled: func() bool { return busy || !k.canReview },
 										OnClick:  func() { s.reviewTask(t.ID, "reject", feedbackSig.Peek(), t.Revision) },
 									},
 									Primary: &changeReviewApprovalAction{
@@ -837,11 +1010,11 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										Text:     locale.T("swmKanbanAccept"),
 										Label:    "kanban-task-detail-accept",
 										Variant:  ButtonPrimary,
-										Disabled: func() bool { return busy || !t.CanApprove },
+										Disabled: func() bool { return busy || !k.canApprove },
 										OnClick:  func() { s.reviewTask(t.ID, "accept", feedbackSig.Peek(), t.Revision) },
 									},
 								})
-							} else if kanbanActions(t, false).primary == locale.T("swmKanbanActionStart") {
+							} else if k.showStart {
 								Button(ButtonOpts{
 									Text:    locale.T("swmKanbanActionStart"),
 									Label:   "kanban-task-detail-start",

@@ -683,28 +683,26 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 						style.Padding(Space2, messageRightPadding, Space2, Space3),
 					)
 				}))
-				aiLabel := func() string {
-					if generatingSig.Get() {
-						return locale.T("gitCancelGenerate")
-					}
-					return locale.T("gitGenerateCommitMessage")
-				}
-				ui.Dynamic(func() {
-					gen := generatingSig.Get()
-					icon := IconSparkles()
-					label := locale.T("gitGenerateCommitMessage")
-					if gen {
-						icon = IconStopFilled()
-						label = locale.T("gitCancelGenerate")
-					}
+				ui.Show(generatingSig, func() {
 					IconButton(IconButtonProps{
 						Key:      "git-changes-ai",
-						Icon:     icon,
-						Label:    label,
-						Tooltip:  aiLabel(),
+						Icon:     IconStopFilled(),
+						Label:    locale.T("gitCancelGenerate"),
+						Tooltip:  locale.T("gitCancelGenerate"),
 						Variant:  ButtonGhost,
 						Size:     ControlSM,
-						Disabled: func() bool { return !generatingSig.Get() && !isGenerateCommitMessageEnabled(s) },
+						Disabled: func() bool { return false },
+						OnClick:  generate,
+					}).Style(style.Position(style.Absolute), style.Right(Space2), style.Bottom(Space2))
+				}, func() {
+					IconButton(IconButtonProps{
+						Key:      "git-changes-ai",
+						Icon:     IconSparkles(),
+						Label:    locale.T("gitGenerateCommitMessage"),
+						Tooltip:  locale.T("gitGenerateCommitMessage"),
+						Variant:  ButtonGhost,
+						Size:     ControlSM,
+						Disabled: func() bool { return !isGenerateCommitMessageEnabled(s) },
 						OnClick:  generate,
 					}).Style(style.Position(style.Absolute), style.Right(Space2), style.Bottom(Space2))
 				})
@@ -748,14 +746,14 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 				}))
 				b.OnClick(func() { commit(false) })
 				b.Children(func() {
-					ui.Dynamic(func() {
-						switch {
-						case successSig.Get():
-							ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
-							return
-						case queuedSig.Get() || pendingSig.Get() == "commit" || pendingSig.Get() == "push":
+					ui.Show(successSig, func() {
+						ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
+					}, func() {
+						ui.Show(func() bool {
+							return queuedSig.Get() || pendingSig.Get() == "commit" || pendingSig.Get() == "push"
+						}, func() {
 							LoadingIndicator("git-changes-commit-loading", "", IconSM, ThemeOnAccent())
-						}
+						})
 						ui.Text(commitLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
 						ui.Show(func() bool { return !queuedSig.Get() }, func() {
 							ui.Text(shortcutDisplay("⌘⏎")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeOnAccent().Alpha(0.7)))
@@ -785,29 +783,29 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 				}))
 				more.OnClick(func() { st.menu.Set(true) })
 				more.Children(func() {
-					ui.Dynamic(func() {
-						if pendingSig.Get() == "amend" && pendingShownSig.Get() {
-							LoadingIndicator("git-changes-amend-loading", "", IconSM, ThemeOnAccent())
-						} else {
-							ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
-						}
+					ui.Show(func() bool { return pendingSig.Get() == "amend" && pendingShownSig.Get() }, func() {
+						LoadingIndicator("git-changes-amend-loading", "", IconSM, ThemeOnAccent())
+					}, func() {
+						ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
 					})
 				})
 				appPopover(more, st.menu, nil, func() {
 					popoverCard(ui.Column().Key("git-changes-commit-menu")).Style(style.Padding(Space1)).FocusGroup(ui.Vertical).Children(func() {
-						ui.Dynamic(func() {
+						ui.DynamicOn(commitDisabled, func(disabled bool) {
 							menuRow(menuRowProps{
 								Key:      "git-changes-commit-push",
 								Label:    locale.T("gitCommitAndPush"),
 								Title:    locale.T("gitCommitAndPush"),
-								Disabled: commitDisabled(),
+								Disabled: disabled,
 								OnClick:  func() { st.menu.Set(false); commit(true) },
 							})
+						})
+						ui.DynamicOn(busySig.Get, func(disabled bool) {
 							menuRow(menuRowProps{
 								Key:      "git-changes-commit-amend",
 								Label:    locale.T("gitAmendCommit"),
 								Title:    locale.T("gitAmendCommit"),
-								Disabled: busySig.Get(),
+								Disabled: disabled,
 								OnClick: func() {
 									client, ok := s.client.(gitChangesClient)
 									if !ok {

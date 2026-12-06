@@ -385,33 +385,44 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 			}
 
-			ui.Dynamic(func() {
+			type personaTestStatus struct {
+				shown bool
+				err   string
+				msg   string
+			}
+			personaTestMemo := ui.NewMemo(func() personaTestStatus {
 				st.domainSignal(settingsDomainProviders).Get()
 				ptShown, ptErr, ptRes := personaTestShown, personaTestErr, personaTestResult
 				if editing {
 					_, _, _, _, _, _, _, _, _, _, _, ptShown, ptErr, ptRes, _, _, _, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
 				}
-				if ptErr != "" {
-					ui.Row().Key("row-hub-persona-test-err").
-						Style(s.Padding(Space1, Space5)).
-						Children(func() {
-							ui.Text(ptErr).
-								Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
-						})
-				} else if ptShown {
-					text := ptRes.Message
-					if text == "" {
-						text = locale.T("setExtMagpiePersonaTestOK")
-					}
-					ui.Row().Key("row-hub-persona-test-res").
-						Style(s.Padding(Space1, Space5)).
-						Children(func() {
-							ui.Text(text).
-								Style(s.Dynamic(func() s.Attr {
-									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-								}))
-						})
-				}
+				return personaTestStatus{shown: ptShown, err: ptErr, msg: ptRes.Message}
+			})
+			ui.Show(func() bool { return personaTestMemo.Get().err != "" }, func() {
+				ui.Row().Key("row-hub-persona-test-err").
+					Style(s.Padding(Space1, Space5)).
+					Children(func() {
+						ui.Text(func() string { return personaTestMemo.Get().err }).
+							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+					})
+			})
+			ui.Show(func() bool {
+				ps := personaTestMemo.Get()
+				return ps.err == "" && ps.shown
+			}, func() {
+				ui.Row().Key("row-hub-persona-test-res").
+					Style(s.Padding(Space1, Space5)).
+					Children(func() {
+						ui.Text(func() string {
+							text := personaTestMemo.Get().msg
+							if text == "" {
+								return locale.T("setExtMagpiePersonaTestOK")
+							}
+							return text
+						}).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+						}))
+					})
 			})
 		}
 		if (mode == "hub" || mode == "gateway") && id != "" {
@@ -442,13 +453,34 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 			})
 
-			ui.Dynamic(func() {
+			quotaPhaseMemo := ui.NewMemo(func() string {
 				st.domainSignal(settingsDomainProviders).Get()
-				qLoading, qErr, qList, qMap := quotaLoading, quotaErr, quotaList, editQuotaMap
+				qLoading, qErr, qList, _ := quotaLoading, quotaErr, quotaList, editQuotaMap
 				if editing {
-					_, _, _, _, _, _, _, _, _, _, _, _, _, _, qLoading, qErr, qList, qMap, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
+					_, _, _, _, _, _, _, _, _, _, _, _, _, _, qLoading, qErr, qList, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
 				}
-				if qLoading {
+				switch {
+				case qLoading:
+					return "loading"
+				case qErr != "":
+					return "err"
+				case len(qList) == 0:
+					return "empty"
+				default:
+					return "list"
+				}
+			})
+			quotaErrMemo := ui.NewMemo(func() string {
+				st.domainSignal(settingsDomainProviders).Get()
+				qErr := quotaErr
+				if editing {
+					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, qErr, _, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
+				}
+				return qErr
+			})
+			ui.DynamicOn(quotaPhaseMemo.Get, func(phase string) {
+				switch phase {
+				case "loading":
 					ui.Row().Key("row-hub-quota-loading").
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
@@ -457,14 +489,14 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 								}))
 						})
-				} else if qErr != "" {
+				case "err":
 					ui.Row().Key("row-hub-quota-err").
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
-							ui.Text(locale.T("setExtLoadQuotaProvidersErr", "err", qErr)).
+							ui.Text(func() string { return locale.T("setExtLoadQuotaProvidersErr", "err", quotaErrMemo.Get()) }).
 								Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
 						})
-				} else if len(qList) == 0 {
+				case "empty":
 					ui.Row().Key("row-hub-quota-empty").
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
@@ -473,12 +505,22 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 								}))
 						})
-				} else {
+				case "list":
 					ui.Column().Key("col-hub-quota-list").
 						Style(s.Padding(Space2, Space5), s.Gap(Space2)).
 						Children(func() {
-							for _, qID := range qList {
-								idCapture := qID
+							ui.For(func() []string {
+								st.domainSignal(settingsDomainProviders).Get()
+								qList := quotaList
+								if editing {
+									_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, qList, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
+								}
+								return qList
+							}, func(qID string) string { return qID }, func(idCapture string) {
+								qMap := editQuotaMap
+								if editing {
+									_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, qMap, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
+								}
 								checkedSig := ui.NewSignal(qMap[idCapture])
 								ui.Checkbox(checkedSig, trayQuotaProviderLabel(idCapture)).Key("input-hub-quota-" + idCapture)
 								mounted := false
@@ -494,7 +536,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 									st.endpoints.editQuotaProviders[idCapture] = on
 									st.mu.Unlock()
 								})
-							}
+							})
 						})
 				}
 			})
@@ -506,26 +548,23 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 		renderFields()
 	}
 	// 测试结果
-	ui.Dynamic(func() {
+	type formTestStatus struct {
+		kind string // "", "err", "res"
+		text string
+	}
+	formTestMemo := ui.NewMemo(func() formTestStatus {
 		st.domainSignal(settingsDomainProviders).Get()
-		tErr, tRes, eErr := testErr, testResult, editErr
-		if editing {
-			_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, eErr, tErr, tRes = magpieFormStateSnapshot(st)
+		if mode == "persona" || mode == "connect" {
+			return formTestStatus{}
 		}
-		if mode != "persona" && mode != "connect" && tErr != "" {
-			if mode == "hub" {
-				renderSettingsDivider("div-hub-form-test-err")
-			}
-			ui.Row().Key("row-hub-form-test-err").
-				Style(s.Padding(Space3, Space5)).
-				Children(func() {
-					ui.Text(tErr).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
-				})
-		} else if mode != "persona" && mode != "connect" && tRes != nil {
-			if mode == "hub" {
-				renderSettingsDivider("div-hub-form-test-res")
-			}
+		tErr, tRes := testErr, testResult
+		if editing {
+			_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tErr, tRes = magpieFormStateSnapshot(st)
+		}
+		if tErr != "" {
+			return formTestStatus{kind: "err", text: tErr}
+		}
+		if tRes != nil {
 			text := locale.T("setExtConnectSuccessModels", "ms", tRes.Latency.Milliseconds(), "count", len(tRes.Models))
 			if !tRes.OK {
 				text = tRes.Message
@@ -533,27 +572,52 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					text = locale.T("setExtConnectFailed")
 				}
 			}
-			ui.Row().Key("row-hub-form-test-res").
-				Style(s.Padding(Space3, Space5)).
-				Children(func() {
-					ui.Text(text).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-						}))
-				})
+			return formTestStatus{kind: "res", text: text}
 		}
-
-		if eErr != "" {
-			if mode == "hub" {
-				renderSettingsDivider("div-hub-form-edit-err")
-			}
-			ui.Row().Key("row-hub-form-edit-err").
-				Style(s.Padding(Space3, Space5)).
-				Children(func() {
-					ui.Text(eErr).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
-				})
+		return formTestStatus{}
+	})
+	editErrMemo := ui.NewMemo(func() string {
+		st.domainSignal(settingsDomainProviders).Get()
+		eErr := editErr
+		if editing {
+			_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, eErr, _, _ = magpieFormStateSnapshot(st)
 		}
+		return eErr
+	})
+	ui.Show(func() bool { return formTestMemo.Get().kind == "err" }, func() {
+		if mode == "hub" {
+			renderSettingsDivider("div-hub-form-test-err")
+		}
+		ui.Row().Key("row-hub-form-test-err").
+			Style(s.Padding(Space3, Space5)).
+			Children(func() {
+				ui.Text(func() string { return formTestMemo.Get().text }).
+					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+			})
+	})
+	ui.Show(func() bool { return formTestMemo.Get().kind == "res" }, func() {
+		if mode == "hub" {
+			renderSettingsDivider("div-hub-form-test-res")
+		}
+		ui.Row().Key("row-hub-form-test-res").
+			Style(s.Padding(Space3, Space5)).
+			Children(func() {
+				ui.Text(func() string { return formTestMemo.Get().text }).
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+					}))
+			})
+	})
+	ui.Show(func() bool { return editErrMemo.Get() != "" }, func() {
+		if mode == "hub" {
+			renderSettingsDivider("div-hub-form-edit-err")
+		}
+		ui.Row().Key("row-hub-form-edit-err").
+			Style(s.Padding(Space3, Space5)).
+			Children(func() {
+				ui.Text(editErrMemo.Get).
+					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+			})
 	})
 
 	if mode == "gateway" || mode == "persona" {

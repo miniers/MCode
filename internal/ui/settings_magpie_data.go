@@ -187,33 +187,38 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 		row.OnClick(onOpen)
 	}
 	row.Children(func() {
-		ui.Dynamic(func() {
+		statusMemo := ui.NewMemo(func() magpieGatewayStatus {
 			st.domainSignal(settingsDomainProviders).Get()
 			endpoints, _, _, _, _ := magpieEndpointsFor(st, "pi")
-			status := magpieGatewayStatusOf(gw, endpoints)
-			pill := status
+			return magpieGatewayStatusOf(gw, endpoints)
+		})
+		pillMemo := ui.NewMemo(func() magpieGatewayStatus {
+			status := statusMemo.Get()
 			if status.Kind == magpieGatewayStatusDanger {
-				pill.Text = locale.T("setExtConnectFailed")
+				status.Text = locale.T("setExtConnectFailed")
 			}
-			ui.Column().Key("content-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Gap(Space1)).Children(func() {
-				ui.Row().Key("head-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space4)).Children(func() {
-					ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(s.Grow(1)).Children(func() {
-						ui.Text(gw.Name).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
-						}))
-					})
-					ui.Row().Key("actions-magpie-gateway-"+gw.ID).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space4)).Children(func() {
-						renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
-						ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
-						}))
-					})
-				})
-				if status.Kind == magpieGatewayStatusDanger {
-					ui.Text(status.Text).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
+			return status
+		})
+		ui.Column().Key("content-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Gap(Space1)).Children(func() {
+			ui.Row().Key("head-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space4)).Children(func() {
+				ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(s.Grow(1)).Children(func() {
+					ui.Text(gw.Name).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 					}))
-				}
+				})
+				ui.Row().Key("actions-magpie-gateway-"+gw.ID).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space4)).Children(func() {
+					ui.DynamicOn(pillMemo.Get, func(pill magpieGatewayStatus) {
+						renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
+					})
+					ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
+					}))
+				})
+			})
+			ui.Show(func() bool { return statusMemo.Get().Kind == magpieGatewayStatusDanger }, func() {
+				ui.Text(func() string { return statusMemo.Get().Text }).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
+				}))
 			})
 		})
 	})
@@ -356,38 +361,38 @@ func renderMagpiePersonasSheetBody(st *SettingsState) {
 			return
 		}
 		if len(gateways) > 1 {
-			ui.Dynamic(func() {
+			curIDMemo := ui.NewMemo(func() string {
 				st.domainSignal(settingsDomainProviders).Get()
 				st.mu.Lock()
-				curID := st.endpoints.editID
-				st.mu.Unlock()
-				for _, gw := range gateways {
-					gw := gw
-					btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(gw.ID == curID)
-					btn.OnClick(func() {
-						st.mu.Lock()
-						activeID := st.endpoints.editID
-						current := customEndpointFormEndpoint(st)
-						var original CustomEndpoint
-						for _, ep := range st.endpoints.endpoints {
-							if ep.ID == activeID {
-								original = ep
-								break
-							}
-						}
-						dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
-						if !dirty {
-							closeCustomEndpointForm(st)
-							openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
-						} else {
-							st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
-						}
-						st.mu.Unlock()
-						st.publish(settingsDomainProviders)
-					})
-					btn.Children(func() { ui.Text(gw.Name) })
-				}
+				defer st.mu.Unlock()
+				return st.endpoints.editID
 			})
+			for _, gw := range gateways {
+				gw := gw
+				btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(func() bool { return gw.ID == curIDMemo.Get() })
+				btn.OnClick(func() {
+					st.mu.Lock()
+					activeID := st.endpoints.editID
+					current := customEndpointFormEndpoint(st)
+					var original CustomEndpoint
+					for _, ep := range st.endpoints.endpoints {
+						if ep.ID == activeID {
+							original = ep
+							break
+						}
+					}
+					dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
+					if !dirty {
+						closeCustomEndpointForm(st)
+						openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
+					} else {
+						st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
+					}
+					st.mu.Unlock()
+					st.publish(settingsDomainProviders)
+				})
+				btn.Children(func() { ui.Text(gw.Name) })
+			}
 		}
 		renderMagpieFormSnapshot(st, id, "persona")
 	})

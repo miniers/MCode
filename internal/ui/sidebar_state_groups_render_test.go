@@ -129,6 +129,18 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 func TestSidebarStateGroupsLatchHoverKeepsRowInPlace(t *testing.T) {
 	tt, state := buildSidebarStateGroupsFixture(t)
 
+	// 等聚焦区入场折叠动画（motionCollapseStyle）完成，行位置稳定后再记录坐标并悬停。
+	var prevY float32 = -1
+	waitFor(t, tt, func() bool {
+		r, ok := tt.Find("打开会话 A-空闲2")
+		if !ok {
+			return false
+		}
+		settled := prevY >= 0 && r.Y == prevY
+		prevY = r.Y
+		return settled
+	})
+
 	projAHeader, ok := tt.Find("收起项目 A")
 	if !ok {
 		t.Fatalf("找不到项目 A 标题行，texts: %q", tt.Texts())

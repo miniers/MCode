@@ -492,29 +492,49 @@ func renderModelPickerGroupedListReactive(
 		}
 	}
 
+	tierEditingKey := ui.NewMemo(func() string {
+		if side != ModelPickerSideBees || state == nil {
+			return ""
+		}
+		snap := dataFn()
+		if state.TierEditing == "" {
+			return ""
+		}
+		tierName := state.TierEditing
+		for _, t := range snap.props.Tiers {
+			if t.ID == state.TierEditing && t.Name != "" {
+				tierName = t.Name
+				break
+			}
+		}
+		return state.TierEditing + "\x00" + tierName
+	})
+
 	ui.Column().Key(keyPrefix+"model-list-items").
 		Style(s.Gap(Space3), s.MinWidth(0), s.Padding(0, 0, Space2, 0), s.Width(s.Fill)).
 		Children(func() {
-			ui.Show(func() bool {
-				return side == ModelPickerSideBees && state != nil && state.TierEditing != ""
-			}, func() {
-				ui.Dynamic(func() {
-					snap := dataFn()
-					renderTierEditingBanner(snap.props, state)
-				})
+			ui.DynamicOn(tierEditingKey.Get, func(key string) {
+				if key == "" {
+					return
+				}
+				snap := ui.Untrack(dataFn)
+				renderTierEditingBanner(snap.props, state)
 			})
 			ui.Show(func() bool { return !searchingMemo.Get() }, func() {
 				ui.Dynamic(func() {
 					curP := dataFn().props
-					if side == ModelPickerSideLead {
-						renderModelPickerPairsSection(curP, state)
-					}
-					if curP.Mode == ModelPickerSwarm && side == ModelPickerSideBees {
-						renderModelPickerFollowLeadRow(curP, state)
-					}
-					if side == ModelPickerSideBees && len(curP.Tiers) > 0 {
-						renderModelPickerTiersSection(curP, state)
-					}
+					ui.Untrack(func() struct{} {
+						if side == ModelPickerSideLead {
+							renderModelPickerPairsSection(curP, state)
+						}
+						if curP.Mode == ModelPickerSwarm && side == ModelPickerSideBees {
+							renderModelPickerFollowLeadRow(curP, state)
+						}
+						if side == ModelPickerSideBees && len(curP.Tiers) > 0 {
+							renderModelPickerTiersSection(curP, state)
+						}
+						return struct{}{}
+					})
 				})
 			})
 
@@ -590,11 +610,27 @@ func renderModelPickerGroupedListReactive(
 					return nil
 				}, slices.Equal)
 
+				quotaKey := ui.NewMemo(func() string {
+					curP := dataFn().props
+					if curP.QuotaUsed == nil {
+						return ""
+					}
+					usedPercent, ok := curP.QuotaUsed(grp.ProviderID)
+					if !ok {
+						return ""
+					}
+					clamped := math.Max(0, math.Min(100, usedPercent))
+					text, lowRemaining, tooltip := modelPickerQuotaDisplay(clamped)
+					return fmt.Sprintf("%t\x00%s\x00%s", lowRemaining, text, tooltip)
+				})
 				renderModelPickerCollapsibleCard(keyPrefix+"agent-group", "-"+grp.ProviderID, grp.Title, open,
 					func() { renderProviderIcon(grp.ProviderID, IconSM) },
 					func() {
-						ui.Dynamic(func() {
-							curP := dataFn().props
+						ui.DynamicOn(quotaKey.Get, func(key string) {
+							if key == "" {
+								return
+							}
+							curP := ui.Untrack(dataFn).props
 							renderModelPickerQuotaPercent(curP.QuotaUsed, grp.ProviderID)
 						})
 					},

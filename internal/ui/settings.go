@@ -1774,10 +1774,33 @@ func renderSettingsNav(st *SettingsState) {
 				}).Label(locale.T("setCoreSearchSettingsBox")).Style(style.Radius(RadiusSM), style.Background(ThemeSurfaceCard()))
 			})
 
+		type navKeyData struct {
+			q   string
+			rev uint64
+		}
+		navKey := ui.NewMemo(func() navKeyData {
+			q := strings.TrimSpace(strings.ToLower(st.navSearch.Get()))
+			if q == "" {
+				return navKeyData{}
+			}
+			return navKeyData{q: q, rev: st.domainSignal(settingsDomainShell).Get()}
+		})
+		type navSnap struct {
+			visible    []settingsNavDef
+			hitsByPage map[string][]settingsItemHit
+		}
+		readNavSnap := func() navSnap {
+			return ui.Untrack(func() navSnap {
+				v, h := settingsNavVisible(st)
+				return navSnap{visible: v, hitsByPage: h}
+			})
+		}
+
 		// 导航列表纵向滚动，命中项在页名下缩进列出；「关于」单独固定在侧栏底部。
 		ui.ScrollView().Key("settings-nav-scroll").Style(style.Grow(1), style.MinHeight(0), style.Padding(Space1, ListInset, Space4, ListInset)).Children(func() {
-			ui.Dynamic(func() {
-				visible, hitsByPage := settingsNavVisible(st)
+			ui.DynamicOn(navKey.Get, func(_ navKeyData) {
+				snap := readNavSnap()
+				visible, hitsByPage := snap.visible, snap.hitsByPage
 				previousGroup := ""
 				scrollIndex := 0
 				for _, item := range visible {
@@ -1802,8 +1825,9 @@ func renderSettingsNav(st *SettingsState) {
 				}
 			})
 		})
-		ui.Dynamic(func() {
-			visible, hitsByPage := settingsNavVisible(st)
+		ui.DynamicOn(navKey.Get, func(_ navKeyData) {
+			snap := readNavSnap()
+			visible, hitsByPage := snap.visible, snap.hitsByPage
 			for _, item := range visible {
 				if item.id != "about" {
 					continue
@@ -1821,8 +1845,13 @@ func renderSettingsNav(st *SettingsState) {
 
 const settingsNavTitleFontSize = TypeBody
 
+var settingsNavItemRenderHook func(id string)
+
 // renderSettingsNavItem 渲染一个导航项：图标、名称与选中底色，命中项缩进列在页名下。
 func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settingsItemHit) {
+	if hook := settingsNavItemRenderHook; hook != nil {
+		hook(item.id)
+	}
 	if c := ui.Current(); c != nil {
 		st.bindUI(c)
 	}
@@ -1934,6 +1963,8 @@ func renderSettingsDetail(st *SettingsState) {
 			if !jumping {
 				scrollState.ScrollTo(0, 0)
 			}
+		} else if next.highlight != prev.highlight && next.highlight != "" {
+			st.syncSettingsRowFocus()
 		}
 	})
 
@@ -1986,31 +2017,41 @@ func renderSettingsDetail(st *SettingsState) {
 									return title
 								}).Style(style.FontSize(uiFont(TypePageTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1))
 
-								ui.Dynamic(func() {
+								ui.Show(func() bool {
 									st.domainSignal(settingsDomainShell).Get()
-									st.domainSignal(settingsDomainProviders).Get()
-									if st.currentPage != "extensions" && st.currentPage != "models" {
-										return
+									return st.currentPage == "extensions" || st.currentPage == "models"
+								}, func() {
+									isRefreshing := func() bool {
+										st.domainSignal(settingsDomainShell).Get()
+										st.domainSignal(settingsDomainProviders).Get()
+										st.mu.Lock()
+										modelsBusy := st.currentPage == "models" && st.modelsRefreshing
+										st.mu.Unlock()
+										return modelsBusy || (st.currentPage == "extensions" && st.anyAgentConfLoading())
 									}
-									st.mu.Lock()
-									modelsBusy := st.currentPage == "models" && st.modelsRefreshing
-									st.mu.Unlock()
-									refreshing := modelsBusy || (st.currentPage == "extensions" && st.anyAgentConfLoading())
-									refreshLabel := locale.T("setCoreRefresh")
-									if refreshing {
-										refreshLabel = locale.T("setCoreRefreshing")
-									}
-									refreshStyle := style.Of(style.Height(ControlMD), style.Align(style.Center), style.Radius(RadiusSM), style.Padding(0, Space4))
-									if !refreshing {
-										refreshStyle = style.Of(refreshStyle, style.Cursor(style.CursorPointer))
-										refreshStyle = style.Of(refreshStyle, style.Hover(style.Background(ThemeAccentSubtle())))
-										refreshStyle = style.Of(refreshStyle, style.Pressed(style.Scale(0.975)))
-										refreshStyle = style.Of(refreshStyle, motionPressScale(false))
+									refreshLabel := func() string {
+										if isRefreshing() {
+											return locale.T("setCoreRefreshing")
+										}
+										return locale.T("setCoreRefresh")
 									}
 									refreshBtn := ui.ButtonBase().Key("settings-refresh-btn").
 										Label(refreshLabel).
-										Disabled(refreshing).
-										Style(refreshStyle)
+										Disabled(isRefreshing).
+										Style(
+											style.Height(ControlMD), style.Align(style.Center), style.Radius(RadiusSM), style.Padding(0, Space4),
+											style.Dynamic(func() style.Attr {
+												if isRefreshing() {
+													return style.Of()
+												}
+												return style.Of(
+													style.Cursor(style.CursorPointer),
+													style.Hover(style.Background(ThemeAccentSubtle())),
+													style.Pressed(style.Scale(0.975)),
+													motionPressScale(false),
+												)
+											}),
+										)
 									focusRing(refreshBtn)
 									refreshBtn.OnClick(func() {
 										if st.currentPage == "models" {
@@ -2025,11 +2066,17 @@ func renderSettingsDetail(st *SettingsState) {
 										}
 									})
 									refreshBtn.Children(func() {
-										txtStyle := style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeAccent()))
-										if refreshing {
-											txtStyle = style.Of(txtStyle, style.Opacity(settingsRowDisabledOpacity))
-										}
-										ui.Text(refreshLabel).Style(txtStyle)
+										ui.Text(refreshLabel).Style(
+											style.FontSize(uiFont(TypeFootnote)),
+											style.FontWeight(500),
+											style.TextColor(ThemeAccent()),
+											style.Opacity(func() float32 {
+												if isRefreshing() {
+													return settingsRowDisabledOpacity
+												}
+												return 1
+											}),
+										)
 									})
 								})
 							})
@@ -2045,9 +2092,8 @@ func renderSettingsDetail(st *SettingsState) {
 						})
 
 						// 页面树里的页面由声明式渲染器画，重置也按行派生；其余页面走原有实现。
-						// 只有切页或搜索目标变化时才重新挂载正文，保留输入焦点。
-						ui.Dynamic(func() {
-							page := pageMemo.Get().page
+						// 只有切页变化时才重新挂载正文，保留输入焦点与页面内信号绑定。
+						ui.DynamicOn(func() string { return pageMemo.Get().page }, func(page string) {
 							st.syncSettingsRowFocus()
 							if page == "extensions" || page == "project" {
 								st.ensureAgentConfCurrent()
@@ -2131,8 +2177,8 @@ func renderSettingsWindowContent(st *SettingsState, chat *chatState) {
 		id, _ := settingsTreeSheetState(st)
 		return id
 	})
-	ui.Dynamic(func() {
-		if openSheet := sheetID.Get(); openSheet != "" {
+	ui.DynamicOn(sheetID.Get, func(openSheet string) {
+		if openSheet != "" {
 			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
 				st.syncSettingsRowFocus()
 				renderSettingsTreeSheet(st, sheet)

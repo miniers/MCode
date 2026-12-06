@@ -125,19 +125,32 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 			_, _, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 			return goal != nil
 		}, func() {
-			ui.Dynamic(func() {
+			type goalHeaderKey struct {
+				id, status, title, projectID string
+			}
+			ui.DynamicOn(func() goalHeaderKey {
 				kanbanStateSignal(s).Get()
 				_, _, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 				if goal == nil {
+					return goalHeaderKey{}
+				}
+				return goalHeaderKey{
+					id:        goal.ID,
+					status:    goal.Status,
+					title:     goal.Title,
+					projectID: goal.ProjectID,
+				}
+			}, func(k goalHeaderKey) {
+				if k.id == "" {
 					return
 				}
 				renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
 					Key:           "kanban-goal-detail-header",
-					StatusLabel:   goalStatusBadgeText(goal.Status),
-					StatusColor:   goalStatusBadgeColor(goal.Status),
-					Title:         goal.Title,
+					StatusLabel:   goalStatusBadgeText(k.status),
+					StatusColor:   goalStatusBadgeColor(k.status),
+					Title:         k.title,
 					FallbackTitle: locale.T("swmGoalDetailTitle"),
-					ProjectName:   projectNameFor(s, goal.ProjectID),
+					ProjectName:   projectNameFor(s, k.projectID),
 					CloseKey:      "kanban-goal-detail-close",
 					CloseLabel:    locale.T("swmGoalDetailCloseA11y"),
 					CloseTooltip:  locale.T("swmGoalDetailCloseA11y"),
@@ -146,8 +159,28 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 			})
 			ui.ScrollView().Key("kanban-goal-detail-scroll").Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(&ks.goalDetailScroll).Children(func() {
 				ui.Column().Key("kanban-goal-detail-body").Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3)).Children(func() {
-					ui.Dynamic(func() {
+					ui.DynamicOn(func() string {
 						kanbanStateSignal(s).Get()
+						goalID, board, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
+						if goal == nil {
+							return ""
+						}
+						var b strings.Builder
+						fmt.Fprintf(&b, "%s|%s|%s|", goalID, goal.PlanSummary, goal.StatusReason)
+						for _, task := range board.Tasks {
+							if task.GoalID == goalID {
+								fmt.Fprintf(&b, "%s:%d:%s:%s:%s;", task.ID, task.Revision, task.Status, task.Title, task.AcceptanceCriteria)
+							}
+						}
+						b.WriteByte('|')
+						for _, output := range goalOutputs(board, goalID) {
+							fmt.Fprintf(&b, "%s:%s:%t;", output.Task.ID, output.Summary, output.HasDiff)
+						}
+						return b.String()
+					}, func(key string) {
+						if key == "" {
+							return
+						}
 						goalID, board, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 						if goal == nil {
 							return
@@ -211,10 +244,24 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 					})
 				})
 			})
-			ui.Dynamic(func() {
+			type goalActionsKey struct {
+				id, status, reviewGoalID string
+				revision                 int
+			}
+			ui.DynamicOn(func() goalActionsKey {
 				kanbanStateSignal(s).Get()
 				goalID, _, goal, reviewGoalID, _, _, _ := kanbanGoalSnapshot(ks)
 				if goal == nil {
+					return goalActionsKey{}
+				}
+				return goalActionsKey{
+					id:           goalID,
+					status:       goal.Status,
+					reviewGoalID: reviewGoalID,
+					revision:     goal.Revision,
+				}
+			}, func(k goalActionsKey) {
+				if k.id == "" {
 					return
 				}
 				goalDisabled := func() bool {
@@ -230,31 +277,31 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 					}
 				}
 				ui.Row().Key("kanban-goal-detail-actions").Style(style.Padding(Space4, Space5), style.Gap(Space2)).Children(func() {
-					if goal.Status == "plan_review" && reviewGoalID != goalID {
+					if k.status == "plan_review" && k.reviewGoalID != k.id {
 						reviewPlan := locale.T("swmGoalReviewPlan")
-						Button(ButtonOpts{Disabled: goalDisabled, Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = goalID; kanbanMu.Unlock(); s.invalidateKanban() }})
+						Button(ButtonOpts{Disabled: goalDisabled, Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = k.id; kanbanMu.Unlock(); s.invalidateKanban() }})
 					}
-					if goal.Status == "plan_review" && reviewGoalID == goalID {
+					if k.status == "plan_review" && k.reviewGoalID == k.id {
 						approveStart := locale.T("swmGoalApproveAndStart")
-						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("start"), Text: approveStart, Label: approveStart, Variant: ButtonPrimary, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
+						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("start"), Text: approveStart, Label: approveStart, Variant: ButtonPrimary, OnClick: func() { s.startGoal(k.id, k.revision) }})
 					}
-					if goal.Status == "paused" {
+					if k.status == "paused" {
 						resume := locale.T("swmKanbanActionResume")
-						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("start"), Text: resume, Label: resume, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
+						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("start"), Text: resume, Label: resume, OnClick: func() { s.startGoal(k.id, k.revision) }})
 					}
-					if goal.Status == "running" {
+					if k.status == "running" {
 						pause := locale.T("swmGoalPause")
-						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("pause"), Text: pause, Label: pause, OnClick: func() { s.pauseGoal(goalID, goal.Revision) }})
+						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("pause"), Text: pause, Label: pause, OnClick: func() { s.pauseGoal(k.id, k.revision) }})
 					}
-					if goal.Status == "plan_review" || goal.Status == "plan_failed" || goal.Status == "paused" {
+					if k.status == "plan_review" || k.status == "plan_failed" || k.status == "paused" {
 						replan := locale.T("swmGoalReplan")
-						Button(ButtonOpts{Disabled: goalDisabled, Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = goalID; kanbanMu.Unlock(); s.invalidateKanban() }})
+						Button(ButtonOpts{Disabled: goalDisabled, Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = k.id; kanbanMu.Unlock(); s.invalidateKanban() }})
 					}
-					if goal.Status != "completed" && goal.Status != "cancelled" {
+					if k.status != "completed" && k.status != "cancelled" {
 						cancelGoal := locale.T("swmGoalCancel")
 						Button(ButtonOpts{Disabled: goalDisabled, Loading: goalLoading("cancel"), Text: cancelGoal, Label: cancelGoal, Variant: ButtonDanger, OnClick: func() {
 							kanbanMu.Lock()
-							ks.cancelGoalID = goalID
+							ks.cancelGoalID = k.id
 							kanbanMu.Unlock()
 							s.invalidateKanban()
 						}})

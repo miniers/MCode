@@ -951,7 +951,7 @@ func providerIconKey(id string) string {
 
 // renderProviderIconColor 以 size×size 绘制供应商彩色图标：有原色资源时用 ui.Image
 // 保留品牌颜色，否则退回 ui.Icon 并按 fallback 着色。找不到资源时回退到通用图标。
-func renderProviderIconColor(id string, size float32, fallback s.Color) {
+func renderProviderIconColor[V s.ColorValue](id string, size float32, fallback V) {
 	if size <= 0 {
 		size = 14
 	}
@@ -966,7 +966,7 @@ func renderProviderIconColor(id string, size float32, fallback s.Color) {
 				boxW = size * w / h
 			}
 		}
-		ui.Image(providerIconColorFor(id)).
+		ui.Image(func() ui.ImageSource { return providerIconColorFor(id) }).
 			Style(s.Width(boxW), s.Height(boxH))
 		return
 	}

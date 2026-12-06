@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -501,6 +502,92 @@ func TestSettings_AgentMagpie_DriftedStatus(t *testing.T) {
 		return len(calls) == 1 && calls[0].Agent == "claude" && calls[0].Action == "reapply"
 	})
 	waitFor(t, tt, func() bool { return len(fake.AgentMagpieCalls()) > before })
+	if err := tt.Click("保留我的修改"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool {
+		calls := fake.AgentMagpieGlobalActionCalls()
+		return len(calls) == 2 && calls[1].Agent == "claude" && calls[1].Action == "keep"
+	})
+}
+
+type delayedAgentMagpieClient struct {
+	*FakeClient
+	mu      sync.Mutex
+	block   bool
+	started chan struct{}
+	release chan struct{}
+}
+
+func (c *delayedAgentMagpieClient) AgentMagpie(ctx context.Context, agent string) (AgentMagpieSetting, error) {
+	c.mu.Lock()
+	shouldBlock := c.block && agent == "claude"
+	if shouldBlock {
+		c.block = false
+	}
+	c.mu.Unlock()
+	if shouldBlock {
+		close(c.started)
+		<-c.release
+	}
+	return c.FakeClient.AgentMagpie(ctx, agent)
+}
+
+func TestSettings_AgentMagpie_DriftedStaysDuringReload(t *testing.T) {
+	setting := agentMagpieTestSetting()
+	setting.Mode = "global"
+	setting.Global = AgentMagpieGlobal{Supported: true, State: "drifted", Path: "/home/me/.claude/settings.json", Drifted: []string{"ANTHROPIC_API_KEY"}}
+
+	fake := NewFakeClient()
+	fake.customEndpoints = []CustomEndpoint{{ID: "gw", Name: "测试网关", BaseURL: "https://example.com/v1", Enabled: true, Magpie: true, HasAPIKey: true}}
+	fake.SetPiMagpieEndpoints([]PiMagpieEndpoint{{ID: "gw"}})
+	fake.SetAgentMagpie(setting)
+
+	client := &delayedAgentMagpieClient{
+		FakeClient: fake,
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	release := sync.OnceFunc(func() { close(client.release) })
+	t.Cleanup(release)
+
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
+	tt := ui.NewTester(func() {
+		renderPageMagpie(st)
+	}, 1000, 4000)
+
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "保留我的修改")
+	})
+
+	client.mu.Lock()
+	client.block = true
+	client.mu.Unlock()
+
+	if err := tt.Click("重新写入"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-client.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待重新加载开始超时")
+	}
+
+	for i := range 5 {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+		if _, ok := tt.Find("保留我的修改"); !ok {
+			t.Fatalf("重新加载第 %d 帧时不应隐藏保留我的修改按钮: %v", i, tt.Texts())
+		}
+	}
+
+	release()
+	waitFor(t, tt, func() bool {
+		st.mu.Lock()
+		loading := st.agentMagpieFor("claude").loading
+		st.mu.Unlock()
+		return !loading
+	})
 	if err := tt.Click("保留我的修改"); err != nil {
 		t.Fatal(err)
 	}

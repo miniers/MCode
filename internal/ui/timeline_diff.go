@@ -843,15 +843,23 @@ func renderTimelineReview(s *chatState, m Message) {
 	if s != nil {
 		s.bindUIContext(ui.Current())
 	}
+	type timelineReviewKey struct {
+		diffRev uint64
+		tid     string
+	}
 	ui.Column().Key("timeline-review-"+m.ID).Style(style.Width(style.Fill), motionCollapse()).Children(func() {
-		ui.Dynamic(func() {
+		ui.DynamicOn(func() timelineReviewKey {
+			var diffRev uint64
 			if s != nil {
-				_ = s.timelineToolDiffSignal().Get()
+				diffRev = s.timelineToolDiffSignal().Get()
 				_ = s.selectionSignal().Get()
 			}
 			s.mu.Lock()
 			tid := s.selectedThreadID
 			s.mu.Unlock()
+			return timelineReviewKey{diffRev: diffRev, tid: tid}
+		}, func(k timelineReviewKey) {
+			tid := k.tid
 			entry := s.toolReviewEntryFor(tid, m)
 			if entry.loading {
 				reviewBusy("timeline-review-loading")
@@ -903,10 +911,23 @@ func renderTimelineReview(s *chatState, m Message) {
 				if !shown {
 					shown = true
 					ui.Column().Key("timeline-review-file-"+m.ID).Style(style.Width(style.Fill), style.Height(timelineReviewViewportHeight)).Children(func() {
-						ui.Dynamic(func() {
+						type timelineReviewFileKey struct {
+							loading bool
+							err     string
+							ready   bool
+						}
+						rKey := reviewKey(s, tid, snapshot, file.Path)
+						ui.DynamicOn(func() timelineReviewFileKey {
 							if s != nil {
 								_ = gitPaneAreaSignal(s, "pane").Get()
 							}
+							contentEntry := reviewContentFor(s, dp, rKey)
+							return timelineReviewFileKey{
+								loading: contentEntry.loading,
+								err:     contentEntry.err,
+								ready:   contentEntry.content != nil,
+							}
+						}, func(timelineReviewFileKey) {
 							renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID)
 						})
 					})

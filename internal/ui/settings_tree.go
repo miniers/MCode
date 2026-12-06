@@ -1147,8 +1147,8 @@ func renderActiveSettingsTreeSheet(st *SettingsState) {
 	sheetID := ui.NewMemo(func() string {
 		return settingsTreeActiveSheetID(st)
 	})
-	ui.Dynamic(func() {
-		if id := sheetID.Get(); id != "" {
+	ui.DynamicOn(sheetID.Get, func(id string) {
+		if id != "" {
 			if sheet, ok := settingsTreeSheetOf(id); ok {
 				renderSettingsTreeSheet(st, sheet)
 			}

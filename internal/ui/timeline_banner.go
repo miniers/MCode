@@ -348,25 +348,65 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 		return
 	}
 	s.bindUIContext(c)
-	tick := ui.NewSignal(0)
+	type capacityRetryMode uint8
+	const (
+		capacityRetryNone capacityRetryMode = iota
+		capacityRetryArmed
+		capacityRetryNoAuto
+		capacityRetryExhausted
+	)
+	tick := ui.NewSignal(uint64(0))
+	modeSig := ui.NewSignal(capacityRetryNone)
+	secsSig := ui.NewSignal(0)
+	attemptsSig := ui.NewSignal(0)
 	var cancelTimer func()
-	ui.Dynamic(func() {
+	ui.OnCleanup(func() {
 		if cancelTimer != nil {
 			cancelTimer()
 			cancelTimer = nil
 		}
+	})
+	ui.WatchFunc(func() struct{} {
 		_ = tick.Get()
 		_ = s.timelineSignal().Get()
+		return struct{}{}
+	}, func(_, _ struct{}) {
+		if cancelTimer != nil {
+			cancelTimer()
+			cancelTimer = nil
+		}
 		isLast, running := providerNoticeProgress(s, m)
 		remaining, attempts, armed := s.tickCapacityRetry(c.Now(), m, isLast, running)
+		attemptsSig.Set(attempts)
 		if armed {
 			// 等待期间按整秒边界（或剩余时长）登记一次刷新，既让倒计时按秒走，也能按时自动重试。
 			cancelTimer = c.After(capacityRetryRedrawDelay(remaining), func() {
 				tick.Set(tick.Peek() + 1)
 			})
-			secs := capacityRetrySeconds(remaining)
+			secsSig.Set(capacityRetrySeconds(remaining))
+			modeSig.Set(capacityRetryArmed)
+			return
+		}
+		if errorRetryVisible(isLast, running) && attempts < capacityRetryMaxAttempts {
+			// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
+			if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
+				modeSig.Set(capacityRetryNoAuto)
+				return
+			}
+		}
+		if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
+			modeSig.Set(capacityRetryExhausted)
+			return
+		}
+		modeSig.Set(capacityRetryNone)
+	}, nil)
+	ui.DynamicOn(modeSig.Get, func(mode capacityRetryMode) {
+		switch mode {
+		case capacityRetryArmed:
 			ui.Row().Key("provider-banner-retry-"+m.ID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
-				ui.Text(locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
+				ui.Text(func() string {
+					return locale.T("tlBannerAutoRetryIn", "secs", secsSig.Get(), "attempt", attemptsSig.Get()+1, "max", capacityRetryMaxAttempts)
+				}).
 					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 				Button(ButtonOpts{
 					Key:     "provider-banner-cancel-" + m.ID,
@@ -377,20 +417,13 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 					OnClick: func() { s.cancelCapacityRetry(m) },
 				})
 			})
-			return
-		}
-		if errorRetryVisible(isLast, running) && attempts < capacityRetryMaxAttempts {
-			// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
-			if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
-				ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
-					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
-				renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
-					retryErrorMessage(s, m)
-				})
-				return
-			}
-		}
-		if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
+		case capacityRetryNoAuto:
+			ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
+				Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
+			renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
+				retryErrorMessage(s, m)
+			})
+		case capacityRetryExhausted:
 			ui.Text(locale.T("tlBannerAutoRetryExhausted")).
 				Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 			renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {

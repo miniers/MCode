@@ -891,17 +891,12 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 
 				// 区分大小写开关
 				ui.Box().Style(style.NoShrink(true)).Children(func() {
-					ui.Dynamic(func() {
-						_ = chatFindSignal(s).Get()
-						caseVariant := ButtonGhost
-						if f.caseSensitive {
-							caseVariant = ButtonPrimary
-						}
+					makeCaseBtn := func(variant ButtonVariant) {
 						Button(ButtonOpts{
 							Text:    "Aa",
 							Label:   locale.T("cmpFindCaseSensitive"),
 							Tooltip: locale.T("cmpFindCaseSensitive"),
-							Variant: caseVariant,
+							Variant: variant,
 							Size:    ControlSM,
 							OnClick: func() {
 								f.caseSensitive = !f.caseSensitive
@@ -910,6 +905,14 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 								s.invalidate()
 							},
 						})
+					}
+					ui.Show(func() bool {
+						_ = chatFindSignal(s).Get()
+						return f.caseSensitive
+					}, func() {
+						makeCaseBtn(ButtonPrimary)
+					}, func() {
+						makeCaseBtn(ButtonGhost)
 					})
 				})
 

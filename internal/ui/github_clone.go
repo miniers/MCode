@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -546,18 +547,29 @@ func renderGitHubClonePanel(s *chatState) {
 					Children(func() {
 						ui.ScrollView().Key("github-clone-repos-scroll").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 							ui.Column().Key("github-clone-repos-col").Style(style.Width(style.Fill), style.Padding(Space1), style.Gap(Space0)).Children(func() {
-								ui.Dynamic(func() {
+								type githubCloneRowItem struct {
+									fullName string
+									title    string
+									pasted   bool
+								}
+								reposLoadedMemo := ui.NewMemo(func() bool {
+									gitHubCloneTrack(s)
+									return cs.reposLoaded
+								})
+								repoRowsMemo := ui.NewMemoFunc(func() []githubCloneRowItem {
 									gitHubCloneTrack(s)
 									query := strings.TrimSpace(searchSig.Get())
 									hasPasted, _ := parseGitHubRepo(query)
-									matches := 0
+									var out []githubCloneRowItem
 									if hasPasted != "" {
-										renderGitHubRepoRow(s, cs, searchSig, hasPasted, locale.T("miscCloneRepoPrefix", "repo", hasPasted))
-										matches++
+										out = append(out, githubCloneRowItem{
+											fullName: hasPasted,
+											title:    locale.T("miscCloneRepoPrefix", "repo", hasPasted),
+											pasted:   true,
+										})
 									}
 									if !cs.reposLoaded {
-										LoadingIndicator("github-clone-repos-loading", "", IconSM)
-										return
+										return out
 									}
 									for _, repo := range cs.repos {
 										if query != "" && !strings.Contains(strings.ToLower(repo), strings.ToLower(query)) {
@@ -566,19 +578,32 @@ func renderGitHubClonePanel(s *chatState) {
 										if repo == hasPasted {
 											continue
 										}
-										renderGitHubRepoRow(s, cs, searchSig, repo, repo)
-										matches++
+										out = append(out, githubCloneRowItem{fullName: repo, title: repo})
 									}
-									if matches == 0 {
-										hint := locale.T("miscCloneEmptyHint")
+									return out
+								}, slices.Equal)
+								ui.For(repoRowsMemo, func(it githubCloneRowItem) string {
+									if it.pasted {
+										return "pasted:" + it.fullName
+									}
+									return it.fullName
+								}, func(it githubCloneRowItem) {
+									renderGitHubRepoRow(s, cs, searchSig, it.fullName, it.title)
+								})
+								ui.Show(func() bool { return !reposLoadedMemo.Get() }, func() {
+									LoadingIndicator("github-clone-repos-loading", "", IconSM)
+								})
+								ui.Show(func() bool { return reposLoadedMemo.Get() && len(repoRowsMemo.Get()) == 0 }, func() {
+									ui.Text(func() string {
+										gitHubCloneTrack(s)
 										if cs.reposErr != "" {
-											hint = locale.T("miscCloneListErrPasteURL", "err", cs.reposErr)
+											return locale.T("miscCloneListErrPasteURL", "err", cs.reposErr)
 										}
-										ui.Text(hint).
-											Style(style.Dynamic(func() style.Attr {
-												return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3))
-											}))
-									}
+										return locale.T("miscCloneEmptyHint")
+									}).
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3))
+										}))
 								})
 							})
 						})
@@ -618,30 +643,35 @@ func renderGitHubClonePanel(s *chatState) {
 				ui.Row().Key("github-clone-actions").
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
-						ui.Dynamic(func() {
+						errMsgMemo := ui.NewMemo(func() string {
 							gitHubCloneTrack(s)
-							if cs.errMsg != "" {
-								ui.Text(cs.errMsg).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.SingleLine(true))
-									}))
-							} else {
-								ui.Spacer()
-							}
-							if cs.errMsg != "" && showGitInstallButton(cs.gitMissing, providerTerminalGOOS) {
-								Button(ButtonOpts{
-									Text:    locale.T("miscInstallGit"),
-									Variant: ButtonSecondary,
-									OnClick: func() {
-										go func() {
-											if err := openTerminalScript("install-git", "winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements"); err != nil {
-												cs.results <- githubCloneResult{kind: "install-error", err: err}
-												invalidateGitPaneArea(s, "clone")
-											}
-										}()
-									},
-								})
-							}
+							return cs.errMsg
+						})
+						showInstallMemo := ui.NewMemo(func() bool {
+							gitHubCloneTrack(s)
+							return cs.errMsg != "" && showGitInstallButton(cs.gitMissing, providerTerminalGOOS)
+						})
+						ui.Show(func() bool { return errMsgMemo.Get() != "" }, func() {
+							ui.Text(errMsgMemo).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.SingleLine(true))
+								}))
+						}, func() {
+							ui.Spacer()
+						})
+						ui.Show(showInstallMemo, func() {
+							Button(ButtonOpts{
+								Text:    locale.T("miscInstallGit"),
+								Variant: ButtonSecondary,
+								OnClick: func() {
+									go func() {
+										if err := openTerminalScript("install-git", "winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements"); err != nil {
+											cs.results <- githubCloneResult{kind: "install-error", err: err}
+											invalidateGitPaneArea(s, "clone")
+										}
+									}()
+								},
+							})
 						})
 
 						canClone := func() bool {

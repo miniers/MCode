@@ -2,8 +2,11 @@ package mcodeui
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -431,11 +434,19 @@ type projectSkillsSnapshotItem struct {
 
 func renderSkillsContent(st *SettingsState) {
 	st.bindUI(ui.Current())
-	currentFilter, _, _, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
 	searchText := getSkillsSearchText(st)
 
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() string {
 		st.domainSignal(settingsDomainSkills).Get()
+		st.mu.Lock()
+		page := st.skillsPage
+		var key string
+		if page != nil && page.deleteSkill != nil {
+			key = page.deleteSkill.Name + "|" + page.deleteSkill.Path + "|" + page.deleteProjectDir + "|" + strconv.Itoa(page.deleteBrokenLinks)
+		}
+		st.mu.Unlock()
+		return key
+	}, func(string) {
 		renderSkillDeleteDialog(st)
 	})
 
@@ -445,7 +456,20 @@ func renderSkillsContent(st *SettingsState) {
 			Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
 				renderSkillsSearchBox(searchText)
-				renderExtensionsScopeSelect(st, "sel-skills-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
+				type scopeOptions struct {
+					currentFilter                string
+					labels                       []string
+					labelToFilter, filterToLabel map[string]string
+				}
+				options := ui.NewMemoFunc(func() *scopeOptions {
+					currentFilter, _, _, labels, labelToFilter, filterToLabel := extensionsScopeState(st)
+					return &scopeOptions{currentFilter, labels, labelToFilter, filterToLabel}
+				}, func(a, b *scopeOptions) bool {
+					return slices.Equal(a.labels, b.labels) && maps.Equal(a.labelToFilter, b.labelToFilter)
+				})
+				ui.DynamicOn(options.Get, func(o *scopeOptions) {
+					renderExtensionsScopeSelect(st, "sel-skills-scope", o.currentFilter, o.labels, o.labelToFilter, o.filterToLabel)
+				})
 				importLabel := locale.T("setExtImport")
 				Button(ButtonOpts{
 					Key:     "btn-skills-import",

@@ -196,6 +196,9 @@ func touchReviewKey(order []reviewDiffKey, key reviewDiffKey) []reviewDiffKey {
 
 // 调用方持有 diffPanelMu。保留挂载中的正文和最近用过的未挂载正文。
 func trimReviewCache[V any](dp *diffPanelState, store map[reviewDiffKey]V, order []reviewDiffKey) []reviewDiffKey {
+	if dp == nil {
+		return order
+	}
 	remaining := reviewDiffCacheLimit
 	for i := len(order) - 1; i >= 0; i-- {
 		key := order[i]
@@ -213,7 +216,7 @@ func trimReviewCache[V any](dp *diffPanelState, store map[reviewDiffKey]V, order
 }
 
 func reviewViewFor(dp *diffPanelState, key reviewDiffKey, content ReviewFileContent, language string) *reviewDiffView {
-	if reviewFileReason(content) != "" {
+	if dp == nil || reviewFileReason(content) != "" {
 		return nil
 	}
 	diffPanelMu.Lock()
@@ -233,6 +236,9 @@ func reviewViewFor(dp *diffPanelState, key reviewDiffKey, content ReviewFileCont
 
 // 正文只在文件选中或时间线片段实际展开后读取。后台不接触 editor 状态。
 func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) reviewContentEntry {
+	if dp == nil {
+		return reviewContentEntry{}
+	}
 	diffPanelMu.Lock()
 	if entry := dp.contents[key]; entry != nil {
 		dp.contentOrder = touchReviewKey(dp.contentOrder, key)
@@ -316,6 +322,12 @@ func reviewUnavailableText(reason string) string {
 }
 
 func renderReviewBody(s *chatState, dp *diffPanelState, host ui.Element, tid string, rh reviewHost) {
+	if dp == nil {
+		ui.Column().Key("review-body").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+			renderDiffEmptyState()
+		})
+		return
+	}
 	diffPanelMu.Lock()
 	snapshot, loading, errMsg := dp.snapshot, dp.loading, dp.err
 	turn, scope := dp.turnID, reviewScope(dp.scope)
@@ -351,6 +363,9 @@ func renderReviewPanelBody(s *chatState, dp *diffPanelState) {
 }
 
 func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bool) {
+	if dp == nil {
+		return
+	}
 	c := ui.Current()
 	bindGitPaneUIContext(s, c)
 	type reviewPanelMeta struct {
@@ -492,6 +507,10 @@ func renderReviewFile(s *chatState, dp *diffPanelState, tid string, snapshot Rev
 	metadata := ReviewFileContent{Binary: file.Binary, TooLarge: file.TooLarge, Missing: file.Missing}
 	if reason := reviewFileReason(metadata); reason != "" {
 		note("review-file-unavailable", IconFile(), reason, nil)
+		return
+	}
+	if dp == nil {
+		note("review-file-unavailable", IconFile(), locale.T("gitFileVersionUnavailable"), nil)
 		return
 	}
 	key := reviewKey(s, tid, snapshot, file.Path)

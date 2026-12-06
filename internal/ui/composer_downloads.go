@@ -1,7 +1,6 @@
 package mcodeui
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -268,36 +267,74 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 				}))
 		})
 
-		list := func() {
-			ui.Dynamic(func() {
-				if s != nil {
-					_ = s.composerDownloadsSignal().Get()
+		type downloadsSnap struct {
+			items   []downloadEntry
+			errText string
+		}
+		snapMemo := ui.NewMemoFunc(func() downloadsSnap {
+			if s != nil {
+				_ = s.composerDownloadsSignal().Get()
+			}
+			items, err := getCachedDownloads(s)
+			errText := ""
+			if err != nil {
+				errText = locale.T("cmpDownloadsReadFailed", "err", err.Error())
+			}
+			return downloadsSnap{items: items, errText: errText}
+		}, func(a, b downloadsSnap) bool {
+			if a.errText != b.errText || len(a.items) != len(b.items) {
+				return false
+			}
+			for i := range a.items {
+				if a.items[i] != b.items[i] {
+					return false
 				}
-				items, err := getCachedDownloads(s)
-				ui.Column().Style(style.Width(style.Fill)).Children(func() {
-					if err != nil {
-						ui.Text(locale.T("cmpDownloadsReadFailed", "err", err.Error())).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(
-									style.FontSize(uiFont(TypeFootnote)),
-									style.TextColor(ThemeDanger()),
-									style.Padding(Space2, Space2, Space2, Space2),
-								)
-							}))
-						return
-					}
-					if len(items) == 0 {
-						ui.Text(locale.T("cmpDownloadsEmpty")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(
-									style.FontSize(uiFont(TypeFootnote)),
-									style.TextColor(ThemeSecondaryText()),
-									style.Padding(Space2, Space2, Space2, Space2),
-								)
-							}))
-						return
-					}
+			}
+			return true
+		})
+		itemsMemo := ui.NewMemoFunc(func() []downloadEntry {
+			return snapMemo.Get().items
+		}, func(a, b []downloadEntry) bool {
+			if len(a) != len(b) {
+				return false
+			}
+			for i := range a {
+				if a[i] != b[i] {
+					return false
+				}
+			}
+			return true
+		})
 
+		list := func() {
+			ui.Column().Style(style.Width(style.Fill)).Children(func() {
+				ui.Show(func() bool { return snapMemo.Get().errText != "" }, func() {
+					ui.Text(func() string { return snapMemo.Get().errText }).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.FontSize(uiFont(TypeFootnote)),
+								style.TextColor(ThemeDanger()),
+								style.Padding(Space2, Space2, Space2, Space2),
+							)
+						}))
+				})
+				ui.Show(func() bool {
+					st := snapMemo.Get()
+					return st.errText == "" && len(st.items) == 0
+				}, func() {
+					ui.Text(locale.T("cmpDownloadsEmpty")).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.FontSize(uiFont(TypeFootnote)),
+								style.TextColor(ThemeSecondaryText()),
+								style.Padding(Space2, Space2, Space2, Space2),
+							)
+						}))
+				})
+				ui.Show(func() bool {
+					st := snapMemo.Get()
+					return st.errText == "" && len(st.items) > 0
+				}, func() {
 					ui.ScrollView().Key("composer-downloads-scroll").
 						Label("composer-downloads-scroll").
 						Style(style.Width(style.Fill), style.MaxHeight(composerDownloadsScrollMaxHeight)).
@@ -305,10 +342,8 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 							ui.Column().Key("composer-downloads-list").
 								Style(style.Width(style.Fill), style.Gap(Space0)).
 								Children(func() {
-									for i, entry := range items {
-										idx := i
-										item := entry
-										rowKey := fmt.Sprintf("composer-download-row-%d", idx)
+									ui.For(itemsMemo, func(entry downloadEntry) string { return entry.Path }, func(item downloadEntry) {
+										rowKey := "composer-download-row-" + item.Path
 
 										rowBtn := ui.ButtonBase().Key(rowKey).
 											Style(style.Dynamic(func() style.Attr {
@@ -348,7 +383,7 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 														}))
 												})
 										})
-									}
+									})
 								})
 						})
 				})

@@ -204,78 +204,98 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 	c := ui.Current()
 	ui.Watch(page.menuOpenSig.Get, func(v, _ bool) { page.menuOpen = v })
 	ui.Watch(page.piMenuOpenSig.Get, func(v, _ bool) { page.piMenuOpen = v })
-	ui.Dynamic(func() {
+	type themeTileKey struct {
+		id       string
+		name     string
+		selected bool
+		colors   [5]s.Color
+	}
+	tileItems := func() []themeTileKey {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		ui.Row().Key("theme-list").Style(s.Width(s.Fill), s.Gap(Space3), s.Wrap(true), s.Align(s.Start)).Children(func() {
-			ids := builtinThemeOrder()
-			for _, theme := range st.cfg.Appearance.Themes {
-				if !config.IsBuiltinTheme(theme.ID) {
-					ids = append(ids, theme.ID)
-				}
+		ids := builtinThemeOrder()
+		for _, theme := range st.cfg.Appearance.Themes {
+			if !config.IsBuiltinTheme(theme.ID) {
+				ids = append(ids, theme.ID)
 			}
-			for _, id := range ids {
-				renderThemeListItem(st, page, id)
-			}
-			// 两个菜单共用 trigger 作锚点，不能同时打开（mygo#2634）
-			trigger := ui.ButtonBase().Key("theme-add-menu").
-				Label(locale.T("setCoreThemeAddMenu")).
-				Style(
-					s.Radius(RadiusMD),
-					s.Cursor(s.CursorPointer),
-					s.Hover(s.Background(ThemeHover())),
-					s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
-				).
-				OnClick(func() {
-					page.menuOpen = true
-					page.piMenuOpen = false
-					page.menuOpenSig.Set(true)
-					page.piMenuOpenSig.Set(false)
-				})
-			focusRing(trigger)
-			trigger.Children(func() {
-				ui.Box().Style(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("+").Style(s.FontSize(uiFont(TypeHeading)), s.TextColor(ThemeSecondaryText())) })
+		}
+		out := make([]themeTileKey, 0, len(ids))
+		for _, id := range ids {
+			p := resolvePalette(st.cfg.Appearance, id)
+			out = append(out, themeTileKey{
+				id:       id,
+				name:     themeDisplayName(st.cfg.Appearance, id),
+				selected: page.editingID == id,
+				colors:   [5]s.Color{p.Canvas, p.Card, p.Accent, p.Text, p.TextSecondary},
 			})
-			PopoverCard(trigger, PopoverProps{Key: "theme-add-popover", Open: page.menuOpenSig}, func() {
-				Button(ButtonOpts{Key: "theme-add", Text: locale.T("setCoreThemeAddNew"), Variant: ButtonGhost, OnClick: func() {
-					page.menuOpen = false
-					page.menuOpenSig.Set(false)
-					addSheetTheme(st, page)
-				}})
-				Button(ButtonOpts{Key: "theme-import", Text: locale.T("setCoreThemeImportClipboard"), Variant: ButtonGhost, OnClick: func() {
-					page.menuOpen = false
-					page.menuOpenSig.Set(false)
-					if !importSheetTheme(st, page, mygo.Clipboard.ReadText()) {
-						page.message = locale.T("setCoreThemeImportFailed")
-						page.messageUntil = c.Now().Add(2 * time.Second)
-						c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
-						st.publish(settingsDomainPage)
-					} else {
-						page.message = ""
-						st.publish(settingsDomainPage)
-					}
-				}})
-				Button(ButtonOpts{Key: "theme-import-file", Text: locale.T("setCoreThemeImportFile"), Variant: ButtonGhost, OnClick: func() {
-					page.menuOpen = false
-					page.menuOpenSig.Set(false)
-					importSheetThemeFromFile(st, page)
-				}})
-				Button(ButtonOpts{Key: "theme-import-pi", Text: locale.T("setCoreThemeImportPi"), Variant: ButtonGhost, OnClick: func() {
-					page.menuOpen = false
-					page.menuOpenSig.Set(false)
-					page.piThemes = listPiThemeFiles()
-					page.piMenuOpen = true
-					page.piMenuOpenSig.Set(true)
+		}
+		return out
+	}
+	ui.Row().Key("theme-list").Style(s.Width(s.Fill), s.Gap(Space3), s.Wrap(true), s.Align(s.Start)).Children(func() {
+		ui.For(tileItems, func(it themeTileKey) themeTileKey { return it }, func(it themeTileKey) {
+			renderThemeListItem(st, page, it.id)
+		})
+		// 两个菜单共用 trigger 作锚点，不能同时打开（mygo#2634）
+		trigger := ui.ButtonBase().Key("theme-add-menu").
+			Label(locale.T("setCoreThemeAddMenu")).
+			Style(
+				s.Radius(RadiusMD),
+				s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(ThemeHover())),
+				s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
+			).
+			OnClick(func() {
+				page.menuOpen = true
+				page.piMenuOpen = false
+				page.menuOpenSig.Set(true)
+				page.piMenuOpenSig.Set(false)
+			})
+		focusRing(trigger)
+		trigger.Children(func() {
+			ui.Box().Style(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("+").Style(s.FontSize(uiFont(TypeHeading)), s.TextColor(ThemeSecondaryText())) })
+		})
+		PopoverCard(trigger, PopoverProps{Key: "theme-add-popover", Open: page.menuOpenSig}, func() {
+			Button(ButtonOpts{Key: "theme-add", Text: locale.T("setCoreThemeAddNew"), Variant: ButtonGhost, OnClick: func() {
+				page.menuOpen = false
+				page.menuOpenSig.Set(false)
+				addSheetTheme(st, page)
+			}})
+			Button(ButtonOpts{Key: "theme-import", Text: locale.T("setCoreThemeImportClipboard"), Variant: ButtonGhost, OnClick: func() {
+				page.menuOpen = false
+				page.menuOpenSig.Set(false)
+				if !importSheetTheme(st, page, mygo.Clipboard.ReadText()) {
+					page.message = locale.T("setCoreThemeImportFailed")
+					page.messageUntil = c.Now().Add(2 * time.Second)
+					c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
 					st.publish(settingsDomainPage)
-				}})
-			})
-			PopoverCard(trigger, PopoverProps{Key: "theme-import-pi-popover", Open: page.piMenuOpenSig}, func() {
-				if len(page.piThemes) == 0 {
-					Button(ButtonOpts{Key: "theme-pi-empty", Text: locale.T("setCoreThemePiEmpty"), Variant: ButtonGhost, Disabled: func() bool { return true }})
-					return
+				} else {
+					page.message = ""
+					st.publish(settingsDomainPage)
 				}
-				for _, item := range page.piThemes {
-					item := item
+			}})
+			Button(ButtonOpts{Key: "theme-import-file", Text: locale.T("setCoreThemeImportFile"), Variant: ButtonGhost, OnClick: func() {
+				page.menuOpen = false
+				page.menuOpenSig.Set(false)
+				importSheetThemeFromFile(st, page)
+			}})
+			Button(ButtonOpts{Key: "theme-import-pi", Text: locale.T("setCoreThemeImportPi"), Variant: ButtonGhost, OnClick: func() {
+				page.menuOpen = false
+				page.menuOpenSig.Set(false)
+				page.piThemes = listPiThemeFiles()
+				page.piMenuOpen = true
+				page.piMenuOpenSig.Set(true)
+				st.publish(settingsDomainPage)
+			}})
+		})
+		PopoverCard(trigger, PopoverProps{Key: "theme-import-pi-popover", Open: page.piMenuOpenSig}, func() {
+			piList := func() []piThemeFile {
+				st.domainSignal(settingsDomainPage).Get()
+				return append([]piThemeFile(nil), page.piThemes...)
+			}
+			ui.Show(func() bool { return len(piList()) == 0 }, func() {
+				Button(ButtonOpts{Key: "theme-pi-empty", Text: locale.T("setCoreThemePiEmpty"), Variant: ButtonGhost, Disabled: func() bool { return true }})
+			}, func() {
+				ui.For(piList, func(it piThemeFile) string { return it.path }, func(item piThemeFile) {
 					Button(ButtonOpts{Key: "theme-pi-file-" + item.path, Text: item.name, Variant: ButtonGhost, OnClick: func() {
 						page.piMenuOpen = false
 						page.piMenuOpenSig.Set(false)
@@ -289,7 +309,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 							st.publish(settingsDomainPage)
 						}
 					}})
-				}
+				})
 			})
 		})
 	})
@@ -363,8 +383,10 @@ func renderThemesSheet(st *SettingsState) {
 			})
 		})
 	})
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() string {
 		st.domainSignal(settingsDomainPage).Get()
+		return page.confirm
+	}, func(_ string) {
 		renderThemeConfirm(st, page)
 	})
 }
@@ -500,50 +522,76 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 }
 
 func renderThemeReset(key, title string, changed func() bool, reset func()) {
-	ui.Dynamic(func() {
-		if changed == nil || !changed() {
-			ui.Box().Key(key+"-spacer").Style(s.Width(Space6), s.Height(Space6), s.NoShrink(true))
-			return
-		}
+	ui.Show(func() bool { return changed != nil && changed() }, func() {
 		ui.Box().Key(key + "-wrap").Style(themeFeedbackFade()).Children(func() {
 			IconButton(IconButtonProps{Key: key, Icon: IconRefreshCw(), Label: locale.T("setCoreThemeResetItem", "title", title), Tooltip: locale.T("setCoreThemeReset"), Size: Space6, Variant: ButtonGhost, OnClick: reset})
 		})
+	}, func() {
+		ui.Box().Key(key+"-spacer").Style(s.Width(Space6), s.Height(Space6), s.NoShrink(true))
 	})
 }
 
 func renderThemeActions(st *SettingsState, page *themesSheetState) {
 	c := ui.Current()
 	st.bindUI(c)
-	ui.Dynamic(func() {
+	hasError := func() bool {
 		st.domainSignal(settingsDomainPage).Get()
-		st.domainSignal(settingsDomainCfg).Get()
-		id := page.editingID
-		theme, _ := st.cfg.Appearance.ThemeByID(id)
-		ui.Row().Key("theme-actions").Style(s.Grow(1), s.Gap(Space2), s.Wrap(true)).Children(func() {
-			if page.message != "" && c.Now().Before(page.messageUntil) {
-				ui.Text(page.message).Key("theme-import-error").Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), themeFeedbackFade())
-				cancel := c.After(page.messageUntil.Sub(c.Now()), func() { st.publish(settingsDomainPage) })
-				ui.OnCleanup(cancel)
-			}
-			if !config.IsBuiltinTheme(id) {
-				Button(ButtonOpts{Key: "theme-delete", Text: locale.T("setCoreThemeDelete"), Variant: ButtonDanger, OnClick: func() { page.confirm = "delete"; page.confirmID = id; st.publish(settingsDomainPage) }})
-			}
-			ui.Spacer()
-			exportLabel := locale.T("setCoreThemeExport")
-			if c.Now().Before(page.copiedUntil) {
-				exportLabel = locale.T("commonCopied")
-				cancel := c.After(page.copiedUntil.Sub(c.Now()), func() { st.publish(settingsDomainPage) })
-				ui.OnCleanup(cancel)
-			}
-			Button(ButtonOpts{Key: "theme-export", Text: exportLabel, Variant: ButtonSecondary, OnClick: func() {
+		return page.message != "" && c.Now().Before(page.messageUntil)
+	}
+	showDelete := func() bool {
+		st.domainSignal(settingsDomainPage).Get()
+		return !config.IsBuiltinTheme(page.editingID)
+	}
+	isCopied := func() bool {
+		st.domainSignal(settingsDomainPage).Get()
+		return c.Now().Before(page.copiedUntil)
+	}
+	ui.Row().Key("theme-actions").Style(s.Grow(1), s.Gap(Space2), s.Wrap(true)).Children(func() {
+		ui.Show(hasError, func() {
+			ui.Text(func() string {
+				st.domainSignal(settingsDomainPage).Get()
+				return page.message
+			}).Key("theme-import-error").Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), themeFeedbackFade())
+		})
+		ui.Show(showDelete, func() {
+			Button(ButtonOpts{Key: "theme-delete", Text: locale.T("setCoreThemeDelete"), Variant: ButtonDanger, OnClick: func() {
+				page.confirm = "delete"
+				page.confirmID = page.editingID
+				st.publish(settingsDomainPage)
+			}})
+		})
+		ui.Spacer()
+		ui.Show(isCopied, func() {
+			Button(ButtonOpts{Key: "theme-export", Text: locale.T("commonCopied"), Variant: ButtonSecondary, OnClick: func() {
+				id := page.editingID
 				if data, err := st.cfg.Appearance.ExportTheme(id); err == nil {
 					c.WriteClipboard(string(data))
 					page.copiedUntil = c.Now().Add(2 * time.Second)
+					c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
 					st.publish(settingsDomainPage)
 				}
 			}})
-			Button(ButtonOpts{Key: "theme-reset", Text: locale.T("setCoreThemeResetAll"), Variant: ButtonSecondary, Disabled: func() bool { return len(theme.Colors) == 0 && len(theme.Fonts) == 0 }, OnClick: func() { page.confirm = "reset"; page.confirmID = id; st.publish(settingsDomainPage) }})
+		}, func() {
+			Button(ButtonOpts{Key: "theme-export", Text: locale.T("setCoreThemeExport"), Variant: ButtonSecondary, OnClick: func() {
+				id := page.editingID
+				if data, err := st.cfg.Appearance.ExportTheme(id); err == nil {
+					c.WriteClipboard(string(data))
+					page.copiedUntil = c.Now().Add(2 * time.Second)
+					c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
+					st.publish(settingsDomainPage)
+				}
+			}})
 		})
+		Button(ButtonOpts{Key: "theme-reset", Text: locale.T("setCoreThemeResetAll"), Variant: ButtonSecondary, Disabled: func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
+			theme, _ := st.cfg.Appearance.ThemeByID(page.editingID)
+			return len(theme.Colors) == 0 && len(theme.Fonts) == 0
+		}, OnClick: func() {
+			page.confirm = "reset"
+			page.confirmID = page.editingID
+			st.publish(settingsDomainPage)
+		}})
 	})
 }
 

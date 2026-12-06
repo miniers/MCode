@@ -626,30 +626,78 @@ func renderPageArchive(st *SettingsState) {
 			})
 		})
 
+	viewMemo := ui.NewMemoFunc(func() archivePageView {
+		st.domainSignal(settingsDomainPage).Get()
+		return archivePageData(st)
+	}, nil)
+
 	renderSettingsSection("sec-archive-list", locale.T("setExtArchivedChats"), func() {
-		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainPage).Get()
-			view := archivePageData(st)
+		ui.Show(func() bool { return viewMemo.Get().deletingAll }, func() {
+			ui.Row().Key("row-archive-deleting-all").
+				Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space2), s.Align(s.Center)).
+				Children(func() {
+					LoadingIndicator(nil, locale.T("setExtArchiveDeletingAll"), IconSM)
+				})
+		})
 
-			if view.deletingAll {
-				ui.Row().Key("row-archive-deleting-all").
-					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space2), s.Align(s.Center)).
-					Children(func() {
-						LoadingIndicator(nil, locale.T("setExtArchiveDeletingAll"), IconSM)
-					})
+		ui.DynamicOn(func() string { return viewMemo.Get().opErr }, func(opErr string) {
+			if opErr != "" {
+				renderArchiveOpError(opErr)
 			}
+		})
 
-			if view.opErr != "" {
-				renderArchiveOpError(view.opErr)
+		ui.DynamicOn(func() string {
+			v := viewMemo.Get()
+			if v.deleteAllResult == "" {
+				return ""
 			}
+			return fmt.Sprintf("%s|%d|%d", v.deleteAllResult, v.deleteAllDeleted, len(v.deleteAllFailed))
+		}, func(k string) {
+			if k != "" {
+				v := viewMemo.Peek()
+				renderArchiveDeleteAllResult(v.deleteAllResult, v.deleteAllDeleted, v.deleteAllFailed)
+			}
+		})
 
-			if view.deleteAllResult != "" {
-				renderArchiveDeleteAllResult(view.deleteAllResult, view.deleteAllDeleted, view.deleteAllFailed)
+		ui.DynamicOn(func() string {
+			v := viewMemo.Get()
+			if v.bulkResult == "" {
+				return ""
 			}
+			return fmt.Sprintf("%s|%d", v.bulkResult, len(v.bulkFailed))
+		}, func(k string) {
+			if k != "" {
+				v := viewMemo.Peek()
+				renderArchiveBulkResult(v.bulkResult, v.bulkFailed)
+			}
+		})
 
-			if view.bulkResult != "" {
-				renderArchiveBulkResult(view.bulkResult, view.bulkFailed)
+		bodyKey := ui.NewMemo(func() string {
+			view := viewMemo.Get()
+			var b strings.Builder
+			fmt.Fprintf(&b, "%t|%s|%d|%d|%d|%t|%s",
+				view.loaded, view.loadErr, len(view.threads), len(view.visible),
+				view.pickedCount, view.bulkRunning, view.bulkAction)
+			for _, g := range view.groups {
+				b.WriteByte('|')
+				b.WriteString(g.projectID)
+				for _, th := range g.threads {
+					b.WriteByte(':')
+					b.WriteString(th.ID)
+					if view.picked[th.ID] {
+						b.WriteString("*p")
+					}
+					if view.rowBusy[th.ID] != "" {
+						b.WriteString("*b:")
+						b.WriteString(view.rowBusy[th.ID])
+					}
+				}
 			}
+			return b.String()
+		})
+
+		ui.DynamicOn(bodyKey.Get, func(_ string) {
+			view := viewMemo.Peek()
 
 			renderLoadError := func() {
 				ui.Row().Key("row-archive-load-error").
@@ -721,18 +769,18 @@ func renderPageArchive(st *SettingsState) {
 	})
 
 	// 弹窗确认
-	ui.Dynamic(func() {
-		st.domainSignal(settingsDomainPage).Get()
-		view := archivePageData(st)
-		if view.deleteModalOpen && view.deleteTarget != nil {
-			renderArchiveDeleteModal(st, view.deleteTarget, &globalArchiveState.deleteModal)
-		}
-		if view.deleteAllModalOpen {
-			renderArchiveDeleteAllModal(st, &globalArchiveState.deleteAllModal, len(view.threads))
-		}
-		if view.bulkDeleteConfirm {
-			renderArchiveBulkDeleteModal(st, view.threads, view.picked)
-		}
+	ui.Show(func() bool {
+		v := viewMemo.Get()
+		return v.deleteModalOpen && v.deleteTarget != nil
+	}, func() {
+		renderArchiveDeleteModal(st, viewMemo.Peek().deleteTarget, &globalArchiveState.deleteModal)
+	})
+	ui.Show(func() bool { return viewMemo.Get().deleteAllModalOpen }, func() {
+		renderArchiveDeleteAllModal(st, &globalArchiveState.deleteAllModal, len(viewMemo.Peek().threads))
+	})
+	ui.Show(func() bool { return viewMemo.Get().bulkDeleteConfirm }, func() {
+		v := viewMemo.Peek()
+		renderArchiveBulkDeleteModal(st, v.threads, v.picked)
 	})
 }
 

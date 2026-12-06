@@ -128,6 +128,7 @@ type remoteTLSToggleControl struct{}
 func (remoteTLSToggleControl) render(st *SettingsState, s setting) {
 	toggleFunc(
 		func(st *SettingsState) (bool, bool) {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			return strings.TrimSpace(st.cfg.Remote.TLSListen) != "", st.remote.tlsBusy

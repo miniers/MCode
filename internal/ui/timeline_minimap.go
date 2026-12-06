@@ -549,15 +549,17 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			})
 
 		// 预览卡片仍走 AttachTo 到悬停的那根刻度行，它是唯一需要盖在上层的部分。
-		ui.Show(func() bool { return hoveredID.Get() != "" && hoveredRow.Get().Valid() }, func() {
-			ui.Dynamic(func() {
-				rowEl := hoveredRow.Get()
-				entry := hoveredEntry.Get()
-				if !rowEl.Valid() {
-					return
-				}
-				renderTimelineMinimapCard(entry, rowEl)
-			})
+		ui.DynamicOn(func() string {
+			id := hoveredID.Get()
+			if id == "" || !hoveredRow.Get().Valid() {
+				return ""
+			}
+			return id
+		}, func(id string) {
+			if id == "" {
+				return
+			}
+			renderTimelineMinimapCard(hoveredEntry.Peek(), hoveredRow.Peek())
 		})
 	})
 }

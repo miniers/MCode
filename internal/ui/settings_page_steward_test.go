@@ -399,7 +399,7 @@ func TestStewardEffort_ModelCapsules(t *testing.T) {
 	if st.cfg.Orchestration.Steward.Effort != "high" {
 		t.Fatalf("前台模型推理强度未写入配置: %+v", st.cfg.Orchestration.Steward)
 	}
-	modelPickerStateFor("steward-model-steward-model").MenuOpen = false
+	modelPickerStateFor("steward-model-steward-model").setMenuOpen(false)
 	ttFront.Frame()
 	if err := ttFront.Click("自动"); err != nil {
 		t.Fatalf("点击前台模型自动按钮失败: %v", err)
@@ -419,7 +419,7 @@ func TestStewardEffort_ModelCapsules(t *testing.T) {
 	if st.cfg.Orchestration.Steward.TaskEffort != "high" {
 		t.Fatalf("任务模型推理强度未写入配置: %+v", st.cfg.Orchestration.Steward)
 	}
-	modelPickerStateFor("steward-task-model-steward-task-model").MenuOpen = false
+	modelPickerStateFor("steward-task-model-steward-task-model").setMenuOpen(false)
 	ttTask.Frame()
 	if err := ttTask.Click("自动"); err != nil {
 		t.Fatalf("点击任务模型自动按钮失败: %v", err)

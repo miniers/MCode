@@ -149,7 +149,7 @@ var stewardModelSection = settingsSection{
 // 选过之后可退回自动。
 func renderStewardTaskModelControl(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
+	propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
 		st.domainSignal(settingsDomainSwarm).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
@@ -160,108 +160,130 @@ func renderStewardTaskModelControl(st *SettingsState) {
 		if hasPair {
 			sel = ModelSelection{}
 		}
-		ui.Row().Key("wrap-steward-task-model").
-			Style(s.Align(s.Center), s.Gap(Space1)).
-			Children(func() {
-				props := swarmModelCapsuleProps(st, "steward-task-model", "steward-task-model", sel, locale.T("setPageAuto"), locale.T("setPageStewardSelectTaskModel"), func(next ModelSelection) {
-					commitSettingsControl(st, func(cfg *config.Config) {
-						cfg.Orchestration.Steward.TaskProvider = next.Provider
-						cfg.Orchestration.Steward.TaskModel = next.Model
-						cfg.Orchestration.Steward.TaskEffort = next.Effort
-						cfg.Orchestration.Steward.TaskPairID = ""
-					})
-				}, catalog, false)
-				props.Pairs = pairs
-				props.OnApplyPair = func(next SwarmPair) {
+		props := swarmModelCapsuleProps(st, "steward-task-model", "steward-task-model", sel, locale.T("setPageAuto"), locale.T("setPageStewardSelectTaskModel"), func(next ModelSelection) {
+			commitSettingsControl(st, func(cfg *config.Config) {
+				cfg.Orchestration.Steward.TaskProvider = next.Provider
+				cfg.Orchestration.Steward.TaskModel = next.Model
+				cfg.Orchestration.Steward.TaskEffort = next.Effort
+				cfg.Orchestration.Steward.TaskPairID = ""
+			})
+		}, catalog, false)
+		props.Pairs = pairs
+		props.OnApplyPair = func(next SwarmPair) {
+			commitSettingsControl(st, func(cfg *config.Config) {
+				cfg.Orchestration.Steward.TaskProvider = ""
+				cfg.Orchestration.Steward.TaskModel = ""
+				cfg.Orchestration.Steward.TaskEffort = ""
+				cfg.Orchestration.Steward.TaskPairID = next.ID
+			})
+		}
+		if hasPair {
+			props.PairID = pair.ID
+			props.CapsuleLabel = swarmPairTitle(pair, catalog.Providers)
+			props.Tooltip = swarmPairTooltip(pair, "", catalog.Providers)
+		}
+		return catalog.apply(props)
+	}, nil)
+
+	canClear := func() bool {
+		st.domainSignal(settingsDomainSwarm).Get()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
+		catalog := settingsModelPickerCatalog(st)
+		sel := stewardTaskModelSelection(st.cfg, catalog)
+		pairs := readySwarmPairs(st.cfg, st.cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
+		_, hasPair := stewardTaskPair(st.cfg, pairs)
+		return hasPair || !swarmEmptySelection(sel)
+	}
+
+	ui.Row().Key("wrap-steward-task-model").
+		Style(s.Align(s.Center), s.Gap(Space1)).
+		Children(func() {
+			renderModelPickerReactive(propsMemo.Peek(), propsMemo)
+			ui.Show(canClear, func() {
+				btnClear := ui.ButtonBase().Key("btn-steward-task-model-clear").
+					Label(locale.T("setPageAuto")).
+					Style(
+						s.Padding(settingsBadgePadY, Space3),
+						s.Radius(RadiusSM),
+						s.Background(s.Transparent),
+						s.Hover(s.Background(ThemeHover())),
+						s.Pressed(s.Scale(buttonPressScale)),
+						s.Cursor(s.CursorPointer), motionPressScale(false),
+					)
+				focusRing(btnClear)
+				btnClear.OnClick(func() {
 					commitSettingsControl(st, func(cfg *config.Config) {
 						cfg.Orchestration.Steward.TaskProvider = ""
 						cfg.Orchestration.Steward.TaskModel = ""
 						cfg.Orchestration.Steward.TaskEffort = ""
-						cfg.Orchestration.Steward.TaskPairID = next.ID
+						cfg.Orchestration.Steward.TaskPairID = ""
 					})
-				}
-				if hasPair {
-					props.PairID = pair.ID
-					props.CapsuleLabel = swarmPairTitle(pair, catalog.Providers)
-					props.Tooltip = swarmPairTooltip(pair, "", catalog.Providers)
-				}
-				renderModelPicker(catalog.apply(props))
-
-				if hasPair || !swarmEmptySelection(sel) {
-					btnClear := ui.ButtonBase().Key("btn-steward-task-model-clear").
-						Label(locale.T("setPageAuto")).
-						Style(
-							s.Padding(settingsBadgePadY, Space3),
-							s.Radius(RadiusSM),
-							s.Background(s.Transparent),
-							s.Hover(s.Background(ThemeHover())),
-							s.Pressed(s.Scale(buttonPressScale)),
-							s.Cursor(s.CursorPointer), motionPressScale(false),
-						)
-					focusRing(btnClear)
-					btnClear.OnClick(func() {
-						commitSettingsControl(st, func(cfg *config.Config) {
-							cfg.Orchestration.Steward.TaskProvider = ""
-							cfg.Orchestration.Steward.TaskModel = ""
-							cfg.Orchestration.Steward.TaskEffort = ""
-							cfg.Orchestration.Steward.TaskPairID = ""
-						})
-					})
-					btnClear.Children(func() {
-						ui.Text(locale.T("setPageAuto")).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
-					})
-				}
+				})
+				btnClear.Children(func() {
+					ui.Text(locale.T("setPageAuto")).
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+				})
 			})
-	})
+		})
 }
 
 // renderStewardModelControl 画模型胶囊，以及选过模型后出现的「自动」退回按钮。
 func renderStewardModelControl(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
+	propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
 		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
 		sel := stewardModelSelection(st.cfg, catalog)
-		ui.Row().Key("wrap-steward-model").
-			Style(s.Align(s.Center), s.Gap(Space1)).
-			Children(func() {
-				renderSwarmModelCapsuleCatalog(st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
-					commitSettingsControl(st, func(cfg *config.Config) {
-						cfg.Orchestration.Steward.Provider = next.Provider
-						cfg.Orchestration.Steward.Model = next.Model
-						cfg.Orchestration.Steward.Effort = next.Effort
-					})
-				}, catalog, false)
-
-				// 选过模型后可以退回自动选择。
-				if !swarmEmptySelection(sel) {
-					btnClear := ui.ButtonBase().Key("btn-steward-model-clear").
-						Label(locale.T("setPageAuto")).
-						Style(
-							s.Padding(settingsBadgePadY, Space3),
-							s.Radius(RadiusSM),
-							s.Background(s.Transparent),
-							s.Hover(s.Background(ThemeHover())),
-							s.Pressed(s.Scale(buttonPressScale)),
-							s.Cursor(s.CursorPointer), motionPressScale(false),
-						)
-					focusRing(btnClear)
-					btnClear.OnClick(func() {
-						commitSettingsControl(st, func(cfg *config.Config) {
-							cfg.Orchestration.Steward.Provider = ""
-							cfg.Orchestration.Steward.Model = ""
-							cfg.Orchestration.Steward.Effort = ""
-						})
-					})
-					btnClear.Children(func() {
-						ui.Text(locale.T("setPageAuto")).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
-					})
-				}
+		props := swarmModelCapsuleProps(st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
+			commitSettingsControl(st, func(cfg *config.Config) {
+				cfg.Orchestration.Steward.Provider = next.Provider
+				cfg.Orchestration.Steward.Model = next.Model
+				cfg.Orchestration.Steward.Effort = next.Effort
 			})
-	})
+		}, catalog, false)
+		return catalog.apply(props)
+	}, nil)
+
+	canClear := func() bool {
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
+		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
+		sel := stewardModelSelection(st.cfg, catalog)
+		return !swarmEmptySelection(sel)
+	}
+
+	ui.Row().Key("wrap-steward-model").
+		Style(s.Align(s.Center), s.Gap(Space1)).
+		Children(func() {
+			renderModelPickerReactive(propsMemo.Peek(), propsMemo)
+			// 选过模型后可以退回自动选择。
+			ui.Show(canClear, func() {
+				btnClear := ui.ButtonBase().Key("btn-steward-model-clear").
+					Label(locale.T("setPageAuto")).
+					Style(
+						s.Padding(settingsBadgePadY, Space3),
+						s.Radius(RadiusSM),
+						s.Background(s.Transparent),
+						s.Hover(s.Background(ThemeHover())),
+						s.Pressed(s.Scale(buttonPressScale)),
+						s.Cursor(s.CursorPointer), motionPressScale(false),
+					)
+				focusRing(btnClear)
+				btnClear.OnClick(func() {
+					commitSettingsControl(st, func(cfg *config.Config) {
+						cfg.Orchestration.Steward.Provider = ""
+						cfg.Orchestration.Steward.Model = ""
+						cfg.Orchestration.Steward.Effort = ""
+					})
+				})
+				btnClear.Children(func() {
+					ui.Text(locale.T("setPageAuto")).
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+				})
+			})
+		})
 }
 
 // stewardQuietSection 在启用安静时段后显示具体时间范围。

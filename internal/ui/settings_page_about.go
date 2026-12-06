@@ -290,12 +290,10 @@ func renderAboutChangelog(st *SettingsState) {
 					Style(style.Grow(1), style.Align(style.Center), style.Justify(style.SpaceBetween)).
 					Children(func() {
 						ui.Text(ver.Version).Style(style.FontSize(uiFont(TypeProse)), style.TextColor(ThemePrimaryText()))
-						ui.Dynamic(func() {
-							icon := IconChevronRight()
-							if expSig.Get() {
-								icon = IconChevronDown()
-							}
-							ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+						ui.Show(expSig, func() {
+							ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+						}, func() {
+							ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 			})
@@ -350,18 +348,26 @@ func aboutRowDivider(id string) string {
 }
 
 func renderAboutFooter(st *SettingsState) {
-	ui.Dynamic(func() {
+	type aboutFooterKey struct {
+		hasUpdate bool
+		hasDiag   bool
+		hasCLI    bool
+	}
+	footerKey := func() aboutFooterKey {
 		st.domainSignal(settingsDomainPage).Get()
 		loadAboutPageData(st)
-
 		globalAboutState.mu.Lock()
-		hasUpdate := globalAboutState.hasUpdate
-		hasDiag := globalAboutState.hasDiag
-		hasCLI := globalAboutState.hasCLI
+		k := aboutFooterKey{
+			hasUpdate: globalAboutState.hasUpdate,
+			hasDiag:   globalAboutState.hasDiag,
+			hasCLI:    globalAboutState.hasCLI,
+		}
 		globalAboutState.mu.Unlock()
-
+		return k
+	}
+	ui.DynamicOn(footerKey, func(k aboutFooterKey) {
 		for _, s := range aboutFooterRows {
-			if !aboutFooterRowVisible(s.ID, hasUpdate, hasDiag, hasCLI) {
+			if !aboutFooterRowVisible(s.ID, k.hasUpdate, k.hasDiag, k.hasCLI) {
 				continue
 			}
 			if key := aboutRowDivider(s.ID); key != "" {
@@ -381,21 +387,28 @@ func renderAboutVersionValue(st *SettingsState) {
 
 func renderAboutDataDirValue(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Dynamic(func() {
-		st.domainSignal(settingsDomainPage).Get()
-		migrationErr := datadir.MigrationError()
-		ui.Row().Key("about-data-dir-value").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
-			if migrationErr != nil {
-				ui.Column().Key("about-data-dir-path").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
-					ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-					ui.Text(locale.T("setExtMigrationFailed", "err", migrationErr.Error())).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
-				})
-			} else {
-				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
-			}
-			if datadir.Pinned() {
-				return
-			}
+	ui.Row().Key("about-data-dir-value").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
+		ui.Show(func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			return datadir.MigrationError() != nil
+		}, func() {
+			ui.Column().Key("about-data-dir-path").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
+				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+				ui.Text(func() string {
+					st.domainSignal(settingsDomainPage).Get()
+					if err := datadir.MigrationError(); err != nil {
+						return locale.T("setExtMigrationFailed", "err", err.Error())
+					}
+					return ""
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
+			})
+		}, func() {
+			ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
+		})
+		ui.Show(func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			return !datadir.Pinned()
+		}, func() {
 			Button(ButtonOpts{
 				Key:     "btn-about-change-data-dir",
 				Text:    locale.T("setExtChangeEllipsis"),
@@ -403,13 +416,26 @@ func renderAboutDataDirValue(st *SettingsState) {
 				OnClick: func() { startAboutDataDirChange(st) },
 			})
 		})
+	})
 
+	type dataDirModalKey struct {
+		open   bool
+		target string
+		errMsg string
+	}
+	modalKey := func() dataDirModalKey {
+		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
-		target := globalAboutState.dataDirTarget
-		open := globalAboutState.dataDirConfirm
-		errMsg := globalAboutState.dataDirErr
+		k := dataDirModalKey{
+			open:   globalAboutState.dataDirConfirm,
+			target: globalAboutState.dataDirTarget,
+			errMsg: globalAboutState.dataDirErr,
+		}
 		globalAboutState.mu.Unlock()
-		if !open {
+		return k
+	}
+	ui.DynamicOn(modalKey, func(k dataDirModalKey) {
+		if !k.open {
 			modalDragReset("about-data-dir-move")
 			return
 		}
@@ -419,11 +445,11 @@ func renderAboutDataDirValue(st *SettingsState) {
 			Open:         openSig,
 			Tone:         ConfirmSafe,
 			Title:        locale.T("setExtSheetDataDirMove"),
-			Body:         target,
+			Body:         k.target,
 			ConfirmLabel: locale.T("setExtSheetDataDirMoveBtn"),
 			Footer: func() {
-				if errMsg != "" {
-					ui.Text(errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				if k.errMsg != "" {
+					ui.Text(k.errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				}
 			},
 			OnCancel: func() {
@@ -432,7 +458,7 @@ func renderAboutDataDirValue(st *SettingsState) {
 				st.publish(settingsDomainPage)
 			},
 			OnConfirm: func() {
-				confirmAboutDataDirMove(st, target)
+				confirmAboutDataDirMove(st, k.target)
 			},
 		})
 	})
@@ -480,99 +506,197 @@ func clearAboutDataDirChange() {
 
 // renderAboutUpdateControls 渲染「检查更新」行的状态文本与按钮，只读快照。
 func renderAboutUpdateControls(st *SettingsState) {
-	ui.Dynamic(func() {
+	type aboutUpdateSnap struct {
+		checking    bool
+		done        bool
+		available   bool
+		installable bool
+		latest      string
+		url         string
+		errMsg      string
+		installing  bool
+		progress    float64
+	}
+	readUpdate := func() aboutUpdateSnap {
 		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
-		checking := globalAboutState.checking
-		done := globalAboutState.done
-		status := globalAboutState.status
-		errMsg := globalAboutState.errMsg
-		installing := globalAboutState.installing
-		progress := globalAboutState.progress
+		snap := aboutUpdateSnap{
+			checking:    globalAboutState.checking,
+			done:        globalAboutState.done,
+			available:   globalAboutState.status.Available,
+			installable: globalAboutState.status.Installable,
+			latest:      globalAboutState.status.Latest,
+			url:         globalAboutState.status.URL,
+			errMsg:      globalAboutState.errMsg,
+			installing:  globalAboutState.installing,
+			progress:    globalAboutState.progress,
+		}
 		globalAboutState.mu.Unlock()
-		installer, canInstall := archiveClient(st).(appUpdateInstallClient)
+		return snap
+	}
+	updateStatusText := func() (string, int) {
+		s := readUpdate()
+		switch {
+		case s.installing:
+			return locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", s.progress*100)), 0
+		case s.checking:
+			return locale.T("setExtChecking"), 0
+		case s.errMsg != "":
+			return s.errMsg, 1
+		case s.done && s.available:
+			return locale.T("setExtNewVersionFound", "version", s.latest), 2
+		case s.done:
+			return locale.T("setExtUpToDate"), 0
+		default:
+			return "", 0
+		}
+	}
+	isChecking := func() bool {
+		return readUpdate().checking
+	}
 
-		ui.Row().Key("row-about-update-controls").
-			Style(style.Align(style.Center), style.Gap(Space3)).
-			Children(func() {
-				switch {
-				case installing:
-					ui.Text(locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", progress*100))).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				case checking:
-					ui.Text(locale.T("setExtChecking")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				case errMsg != "":
-					ui.Text(errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-				case done && status.Available:
-					ui.Text(locale.T("setExtNewVersionFound", "version", status.Latest)).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
-				case done:
-					ui.Text(locale.T("setExtUpToDate")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				}
+	ui.Row().Key("row-about-update-controls").
+		Style(style.Align(style.Center), style.Gap(Space3)).
+		Children(func() {
+			ui.Show(func() bool {
+				msg, _ := updateStatusText()
+				return msg != ""
+			}, func() {
+				ui.Text(func() string {
+					msg, _ := updateStatusText()
+					return msg
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
+					_, tone := updateStatusText()
+					switch tone {
+					case 1:
+						return style.TextColor(ThemeDanger())
+					case 2:
+						return style.TextColor(ThemePrimaryText())
+					default:
+						return style.TextColor(ThemeSecondaryText())
+					}
+				}))
+			})
 
-				if installing {
-					return
-				}
-				if done && status.Available && status.Installable && canInstall {
+			ui.Show(func() bool {
+				return !readUpdate().installing
+			}, func() {
+				ui.Show(func() bool {
+					s := readUpdate()
+					_, canInstall := archiveClient(st).(appUpdateInstallClient)
+					return s.done && s.available && s.installable && canInstall
+				}, func() {
 					Button(ButtonOpts{
 						Key:      "btn-about-install-update",
 						Text:     locale.T("setExtUpdateAndRelaunch"),
 						Variant:  ButtonPrimary,
-						Disabled: func() bool { return checking },
-						OnClick:  func() { requestAppUpdateInstallFromAbout(st, installer) },
+						Disabled: isChecking,
+						OnClick: func() {
+							if installer, ok := archiveClient(st).(appUpdateInstallClient); ok {
+								requestAppUpdateInstallFromAbout(st, installer)
+							}
+						},
 					})
-				} else if done && status.Available && status.URL != "" {
-					Button(ButtonOpts{
-						Key:     "btn-about-download",
-						Text:    locale.T("setExtOpenDownloadPage"),
-						Variant: ButtonSecondary,
-						OnClick: func() { openExternalURL(status.URL) },
+				}, func() {
+					ui.Show(func() bool {
+						s := readUpdate()
+						return s.done && s.available && s.url != ""
+					}, func() {
+						Button(ButtonOpts{
+							Key:     "btn-about-download",
+							Text:    locale.T("setExtOpenDownloadPage"),
+							Variant: ButtonSecondary,
+							OnClick: func() {
+								globalAboutState.mu.Lock()
+								u := globalAboutState.status.URL
+								globalAboutState.mu.Unlock()
+								if u != "" {
+									openExternalURL(u)
+								}
+							},
+						})
 					})
-				}
+				})
 
 				Button(ButtonOpts{
 					Key:      "btn-about-check-update",
 					Text:     locale.T("setExtCheckUpdate"),
 					Variant:  ButtonSecondary,
-					Disabled: func() bool { return checking },
-					Loading:  func() bool { return checking },
+					Disabled: isChecking,
+					Loading:  isChecking,
 					OnClick:  func() { startUpdateCheck(st) },
 				})
 			})
-		renderAboutUpdateConfirmDialog(st)
-	})
+		})
+	renderAboutUpdateConfirmDialog(st)
 }
 
 // renderAboutDiagnosticsControls 渲染「导出诊断日志」行的状态文本与按钮，只读快照。
 func renderAboutDiagnosticsControls(st *SettingsState) {
-	ui.Dynamic(func() {
+	readDiag := func() (exporting bool, diagMsg, diagErr string) {
 		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
-		exporting := globalAboutState.exporting
-		diagMsg := globalAboutState.diagMsg
-		diagErr := globalAboutState.diagErr
+		exporting = globalAboutState.exporting
+		diagMsg = globalAboutState.diagMsg
+		diagErr = globalAboutState.diagErr
 		globalAboutState.mu.Unlock()
+		return
+	}
+	isExporting := func() bool {
+		exporting, _, _ := readDiag()
+		return exporting
+	}
+	diagText := func() (string, bool, bool) {
+		exporting, diagMsg, diagErr := readDiag()
+		switch {
+		case exporting:
+			return locale.T("setExtExporting"), false, false
+		case diagErr != "":
+			return diagErr, true, false
+		case diagMsg != "":
+			return diagMsg, false, true
+		default:
+			return "", false, false
+		}
+	}
 
-		ui.Row().Key("row-about-diag-controls").
-			Style(style.Align(style.Center), style.Gap(Space3)).
-			Children(func() {
-				switch {
-				case exporting:
-					ui.Text(locale.T("setExtExporting")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				case diagErr != "":
-					ui.Text(diagErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-				case diagMsg != "":
-					ui.Text(diagMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Tooltip(diagMsg)
-				}
-
-				Button(ButtonOpts{
-					Key:      "btn-about-export-diag",
-					Text:     locale.T("setExtExportEllipsis"),
-					Variant:  ButtonSecondary,
-					Disabled: func() bool { return exporting },
-					Loading:  func() bool { return exporting },
-					OnClick:  func() { startDiagnosticsExport(st, aboutDiagnosticsClient(st)) },
+	ui.Row().Key("row-about-diag-controls").
+		Style(style.Align(style.Center), style.Gap(Space3)).
+		Children(func() {
+			ui.Show(func() bool {
+				msg, _, _ := diagText()
+				return msg != ""
+			}, func() {
+				ui.Text(func() string {
+					msg, _, _ := diagText()
+					return msg
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
+					_, isErr, single := diagText()
+					if isErr {
+						return style.TextColor(ThemeDanger())
+					}
+					if single {
+						return style.Of(style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0))
+					}
+					return style.TextColor(ThemeSecondaryText())
+				})).Tooltip(func() string {
+					msg, isErr, single := diagText()
+					if single && !isErr {
+						return msg
+					}
+					return ""
 				})
 			})
-	})
+
+			Button(ButtonOpts{
+				Key:      "btn-about-export-diag",
+				Text:     locale.T("setExtExportEllipsis"),
+				Variant:  ButtonSecondary,
+				Disabled: isExporting,
+				Loading:  isExporting,
+				OnClick:  func() { startDiagnosticsExport(st, aboutDiagnosticsClient(st)) },
+			})
+		})
 }
 
 // diagnosticsExportFileName 生成诊断日志的默认文件名：mcode-diagnostics-<yyyyMMdd-HHmmss>.log。
@@ -645,32 +769,62 @@ func runDiagnosticsExport(st *SettingsState, client appDiagnosticsClient) {
 
 // renderAboutCLIControls 渲染「命令行工具」行的状态文本与安装按钮，只读快照。
 func renderAboutCLIControls(st *SettingsState) {
-	ui.Dynamic(func() {
+	readCLI := func() (installing bool, cliMsg, cliErr string) {
 		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
-		installing := globalAboutState.installingCLI
-		cliMsg := globalAboutState.cliMsg
-		cliErr := globalAboutState.cliErr
+		installing = globalAboutState.installingCLI
+		cliMsg = globalAboutState.cliMsg
+		cliErr = globalAboutState.cliErr
 		globalAboutState.mu.Unlock()
+		return
+	}
+	isInstalling := func() bool {
+		installing, _, _ := readCLI()
+		return installing
+	}
+	cliText := func() (string, bool) {
+		_, cliMsg, cliErr := readCLI()
+		if cliErr != "" {
+			return cliErr, true
+		}
+		if cliMsg != "" {
+			return cliMsg, false
+		}
+		return "", false
+	}
 
-		ui.Row().Key("row-about-cli-controls").
-			Style(style.Align(style.Center), style.Gap(Space3)).
-			Children(func() {
-				switch {
-				case cliErr != "":
-					ui.Text(cliErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-				case cliMsg != "":
-					ui.Text(cliMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Tooltip(cliMsg)
-				}
-
-				Button(ButtonOpts{
-					Key:      "btn-about-install-cli",
-					Text:     locale.T("setExtAboutInstallCLI"),
-					Variant:  ButtonSecondary,
-					Disabled: func() bool { return installing },
-					Loading:  func() bool { return installing },
-					OnClick:  func() { startAboutCLIInstall(st) },
+	ui.Row().Key("row-about-cli-controls").
+		Style(style.Align(style.Center), style.Gap(Space3)).
+		Children(func() {
+			ui.Show(func() bool {
+				msg, _ := cliText()
+				return msg != ""
+			}, func() {
+				ui.Text(func() string {
+					msg, _ := cliText()
+					return msg
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
+					_, isErr := cliText()
+					if isErr {
+						return style.TextColor(ThemeDanger())
+					}
+					return style.Of(style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0))
+				})).Tooltip(func() string {
+					msg, isErr := cliText()
+					if !isErr {
+						return msg
+					}
+					return ""
 				})
 			})
-	})
+
+			Button(ButtonOpts{
+				Key:      "btn-about-install-cli",
+				Text:     locale.T("setExtAboutInstallCLI"),
+				Variant:  ButtonSecondary,
+				Disabled: isInstalling,
+				Loading:  isInstalling,
+				OnClick:  func() { startAboutCLIInstall(st) },
+			})
+		})
 }

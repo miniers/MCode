@@ -262,14 +262,15 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 					ui.Row().Key("project-info-avatar").
 						Style(style.Width(projectHeroAvatarSize), style.Height(projectHeroAvatarSize), style.Radius(RadiusMD), style.Background(ThemeAccentSubtle()), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).
 						Children(func() {
-							ui.Dynamic(func() {
+							iconSig := ui.NewMemo(func() ui.ImageSource {
 								st.domainSignal(settingsDomainPage).Get()
-								if icon := projectIconOf(chat, selected.ID); icon != nil {
-									ui.Image(func() ui.ImageSource { return icon }).
-										Fit(ui.Contain).
-										Style(style.Width(projectHeroAvatarImageSize), style.Height(projectHeroAvatarImageSize))
-									return
-								}
+								return projectIconOf(chat, selected.ID)
+							})
+							ui.Show(func() bool { return iconSig.Get() != nil }, func() {
+								ui.Image(iconSig.Get).
+									Fit(ui.Contain).
+									Style(style.Width(projectHeroAvatarImageSize), style.Height(projectHeroAvatarImageSize))
+							}, func() {
 								ui.Icon(IconFolder()).Style(style.Width(projectHeroAvatarIconSize), style.Height(projectHeroAvatarIconSize), style.TextColor(ThemeAccent()))
 							})
 						})
@@ -281,18 +282,18 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 						ui.Row().Key("project-info-sub-row").
 							Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
-								ui.Dynamic(func() {
+								branchSig := ui.NewMemo(func() string {
 									st.domainSignal(settingsDomainPage).Get()
-									curBranch := cachedProjectBranch(chat, selected.ID)
-									if curBranch != "" {
-										ui.Row().Key("project-info-branch").
-											Style(style.Align(style.Center), style.Gap(Space1), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover()), style.NoShrink(true)).
-											Children(func() {
-												ui.Icon(IconGitBranch()).Style(style.Width(projectBranchIconSize), style.Height(projectBranchIconSize), style.TextColor(ThemeTertiaryText()))
-												ui.Text(curBranch).
-													Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-											})
-									}
+									return cachedProjectBranch(chat, selected.ID)
+								})
+								ui.Show(func() bool { return branchSig.Get() != "" }, func() {
+									ui.Row().Key("project-info-branch").
+										Style(style.Align(style.Center), style.Gap(Space1), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover()), style.NoShrink(true)).
+										Children(func() {
+											ui.Icon(IconGitBranch()).Style(style.Width(projectBranchIconSize), style.Height(projectBranchIconSize), style.TextColor(ThemeTertiaryText()))
+											ui.Text(branchSig.Get).
+												Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+										})
 								})
 								if isCurrentSession {
 									Badge("project-info-current-session", locale.T("setExtCurrentChat"), ToneAccent)
@@ -437,8 +438,8 @@ func renderPageProject(st *SettingsState) {
 		stateSig.Set(next)
 	})
 
-	ui.Dynamic(func() {
-		if stateSig.Get() == "" {
+	ui.DynamicOn(stateSig.Get, func(key string) {
+		if key == "" {
 			SectionCard("project-empty-card", "", func() {
 				ui.Box().Style(style.Width(style.Fill), style.Padding(Space8, Space5)).Children(func() {
 					EmptyState(EmptyStateProps{
@@ -645,9 +646,26 @@ func (projectScriptsControl) render(st *SettingsState, s setting) {
 func renderProjectScriptsControl(st *SettingsState, rowID string) {
 	col := ui.Column().Key(rowID).Style(style.Width(style.Fill))
 	applySettingsRowFocus(col, rowID).Children(func() {
-		ui.Dynamic(func() {
+		scriptsKey := ui.NewMemo(func() string {
 			st.domainSignal(settingsDomainPage).Get()
 			st.domainSignal(settingsDomainCfg).Get()
+			_, selected, _, ok := projectPageSelection(st)
+			if !ok {
+				return "none"
+			}
+			st.mu.Lock()
+			chat := st.chat
+			st.mu.Unlock()
+			scripts, loading, errText := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
+			monoFont := codeFontFamily(st.cfg.Appearance)
+			var b strings.Builder
+			fmt.Fprintf(&b, "%s|%t|%s|%s|%d", selected.ID, loading, errText, monoFont, len(scripts))
+			for _, sc := range scripts {
+				fmt.Fprintf(&b, "|%s:%s:%t", sc.Name, sc.Command, sc.RunOnWorktreeCreate)
+			}
+			return b.String()
+		})
+		ui.DynamicOn(scriptsKey.Get, func(_ string) {
 			_, selected, _, ok := projectPageSelection(st)
 			if !ok {
 				return
@@ -764,9 +782,33 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 		Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Gap(Space5), style.Align(style.Center)).Label(s.ID)
 
 	applySettingsRowFocus(row, s.ID).Children(func() {
-		ui.Dynamic(func() {
+		spaceKey := ui.NewMemo(func() string {
 			st.domainSignal(settingsDomainPage).Get()
 			st.domainSignal(settingsDomainCfg).Get()
+			ps := getNowledgeSpacePageState(st)
+			st.mu.Lock()
+			overrides := make(map[string]string, len(st.cfg.Memory.SpaceOverrides))
+			for path, space := range st.cfg.Memory.SpaceOverrides {
+				overrides[path] = space
+			}
+			st.mu.Unlock()
+			projects, selected, client, hasSelected := projectPageSelection(st)
+			syncNowledgeSpaceState(st, ps, client, projects, overrides)
+			if ps.loadErr != "" {
+				return "err:" + ps.loadErr
+			}
+			if !ps.loaded {
+				return "loading"
+			}
+			if !hasSelected {
+				return "none"
+			}
+			override := strings.TrimSpace(overrides[selected.Path])
+			res := ps.resolutions[selected.Path]
+			resolveErr := ps.resolveErrs[selected.Path]
+			return fmt.Sprintf("ready|%s|%s|%s|%t|%s|%d", selected.Path, override, res.Space, res.FromOverride, resolveErr, len(ps.spaces))
+		})
+		ui.DynamicOn(spaceKey.Get, func(_ string) {
 			ps := getNowledgeSpacePageState(st)
 
 			st.mu.Lock()

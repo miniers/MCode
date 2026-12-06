@@ -508,21 +508,38 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 		return false
 	})
 	container.Children(func() {
+		type gitDiffShellKey struct {
+			mode     uint8
+			threadID string
+			root     string
+			path     string
+			staged   bool
+		}
 		var renderVersion uint64
-		ui.Dynamic(func() {
+		ui.DynamicOn(func() gitDiffShellKey {
+			body := bodyKeySig.Get()
+			var mode uint8 = 3
+			switch {
+			case body.disposed:
+				mode = 0
+			case body.noClient:
+				mode = 1
+			case body.conflict:
+				mode = 2
+			}
+			return gitDiffShellKey{mode: mode, threadID: body.threadID, root: body.root, path: body.path, staged: body.staged}
+		}, func(sk gitDiffShellKey) {
 			renderVersion++
 			version := renderVersion
-			body := bodyKeySig.Get()
-			if body.disposed {
+			switch sk.mode {
+			case 0:
 				return
-			}
-			if body.noClient {
+			case 1:
 				renderGitPaneEmpty(locale.T("gitOpsUnavailable"), IconGitBranch())
 				return
-			}
-			if body.conflict {
+			case 2:
 				client := s.client.(gitDiffClient)
-				key := gitDiffKey{threadID: body.threadID, root: body.root, path: body.path, staged: body.staged, conflict: true}
+				key := gitDiffKey{threadID: sk.threadID, root: sk.root, path: sk.path, staged: sk.staged, conflict: true}
 				renderGitConflictConfirm(s, ps, st, client, key, disabledSig)
 				ui.Dynamic(func() {
 					gitPaneAreaSignal(s, "diff").Get()
@@ -543,9 +560,9 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 				if onBack != nil {
 					IconButton(IconButtonProps{Key: "git-diff-back", Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: onBack})
 				}
-				ui.Dynamic(func() {
-					gitDiffPath(path, st.widthSig.Get())
-				})
+				ui.Text(func() string {
+					return gitDiffTruncatedPath(path, st.widthSig.Get())
+				}).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				ui.Text(func() string {
 					return fmt.Sprintf("+%d", statsSig.Get()[0])
 				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSuccess()))
@@ -553,8 +570,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 					return fmt.Sprintf("−%d", statsSig.Get()[1])
 				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				modeKey := fmt.Sprintf("git-diff-unified-%s-%t-%d", path, staged, version)
-				ui.Dynamic(func() {
-					wide := st.widthSig.Get() >= gitDiffSplitWidth
+				ui.DynamicOn(func() bool { return st.widthSig.Get() >= gitDiffSplitWidth }, func(wide bool) {
 					Segmented(modeKey, st.modeSig, []Segment{
 						{Label: locale.T("gitDiffUnified")},
 						{Label: locale.T("gitDiffSplit"), Disabled: !wide},
@@ -573,8 +589,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 					LoadingIndicator("git-diff-refresh", "", IconSM)
 				})
 			})
-			ui.Dynamic(func() {
-				b := bodyKeySig.Get()
+			ui.DynamicOn(bodyKeySig.Get, func(b gitDiffBodyState) {
 				client, ok := s.client.(gitDiffClient)
 				if !ok {
 					return
@@ -697,14 +712,18 @@ func addGitDiffSelectionToConversation(s *chatState, key gitDiffKey, file git.Fi
 	return true
 }
 
-func gitDiffPath(path string, width float32) {
+func gitDiffTruncatedPath(path string, width float32) string {
 	// 根据等宽字宽预留工具按钮空间，尾部路径始终可见。
 	r := []rune(path)
 	limit := max(8, int((width-300)/(uiFont(TypeCode)*0.65)))
 	if len(r) > limit {
-		path = "…" + string(r[len(r)-limit+1:])
+		return "…" + string(r[len(r)-limit+1:])
 	}
-	ui.Text(path).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+	return path
+}
+
+func gitDiffPath(path string, width float32) {
+	ui.Text(gitDiffTruncatedPath(path, width)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 }
 
 func renderGitHunkActions(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled func() bool) {

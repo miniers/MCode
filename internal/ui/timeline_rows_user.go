@@ -151,13 +151,28 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 					renderUserMessageFileCapsule(s, threadID, m, idx, media)
 					continue
 				}
-				ui.Dynamic(func() {
+				type userMediaAttachKey struct {
+					ready  bool
+					failed bool
+					err    string
+				}
+				ui.DynamicOn(func() userMediaAttachKey {
 					if s != nil {
 						_ = s.timelineMessageMediaSignal().Get()
 					}
+					if cachedMessageMedia(s, threadID, m.ID, media.ID, "thumb") != nil {
+						return userMediaAttachKey{ready: true}
+					}
+					state, errText := messageMediaStatus(threadID, m.ID, media.ID, "thumb")
+					return userMediaAttachKey{failed: state == messageMediaFailed, err: errText}
+				}, func(st userMediaAttachKey) {
+					if !st.ready {
+						// 缩略图未就绪：加载中与加载失败各用一张可区分的占位卡。
+						renderUserMessageImagePlaceholder(s, m, idx, media, threadID, name)
+						return
+					}
 					thumb := cachedMessageMedia(s, threadID, m.ID, media.ID, "thumb")
 					if thumb == nil {
-						// 缩略图未就绪：加载中与加载失败各用一张可区分的占位卡。
 						renderUserMessageImagePlaceholder(s, m, idx, media, threadID, name)
 						return
 					}
@@ -167,7 +182,7 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 						// 位图尺寸未知时退回消息自带的宽高比。
 						w, h = float32(media.Width), float32(media.Height)
 					}
-					st := style.Of(
+					imgStyle := style.Of(
 						style.MaxWidth(160),
 						style.MaxHeight(160),
 						style.Radius(RadiusMD),
@@ -176,12 +191,12 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 						style.Cursor(style.CursorPointer),
 					)
 					if w > 0 && h > 0 {
-						st = style.Of(st, style.AspectRatio(w/h))
+						imgStyle = style.Of(imgStyle, style.AspectRatio(w/h))
 					}
 					thumbSrc := thumb
 					ui.Image(func() ui.ImageSource { return thumbSrc }).
 						Key(fmt.Sprintf("msg-user-attach-%s-%d", m.ID, idx)).
-						Style(st).
+						Style(imgStyle).
 						Label(name).
 						Tooltip(name).
 						OnClick(func() {
@@ -401,11 +416,11 @@ func renderUserMessage(s *chatState, m Message) ui.Element {
 	return ui.Column().Key("msg-user-slot-" + m.ID).
 		Style(style.Width(style.Fill)).
 		Children(func() {
-			ui.Dynamic(func() {
-				if st := editingMemo.Get(); st != nil {
+			ui.Show(func() bool { return editingMemo.Get() != nil }, func() {
+				if st := editingMemo.Peek(); st != nil {
 					renderUserMessageInlineEdit(s, m, st)
-					return
 				}
+			}, func() {
 				renderUserMessageBubble(s, m)
 			})
 		})
@@ -459,12 +474,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 					return body.SelectedTexts()
 				}))
 				body.Children(func() {
-					ui.Dynamic(func() {
-						expanded := expandedFn()
-						displayText := m.Text
-						if collapsible && !expanded {
-							displayText = userPromptPreviewWithLimits(m.Text, maxLines, maxRunes)
-						}
+					renderUserBodyText := func(displayText string) {
 						// 正文里命中当前会话列表的 @会话引用渲染为可点击胶囊，其余文本原样渲染；不含 '@' 时跳过快照与拆分。
 						var segments []mentionSegment
 						if strings.Contains(displayText, "@") {
@@ -476,32 +486,33 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 							ui.Text(displayText).
 								Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
 						}
-
+					}
+					if !collapsible {
+						renderUserBodyText(m.Text)
+						return
+					}
+					previewText := userPromptPreviewWithLimits(m.Text, maxLines, maxRunes)
+					ui.Show(expandedFn, func() {
+						renderUserBodyText(m.Text)
+					}, func() {
+						renderUserBodyText(previewText)
 						// 折叠态在正文底部叠一层渐隐：左右负偏移越过气泡内边距，和气泡内框对齐；
 						// PassThrough 让指针落到底下的文字上，不影响选中。
-						if collapsible && !expanded {
-							fadeColor := userBubbleColor()
-							ui.Box().Key("msg-user-fade-"+m.ID).
-								Style(style.Position(style.Absolute), style.Left(-Space5), style.Right(-Space5), style.Bottom(0), style.Height(userFadeHeight), ui.GradientFill(&ui.LinearGradient{
-									Angle: 180,
-									From:  fadeColor.Alpha(0),
-									To:    fadeColor,
-								})).
-								PassThrough(true)
-						}
+						fadeColor := userBubbleColor()
+						ui.Box().Key("msg-user-fade-"+m.ID).
+							Style(style.Position(style.Absolute), style.Left(-Space5), style.Right(-Space5), style.Bottom(0), style.Height(userFadeHeight), ui.GradientFill(&ui.LinearGradient{
+								Angle: 180,
+								From:  fadeColor.Alpha(0),
+								To:    fadeColor,
+							})).
+							PassThrough(true)
 					})
 				})
 
 				// 气泡内右下角的展开/收起胶囊
 				if collapsible {
-					ui.Dynamic(func() {
-						expanded := expandedFn()
-						hiddenLines := 0
-						if !expanded {
-							hiddenLines = userHiddenLineCount(m.Text, userPromptPreviewWithLimits(m.Text, maxLines, maxRunes))
-						}
-						renderUserMessageToggle(s, m, expanded, hiddenLines)
-					})
+					hiddenLines := userHiddenLineCount(m.Text, userPromptPreviewWithLimits(m.Text, maxLines, maxRunes))
+					renderUserMessageToggle(s, m, expandedFn, hiddenLines)
 				}
 			})
 
@@ -536,19 +547,20 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 
 // renderUserMessageToggle 渲染用户气泡内右下角的展开/收起胶囊：
 // 折叠态显示「展开 · 还有 N 行」（只因字数折叠时显示「展开全文」）加向下 chevron，展开态显示「收起」加向上 chevron。
-func renderUserMessageToggle(s *chatState, m Message, expanded bool, hiddenLines int) {
-	label := locale.T("tlExpandFull")
-	var chevron float32 // 0 表示 chevron 向下，180 表示向上
-	if expanded {
-		label = locale.T("tlCollapse")
-		chevron = 180
-	} else if hiddenLines > 0 {
-		label = locale.T("tlExpandMoreLines", "count", hiddenLines)
+func renderUserMessageToggle(s *chatState, m Message, expandedFn func() bool, hiddenLines int) {
+	labelFn := func() string {
+		if expandedFn() {
+			return locale.T("tlCollapse")
+		}
+		if hiddenLines > 0 {
+			return locale.T("tlExpandMoreLines", "count", hiddenLines)
+		}
+		return locale.T("tlExpandFull")
 	}
 
 	ui.ButtonBase().Key("msg-user-toggle-"+m.ID).
-		Label(label).
-		Tooltip(label).
+		Label(labelFn).
+		Tooltip(labelFn).
 		Style(
 			style.Padding(Space0, Space3),
 			style.Radius(RadiusMD),
@@ -561,9 +573,15 @@ func renderUserMessageToggle(s *chatState, m Message, expanded bool, hiddenLines
 		}).
 		Children(func() {
 			ui.Row().Key("msg-user-toggle-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
-				ui.Text(label).
+				ui.Text(labelFn).
 					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-				ui.Icon(IconChevronDown()).Style(style.Width(timelineUserExpandChevronSize), style.Height(timelineUserExpandChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(chevron))
+				ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
+					var chevron float32 // 0 表示 chevron 向下，180 表示向上
+					if expandedFn() {
+						chevron = 180
+					}
+					return style.Of(style.Width(timelineUserExpandChevronSize), style.Height(timelineUserExpandChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(chevron))
+				}))
 			})
 		})
 }

@@ -363,18 +363,28 @@ func mcpScopeLabel(scope string) string {
 
 // renderMCPServerDeleteModal 渲染删除确认框，外部服务写明将改写的来源文件。
 func renderMCPServerDeleteModal(st *SettingsState, uiSt *mcpPageUIState) {
-	ui.Dynamic(func() {
+	type deleteTargetKey struct {
+		agent  string
+		scope  string
+		name   string
+		source string
+	}
+	ui.DynamicOn(func() deleteTargetKey {
 		st.domainSignal(settingsDomainMCP).Get()
+		uiSt.mu.Lock()
+		srv := uiSt.deleteConfirmTarget
+		uiSt.mu.Unlock()
+		return deleteTargetKey{srv.Agent, srv.Scope, srv.Name, srv.Source}
+	}, func(k deleteTargetKey) {
+		if k.name == "" {
+			modalDragReset(modalDragMCPDelete)
+			return
+		}
 		uiSt.mu.Lock()
 		srv := uiSt.deleteConfirmTarget
 		opts := uiSt.deleteConfirmOptions
 		name, scope := srv.Name, srv.Scope
 		uiSt.mu.Unlock()
-
-		if name == "" {
-			modalDragReset(modalDragMCPDelete)
-			return
-		}
 
 		openSig := ui.NewSignal(true)
 		closeModal := func() {
@@ -1016,12 +1026,10 @@ func mcpDetailFooterVisible(st *SettingsState) bool {
 }
 
 func renderMCPDetailFooter(st *SettingsState) {
-	ui.Dynamic(func() {
+	ui.Show(func() bool {
 		st.domainSignal(settingsDomainMCP).Get()
-		srv, projectDir, ok := mcpSelectedServerWithDir(st)
-		if !ok || !mcpCanDeleteServerFor(st, projectDir, srv) {
-			return
-		}
+		return mcpDetailFooterVisible(st)
+	}, func() {
 		uiSt := getMCPUIState(st)
 		delBtnLabel := locale.T("setExtMcpDeleteServerBtn")
 		delBtn := ui.ButtonBase().Key("btn-mcp-detail-delete").
@@ -1043,6 +1051,10 @@ func renderMCPDetailFooter(st *SettingsState) {
 			}))
 		focusRing(delBtn)
 		delBtn.OnClick(func() {
+			srv, projectDir, ok := mcpSelectedServerWithDir(st)
+			if !ok {
+				return
+			}
 			deleteOpts := st.agentConfWriteOptionsFor(projectDir)
 			uiSt.mu.Lock()
 			uiSt.deleteConfirmTarget = srv
