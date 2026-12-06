@@ -1391,11 +1391,12 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 			}
 			if flyoutHostWindow(c) != nil {
 				hostSize := c.Size()
+				panelBg := modelPickerPanelBg()
 				appFlyoutPopover(p.KeyPrefix+"model-popover", anchor, menuOpen, nil, appFlyoutProps{
 					Width:         modelPickerPanelWidth,
 					MaxHeight:     int(modelPickerPanelMaxHeight),
 					Placement:     mygo.PlacementTop,
-					Background:    &modelPickerPanelBg,
+					Background:    &panelBg,
 					RiseY:         Space4,
 					DisableScroll: true,
 				}, func() {
@@ -1407,12 +1408,11 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 			ui.PopoverBase(anchor, menuOpen, func(panel ui.Element) {
 				holdPopoverShortcuts(panel)
 				panel.Key(p.KeyPrefix + "model-popover")
-				panelBg := modelPickerPanelBg
-				borderColor := ColorBorderDark
+				panelBg := modelPickerPanelBg()
+				borderColor := ThemeBorder()
 				// DrawOver 可能在只重绘的 pass 执行，那时旧 Element 已过期：构建期先读出锚点位置。
 				anchorBounds := anchor.Bounds()
-				// 面板是固定深色面（与 effort_slider.go 共用 modelPickerPanelBg），阴影取
-				// 固定深色面一致的 ElevDialog，不再写死一档 rgba 阴影。
+				// 面板阴影使用 ElevDialog。
 				panel.Style(
 					style.Radius(modelPickerPanelRadius),
 					style.Background(panelBg),
@@ -1458,17 +1458,11 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 	renderSelectorRow()
 }
 
-// modelPickerPanelBg 是模型面板的底色；Swarm 开关的镂空环内侧也用它盖住彩虹底。
-// 这是固定深色面、不随主题翻转：effort_slider.go 在该面板上画深色 token，面板必须一起保持深色。
-var (
-	modelPickerPanelBg = ColorSurfaceMainDark.Alpha(0.95)
-	// modelPickerCardBg 是列表页分组卡片的底色，比面板底色更亮一层以区分群组。
-	modelPickerCardBg = ColorSurfacePopoverDark
-	// modelPickerDivider 是分组卡片内标题与模型行之间的细分隔线颜色。
-	modelPickerDivider       = ColorBorderDark
-	modelPickerTextPrimary   = ColorTextPrimaryDark
-	modelPickerTextSecondary = ColorTextSecondaryDark
-)
+func modelPickerPanelBg() style.Color       { return ThemeSurfaceMain().Alpha(0.95) }
+func modelPickerCardBg() style.Color        { return ThemeSurfacePopover() }
+func modelPickerDivider() style.Color       { return ThemeBorder() }
+func modelPickerTextPrimary() style.Color   { return ThemePrimaryText() }
+func modelPickerTextSecondary() style.Color { return ThemeSecondaryText() }
 
 // modelPickerPanelWidth 是模型选择面板的宽度。
 const modelPickerPanelWidth = 368
@@ -1629,7 +1623,7 @@ func renderModelPickerSideTabs(p ModelPickerProps, state *ModelPickerState) {
 	}
 	track := ui.Row().Key(p.KeyPrefix+"model-tabs").
 		// 轨道内边距与段间距都是 2：两段高 24 加上下各 2 刚好铺满 28 的轨道，不能换成 Space1。
-		Style(style.Gap(Space0), style.Padding(Space0), style.Height(ControlMD), style.Radius(RadiusXL), style.Background(ColorHoverDark), style.Grow(1))
+		Style(style.Gap(Space0), style.Padding(Space0), style.Height(ControlMD), style.Radius(RadiusXL), style.Background(ThemeHover()), style.Grow(1))
 	slide := modelPickerTabSlide(func() float32 { return tabSel })
 	ui.Effect(func() {
 		slide.Get()
@@ -1695,7 +1689,7 @@ func renderModelPickerSideTabs(p ModelPickerProps, state *ModelPickerState) {
 				tabBtn.Tooltip(locale.T("cmpSwarmClickToEnable"))
 			}
 			tabBtn.Children(func() {
-				color := modelPickerTextPrimary.Alpha(0.85)
+				color := modelPickerTextPrimary().Alpha(0.85)
 				if isSel {
 					color = ThemeOnAccent()
 				}
@@ -1934,9 +1928,9 @@ func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState
 		Tooltip(locale.T("cmpMaxBeesTip")).
 		// 纵向 2 与卡片行内高度对齐，左右收紧为 Space2 使并发胶囊更紧凑。
 		Style(style.Dynamic(func() style.Attr {
-			bg := ColorHoverDark
+			bg := ThemeHover()
 			if maxBeesOpen.Get() {
-				bg = ColorSelectedDark
+				bg = ThemeSelected()
 			}
 			return style.Of(
 				style.Padding(Space0, Space2),
@@ -1944,7 +1938,7 @@ func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState
 				style.Align(style.Center),
 				style.Justify(style.Center),
 				style.Background(bg),
-				style.Hover(style.Background(ColorSelectedDark)),
+				style.Hover(style.Background(ThemeSelected())),
 			)
 		})).
 		OnClick(func() {
@@ -1958,24 +1952,25 @@ func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState
 			Style(style.Align(style.Center), style.Gap(Space1)).
 			Children(func() {
 				ui.Text(label).
-					Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(ColorTextPrimaryDark))
+					Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(ThemePrimaryText()))
 				ui.Icon(IconChevronDown()).
-					Style(style.Width(Space3), style.Height(Space3), style.TextColor(ColorTextSecondaryDark))
+					Style(style.Width(Space3), style.Height(Space3), style.TextColor(ThemeSecondaryText()))
 			})
 	})
 
+	raisedBg := ThemeSurfaceRaised()
 	appFlyoutPopover(p.KeyPrefix+"bees-max-popover", btn, maxBeesOpen, func() {
 		state.MaxBeesOpen = false
-	}, appFlyoutProps{Width: 230, Background: &ColorSurfaceRaisedDark}, func() {
+	}, appFlyoutProps{Width: 230, Background: &raisedBg}, func() {
 		fc := ui.Current()
 		st := style.Padding(Space1)
-		// 选项面板是固定深色面上的第二层浮层，阴影取 ElevPopover。
+		// 选项面板阴影使用 ElevPopover。
 		if flyoutHostWindow(fc) == nil {
 			st = style.Of(st,
 				style.Radius(RadiusMD),
-				style.Background(ColorSurfaceRaisedDark),
+				style.Background(ThemeSurfaceRaised()),
 				style.BorderWidth(1),
-				style.BorderColor(ColorBorderDark),
+				style.BorderColor(ThemeBorder()),
 				elevationShadowAttr(ElevPopover))
 		}
 		ui.Column().Key(p.KeyPrefix + "bees-max-options").
@@ -2083,7 +2078,7 @@ func renderTierEditingBanner(p ModelPickerProps, state *ModelPickerState) {
 		})).
 		Children(func() {
 			ui.Text(locale.T("cmpTierSelectingModel", "tier", tierName)).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextPrimary()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 			cancelBtn := ui.ButtonBase().Key(p.KeyPrefix+"tier-editing-cancel").
 				Label(locale.T("commonCancel")).
@@ -2091,7 +2086,7 @@ func renderTierEditingBanner(p ModelPickerProps, state *ModelPickerState) {
 				Style(
 					style.Padding(Space0, Space2), style.Radius(RadiusXS),
 					style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					style.Background(style.Transparent), style.Hover(style.Background(ColorHoverDark)),
+					style.Background(style.Transparent), style.Hover(style.Background(ThemeHover())),
 				)
 			cancelBtn.OnClick(func() {
 				state.TierEditing = ""
@@ -2136,7 +2131,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 					Children(func() {
 						rowBg := style.Transparent
 						if isEditing {
-							rowBg = ColorHoverDark
+							rowBg = ThemeHover()
 						}
 						rowBtn := ui.ButtonBase().Key(p.KeyPrefix+"tier-row-"+tier.ID).
 							Label(tier.Name).
@@ -2144,7 +2139,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 							Style(
 								style.Height(ControlLG), style.Padding(0, Space3), style.Radius(RadiusMD),
 								style.Grow(1), style.MinWidth(0), style.Background(rowBg),
-								style.Hover(style.Background(ColorHoverDark)),
+								style.Hover(style.Background(ThemeHover())),
 							)
 						rowBtn.OnClick(func() {
 							if state != nil {
@@ -2162,7 +2157,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 										Style(style.Align(style.Center), style.Gap(Space2), style.MinWidth(0)).
 										Children(func() {
 											ui.Text(effectiveText).
-												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 											if hasSessionOverride {
 												ui.Box().Key(p.KeyPrefix + "tier-dot-" + tier.ID).
@@ -2183,7 +2178,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 								Style(
 									style.Width(modelPickerTierResetBtnSize), style.Height(modelPickerTierResetBtnSize), style.Radius(RadiusPill),
 									style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-									style.Background(style.Transparent), style.Hover(style.Background(ColorHoverDark)),
+									style.Background(style.Transparent), style.Hover(style.Background(ThemeHover())),
 								).
 								OnHover(func(in bool) { resetHover.Set(in) })
 							btnReset.OnClick(func() {
@@ -2199,9 +2194,9 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 							btnReset.Children(func() {
 								ui.Icon(iconRotateCcw).
 									Style(style.Dynamic(func() style.Attr {
-										textColor := ColorTextSecondaryDark
+										textColor := ThemeSecondaryText()
 										if resetHover.Get() {
-											textColor = ColorTextPrimaryDark
+											textColor = ThemePrimaryText()
 										}
 										return style.Of(style.Width(modelPickerSmallBrandSize), style.Height(modelPickerSmallBrandSize), style.TextColor(textColor))
 									}))
@@ -2220,7 +2215,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 							Style(
 								style.Padding(Space0, Space2), style.Radius(RadiusXS),
 								style.Align(style.Center), style.Justify(style.Center),
-								style.Background(style.Transparent), style.Hover(style.Background(ColorHoverDark)),
+								style.Background(style.Transparent), style.Hover(style.Background(ThemeHover())),
 							)
 						btnResetAll.OnClick(func() {
 							if state != nil {
@@ -2263,7 +2258,7 @@ func renderProviderGroupHeader(key, title string) {
 		Style(style.Height(ControlXS), style.Padding(Space2, Space3, Space1, Space3), style.Align(style.Center), style.Width(style.Fill)).
 		Children(func() {
 			ui.Text(title).
-				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(modelPickerTextSecondary))
+				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(modelPickerTextSecondary()))
 		})
 }
 
@@ -2281,7 +2276,7 @@ func renderProviderGroupHeaderToggle(key, title string, collapsed bool, onToggle
 		Style(
 			style.Height(ControlXS), style.Padding(Space2, Space3, Space1, Space3),
 			style.Radius(RadiusXS), style.Background(style.Transparent),
-			style.Hover(style.Background(ColorHoverDark)),
+			style.Hover(style.Background(ThemeHover())),
 		)
 	btn.OnClick(func() {
 		if onToggle != nil {
@@ -2293,13 +2288,13 @@ func renderProviderGroupHeaderToggle(key, title string, collapsed bool, onToggle
 			Style(style.Align(style.Center), style.Gap(Space1), style.Width(style.Fill)).
 			Children(func() {
 				ui.Text(title).
-					Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(modelPickerTextSecondary), style.Grow(1))
+					Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(modelPickerTextSecondary()), style.Grow(1))
 				arrow := IconChevronDown()
 				if collapsed {
 					arrow = IconChevronRight()
 				}
 				ui.Icon(arrow).
-					Style(style.Width(modelPickerMiniChevronSize), style.Height(modelPickerMiniChevronSize), style.TextColor(modelPickerTextSecondary))
+					Style(style.Width(modelPickerMiniChevronSize), style.Height(modelPickerMiniChevronSize), style.TextColor(modelPickerTextSecondary()))
 			})
 	})
 }
@@ -2318,7 +2313,7 @@ func renderModelListPairRow(p ModelPickerProps, key string, pair SwarmPair, sele
 		Style(
 			style.Height(modelPickerRowHeightTwoLine), style.Padding(0, Space3),
 			style.Radius(RadiusMD), style.Grow(1), style.Background(style.Transparent),
-			style.Hover(style.Background(ColorHoverSubtleDark)),
+			style.Hover(style.Background(ThemeOverlay(0.04))),
 		)
 	row.OnClick(onEnter)
 
@@ -2335,15 +2330,15 @@ func renderModelListPairRow(p ModelPickerProps, key string, pair SwarmPair, sele
 					Style(style.Gap(Space0), style.Grow(1), style.MinWidth(0)).
 					Children(func() {
 						ui.Text(title).
-							Style(style.FontSize(uiFont(TypeProse)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true), style.Ellipsis("…"))
+							Style(style.FontSize(uiFont(TypeProse)), style.TextColor(modelPickerTextPrimary()), style.SingleLine(true), style.Ellipsis("…"))
 						if detail != "" {
 							ui.Text(detail).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.SingleLine(true), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary()), style.SingleLine(true), style.Ellipsis("…"))
 						}
 					})
 				if selected {
 					ui.Icon(IconCheck()).
-						Style(style.Width(modelPickerSmallBrandSize), style.Height(modelPickerSmallBrandSize), style.TextColor(modelPickerTextPrimary))
+						Style(style.Width(modelPickerSmallBrandSize), style.Height(modelPickerSmallBrandSize), style.TextColor(modelPickerTextPrimary()))
 				} else {
 					ui.Box().Key(key+"-check-placeholder").
 						Style(style.Width(modelPickerSmallBrandSize), style.Height(modelPickerSmallBrandSize))
@@ -2389,7 +2384,7 @@ func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov Provide
 		Style(style.Width(style.Fill), style.Gap(Space1), style.Padding(Space3, Space3, Space3, Space3)).
 		Children(func() {
 			ui.Text(title+" · "+prov.UnavailableReason).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.Width(style.Fill))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary()), style.Width(style.Fill))
 			if p.OnRefreshCatalog == nil {
 				return
 			}
@@ -2402,7 +2397,7 @@ func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov Provide
 						style.Radius(RadiusMD), style.Background(style.Transparent),
 					)
 					if !p.CatalogRefreshing {
-						st = style.Of(st, style.Hover(style.Background(ColorHoverDark)))
+						st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						st = style.Of(st, composerPressStyle(true))
 					}
 					return st
@@ -2414,7 +2409,7 @@ func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov Provide
 					return
 				}
 				ui.Text(locale.T("cmpReprobe")).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true))
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary()), style.SingleLine(true))
 			})
 		})
 }

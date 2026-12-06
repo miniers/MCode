@@ -132,6 +132,101 @@ func allowDenyOptions() []ApprovalOption {
 	}
 }
 
+func TestApprovalDigitsDoNotStealComposerInput(t *testing.T) {
+	// Tester.Key 不生成 TextInput；检查注册表，防止 Type 绕过快捷键造成假通过。
+	assertNoDigitShortcuts := func(t *testing.T, tt *ui.Tester) {
+		t.Helper()
+		shortcuts := reflect.ValueOf(tt).Elem().FieldByName("e").Elem().FieldByName("shortcuts")
+		for i := 0; i < shortcuts.Len(); i++ {
+			shortcut := shortcuts.Index(i).Elem()
+			key := ui.Key(shortcut.FieldByName("key").Uint())
+			if shortcut.FieldByName("mods").Uint() == 0 && key >= ui.Key1 && key <= ui.Key9 {
+				t.Fatalf("unexpected bare digit shortcut: %v", key)
+			}
+		}
+	}
+
+	for _, pending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pending=%t", pending), func(t *testing.T) {
+			s := newChatState(NewFakeClient())
+			defer s.close()
+			s.selectedThreadID = "t1"
+			s.threads = []Thread{{ID: "t1"}}
+			a := Approval{
+				ThreadID: "t1", RequestID: "digit-question", Kind: ApprovalKindQuestion,
+				Questions: []ApprovalQuestion{{
+					ID: "q1", Prompt: "选哪个？", AllowsMultiple: true,
+					Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}},
+				}},
+			}
+			if pending {
+				s.approvals = []Approval{a}
+			}
+			tt := ui.NewTester(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					renderApproval(s)
+					renderComposer(s)
+				})
+			}, 900, 700)
+			if pending {
+				// 不聚焦输入框时选择选项，不触发输入框的防误触时间窗。
+				s.mu.Lock()
+				s.composerFocused = false
+				s.mu.Unlock()
+				tt.Key(0, ui.Key2)
+				s.mu.Lock()
+				selected := slices.Clone(s.questionDraftFor(a).selected[0])
+				s.mu.Unlock()
+				if !slices.Equal(selected, []int{1}) {
+					t.Fatalf("digit did not select approval choice: %v", selected)
+				}
+				// 待审批时输入框禁用，直接发布草稿以验证快捷键响应式卸载。
+				s.mu.Lock()
+				s.draft = "draft "
+				s.mu.Unlock()
+				s.publishComposerInput()
+				tt.Frame()
+				assertNoDigitShortcuts(t, tt)
+				return
+			}
+			s.mu.Lock()
+			s.composerFocusRequest = true
+			s.mu.Unlock()
+			s.publishComposerExternal()
+			tt.Frame()
+			if !tt.Focused("消息输入框") {
+				t.Fatal("composer did not receive focus")
+			}
+			assertNoDigitShortcuts(t, tt)
+			for key := ui.Key1; key <= ui.Key9; key++ {
+				tt.Key(0, key)
+			}
+			tt.Type("123456789")
+			want := "123456789"
+			s.mu.Lock()
+			got := s.draft
+			s.mu.Unlock()
+			if got != want {
+				t.Fatalf("draft = %q, want %q", got, want)
+			}
+		})
+	}
+
+	t.Run("steward-draft", func(t *testing.T) {
+		s := newChatState(NewFakeClient())
+		defer s.close()
+		m := Message{ID: "m1", Kind: stewardDecisionKind, Text: `{"id":"D-1","question":"选择？","options":[{"key":"A","text":"方案一"}]}`}
+		s.messages = []Message{m}
+		tt := ui.NewTester(func() { renderStewardDecisionCard(s, m) }, 840, 520)
+		s.mu.Lock()
+		s.draft = "draft"
+		s.mu.Unlock()
+		s.publishComposerInput()
+		tt.Frame()
+		assertNoDigitShortcuts(t, tt)
+	})
+}
+
 func TestApprovalCardTitleByKind(t *testing.T) {
 	cases := []struct {
 		a    Approval

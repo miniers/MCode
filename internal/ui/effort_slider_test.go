@@ -331,9 +331,9 @@ func TestEffortBrandColor(t *testing.T) {
 		{provider: "omp", want: white},
 		{provider: "commandcode", want: white},
 		{provider: "zai", want: white},
-		// 未知 provider 回退深色主题 accent
-		{provider: "no-such-provider", want: ColorAccentDark},
-		{provider: "", want: ColorAccentDark},
+		// 未知 provider 回退当前主题 accent
+		{provider: "no-such-provider", want: ThemeAccent()},
+		{provider: "", want: ThemeAccent()},
 	}
 	for _, tc := range cases {
 		if got := effortBrandColor(tc.provider); got != tc.want {
@@ -610,7 +610,7 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 	var selectBeesCalls, openLeadCalls int
 	var favClicked bool
 	tt := ui.NewTester(func() {
-		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg)).Children(func() {
+		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg())).Children(func() {
 			renderEffortSliderCard(EffortSliderCardProps{
 				KeyPrefix:     "roster-",
 				ProviderID:    "claude",

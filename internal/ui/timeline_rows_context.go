@@ -58,8 +58,12 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 		}
 	}
 	// 底部统计行在有改动时让位给输入框上方的改动行，整行不渲染，避免底部多出一行空白。
-	if item.kind == timelineItemSessionUsage && sessionStatsRowInComposer(s, item.threadID) {
-		return ui.Element{}
+	if item.kind == timelineItemSessionUsage {
+		_ = s.composerAuxSignal().Get()
+		_ = s.composerInputSignal().Get()
+		if sessionStatsRowInComposer(s, item.threadID) {
+			return ui.Element{}
+		}
 	}
 	colPadX := timelineColumnPadX(s)
 	// 回合完成块放进列表行渲染时不带时间戳；只有在没有后端耗时记在一轮用量上时，才从现有字段推导：

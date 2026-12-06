@@ -2635,7 +2635,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 			style.Align(style.Center),
 			style.Grow(1),
 			style.MinWidth(0),
-			style.Overflow(style.Clip),
+			style.Overflow(style.ClipX),
 		).Children(func() {
 			renderChatHeaderParentChip(s)
 			IconButton(IconButtonProps{

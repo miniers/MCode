@@ -211,21 +211,26 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 		}
 		return
 	}
-	for key := ui.Key1; key <= ui.Key9; key++ {
-		key := key
-		if answer, valid := stewardDecisionShortcut(key, decision.Options); valid {
-			ui.Shortcut(0, key, func() {
-				res, lastInteractiveID, draftEmpty := s.stewardDecisionState(decision)
-				st.mu.Lock()
-				rawErr := st.decisionErrors[decision.ID]
-				st.mu.Unlock()
-				submitting := strings.HasPrefix(rawErr, stewardDecisionSubmitting)
-				if !res.answered && !submitting && draftEmpty && lastInteractiveID == m.ID {
-					s.answerStewardDecision(decision.ID, answer)
-				}
-			})
+	ui.Show(func() bool {
+		res, lastInteractiveID, draftEmpty, submitting, _, _ := readState()
+		return !res.answered && !submitting && draftEmpty && lastInteractiveID == m.ID
+	}, func() {
+		for key := ui.Key1; key <= ui.Key9; key++ {
+			key := key
+			if answer, valid := stewardDecisionShortcut(key, decision.Options); valid {
+				ui.Shortcut(0, key, func() {
+					res, lastInteractiveID, draftEmpty := s.stewardDecisionState(decision)
+					st.mu.Lock()
+					rawErr := st.decisionErrors[decision.ID]
+					st.mu.Unlock()
+					submitting := strings.HasPrefix(rawErr, stewardDecisionSubmitting)
+					if !res.answered && !submitting && draftEmpty && lastInteractiveID == m.ID {
+						s.answerStewardDecision(decision.ID, answer)
+					}
+				})
+			}
 		}
-	}
+	})
 
 	answeredBorder := motionAnimateTo(func() float32 {
 		res, _, _, _, _, _ := readState()

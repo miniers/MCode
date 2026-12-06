@@ -939,7 +939,7 @@ func ThemeBorder() s.Color {
 //   - gemini/antigravity/agy → Gemini 蓝 #4285F4（Gemini 扫色首色）；
 //   - deepseek → DeepSeek 蓝 #4D6BFE，meta → Meta 蓝 #0082FB；
 //   - cursor/opencode/copilot/commandcode/pi/omp/zai 等黑白标识品牌统一白色；
-//   - 未知 provider 返回主题 accent（composer 卡片固定深色玻璃底，取深色 accent）。
+//   - 未知 provider 返回当前主题 accent。
 func effortBrandColor(provider string) s.Color {
 	switch strings.ToLower(provider) {
 	case "claude":
@@ -957,7 +957,7 @@ func effortBrandColor(provider string) s.Color {
 		"mcode", "pi", "mu", "omp", "zai", "z.ai", "glm", "grok", "devin", "vibe", "cline", "droid":
 		return s.RGB(255, 255, 255)
 	default:
-		return ColorAccentDark
+		return ThemeAccent()
 	}
 }
 

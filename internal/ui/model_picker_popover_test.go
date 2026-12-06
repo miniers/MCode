@@ -3,35 +3,27 @@ package mcodeui
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mcode/internal/config"
 	"mcode/internal/testenv"
 )
 
-// TestModelPickerDarkPanelTextColors 守卫深色模型面板的文字与图标配色。
-func TestModelPickerDarkPanelTextColors(t *testing.T) {
-	if modelPickerTextPrimary != ColorTextPrimaryDark || modelPickerTextPrimary == ColorTextPrimaryLight {
-		t.Fatal("模型名称和选中图标应使用深色面主文字色")
-	}
-	if modelPickerTextSecondary != ColorTextSecondaryDark || modelPickerTextSecondary == ColorTextSecondaryLight {
-		t.Fatal("模型副标题和分组标题应使用深色面次要文字色")
-	}
-	source, err := os.ReadFile("model_picker.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 触发胶囊位于面板外，允许继续随主题变化。
-	parts := strings.SplitN(string(source), "// modelPickerPanelBg 是模型面板的底色", 2)
-	if len(parts) != 2 {
-		t.Fatal("找不到模型面板定义")
-	}
-	for _, call := range []string{"ThemePrimaryText(", "ThemeSecondaryText("} {
-		if strings.Contains(parts[1], call) {
-			t.Fatalf("深色模型面板不应调用 %s", call)
+func TestModelPickerPanelFollowsLightTheme(t *testing.T) {
+	resetRuntimeTheme(t)
+	for _, tc := range []struct {
+		theme                                    string
+		panel, card, divider, primary, secondary style.Color
+	}{
+		{config.ThemeLight, ColorSurfaceMainLight.Alpha(0.95), ColorSurfacePopoverLight, ColorBorderLight, ColorTextPrimaryLight, ColorTextSecondaryLight},
+		{config.ThemeDark, ColorSurfaceMainDark.Alpha(0.95), ColorSurfacePopoverDark, ColorBorderDark, ColorTextPrimaryDark, ColorTextSecondaryDark},
+	} {
+		setActiveTheme(config.AppearanceConfig{Theme: tc.theme})
+		if modelPickerPanelBg() != tc.panel || modelPickerCardBg() != tc.card || modelPickerDivider() != tc.divider || modelPickerTextPrimary() != tc.primary || modelPickerTextSecondary() != tc.secondary {
+			t.Errorf("模型面板颜色与主题 %s 不匹配", tc.theme)
 		}
 	}
 }

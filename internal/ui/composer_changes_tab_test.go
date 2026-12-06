@@ -23,6 +23,39 @@ const changesTabDiff = `diff --git a/pkg/math.go b/pkg/math.go
  }
 `
 
+func TestSessionStatsButtonNotDuplicated(t *testing.T) {
+	testenv.TempHome(t)
+	fake := NewFakeClient()
+	fake.messages["t1"] = []Message{
+		{ID: "u1", Role: "user", Text: "你好", TurnIndex: 1, IsFinal: true},
+		{ID: "a1", Role: "assistant", Text: "世界", TurnIndex: 1, IsFinal: true},
+	}
+	fake.SetThreadUsage("t1", ThreadUsage{Total: TokenUsage{Input: 3700, Output: 956}})
+
+	s, view := buildRoot(fake)
+	t.Cleanup(s.close)
+	tt := ui.NewTester(view, 1000, 700)
+	waitFor(t, tt, func() bool {
+		_, _, _, loaded := threadChangeStatsFor(s, "t1")
+		return loaded && hasText(tt, "会话统计")
+	})
+	if got := countVisibleTextContaining(visibleTexts(tt), "会话统计"); got != 1 {
+		t.Fatalf("无改动时会话统计按钮数量 = %d，预期 1", got)
+	}
+
+	threadChangeStatsMu.Lock()
+	entry := threadChangeStatsStates[s].byThread["t1"]
+	entry.additions, entry.deletions, entry.files = 1, 1, 1
+	entry.loadedAt = time.Now()
+	s.publishComposerAux()
+	threadChangeStatsMu.Unlock()
+	s.invalidate()
+	waitFor(t, tt, func() bool { return hasText(tt, "1 个文件") })
+	if got := countVisibleTextContaining(visibleTexts(tt), "会话统计"); got != 1 {
+		t.Fatalf("改动统计加载后会话统计按钮数量 = %d，预期 1", got)
+	}
+}
+
 // TestComposerChangesTab_ShowsStatsAndOpensDiffPanel 测试无排队消息时输入框上方显示改动统计 Tab，
 // 点击后打开改动面板。
 func TestComposerChangesTab_ShowsStatsAndOpensDiffPanel(t *testing.T) {

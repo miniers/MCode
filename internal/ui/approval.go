@@ -802,43 +802,56 @@ func renderApproval(s *chatState) {
 		return
 	}
 
-	// 数字键 1~9（仅对最上面一张卡片且非提问浮层展开时生效）
-	for k := ui.Key1; k <= ui.Key9; k++ {
-		key := k
-		ui.Shortcut(0, key, func() {
-			now := approvalNow()
-			approvals, top, responding, composerFocused, composerHasDraft, otherFocused, qDraft, pickerOpen, questionAllAnswered, questionHasNext, curQ, curChoicesCount, draftChangedAt, firstSeenAt := snapshotTop(now)
-			if len(approvals) == 0 || responding || pickerOpen || shouldHoldApprovalShortcut(top, key, composerFocused, now, draftChangedAt, firstSeenAt) {
-				return
-			}
-			action := approvalShortcutAction(top, key, 0, responding, composerFocused, composerHasDraft, otherFocused, questionAllAnswered, questionHasNext, curChoicesCount)
-			switch action.Kind {
-			case ApprovalActionSelectChoice:
-				s.mu.Lock()
-				qi := qDraft.current
-				if qi < len(qDraft.selected) {
-					qDraft.selected[qi] = toggleQuestionChoice(curQ, qDraft.selected[qi], action.Index)
-					if !curQ.AllowsMultiple {
-						qDraft.others[qi] = ""
-					}
-				}
-				s.mu.Unlock()
-				if !curQ.AllowsMultiple {
-					scheduleQuestionAutoAdvance(s, top, qi)
-				} else {
-					cancelQuestionAutoAdvance(s, top.RequestID)
-				}
-				s.invalidateQuestionDraft(qDraft)
-			case ApprovalActionOption:
-				if action.OptionID != "" {
-					if target, ok := pendingApprovalByID(s, top.RequestID); ok {
-						setActiveApprovalKey(s, "approval-opt-"+target.RequestID+"-"+action.OptionID)
-						s.respondApproval(target, action.OptionID)
-					}
-				}
-			}
-		})
+	hasApprovals := func() bool {
+		s.timelineSignal().Get()
+		s.mu.Lock()
+		n := len(s.approvals)
+		s.mu.Unlock()
+		return n > 0
 	}
+
+	ui.Show(func() bool {
+		draft := s.composerInputSignal().Get().draft
+		return hasApprovals() && strings.TrimSpace(draft) == ""
+	}, func() {
+		// 数字键 1~9（仅对最上面一张卡片且非提问浮层展开时生效）
+		for k := ui.Key1; k <= ui.Key9; k++ {
+			key := k
+			ui.Shortcut(0, key, func() {
+				now := approvalNow()
+				approvals, top, responding, composerFocused, composerHasDraft, otherFocused, qDraft, pickerOpen, questionAllAnswered, questionHasNext, curQ, curChoicesCount, draftChangedAt, firstSeenAt := snapshotTop(now)
+				if len(approvals) == 0 || responding || pickerOpen || shouldHoldApprovalShortcut(top, key, composerFocused, now, draftChangedAt, firstSeenAt) {
+					return
+				}
+				action := approvalShortcutAction(top, key, 0, responding, composerFocused, composerHasDraft, otherFocused, questionAllAnswered, questionHasNext, curChoicesCount)
+				switch action.Kind {
+				case ApprovalActionSelectChoice:
+					s.mu.Lock()
+					qi := qDraft.current
+					if qi < len(qDraft.selected) {
+						qDraft.selected[qi] = toggleQuestionChoice(curQ, qDraft.selected[qi], action.Index)
+						if !curQ.AllowsMultiple {
+							qDraft.others[qi] = ""
+						}
+					}
+					s.mu.Unlock()
+					if !curQ.AllowsMultiple {
+						scheduleQuestionAutoAdvance(s, top, qi)
+					} else {
+						cancelQuestionAutoAdvance(s, top.RequestID)
+					}
+					s.invalidateQuestionDraft(qDraft)
+				case ApprovalActionOption:
+					if action.OptionID != "" {
+						if target, ok := pendingApprovalByID(s, top.RequestID); ok {
+							setActiveApprovalKey(s, "approval-opt-"+target.RequestID+"-"+action.OptionID)
+							s.respondApproval(target, action.OptionID)
+						}
+					}
+				}
+			})
+		}
+	})
 
 	// Enter 键
 	ui.Shortcut(0, ui.KeyEnter, func() {
@@ -932,14 +945,6 @@ func renderApproval(s *chatState) {
 			}
 		})
 	})
-
-	hasApprovals := func() bool {
-		s.timelineSignal().Get()
-		s.mu.Lock()
-		n := len(s.approvals)
-		s.mu.Unlock()
-		return n > 0
-	}
 
 	ui.Show(hasApprovals, func() {
 		isResponding := func() bool {

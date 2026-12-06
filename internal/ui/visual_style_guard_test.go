@@ -173,13 +173,6 @@ var bareStatusColorNames = map[string]bool{
 	"ColorAccentDark":   true,
 }
 
-// fixedDarkSurfaceFiles 是固定画在模型选择浮层深色面板（modelPickerPanelBg 取自 ColorSurfaceMainDark，即 28,28,28）上的文件：
-// effort 卡片与分段控件都用深色 token 才是正确取值，换成 Theme* 会在浅色主题下取到浅色值、对比度不足。
-var fixedDarkSurfaceFiles = map[string]bool{
-	"effort_slider.go": true,
-	"model_picker.go":  true,
-}
-
 // bareStatusColorBaseline 是裸用固定状态色的过渡基线，只允许减少：
 // 目前没有文件欠账，保留空表与守卫逻辑，后续再有欠账时再登记。
 var bareStatusColorBaseline = map[string]int{}
@@ -204,9 +197,6 @@ func statusColorViolations(t *testing.T, dir string) []styleViolation {
 					"禁止复用状态色 " + hex + " 作为字面量：改用 ThemeAccent/ThemeDanger/ThemeWarning/ThemeSuccess/ThemePlan"})
 			case *ast.Ident:
 				if !bareStatusColorNames[node.Name] {
-					return true
-				}
-				if strings.HasSuffix(node.Name, "Dark") && fixedDarkSurfaceFiles[name] {
 					return true
 				}
 				bareCount++

@@ -1170,7 +1170,7 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 
 	render := func(m ModelInfo, showGroup bool) *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
+			ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg())).Children(func() {
 				renderModelPickerListRow(props, modelRowOptions{KeyPrefix: "lead-", Provider: prov, Model: m, ShowGroup: showGroup})
 			})
 		}, 320, 120)
@@ -1856,7 +1856,7 @@ func TestModelPickerListRowShowsTrimmedName(t *testing.T) {
 	}
 	props := ModelPickerProps{KeyPrefix: "row-trim-auto-"}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
+		ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg())).Children(func() {
 			renderModelPickerListRow(props, modelRowOptions{
 				KeyPrefix: "lead-",
 				Provider:  prov,
@@ -2097,11 +2097,11 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 		setAppReduceMotion(t, false)
 		open := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
-			ui.Column().Key("single-card-host").Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
+			ui.Column().Key("single-card-host").Style(style.Width(300), style.Background(modelPickerPanelBg())).Children(func() {
 				renderModelPickerCollapsibleCard("single-", "-claude", "Claude", open.Get, nil, nil,
 					func() { open.Set(!open.Peek()) },
 					func() {
-						ui.Text("Claude 3.7 Sonnet").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary))
+						ui.Text("Claude 3.7 Sonnet").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary()))
 					},
 				)
 				ui.Box().Label("卡片下方探针").Style(style.Height(1))
@@ -2225,7 +2225,7 @@ func TestModelPickerListRowGroupNameOptIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-group-", Pins: nil}
 			tt := ui.NewTester(func() {
-				ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
+				ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg())).Children(func() {
 					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
@@ -2433,7 +2433,7 @@ func TestModelPickerListRow5BInlineGroupLayout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-5b-"}
 			tt := ui.NewTester(func() {
-				ui.Column().Style(style.Width(330), style.Background(modelPickerPanelBg)).Children(func() {
+				ui.Column().Style(style.Width(330), style.Background(modelPickerPanelBg())).Children(func() {
 					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
@@ -2818,7 +2818,7 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg)).Children(func() {
+		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg())).Children(func() {
 			renderModelPickerMenuBody(props(), state)
 		})
 	}, modelPickerPanelWidth, 400)

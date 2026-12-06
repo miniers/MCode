@@ -55,16 +55,3 @@ func TestComposerSourceUsesThemeTokens(t *testing.T) {
 		assertSourceHasNo(t, file, []string{"ui.Hex(", "ui.RGB(255"})
 	}
 }
-
-// TestEffortSliderUsesFixedDarkTokens 守住力度滑块卡片的深色面板约束：
-// 它固定画在深色浮层上（fixedDarkSurfaceFiles），只能用固定色与白色基色，
-// 不能用会随主题翻转的 Theme* 文字色。
-func TestEffortSliderUsesFixedDarkTokens(t *testing.T) {
-	assertSourceHasNo(t, "effort_slider.go", []string{
-		"ui.RGB(255",
-		"ui.RGBA(255",
-		"ThemePrimaryText(",
-		"ThemeSecondaryText(",
-		"ThemeAccent(c)",
-	})
-}
