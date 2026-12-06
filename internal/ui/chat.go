@@ -734,15 +734,16 @@ func renderChatActive(s *chatState) {
 	})
 
 	type chatWatchKey struct {
-		sel      string
-		catRev   uint64
-		tlRev    uint64
-		compRev  uint64
-		sbW      float32
-		sbClosed bool
-		inspOpen bool
-		inspW    float32
-		w, h     float32
+		sel       string
+		catRev    uint64
+		tlRev     uint64
+		sending   bool
+		dockPromo bool
+		sbW       float32
+		sbClosed  bool
+		inspOpen  bool
+		inspW     float32
+		w, h      float32
 	}
 	var sizeReader ui.Reader[ui.Size]
 	if c != nil {
@@ -754,7 +755,8 @@ func renderChatActive(s *chatState) {
 			key.sel = selSig.Get()
 			key.catRev = catSig.Get().rev
 			key.tlRev = tlSig.Get().rev
-			key.compRev = compSig.Get().rev
+			key.sending = compSig.Get().sending
+			key.dockPromo = s.composerDockPromoArmed(key.sel)
 			sb := sbSig.Get()
 			key.sbW = sb.sidebarWidth
 			key.sbClosed = sb.sidebarCollapsed
