@@ -1744,7 +1744,12 @@ func renderSettingsNav(st *SettingsState) {
 			st.requestSettingsPageSwitch(target)
 		}
 	})
-	ui.Column().Key("settings-nav-col").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSidebarBg()), style.BorderColor(ThemeHairline()), style.BorderWidth(0, Hairline, 0, 0)).Children(func() {
+	ui.Column().Key("settings-nav-col").Style(
+		style.Width(style.Fill), style.Height(style.Fill), style.BorderWidth(0, Hairline, 0, 0),
+		style.Dynamic(func() style.Attr {
+			return style.Of(style.Background(ThemeSidebarBg()), style.BorderColor(ThemeHairline()))
+		}),
+	).Children(func() {
 		// 按页面名和设置项过滤导航。
 		ui.Row().Key("settings-nav-search-wrap").
 			Style(style.Padding(Space4, Space3, Space2, Space3)).

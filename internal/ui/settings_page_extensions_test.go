@@ -197,6 +197,10 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 			t.Fatalf("切换到 MCP 服务后未渲染 MCP 卡片: %v", tt.Texts())
 		}
 
+		// 预置加载完成状态，避免 FrameRequested 把异步刷新误计为动效帧。
+		spacePage := getNowledgeSpacePageState(st)
+		spacePage.loaded = true
+		spacePage.load = nil
 		if err := tt.Click("记忆"); err != nil {
 			t.Fatalf("点击记忆失败: %v", err)
 		}

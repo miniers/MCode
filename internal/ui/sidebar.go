@@ -2418,7 +2418,10 @@ func renderSidebar(s *chatState) {
 		return buildSidebarFrame(s)
 	})
 
-	ui.Column().Key("sidebar-column").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSidebarBg())).Children(func() {
+	ui.Column().Key("sidebar-column").Style(
+		style.Width(style.Fill), style.Height(style.Fill),
+		style.Dynamic(func() style.Attr { return style.Of(style.Background(ThemeSidebarBg())) }),
+	).Children(func() {
 		// 1. 顶部避让系统窗口按钮：macOS 在交通灯占位基础上额外加 Space2 留白，Windows 按钮在右侧，占位为 0。
 		topOffset := titleBarTopOffset()
 		padHeight := topOffset

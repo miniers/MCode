@@ -65,7 +65,7 @@ func segmentedControl(key any, selected *ui.Signal[int], segments []Segment, onC
 		for _, segment := range segments {
 			item := parts.Segment().Label(segment.Label).Disabled(segment.Disabled)
 			item.Style(s.Dynamic(func() s.Attr {
-				st := s.Of(s.Height(ControlSM), s.Padding(0, settingsCompactPadX), s.Radius(RadiusXS), s.TextColor(ThemeSecondaryText()))
+				st := s.Of(s.Height(ControlSM), s.Padding(0, settingsCompactPadX), s.Radius(RadiusXS), s.TextColor(ThemeSecondaryText()), s.Justify(s.Center), s.Align(s.Center))
 				if fill {
 					st = s.Of(st, s.Grow(1))
 				}

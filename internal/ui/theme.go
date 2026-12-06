@@ -319,7 +319,20 @@ func activeTheme() *resolvedTheme {
 
 // shortcut: 主题切换时整窗重建，会丢失滚动位置等瞬时状态；把视图里的静态主题读取迁到 style.Dynamic 后去掉
 func themedRoot(render func()) {
-	ui.DynamicOn(activeTheme, func(*resolvedTheme) { render() })
+	c := ui.Current()
+	type rootThemeKey struct {
+		theme *resolvedTheme
+		dark  bool
+	}
+	// 静态主题色在构建时取值，跟随系统时窗口明暗变化也要重建。
+	ui.DynamicOn(func() rootThemeKey {
+		key := rootThemeKey{theme: activeTheme()}
+		if key.theme.fixed == nil {
+			t := c.Theme()
+			key.dark = t != nil && t.Dark
+		}
+		return key
+	}, func(rootThemeKey) { render() })
 }
 
 // activeThemePeek 读取当前主题但不追踪，任何线程都可调用。

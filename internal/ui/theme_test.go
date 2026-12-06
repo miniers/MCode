@@ -972,6 +972,115 @@ func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
 	check(darkBackground, 3)
 }
 
+func TestThemedRootRebuildsOnSystemDarkFlip(t *testing.T) {
+	resetRuntimeTheme(t)
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight})
+
+	var winCtx *ui.Context
+	mounted := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		ui.Show(mounted, func() {
+			applyAppTheme()
+			themedRoot(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()))
+			})
+		})
+	}, 100, 100)
+	t.Cleanup(func() {
+		winCtx.Post(func() { mounted.Set(false) })
+		tt.Frame()
+	})
+
+	checkBg := func(mode string, bg style.Color) {
+		t.Helper()
+		want := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
+		if got := tt.Image().RGBAAt(50, 50); got != want {
+			t.Errorf("%s: 窗口底色 = %v，期望 %v", mode, got, want)
+		}
+	}
+	light := builtinPalette(config.ThemeLight).Canvas
+	tt.Frame()
+	checkBg("固定浅色", light)
+
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeSystem})
+	tt.Frame()
+	if winCtx.Theme().Dark {
+		t.Fatal("切到跟随系统后窗口应先保持浅色")
+	}
+	checkBg("跟随系统（浅色）", light)
+
+	tt.SetDark(true)
+	tt.Frame()
+	checkBg("跟随系统（深色）", builtinPalette(config.ThemeDark).Canvas)
+
+	tt.SetDark(false)
+	tt.Frame()
+	checkBg("跟随系统（切回浅色）", light)
+}
+
+func TestSystemThemeDarkFlipUpdatesSidebarBg(t *testing.T) {
+	check := func(t *testing.T, render func()) {
+		t.Helper()
+		resetRuntimeTheme(t)
+		setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight})
+
+		var winCtx *ui.Context
+		var builds int
+		mounted := ui.NewSignal(true)
+		tt := ui.NewTester(func() {
+			winCtx = ui.Current()
+			ui.Show(mounted, func() {
+				applyAppTheme()
+				themedRoot(func() {
+					builds++
+					// 用对比色确保采样点取到侧栏底色。
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#FF00FF"))).Children(render)
+				})
+			})
+		}, 280, 600)
+		t.Cleanup(func() {
+			winCtx.Post(func() { mounted.Set(false) })
+			tt.Frame()
+		})
+
+		checkBg := func(mode string, palette themePalette) {
+			t.Helper()
+			bg := palette.Canvas
+			want := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
+			// 左上角留白没有文字、控件或分隔线。
+			if got := tt.Image().RGBAAt(2, 2); got != want {
+				t.Errorf("%s: 侧栏底色 = %v，期望 %v", mode, got, want)
+			}
+		}
+		light := builtinPalette(config.ThemeLight)
+		tt.Frame()
+		checkBg("固定浅色", light)
+
+		before := builds
+		setActiveTheme(config.AppearanceConfig{Theme: config.ThemeSystem})
+		tt.Frame()
+		if builds == before || winCtx.Theme().Dark {
+			t.Fatal("切到跟随系统时应在浅色窗口中重建视图")
+		}
+		checkBg("跟随系统（浅色）", light)
+
+		tt.SetDark(true)
+		tt.Frame()
+		checkBg("跟随系统（深色）", builtinPalette(config.ThemeDark))
+	}
+
+	t.Run("main-sidebar", func(t *testing.T) {
+		state := newChatState(NewFakeClient())
+		t.Cleanup(state.close)
+		check(t, func() { renderSidebar(state) })
+	})
+	t.Run("settings-nav", func(t *testing.T) {
+		settings := NewSettingsState(settingsTestDir(t), nil, nil)
+		check(t, func() { renderSettingsNav(settings) })
+	})
+}
+
 func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
 	resetRuntimeTheme(t)
 	setAppReduceMotion(t, true)
