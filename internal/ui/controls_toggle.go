@@ -17,7 +17,7 @@ const switchOffTextMix float32 = 0.15
 // switchTrackColor 返回开关轨道底色：关闭态是中性轨道，打开态用强调色；
 // 窗口失焦时强调色降级。白色滑块与文字由 mygo 绘制，不受影响。
 func switchTrackColor(active, on bool) s.Color {
-	off := s.Palette.Border.Mix(s.Palette.Text, switchOffTextMix)
+	off := ThemeBorder().Mix(ThemePrimaryText(), switchOffTextMix)
 	if !on {
 		return off
 	}

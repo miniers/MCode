@@ -102,7 +102,7 @@ func TestSegmentedIgnoresOutOfRangeSelection(t *testing.T) {
 func TestSwitchTrackColor(t *testing.T) {
 	ui.NewTester(func() {
 		winActive := ui.Current().WindowActive()
-		off := s.Palette.Border.Mix(s.Palette.Text, switchOffTextMix)
+		off := ThemeBorder().Mix(ThemePrimaryText(), switchOffTextMix)
 		if got := switchTrackColor(true, true); got != s.Palette.Accent {
 			t.Errorf("聚焦打开态轨道 = %v，期望 %v", got, s.Palette.Accent)
 		}
