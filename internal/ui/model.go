@@ -323,11 +323,12 @@ type chatState struct {
 	projectIconEdit       map[string]uint64
 	projectIconManual     map[string]bool
 	projectIconErr        map[string]string
-	threadsByProj         map[string][]Thread // 每个项目的会话列表
-	providerBinaries      map[string]string   // CLI 可执行文件路径缓存，空串表示解析不到
-	providerBinaryBusy    map[string]bool     // 正在解析可执行文件路径的 provider
-	collapsedProj         map[string]bool     // 组折叠状态（保存在内存中，true 为折叠）
-	threads               []Thread            // 全部会话的平铺视图，按时间倒序
+	threadsByProj         map[string][]Thread  // 每个项目的会话列表
+	providerBinaries      map[string]string    // CLI 可执行文件路径缓存，空串表示解析不到
+	providerBinaryBusy    map[string]bool      // 正在解析可执行文件路径的 provider
+	collapsedProj         map[string]bool      // 组折叠状态（保存在内存中，true 为折叠）
+	threads               []Thread             // 全部会话的平铺视图，按时间倒序
+	catalogPublishedAt    map[string]time.Time // 线程 ID -> 上次因该线程发布 catalog 时的 UpdatedAt
 	selectedThreadID      string
 	timelineLoadingThread string
 	timelineLoadErrors    map[string]string
@@ -1955,8 +1956,12 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	}
 	// 后端已给出该会话的权威摘要（运行中、已结束或出错）：撤销本地乐观标记，状态以后端为准。
 	delete(s.optimisticRunning, update.ThreadID)
+	var prevUpdatedAt time.Time
+	var hasPrevThread bool
 	for _, th := range s.threads {
 		if th.ID == update.ThreadID {
+			prevUpdatedAt = th.UpdatedAt
+			hasPrevThread = true
 			// 停止请求成功后仍可能收到同一轮的运行中增量，只有新一轮开始才清除标记。
 			if !th.IsRunning && update.Thread.IsRunning {
 				delete(s.interrupted, update.ThreadID)
@@ -2039,6 +2044,15 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	if markRead {
 		readProjectID = pid
 	}
+	if !hasPrevThread && pid != "" {
+		for _, th := range s.threadsByProj[pid] {
+			if th.ID == update.ThreadID {
+				prevUpdatedAt = th.UpdatedAt
+				hasPrevThread = true
+				break
+			}
+		}
+	}
 	var projChanged bool
 	if pid != "" {
 		s.threadsByProj[pid], projChanged = replaceAndSortThreadList(s.threadsByProj[pid], update.Thread, true)
@@ -2050,6 +2064,25 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	var globalChanged bool
 	s.threads, globalChanged = replaceAndSortThreadList(s.threads, update.Thread, update.Thread.IsRunning)
 	catalogChanged := projChanged || globalChanged
+	if !catalogChanged {
+		lastPublished, ok := s.catalogPublishedAt[update.ThreadID]
+		if !ok && hasPrevThread {
+			lastPublished = prevUpdatedAt
+			if s.catalogPublishedAt == nil {
+				s.catalogPublishedAt = make(map[string]time.Time)
+			}
+			s.catalogPublishedAt[update.ThreadID] = prevUpdatedAt
+		}
+		if (ok || hasPrevThread) && update.Thread.UpdatedAt.Sub(lastPublished) >= time.Minute {
+			catalogChanged = true
+		}
+	}
+	if catalogChanged {
+		if s.catalogPublishedAt == nil {
+			s.catalogPublishedAt = make(map[string]time.Time)
+		}
+		s.catalogPublishedAt[update.ThreadID] = update.Thread.UpdatedAt
+	}
 	composerChanged := !reflect.DeepEqual(prevComposer, s.composerInputSnapshotLocked(0))
 	// 推送里的会话摘要带着权威的 HasPendingRequest / IsRunning，待处理请求集合必须失效。
 	s.bumpThreadsRuntimeLocked()
