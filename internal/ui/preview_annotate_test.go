@@ -1829,7 +1829,10 @@ func TestPreviewFinalizeButton(t *testing.T) {
 			previewMu.Lock()
 			inFlight := previewFinalizing[tab]
 			previewMu.Unlock()
-			if count >= 1 && !inFlight {
+			swarmFloatMu.Lock()
+			selectedReady := swarmSelectedBeeID[leadID] == beeID
+			swarmFloatMu.Unlock()
+			if count >= 1 && !inFlight && selectedReady {
 				break
 			}
 			time.Sleep(time.Millisecond)
