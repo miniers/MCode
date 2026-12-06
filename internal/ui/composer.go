@@ -1919,33 +1919,28 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 							})
 						})
 
-						// 左侧供应商额度条：按编辑态/线程/档位分段重建，避免每次刷新都卸载额度锚点。
-						quotaSlotKey := ui.NewMemo(func() string {
-							snap := snapMemo.Get()
-							tier := composerChinTierFor(s, bottomRow.Bounds().W)
-							if snap.isEditingQueued {
-								return fmt.Sprintf("edit|%d", tier)
-							}
-							prov, acct := "", ""
-							if snap.currentThread != nil {
-								prov = snap.currentThread.Provider
-								acct = snap.currentThread.Account
-							}
-							return fmt.Sprintf("quota|%s|%s|%s|%d", snap.currentThreadID, prov, acct, tier)
-						})
+						// 左侧额度条只随挂载条件变化重建，读数和浮窗内容各自更新。
+						type quotaSlot struct {
+							threadID, provider string
+							editing            bool
+							tier               composerChinSize
+						}
 						ui.Row().Key("composer-quota-slot").
 							Style(style.Align(style.Center), style.Overflow(style.Clip)).
 							Children(func() {
-								ui.Dynamic(func() {
-									_ = quotaSlotKey.Get()
+								ui.DynamicOn(func() quotaSlot {
 									snap := snapMemo.Get()
 									tier := composerChinTierFor(s, bottomRow.Bounds().W)
+									return quotaSlot{snap.currentThreadID, threadQuotaProvider(snap.currentThread), snap.isEditingQueued, tier}
+								}, func(slot quotaSlot) {
 									ui.Row().Style(style.Align(style.Center)).Children(func() {
-										if snap.isEditingQueued {
-											renderEditQueuedPill(s, tier)
+										if slot.editing {
+											renderEditQueuedPill(s, slot.tier)
 											return
 										}
-										renderComposerQuotaStrip(s, snap.currentThread, tier)
+										if slot.provider != "" {
+											renderComposerQuotaStripReactive(s, slot.provider, slot.tier, func() *Thread { return snapMemo.Get().currentThread })
+										}
 									})
 								})
 							})

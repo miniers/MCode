@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/providers/agy/accounts"
 )
 
 const quotaRowActionIconSize float32 = 12
@@ -16,6 +17,25 @@ type quotaGroupListOptions struct {
 	SelectedAccount      string
 	OnSelectAccount      func(account string)
 	AccountDisabled      func(account string) bool
+	expansions           map[string]quotaGroupExpansion
+}
+
+type quotaGroupExpansion struct {
+	expanded   *ui.Signal[bool]
+	noReadings *ui.Signal[bool]
+}
+
+func quotaAccountRefreshText(state string) string {
+	switch state {
+	case accounts.QuotaRefreshWaiting:
+		return locale.T("miscQuotaAccountWaiting")
+	case accounts.QuotaRefreshRunning:
+		return locale.T("miscQuotaAccountRunning")
+	case accounts.QuotaRefreshFailed:
+		return locale.T("miscQuotaAccountFailed")
+	default:
+		return ""
+	}
 }
 
 func quotaGroupTitleVisible(groupCount int, opts quotaGroupListOptions) bool {
@@ -36,7 +56,10 @@ func quotaPercentWidth() float32 {
 // quotaStatusColWidth 按当前字体测量右列紧凑状态词宽度，确保多行与不同缩放下右对齐不截断。
 func quotaStatusColWidth() float32 {
 	var maxW float32
-	for _, sample := range []string{locale.T("miscQuotaWidthSampleDate"), locale.T("miscQuotaWidthSampleDur"), locale.T("miscQuotaWidthSampleEarly")} {
+	for _, sample := range []string{
+		locale.T("miscQuotaWidthSampleDate"), locale.T("miscQuotaWidthSampleDur"), locale.T("miscQuotaWidthSampleEarly"),
+		quotaAccountRefreshText(accounts.QuotaRefreshWaiting), quotaAccountRefreshText(accounts.QuotaRefreshRunning), quotaAccountRefreshText(accounts.QuotaRefreshFailed),
+	} {
 		w, _ := cachedMeasureText(0, ui.Span{Text: sample, Style: s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.FontFeatures("tnum"))})
 		if w > maxW {
 			maxW = w
@@ -249,8 +272,14 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 
 				groupCol := ui.Column().Key(groupKey).
 					Style(s.Width(s.Fill), s.Gap(Space1))
-				groupExpanded := ui.NewSignal(true)
-				noReadingsOpen := ui.NewSignal(false)
+				expansion := opts.expansions[g.Provider]
+				if expansion.expanded == nil {
+					expansion = quotaGroupExpansion{ui.NewSignal(true), ui.NewSignal(false)}
+					if opts.expansions != nil {
+						opts.expansions[g.Provider] = expansion
+					}
+				}
+				groupExpanded, noReadingsOpen := expansion.expanded, expansion.noReadings
 				collapsibleGroup := quotaGroupTitleVisible(len(groups), opts) && !g.HasErr && len(groups) > 1
 
 				groupCol.Children(func() {
@@ -404,7 +433,8 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 						if !tableMode && len(g.Accounts) == 1 {
 							acc := g.Accounts[0]
 							accKey := fmt.Sprintf("%s-a-0", groupKey)
-							hasAnyStatus := false
+							refreshText := quotaAccountRefreshText(acc.RefreshState)
+							hasAnyStatus := refreshText != ""
 							for _, w := range acc.Windows {
 								if w.CompactStatus != "" {
 									hasAnyStatus = true
@@ -414,6 +444,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							for wIdx, win := range acc.Windows {
 								winKey := fmt.Sprintf("%s-w-%d", accKey, wIdx)
 								curWin := win
+								if wIdx == 0 && refreshText != "" {
+									curWin.CompactStatus = refreshText
+									curWin.statusTone = quotaStatusNormal
+								}
 								rowHovered := ui.NewSignal(false)
 								rowFocused := ui.NewSignal(false)
 								rowActive := func() bool { return rowHovered.Get() || rowFocused.Get() }
@@ -476,6 +510,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							hasAnyStatus := false
 							hasWarnOrDanger := false
 							for _, acc := range g.Accounts {
+								if quotaAccountRefreshText(acc.RefreshState) != "" {
+									hasAnyStatus = true
+									hasWarnOrDanger = true
+								}
 								if acc.CompactStatus != "" {
 									hasAnyStatus = true
 								}
@@ -518,6 +556,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							for aIdx, acc := range g.Accounts {
 								accKey := fmt.Sprintf("%s-a-%d", groupKey, aIdx)
 								curAcc := acc
+								statusText, statusTone := curAcc.CompactStatus, curAcc.statusTone
+								if refreshText := quotaAccountRefreshText(curAcc.RefreshState); refreshText != "" {
+									statusText, statusTone = refreshText, quotaStatusNormal
+								}
 
 								renderDot := func() {
 									dotColor := ThemeOverlay(0.18)
@@ -646,7 +688,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									}
 
 									if hasAnyStatus || len(cols) > 0 {
-										renderStatusText(accKey+"-status", curAcc.CompactStatus, curAcc.statusTone)
+										renderStatusText(accKey+"-status", statusText, statusTone)
 									}
 								})
 

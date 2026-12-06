@@ -29,6 +29,7 @@ type TrayQuotaGroup struct {
 type TrayQuotaPanelOptions struct {
 	Tray            *mygo.Tray
 	Fetch           func(ctx context.Context) []TrayQuotaGroup
+	Subscribe       func(func(provider string)) func()
 	RefreshAgyQuota func(ctx context.Context) error
 	OnShowWindow    func()
 	OnQuit          func()
@@ -69,18 +70,38 @@ type TrayQuotaPanel struct {
 	panel      trayFlyoutWindow
 	dataSignal *ui.Signal[uint64]
 
-	ticker   *time.Ticker
-	stopCh   chan struct{}
-	stopOnce sync.Once
+	ticker           *time.Ticker
+	stopCh           chan struct{}
+	stopOnce         sync.Once
+	quotaReloadTimer *time.Timer
+	stopQuotaWatch   func()
 }
 
 // NewTrayQuotaPanel 创建托盘额度面板实例。
 func NewTrayQuotaPanel(opts TrayQuotaPanelOptions) *TrayQuotaPanel {
-	return &TrayQuotaPanel{
+	p := &TrayQuotaPanel{
 		opts:       opts,
 		stopCh:     make(chan struct{}),
 		dataSignal: ui.NewSignal(uint64(0)),
 	}
+	if opts.Subscribe != nil {
+		p.stopQuotaWatch = opts.Subscribe(p.queueQuotaReload)
+	}
+	return p
+}
+
+func (p *TrayQuotaPanel) queueQuotaReload(string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.isStopped() || p.quotaReloadTimer != nil || p.pendingForceRefresh {
+		return
+	}
+	p.quotaReloadTimer = time.AfterFunc(quotaChangeReadDelay, func() {
+		p.mu.Lock()
+		p.quotaReloadTimer = nil
+		p.mu.Unlock()
+		p.Refresh(true)
+	})
 }
 
 // Start 启动后台定时刷新：立即在后台刷新一次，之后每 5 分钟刷新一次。
@@ -122,8 +143,15 @@ func (p *TrayQuotaPanel) Stop() {
 		if p.ticker != nil {
 			p.ticker.Stop()
 		}
+		if p.quotaReloadTimer != nil {
+			p.quotaReloadTimer.Stop()
+			p.quotaReloadTimer = nil
+		}
 		close(p.stopCh)
 		p.mu.Unlock()
+		if p.stopQuotaWatch != nil {
+			p.stopQuotaWatch()
+		}
 	})
 	p.Close()
 }
@@ -204,6 +232,9 @@ func (p *TrayQuotaPanel) invalidatePanel() {
 
 // publishPanel runs on the main thread after quota state has been updated.
 func (p *TrayQuotaPanel) publishPanel() {
+	if p.isStopped() {
+		return
+	}
 	p.dataSignal.Set(p.dataSignal.Peek() + 1)
 	p.mu.Lock()
 	panel := p.panel
@@ -262,9 +293,13 @@ func (p *TrayQuotaPanel) refreshAgyOnOpen() {
 	}()
 }
 
-// Refresh 刷新额度数据：单飞控制（正在加载时直接返回），在 goroutine 里调用 Fetch，带 30 秒超时。
+// Refresh 在后台读取额度，带 30 秒超时。读取期间的强制请求合并为一次补读。
 func (p *TrayQuotaPanel) Refresh(force bool) {
 	p.mu.Lock()
+	if p.isStopped() {
+		p.mu.Unlock()
+		return
+	}
 	if !force {
 		now := time.Now()
 		if len(p.groups) > 0 && !p.refreshedAt.IsZero() && now.Sub(p.refreshedAt) <= time.Minute {
@@ -308,6 +343,10 @@ func (p *TrayQuotaPanel) Refresh(force bool) {
 
 		now := time.Now()
 		p.mu.Lock()
+		if p.isStopped() {
+			p.mu.Unlock()
+			return
+		}
 		p.mergeTrayQuotaFetch(groups, now)
 		// 空结果且旧数据非空时 groups 还是上次的数据，摘要也按它计算。
 		groups = p.groups
@@ -316,6 +355,9 @@ func (p *TrayQuotaPanel) Refresh(force bool) {
 		summary := trayQuotaSummary(groups)
 
 		trayPanelRunOnMain(func() {
+			if p.isStopped() {
+				return
+			}
 			if p.opts.OnSummary != nil {
 				p.opts.OnSummary(summary)
 			}
@@ -482,8 +524,9 @@ type trayQuotaGroupModel struct {
 }
 
 type trayQuotaAccountModel struct {
-	Account     string
-	DisplayName string
+	Account      string
+	DisplayName  string
+	RefreshState string
 	// Plan 是该账号的套餐名（取组内第一个非空 Plan）。
 	Plan     string
 	IsActive bool
@@ -677,9 +720,10 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 			}
 			cleanDisplayName := trayQuotaAccountDisplayName(acc.account, g.Provider, iconID, g.Title)
 			am := trayQuotaAccountModel{
-				Account:     acc.account,
-				DisplayName: cleanDisplayName,
-				Plan:        quotaGroupPlan(acc.windows),
+				Account:      acc.account,
+				DisplayName:  cleanDisplayName,
+				RefreshState: acc.refreshState,
+				Plan:         quotaGroupPlan(acc.windows),
 			}
 			if acc.active && !quotaWindowsFromMagpie(acc.windows) {
 				am.IsActive = true
@@ -867,7 +911,7 @@ func (p *TrayQuotaPanel) renderView() {
 		groups := make([]TrayQuotaGroup, len(p.groups))
 		copy(groups, p.groups)
 		refreshedAt := p.refreshedAt
-		loading := p.loading || p.agyRefreshing
+		loading := p.loading
 		lastErr := p.lastErr
 		p.mu.Unlock()
 

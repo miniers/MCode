@@ -441,6 +441,13 @@ func (s *chatState) close() {
 	s.stopThreadsChangedWatch = nil
 	stopSummary := s.stopSummaryWatch
 	s.stopSummaryWatch = nil
+	stopQuota := s.stopQuotaWatch
+	s.stopQuotaWatch = nil
+	if s.quotaReloadTimer != nil {
+		s.quotaReloadTimer.Stop()
+		s.quotaReloadTimer = nil
+	}
+	s.quotaReloadPending = nil
 	prevPreview := s.imagePreview
 	s.imagePreview = nil
 	s.mu.Unlock()
@@ -461,6 +468,9 @@ func (s *chatState) close() {
 	}
 	if stopSummary != nil {
 		stopSummary()
+	}
+	if stopQuota != nil {
+		stopQuota()
 	}
 	// 尾随刷新定时器持有 *chatState，关窗时必须一并清掉，否则定时器会拿着旧指针拉会话列表。
 	resetBeeThreadsRefresh(s)

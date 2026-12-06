@@ -501,6 +501,11 @@ type chatState struct {
 	quotaErrs              map[string]string
 	quotaLoadingProviders  map[string]bool
 	quotaLoadedProviders   map[string]time.Time
+	quotaReads             map[string]composerQuotaRead
+	quotaReloadPending     map[string]bool
+	quotaReloadTimer       *time.Timer
+	quotaSubscribeOnce     sync.Once
+	stopQuotaWatch         func()
 	// quotaRefreshingProviders 按 provider 记录手动刷新是否进行中；quotaRefreshErrs 保存
 	// 最近一次手动刷新的错误，避免随后的额度读取把它吞掉（由 s.mu 保护）。
 	quotaRefreshingProviders map[string]bool
