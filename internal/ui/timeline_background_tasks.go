@@ -304,6 +304,8 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 	})
 }
 
+var backgroundTasksPanelRenderHook func()
+
 // renderBackgroundTasksPanel 渲染输入区后台任务浮层的表头、分隔线和条目列表：
 // 表头是状态点、「后台任务」标题与实时总数胶囊；条目列表始终展开，逐条列出后台任务、
 // 回合结束后仍在跑的命令与运行中的子智能体，超过 backgroundTasksMaxRows 条时只列前几条，
@@ -313,6 +315,9 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 	title := data.title()
 	if title == "" {
 		return ui.Element{}
+	}
+	if backgroundTasksPanelRenderHook != nil {
+		backgroundTasksPanelRenderHook()
 	}
 	if key == "" {
 		key = "background-tasks-panel"
@@ -407,7 +412,7 @@ func requestBackgroundTaskLog(s *chatState, threadID, messageID string) {
 		return
 	}
 	v.backgroundTaskLogPending = true
-	v.backgroundTaskLogNext = c.Now().Add(time.Second)
+	v.backgroundTaskLogNext = c.Now().Truncate(time.Second).Add(time.Second)
 	generation := v.backgroundTaskGeneration
 	client := s.client
 	s.mu.Unlock()
@@ -418,6 +423,8 @@ func requestBackgroundTaskLog(s *chatState, threadID, messageID string) {
 		s.mu.Lock()
 		v := &s.composerView
 		v.backgroundTaskLogPending = false
+		prevLogID := v.backgroundTaskLogID
+		prevLog := v.backgroundTaskLog
 		if s.selectedThreadID == threadID && v.backgroundTaskGeneration == generation && v.backgroundTaskExpanded == messageID && err == nil {
 			v.backgroundTaskLogID = messageID
 			v.backgroundTaskLog = ""
@@ -425,10 +432,13 @@ func requestBackgroundTaskLog(s *chatState, threadID, messageID string) {
 				v.backgroundTaskLog = text
 			}
 		}
+		changed := v.backgroundTaskLogID != prevLogID || v.backgroundTaskLog != prevLog
 		s.mu.Unlock()
-		s.publishComposerAux()
-		s.publishTimeline()
-		s.invalidate()
+		if changed {
+			s.publishComposerAux()
+			s.publishTimeline()
+			s.invalidate()
+		}
 	}()
 }
 
@@ -602,11 +612,11 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 				if command, ok := toolFieldString(toolCallFields(m), "command"); ok && command != "" {
 					ui.Text(command).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(3)).Selectable()
 				}
-				ui.Dynamic(func() {
+				renderCommandGauge(rowKey+"/gauge", func() commandActivityState {
 					_ = tick.Get()
 					_ = s.timelineSignal().Get()
-					renderCommandGauge(rowKey+"/gauge", commandActivitySnapshot(s, m.ID), false)
-				})
+					return commandActivitySnapshot(s, m.ID)
+				}, false)
 				renderBackgroundTaskLog(s, m.ID, rowKey)
 			})
 		})

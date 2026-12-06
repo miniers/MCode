@@ -41,71 +41,153 @@ func commandOutputText(m Message) string {
 	return ""
 }
 
+var commandGaugePopoverRenderHook func()
+
+type commandGaugeBar struct {
+	index  int
+	target float32
+}
+
+type commandGaugeProcessItem struct {
+	rowKey string
+	index  int
+	proc   commandProcessView
+}
+
+func commandGaugeProcessItems(procs []commandProcessView) []commandGaugeProcessItem {
+	if len(procs) == 0 {
+		return nil
+	}
+	seen := make(map[string]int, len(procs))
+	items := make([]commandGaugeProcessItem, len(procs))
+	for i, p := range procs {
+		base := p.name + "\x00" + p.object
+		idx := seen[base]
+		seen[base] = idx + 1
+		items[i] = commandGaugeProcessItem{
+			rowKey: fmt.Sprintf("%s#%d", base, idx),
+			index:  i,
+			proc:   p,
+		}
+	}
+	return items
+}
+
 // renderCommandGauge 渲染 CPU 仪表：迷你柱状图加一个百分比，悬停或键盘聚焦时弹出浮层，
 // 列出每个进程的 CPU 占用与内存合计。没有进程采样时不渲染。stalled 时整体改用警告色。
-func renderCommandGauge(key string, st commandActivityState, stalled bool) {
-	if !st.hasProcess || len(st.history) == 0 {
+// 外层只在有无仪表数据时切换挂载，每秒变化的柱高、CPU 百分比、进程行与内存均下沉到细粒度节点。
+func renderCommandGauge(key string, readState func() commandActivityState, stalled bool) {
+	if readState == nil {
 		return
 	}
-	color := ThemeAccent()
-	if stalled {
-		color = ThemeWarning()
-	}
-	peak := float64(100)
-	for _, value := range st.history {
-		peak = max(peak, value)
-	}
-	gaugeHovered := ui.NewSignal(false)
-	gaugeFocused := ui.NewSignal(false)
-	gauge := ui.Row().Key(key).Style(style.NoShrink(true), style.Gap(Space2), style.Align(style.Center), style.Radius(RadiusXS)).Focusable().Label(locale.T("miscResourceUsage"))
-	focusRing(gauge)
-	gauge.OnHover(gaugeHovered.Set).OnFocus(gaugeFocused.Set)
-	openSig := ui.NewSignal(false)
-	ui.Watch(func() bool {
-		return gaugeHovered.Get() || (gauge.Valid() && gauge.FocusVisible()) || gaugeFocused.Get()
-	}, func(on, _ bool) {
-		if openSig.Peek() != on {
-			openSig.Set(on)
-		}
+	hasGauge := ui.NewMemo(func() bool {
+		st := readState()
+		return st.hasProcess && len(st.history) > 0
 	})
-	barsHeight := scaledFont(TypeFootnote)
-	gauge.Children(func() {
-		ui.Row().Key(key+"-bars").Style(style.Height(barsHeight), style.Gap(Hairline), style.Align(style.End)).Children(func() {
-			for i, value := range st.history {
-				target := commandGaugeBarHeight(value, peak, barsHeight)
-				barHeight := motionAnimateTo(func() float32 { return target }, DurBase, ui.EaseOut)
-				ui.Box().Key(fmt.Sprintf("%s-bar-%d", key, i)).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(Space0), style.Height(barHeight.Get()), style.Background(color))
-					}))
+	ui.Show(hasGauge, func() {
+		color := ThemeAccent()
+		if stalled {
+			color = ThemeWarning()
+		}
+		hasPopover := ui.NewMemo(func() bool {
+			st := readState()
+			return len(st.processes) > 0 || st.rss > 0
+		})
+		gaugeHovered := ui.NewSignal(false)
+		gaugeFocused := ui.NewSignal(false)
+		gauge := ui.Row().Key(key).Style(style.NoShrink(true), style.Gap(Space2), style.Align(style.Center), style.Radius(RadiusXS)).Focusable().Label(locale.T("miscResourceUsage"))
+		focusRing(gauge)
+		gauge.OnHover(gaugeHovered.Set).OnFocus(gaugeFocused.Set)
+		openSig := ui.NewSignal(false)
+		ui.Watch(func() bool {
+			return hasPopover.Get() && (gaugeHovered.Get() || (gauge.Valid() && gauge.FocusVisible()) || gaugeFocused.Get())
+		}, func(on, _ bool) {
+			if openSig.Peek() != on {
+				openSig.Set(on)
 			}
 		})
-		ui.Textf("%.0f%%", st.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
-	})
-	if len(st.processes) == 0 && st.rss <= 0 {
-		return
-	}
-	PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: openSig, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
-		ui.Column().Key(key+"-processes").Style(style.Width(style.Fill), style.Gap(Hairline)).Children(func() {
-			for i, p := range st.processes {
-				renderCommandProcessRow(key, i, p, stalled)
-			}
-			if st.rss > 0 {
-				ui.Row().Key(key+"-memory").Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(0, Space2)).Children(func() {
-					ui.Text(formatFileSize(st.rss)).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+		barsHeight := scaledFont(TypeFootnote)
+		cpuText := ui.NewMemo(func() string {
+			return fmt.Sprintf("%.0f%%", readState().cpu)
+		})
+		gauge.Children(func() {
+			ui.Row().Key(key+"-bars").Style(style.Height(barsHeight), style.Gap(Hairline), style.Align(style.End)).Children(func() {
+				ui.ForStore(func() []commandGaugeBar {
+					history := readState().history
+					peak := float64(100)
+					for _, value := range history {
+						peak = max(peak, value)
+					}
+					bars := make([]commandGaugeBar, len(history))
+					for i, value := range history {
+						bars[i] = commandGaugeBar{
+							index:  i,
+							target: commandGaugeBarHeight(value, peak, barsHeight),
+						}
+					}
+					return bars
+				}, func(b commandGaugeBar) int { return b.index }, func(b *ui.Store[commandGaugeBar]) {
+					idx := b.Peek().index
+					targetMemo := b.Select(func(x *commandGaugeBar) float32 { return x.target })
+					barHeight := motionAnimateTo(targetMemo.Get, DurBase, ui.EaseOut)
+					ui.Box().Key(fmt.Sprintf("%s-bar-%d", key, idx)).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(Space0), style.Height(barHeight.Get()), style.Background(color))
+						}))
 				})
+			})
+			ui.Text(cpuText).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
+		})
+		PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: openSig, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
+			if commandGaugePopoverRenderHook != nil {
+				commandGaugePopoverRenderHook()
 			}
+			rssText := ui.NewMemo(func() string {
+				rss := readState().rss
+				if rss <= 0 {
+					return ""
+				}
+				return formatFileSize(rss)
+			})
+			ui.Column().Key(key+"-processes").Style(style.Width(style.Fill), style.Gap(Hairline)).Children(func() {
+				ui.ForStore(func() []commandGaugeProcessItem {
+					return commandGaugeProcessItems(readState().processes)
+				}, func(it commandGaugeProcessItem) string { return it.rowKey }, func(item *ui.Store[commandGaugeProcessItem]) {
+					renderCommandProcessRowStore(key, item, stalled)
+				})
+				ui.Show(func() bool { return rssText.Get() != "" }, func() {
+					ui.Row().Key(key+"-memory").Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(0, Space2)).Children(func() {
+						ui.Text(rssText).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+					})
+				})
+			})
 		})
 	})
 }
 
-// renderCommandProcessRow 渲染浮层里的一行进程：进程名、对象和随 CPU 占用伸缩的底色条。
+// renderCommandProcessRow 渲染单行进程（静态快照入口，供测试复用 Store 行渲染）。
 func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bool) {
-	opacityAnim := motionEnter(i)
-	row := ui.Row().Key(fmt.Sprintf("%s-process-%d", key, i)).
+	item := ui.NewStore(commandGaugeProcessItem{
+		rowKey: fmt.Sprint(i),
+		index:  i,
+		proc:   p,
+	})
+	renderCommandProcessRowStore(key, item, stalled)
+}
+
+// renderCommandProcessRowStore 渲染浮层里的一行进程：进程名、对象和随 CPU 占用伸缩的底色条。
+func renderCommandProcessRowStore(key string, item *ui.Store[commandGaugeProcessItem], stalled bool) {
+	init := item.Peek()
+	opacityAnim := motionEnter(init.index)
+	cpuMemo := item.Select(func(it *commandGaugeProcessItem) float64 { return it.proc.cpu })
+	nameMemo := item.Select(func(it *commandGaugeProcessItem) string { return it.proc.name })
+	objMemo := item.Select(func(it *commandGaugeProcessItem) string { return it.proc.object })
+	cpuTextMemo := item.Select(func(it *commandGaugeProcessItem) string { return fmt.Sprintf("%.0f%%", it.proc.cpu) })
+
+	row := ui.Row().Key(fmt.Sprintf("%s-process-%s", key, init.rowKey)).
 		Style(style.Dynamic(func() style.Attr {
 			op := opacityAnim.Get()
-			if p.cpu < 1 {
+			if cpuMemo.Get() < 1 {
 				op *= 0.5
 			}
 			return style.Of(
@@ -122,27 +204,25 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 	}
 	row.Children(func() {
 		fillWidth := motionAnimateTo(func() float32 {
-			return commandActivityFillWidth(row.LayoutBounds().W, p.cpu)
+			return commandActivityFillWidth(row.LayoutBounds().W, cpuMemo.Get())
 		}, DurBase, ui.EaseOut)
-		ui.Box().Key(fmt.Sprintf("%s-fill-%d", key, i)).
+		ui.Box().Key(fmt.Sprintf("%s-fill-%s", key, init.rowKey)).
 			Style(style.Dynamic(func() style.Attr {
 				return style.Of(
 					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0),
 					style.Width(fillWidth.Get()), style.Radius(RadiusXS), style.Background(tone.Alpha(0.12)),
 				)
 			})).PassThrough(true)
-		ui.Text(p.name).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true)).Selectable()
-		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Selectable()
-		if p.object != "" {
-			trunc := objText.Truncated()
-			objText.Tooltip(func() string {
-				if trunc.Get() {
-					return p.object
-				}
-				return ""
-			})
-		}
-		ui.Textf("%.0f%%", p.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(cpuColor), style.SingleLine(true))
+		ui.Text(nameMemo).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true)).Selectable()
+		objText := ui.Text(objMemo).Key(fmt.Sprintf("%s-process-%s-object", key, init.rowKey)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Selectable()
+		trunc := objText.Truncated()
+		objText.Tooltip(func() string {
+			if obj := objMemo.Get(); obj != "" && trunc.Get() {
+				return obj
+			}
+			return ""
+		})
+		ui.Text(cpuTextMemo).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(cpuColor), style.SingleLine(true))
 	})
 }
 
@@ -216,7 +296,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			})
 			// Keep the gauge under the pointer when hovering reveals the actions.
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
-			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
+			renderCommandGauge("command-gauge-"+m.ID, func() commandActivityState { return st }, stalled)
 			if badge != "" {
 				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
 			}

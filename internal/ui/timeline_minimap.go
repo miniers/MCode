@@ -355,6 +355,9 @@ func minimapPlusLabel(hidden int) string {
 	return locale.T("tlMinimapEarlierMore", "count", hidden)
 }
 
+// minimapPlanRecomputeHook 仅供测试观察 planMemo 是否因滚动而重新计算。
+var minimapPlanRecomputeHook func()
+
 // renderTimelineMinimap 绘制迷你地图的刻度轨道：
 // 轨道不是浮层，而是时间线容器内绝对定位的子元素，贴右缘、纵向居中，只负责定位、不带背景；
 // 这样它始终排在所有浮层（PopoverBase 浮窗等）下面，不会盖住先打开的浮窗，也不占用列表宽度。
@@ -388,6 +391,15 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			}
 		})
 
+		visibleMemo := ui.NewMemo(func() [2]int {
+			if s.chatScroll != nil {
+				s.chatScroll.Y()
+				s.chatScroll.MaxY()
+			}
+			f, l := s.chatList.Visible()
+			return [2]int{f, l}
+		})
+
 		type minimapLayout struct {
 			activeID   string
 			plusActive bool
@@ -396,22 +408,21 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			rows       []minimapRow
 		}
 		planMemo := ui.NewMemoFunc(func() minimapLayout {
+			if minimapPlanRecomputeHook != nil {
+				minimapPlanRecomputeHook()
+			}
 			_ = s.timelineSignal().Get()
 			entries := entriesMemo.Get()
 			if !minimapShown(entries) {
 				return minimapLayout{spacing: minimapRailSpacingRoomy}
-			}
-			if s.chatScroll != nil {
-				s.chatScroll.Y()
-				s.chatScroll.MaxY()
 			}
 			bottomInset := s.chatBottomDockHeight()
 			budget := minimapRailMaxHeight
 			if availH := s.chatTimelineHeight() - bottomInset; availH > 0 && availH < budget {
 				budget = max(availH, minimapPlusRowHeight+minimapTickHeight+minimapRailSpacingTight)
 			}
-			first, last := s.chatList.Visible()
-			active := minimapActiveIndex(entries, first, last)
+			vis := visibleMemo.Get()
+			active := minimapActiveIndex(entries, vis[0], vis[1])
 			plan := minimapPlanRowsInBudget(entries, active, budget)
 
 			var out minimapLayout
@@ -461,11 +472,8 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			if !minimapShown(entries) {
 				return minimapFadeKey{}
 			}
-			if s.chatScroll != nil {
-				s.chatScroll.Y()
-				s.chatScroll.MaxY()
-			}
-			first, last := s.chatList.Visible()
+			vis := visibleMemo.Get()
+			first, last := vis[0], vis[1]
 			active := minimapActiveIndex(entries, first, last)
 			return minimapFadeKey{
 				shown:     true,

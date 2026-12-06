@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -976,5 +977,83 @@ func TestComposerQuotaPopoverBeesAccountSelect(t *testing.T) {
 	}
 	if manualBtn, ok = tt.AccessByRole(ui.RoleButton, "指定"); !ok || manualBtn.Checked {
 		t.Fatalf("切回自动后「指定」不应选中: ok=%v node=%+v", ok, manualBtn)
+	}
+}
+
+func TestQuotaStripIgnoresUnchangedAuxPublish(t *testing.T) {
+	testenv.TempHome(t)
+	setAppReduceMotion(t, true)
+
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	oldNow := usagePanelNow
+	usagePanelNow = func() time.Time { return now }
+	t.Cleanup(func() { usagePanelNow = oldNow })
+
+	var listBuildCount int
+	prevHook := composerQuotaPopoverListRenderHook
+	composerQuotaPopoverListRenderHook = func() { listBuildCount++ }
+	t.Cleanup(func() { composerQuotaPopoverListRenderHook = prevHook })
+
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	th := &Thread{ID: "t1", Provider: "claude"}
+	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{
+		{Label: "a@example.com · 5 hours", Account: "a@example.com", Period: "5h", UsedPercent: 18, Active: true, ResetsAt: now.Add(2 * time.Hour)},
+		{Label: "b@example.com · 5 hours", Account: "b@example.com", Period: "5h", UsedPercent: 45, ResetsAt: now.Add(3 * time.Hour)},
+	})
+	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
+
+	tt := ui.NewTester(func() {
+		ui.Column().Key("quota-strip-aux-host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Key("quota-strip-aux-spacer").Style(style.Grow(1))
+			renderComposerQuotaStripReactive(s, threadQuotaProvider(th), composerChinFull, func() *Thread {
+				_ = s.composerAuxSignal().Get()
+				_ = s.timelineSignal().Get()
+				cp := *th
+				return &cp
+			})
+		})
+	}, 480, 400)
+
+	if err := tt.Click("额度 " + s.providerDisplayName(th.Provider)); err != nil {
+		t.Fatalf("打开额度弹层失败: %v", err)
+	}
+	tt.Frame()
+	if !hasText(tt, "a@example.com") || !hasText(tt, "b@example.com") {
+		t.Fatalf("弹层应列出账号行: %q", tt.Texts())
+	}
+
+	rowRect, ok := tt.Find("a@example.com")
+	if !ok {
+		t.Fatal("找不到账号行 a@example.com")
+	}
+	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
+	tt.Frame()
+
+	beforeCount := listBuildCount
+	if beforeCount == 0 {
+		t.Fatal("打开额度浮窗后应渲染过账号列表")
+	}
+
+	for range 3 {
+		s.publishComposerAux()
+		tt.Frame()
+		s.publishTimeline()
+		tt.Frame()
+	}
+	if listBuildCount != beforeCount {
+		t.Fatalf("未变更额度数据时 publishComposerAux/publishTimeline 不应重建账号列表: before=%d after=%d", beforeCount, listBuildCount)
+	}
+
+	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{
+		{Label: "a@example.com · 5 hours", Account: "a@example.com", Period: "5h", UsedPercent: 67, Active: true, ResetsAt: now.Add(2 * time.Hour)},
+		{Label: "b@example.com · 5 hours", Account: "b@example.com", Period: "5h", UsedPercent: 45, ResetsAt: now.Add(3 * time.Hour)},
+	})
+	tt.Frame()
+	if listBuildCount <= beforeCount {
+		t.Fatalf("额度数据更新后应刷新账号列表: before=%d after=%d", beforeCount, listBuildCount)
+	}
+	if !hasText(tt, "67%") {
+		t.Fatalf("额度数据更新后应显示新百分比 67%%: %q", tt.Texts())
 	}
 }

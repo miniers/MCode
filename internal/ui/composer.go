@@ -1391,23 +1391,30 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 					if snap.canShowContinue {
 						pillKind = snap.continueKind
 					}
-					caps := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
+					caps := composerCapsulesForKey(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
 					var b strings.Builder
 					fmt.Fprintf(&b, "%s|%v|%v|%d|%v|%v", snap.currentThreadID, snap.isRunning, snap.docked, len(snap.queueItems), queueRecalling.Get(), snap.sending)
 					if len(snap.queueItems) > 0 {
-						fmt.Fprintf(&b, "|q:%s:%v", snap.queueItems[0].ID, snap.isEditingQueued)
+						fmt.Fprintf(&b, "|qedit:%s|%s", s.editingQueuedID(), s.queuedThreadProvider(snap.currentThreadID))
+						for _, q := range snap.queueItems {
+							fmt.Fprintf(&b, "|q:%s:%s:%s:%v:%d", q.ID, q.Intent, q.Text, q.System, q.AttachmentCount)
+						}
 					}
 					if add, del, files, ok := threadChangeStatsFor(s, snap.currentThreadID); ok && files > 0 {
 						fmt.Fprintf(&b, "|ch:%d:%d:%d", add, del, files)
 					}
 					for _, cap := range caps {
-						fmt.Fprintf(&b, "|c:%s:%s:%v", cap.Key, cap.Text, cap.Live)
+						if cap.TextFunc != nil {
+							fmt.Fprintf(&b, "|c:%s:%s:%s:%v:dyn", cap.Key, cap.Label, cap.Text, cap.Live)
+						} else {
+							fmt.Fprintf(&b, "|c:%s:%s:%v", cap.Key, cap.Text, cap.Live)
+						}
 					}
 					return b.String()
 				})
 				ui.Dynamic(func() {
 					_ = tabCapsKey.Get()
-					snap := snapMemo.Get()
+					snap := ui.Untrack(snapMemo.Get)
 					pillKind := continuePillNone
 					if snap.canShowContinue {
 						pillKind = snap.continueKind

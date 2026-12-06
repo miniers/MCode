@@ -515,3 +515,78 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 		t.Fatalf("滚动结束后应显示 29, texts=%v", tt.Texts())
 	}
 }
+
+// TestMinimapPlanSkipsScrollWithinVisibleRange 验证小幅滚动不改变可见行范围时不重算 minimap 布局，
+// 大幅滚动改变可见范围后才重算。
+func TestMinimapPlanSkipsScrollWithinVisibleRange(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, true)
+
+	var planCount int
+	prev := minimapPlanRecomputeHook
+	minimapPlanRecomputeHook = func() { planCount++ }
+	t.Cleanup(func() { minimapPlanRecomputeHook = prev })
+
+	fake := NewFakeClient()
+	now := time.Now()
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "proj1", Path: "/tmp/p1"}},
+		map[string][]Thread{
+			"p1": {{ID: "t1", ProjectID: "p1", Title: "长会话", UpdatedAt: now}},
+		},
+	)
+	var msgs []Message
+	for i := 1; i <= 40; i++ {
+		msgs = append(msgs,
+			Message{ID: fmt.Sprintf("u%02d", i), Role: "user", Text: fmt.Sprintf("问题-%02d\n补充第一行\n补充第二行", i), TurnIndex: i, IsFinal: true},
+			Message{ID: fmt.Sprintf("a%02d", i), Role: "assistant", Text: fmt.Sprintf("回答-%02d\n回复第一行\n回复第二行", i), TurnIndex: i, IsFinal: true},
+		)
+	}
+	fake.SetMessages("t1", msgs)
+
+	s, view := buildRoot(fake, WithInitialThread("t1"))
+	t.Cleanup(s.close)
+	tt := ui.NewTester(view, 1000, 700)
+
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "回答-40") && s.chatList.AtEnd() && planCount > 0
+	})
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if s.chatScroll.MaxY() <= 0 {
+		t.Fatalf("长会话应溢出视口：MaxY=%v", s.chatScroll.MaxY())
+	}
+
+	scrollPt := ui.Point{X: 600, Y: 300}
+	tt.Scroll(scrollPt, 0, -25)
+	tt.Frame()
+
+	y0 := s.chatScroll.Y()
+	first0, last0 := s.chatList.Visible()
+	baseCount := planCount
+
+	for i := 0; i < 3; i++ {
+		tt.Scroll(scrollPt, 0, -1)
+		tt.Frame()
+	}
+
+	if s.chatScroll.Y() >= y0 {
+		t.Fatalf("小幅滚动后滚动位置应发生变化：before=%v after=%v", y0, s.chatScroll.Y())
+	}
+	if first, last := s.chatList.Visible(); first != first0 || last != last0 {
+		t.Fatalf("小幅滚动测试前置条件失效：Visible 从 (%d,%d) 变为 (%d,%d)", first0, last0, first, last)
+	}
+	if planCount != baseCount {
+		t.Fatalf("可见范围未变时 planMemo 不应重算：got=%d want=%d", planCount, baseCount)
+	}
+
+	tt.Scroll(scrollPt, 0, -1500)
+	tt.Frame()
+	if first, last := s.chatList.Visible(); first == first0 && last == last0 {
+		t.Fatalf("大幅滚动后可见范围应变化：still (%d,%d)", first, last)
+	}
+	if planCount <= baseCount {
+		t.Fatalf("可见范围变化后 planMemo 应重算：got=%d want>%d", planCount, baseCount)
+	}
+}

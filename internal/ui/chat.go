@@ -1134,17 +1134,16 @@ func renderChatActive(s *chatState) {
 
 							// 虚拟列表按行按需测量，平滑滚动到底过程中把目标续到最新 MaxY。
 							ui.Effect(func() {
-								if s.chatScroll != nil {
-									y, maxY := s.chatScroll.Y(), s.chatScroll.MaxY()
-									if s.chatScroll.Scrolling() {
-										if reduceMotion() || listEl.AtEnd() || maxY-y <= chatJumpEndTolerance {
-											// 取消滚动动画，并让虚拟列表按末行的实测高度落位。
-											s.chatScroll.ScrollTo(0, math.MaxFloat32)
-											s.chatList.ScrollToEnd()
-										} else {
-											s.chatScroll.ScrollTo(0, math.MaxFloat32, springGentle)
-										}
-									}
+								if s.chatScroll == nil || !s.chatScroll.Scrolling() {
+									return
+								}
+								y, maxY := s.chatScroll.Y(), s.chatScroll.MaxY()
+								if reduceMotion() || listEl.AtEnd() || maxY-y <= chatJumpEndTolerance {
+									// 取消滚动动画，并让虚拟列表按末行的实测高度落位。
+									s.chatScroll.ScrollTo(0, math.MaxFloat32)
+									s.chatList.ScrollToEnd()
+								} else {
+									s.chatScroll.ScrollTo(0, math.MaxFloat32, springGentle)
 								}
 							})
 

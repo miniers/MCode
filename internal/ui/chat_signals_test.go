@@ -211,6 +211,11 @@ func TestChatSignalsAllFiveGroupsRealWriters(t *testing.T) {
 }
 
 func TestChatSignalsSelectionChangeUpdatesSignalAndInspector(t *testing.T) {
+	// 隔离前序测试残留弹窗对全局菜单信号的订阅，避免在当前 Tester 中未追踪读取主题。
+	prev := composerModelPickerState
+	composerModelPickerState = &ModelPickerState{}
+	t.Cleanup(func() { composerModelPickerState = prev })
+
 	setAppReduceMotion(t, true)
 	fake := NewFakeClient()
 	fake.SetProjectsAndThreads(

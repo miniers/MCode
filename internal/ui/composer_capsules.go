@@ -28,13 +28,14 @@ const (
 
 // composerCapsule 是输入区上方状态胶囊行里的一枚胶囊。
 type composerCapsule struct {
-	Key      string  // 稳定的元素键，同一行内必须唯一
-	Label    string  // 无障碍与测试定位用的唯一文字
-	Tooltip  string  // 指针悬停提示，空串表示没有
-	Icon     *ui.SVG // 12pt 前导图标
-	Text     string  // 单行正文，超长截断
-	MaxWidth float32 // 正文最大宽度，0 表示不限制
-	OnClick  func()  // 点击胶囊主体，nil 表示不可点
+	Key      string        // 稳定的元素键，同一行内必须唯一
+	Label    string        // 无障碍与测试定位用的唯一文字
+	Tooltip  string        // 指针悬停提示，空串表示没有
+	Icon     *ui.SVG       // 12pt 前导图标
+	Text     string        // 单行正文，超长截断（或 TextFunc 非空时存稳定结构文案）
+	TextFunc func() string // 可选的动态正文函数；非 nil 时由 ui.Text 直接订阅，避免整枚胶囊随秒级计时重建
+	MaxWidth float32       // 正文最大宽度，0 表示不限制
+	OnClick  func()        // 点击胶囊主体，nil 表示不可点
 
 	// Live 标记实时状态胶囊：前导位置换成脉动圆点，描边改用强调色。
 	Live bool
@@ -70,7 +71,7 @@ func renderComposerCapsuleRow(s *chatState, capsules []composerCapsule) {
 // renderComposerCapsule 渲染单枚胶囊：图标 + 单行正文 + 可选的关闭按钮，
 // 以及可选的锚定浮层（浮层只在 open 为真时构建）。
 func renderComposerCapsule(s *chatState, capsule composerCapsule) {
-	if capsule.Key == "" || (capsule.Text == "") {
+	if capsule.Key == "" || (capsule.Text == "" && capsule.TextFunc == nil) {
 		return
 	}
 	feedbackMotion := motionFeedback()
@@ -122,7 +123,13 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 							return style.Of(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 						}))
 				}
-				ui.Text(capsule.Text).
+				var textEl ui.Element
+				if capsule.TextFunc != nil {
+					textEl = ui.Text(capsule.TextFunc)
+				} else {
+					textEl = ui.Text(capsule.Text)
+				}
+				textEl.
 					Style(style.Dynamic(func() style.Attr {
 						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 					}))
@@ -181,8 +188,16 @@ func renderComposerCapsuleDismiss(capsule composerCapsule) {
 // composerCapsules 收集本帧要显示的胶囊，排序固定为状态类（后台任务、继续提示）
 // 在左、内容类（运行中改动）在右。待办进度不在胶囊行里，见 renderComposerPlanBar。
 func composerCapsules(s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent bool) []composerCapsule {
+	return composerCapsulesWithTick(s, threadID, continueKind, lastMessageID, isRunning, isEditing, hasContent, true)
+}
+
+func composerCapsulesForKey(s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent bool) []composerCapsule {
+	return composerCapsulesWithTick(s, threadID, continueKind, lastMessageID, isRunning, isEditing, hasContent, false)
+}
+
+func composerCapsulesWithTick(s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent, attachTick bool) []composerCapsule {
 	var capsules []composerCapsule
-	if capsule, ok := composerBackgroundTasksCapsule(ui.Current(), s, threadID); ok {
+	if capsule, ok := composerBackgroundTasksCapsuleWith(ui.Current(), s, threadID, attachTick); ok {
 		capsules = append(capsules, capsule)
 	}
 	if capsule, ok := composerContinueCapsule(s, threadID, continueKind, lastMessageID, isRunning, isEditing, hasContent); ok {
@@ -228,6 +243,10 @@ func composerPlanView(s *chatState, threadID string) (planPillView, bool) {
 // 仍在跑的命令或运行中的子智能体时显示，正文是「最早任务名 · 计时 +N」，点击在胶囊上弹出浮层列出各项。
 // 胶囊是实时状态胶囊：强调色描边加脉动圆点，计时每秒刷新；后台项清空后胶囊消失并收起浮层。
 func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string) (composerCapsule, bool) {
+	return composerBackgroundTasksCapsuleWith(c, s, threadID, c != nil)
+}
+
+func composerBackgroundTasksCapsuleWith(c *ui.Context, s *chatState, threadID string, attachTick bool) (composerCapsule, bool) {
 	// 浮动面板里的子代理输入框空间太小，不显示后台任务胶囊。
 	if s == nil || s.embeddedBee {
 		return composerCapsule{}, false
@@ -250,28 +269,35 @@ func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string
 		closeBackgroundTasks(s, c)
 		return composerCapsule{}, false
 	}
-	// 测试会传 nil：此时按 time.Now() 算计时，也不请求下一帧。
-	now := time.Now()
-	if c != nil {
-		now = c.Now()
-	}
 	name, start, ok := data.lead()
 	hasStart := ok && !start.IsZero()
+	more := data.total() - 1
+	// 测试传 nil 时在 Text 里算出实际耗时；UI 渲染时将秒级计时下沉到 TextFunc，保持 Text/指纹稳定。
 	var elapsed time.Duration
+	if hasStart && c == nil {
+		elapsed = time.Now().Sub(start)
+	}
+	text := backgroundTasksStatusText(name, elapsed, hasStart, more)
+	var textFunc func() string
 	if hasStart {
-		elapsed = now.Sub(start)
-		if c != nil {
-			// 计时每秒刷新一次，与浮层里后台任务行的时长口径一致。
-			afterNextSecond()
+		if attachTick && c != nil {
+			tick := timelineSecond(c)
+			textFunc = func() string {
+				return backgroundTasksStatusText(name, max(0, tick.Get().Sub(start)), true, more)
+			}
+		} else if c != nil {
+			// tabCapsKey 计算结构指纹时不创建定时器，避免在 Memo 中注册清理回调。
+			textFunc = func() string { return text }
 		}
 	}
 	openSig := s.composerView.backgroundTasksOpenSignal()
 	return composerCapsule{
-		Key:     "composer-background-tasks-pill",
-		Label:   data.title(),
-		Tooltip: backgroundTasksTooltipSuffix(),
-		Live:    true,
-		Text:    backgroundTasksStatusText(name, elapsed, hasStart, data.total()-1),
+		Key:      "composer-background-tasks-pill",
+		Label:    data.title(),
+		Tooltip:  backgroundTasksTooltipSuffix(),
+		Live:     true,
+		Text:     text,
+		TextFunc: textFunc,
 		OnClick: func() {
 			togglePopoverOpen(openSig)
 			s.mu.Lock()

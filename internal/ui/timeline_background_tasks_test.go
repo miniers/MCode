@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/testenv"
 )
 
 // backgroundTasksTestCommandLine 造一条命令类工具消息。
@@ -818,5 +819,138 @@ func TestToolCallVerbTenseBackground(t *testing.T) {
 	m := Message{ID: "bg-read", Role: "tool", ToolName: "Read", ToolStatus: "background", ToolInput: `{"file_path":"/workspace/main.go"}`}
 	if got := toolCallVerb("读取", m); got != "正在读取" {
 		t.Fatalf("background 读取工具动词 = %q, want 正在读取", got)
+	}
+}
+
+// TestBackgroundTaskTickKeepsCapsulePopoverMounted 验证后台任务运行且浮层与任务行展开时，
+// 推进时钟与日志轮询返回相同内容不会重建胶囊浮层卡片与进程子浮窗，同时胶囊耗时持续刷新。
+func TestBackgroundTaskTickKeepsCapsulePopoverMounted(t *testing.T) {
+	testenv.TempHome(t)
+	setAppReduceMotion(t, true)
+
+	var panelBuildCount, gaugePopoverBuildCount, composerBuildCount int
+	prevPanel := backgroundTasksPanelRenderHook
+	backgroundTasksPanelRenderHook = func() { panelBuildCount++ }
+	t.Cleanup(func() { backgroundTasksPanelRenderHook = prevPanel })
+
+	prevGauge := commandGaugePopoverRenderHook
+	commandGaugePopoverRenderHook = func() { gaugePopoverBuildCount++ }
+	t.Cleanup(func() { commandGaugePopoverRenderHook = prevGauge })
+
+	prevComposer := composerControlsRenderHook
+	composerControlsRenderHook = func() { composerBuildCount++ }
+	t.Cleanup(func() { composerControlsRenderHook = prevComposer })
+
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fake := NewFakeClient()
+	fake.backgroundTaskLogText = "日志内容"
+	fake.backgroundTaskLogAvailable = true
+	s, view := buildRoot(fake)
+	t.Cleanup(s.close)
+	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Now: now})
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("会话标题拖动区")
+		return ok && hasText(tt, "测试会话1")
+	})
+
+	m2 := backgroundTasksTestBackgroundAt("m2", "跑测试", now.Add(-10*time.Second))
+	fake.SetRunningCommandActivity("t1", map[string][]CommandProc{
+		"m2": {{PID: 101, Command: "/go/compile -p ui", StartTime: now.Add(-10 * time.Second), CPUTime: 2 * time.Second, RSS: 4 << 20}},
+	})
+	s.mu.Lock()
+	s.selectedThreadID = "t1"
+	s.messages = []Message{
+		{ID: "m1", Role: "user", Text: "跑个后台任务", TurnIndex: 1},
+		m2,
+	}
+	s.messagesRev++
+	seedCapsuleThread(s, false, "")
+	s.mu.Unlock()
+	s.publishTimeline()
+	s.publishComposerAux()
+	s.invalidate()
+
+	waitFor(t, tt, func() bool { _, ok := tt.Find("后台任务 · 1 个运行中"); return ok })
+	clickText(t, tt, "后台任务 · 1 个运行中")
+	waitFor(t, tt, func() bool { return hasText(tt, "后台任务") && hasText(tt, "1 个运行中") })
+
+	clickText(t, tt, "跑测试")
+	waitFor(t, tt, func() bool {
+		if !hasText(tt, "日志内容") {
+			return false
+		}
+		if commandActivitySnapshot(s, "m2").sampleCount == 0 {
+			return false
+		}
+		_, hasGauge := tt.Find("资源占用")
+		return hasGauge
+	})
+
+	gaugeRect, ok := tt.Find("资源占用")
+	if !ok {
+		t.Fatalf("展开后应显示 CPU 仪表，当前文本: %v", tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: gaugeRect.X + gaugeRect.W/2, Y: gaugeRect.Y + gaugeRect.H/2})
+	waitFor(t, tt, func() bool { return hasText(tt, "compile") })
+
+	findCapsuleText := func() string {
+		for _, text := range tt.Texts() {
+			if strings.HasPrefix(text, "跑测试 · ") {
+				return text
+			}
+		}
+		return ""
+	}
+	initialCapsuleText := findCapsuleText()
+	if initialCapsuleText == "" {
+		t.Fatalf("应找到后台任务胶囊耗时文本，当前文本: %v", tt.Texts())
+	}
+
+	panelBefore := panelBuildCount
+	gaugePopoverBefore := gaugePopoverBuildCount
+	composerBefore := composerBuildCount
+	fake.mu.Lock()
+	logCallsBefore := len(fake.backgroundTaskLogCalls)
+	fake.mu.Unlock()
+	if panelBefore == 0 || gaugePopoverBefore == 0 {
+		t.Fatalf("基线构建次数应大于 0: panel=%d gaugePopover=%d", panelBefore, gaugePopoverBefore)
+	}
+
+	for step := 1; step <= 3; step++ {
+		wantCalls := logCallsBefore + step
+		tt.Advance(time.Second)
+		tt.Frame()
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			fake.mu.Lock()
+			calls := len(fake.backgroundTaskLogCalls)
+			fake.mu.Unlock()
+			if calls >= wantCalls {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("第 %d 秒未触发日志轮询: calls=%d want>=%d", step, calls, wantCalls)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		tt.Frame()
+	}
+
+	if panelBuildCount != panelBefore {
+		t.Fatalf("推进时钟与相同日志轮询不应重建胶囊浮层卡片: before=%d after=%d", panelBefore, panelBuildCount)
+	}
+	if gaugePopoverBuildCount != gaugePopoverBefore {
+		t.Fatalf("推进时钟不应重建进程子浮窗: before=%d after=%d", gaugePopoverBefore, gaugePopoverBuildCount)
+	}
+	if composerBuildCount != composerBefore {
+		t.Fatalf("推进时钟与相同日志轮询不应重建输入框状态: before=%d after=%d", composerBefore, composerBuildCount)
+	}
+
+	updatedCapsuleText := findCapsuleText()
+	if updatedCapsuleText == "" || updatedCapsuleText == initialCapsuleText {
+		t.Fatalf("胶囊耗时文本应随秒级时钟更新: before=%q after=%q texts=%v", initialCapsuleText, updatedCapsuleText, tt.Texts())
+	}
+	if !hasText(tt, "日志内容") || !hasText(tt, "compile") {
+		t.Fatalf("浮层展开内容应保持可见: %v", tt.Texts())
 	}
 }

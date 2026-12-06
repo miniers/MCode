@@ -22,6 +22,8 @@ import (
 
 var usagePanelNow = time.Now
 
+var composerQuotaPopoverListRenderHook func()
+
 // usageStripSmallSize 是额度条里状态图标与加载转圈的边长，比 IconSM 更小以免撑高单行。
 const usageStripSmallSize float32 = 10
 
@@ -1525,25 +1527,27 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 	s.bindUIContext(ui.Current())
 	s.subscribeComposerQuotaChanges()
 	quotaOpenSig := s.composerQuotaOpenSignal()
-	groups := func() []quotaStripGroup {
+	groups := ui.NewMemoFunc(func() []quotaStripGroup {
 		_ = s.catalogSignal().Get()
 		_ = s.composerAuxSignal().Get()
 		return quotaStripProviders(s, thread())
-	}
+	}, slices.Equal)
 	ui.Effect(func() {
-		for _, g := range groups() {
+		for _, g := range groups.Get() {
 			s.loadComposerQuotaForProvider(g.provider, g.threadID, g.model, false)
 		}
 	})
 	plans := ui.NewMemoFunc(func() []quotaStripDisplayPlan {
+		_ = s.selectionSignal().Get()
 		_ = s.composerQuotaDataSignal().Get()
-		providers := groups()
+		providers := groups.Get()
 		for _, g := range providers {
 			s.observeQuotaAccounts(g.provider, quotaGroupWindows(s, g))
 		}
 		return quotaStripDisplayPlans(s, providers, tier, quotaOpenSig)
-	}, nil)
+	}, quotaStripDisplayPlansEqual)
 	ui.Show(func() bool {
+		_ = s.composerQuotaDataSignal().Get()
 		loading, err := composerQuotaStatus(s, provider)
 		return len(plans.Get()) > 0 || loading || err != ""
 	}, func() {
@@ -1558,6 +1562,7 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 							ui.Dynamic(func() {
 								items := plans.Get()
 								if len(items) == 0 {
+									_ = s.composerQuotaDataSignal().Get()
 									renderComposerQuotaStripStatus(s, provider, tier)
 								} else if !slices.ContainsFunc(items, quotaStripDisplayPlan.visible) {
 									ui.Text(locale.T("cmpUsageNoData")).
@@ -1989,6 +1994,134 @@ type quotaStripDisplayPlan struct {
 	showProvider bool
 }
 
+func floatPtrEqual(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func providerQuotaWindowEqual(a, b ProviderQuotaWindow) bool {
+	return a.ID == b.ID &&
+		a.Period == b.Period &&
+		a.Label == b.Label &&
+		a.UsedPercent == b.UsedPercent &&
+		a.ResetsAt.Equal(b.ResetsAt) &&
+		a.Account == b.Account &&
+		a.AccountID == b.AccountID &&
+		a.RefreshState == b.RefreshState &&
+		a.Active == b.Active &&
+		a.Disabled == b.Disabled &&
+		a.Source == b.Source &&
+		a.Plan == b.Plan &&
+		a.ReadAt.Equal(b.ReadAt) &&
+		a.Provider == b.Provider &&
+		a.User == b.User &&
+		a.Kind == b.Kind &&
+		a.Alias == b.Alias &&
+		a.Last == b.Last &&
+		a.LastServedAt.Equal(b.LastServedAt) &&
+		a.Display == b.Display &&
+		a.Text == b.Text &&
+		a.Unlimited == b.Unlimited &&
+		floatPtrEqual(a.Balance, b.Balance) &&
+		a.Unit == b.Unit
+}
+
+func providerQuotaWindowsEqual(a, b []ProviderQuotaWindow) bool {
+	return slices.EqualFunc(a, b, providerQuotaWindowEqual)
+}
+
+func composerQuotaReadoutEqual(a, b composerQuotaReadout) bool {
+	return a.label == b.label &&
+		a.text == b.text &&
+		a.used == b.used &&
+		a.minutes == b.minutes &&
+		a.resetsAt.Equal(b.resetsAt) &&
+		a.scope == b.scope &&
+		a.order == b.order
+}
+
+func quotaStripDisplayPlanEqual(a, b quotaStripDisplayPlan) bool {
+	return a.group == b.group &&
+		a.account == b.account &&
+		a.recent == b.recent &&
+		a.key == b.key &&
+		a.separated == b.separated &&
+		a.showProvider == b.showProvider &&
+		providerQuotaWindowsEqual(a.windows, b.windows) &&
+		slices.EqualFunc(a.readouts, b.readouts, composerQuotaReadoutEqual)
+}
+
+func quotaStripDisplayPlansEqual(a, b []quotaStripDisplayPlan) bool {
+	return slices.EqualFunc(a, b, quotaStripDisplayPlanEqual)
+}
+
+func trayQuotaWindowModelEqual(a, b trayQuotaWindowModel) bool {
+	return a.ShortLabel == b.ShortLabel &&
+		a.UsedPercent == b.UsedPercent &&
+		a.RightText == b.RightText &&
+		a.ResetDayText == b.ResetDayText &&
+		a.CompactStatus == b.CompactStatus &&
+		a.HoverDetail == b.HoverDetail &&
+		a.IsEarlyRunOut == b.IsEarlyRunOut &&
+		a.Wide == b.Wide &&
+		a.Tooltip == b.Tooltip &&
+		a.resetsAt.Equal(b.resetsAt) &&
+		a.sortMinutes == b.sortMinutes &&
+		a.statusTone == b.statusTone &&
+		a.statusPriority == b.statusPriority &&
+		a.hoverLeft == b.hoverLeft &&
+		a.hoverRight == b.hoverRight &&
+		a.hoverTone == b.hoverTone &&
+		a.elapsedRatio == b.elapsedRatio &&
+		a.hasElapsed == b.hasElapsed &&
+		a.paceKnown == b.paceKnown &&
+		a.NoBar == b.NoBar &&
+		a.Text == b.Text &&
+		a.Unlimited == b.Unlimited &&
+		a.BalanceText == b.BalanceText &&
+		a.Display == b.Display
+}
+
+func trayQuotaAccountModelEqual(a, b trayQuotaAccountModel) bool {
+	return a.Account == b.Account &&
+		a.DisplayName == b.DisplayName &&
+		a.RefreshState == b.RefreshState &&
+		a.Plan == b.Plan &&
+		a.IsActive == b.IsActive &&
+		a.IsRecent == b.IsRecent &&
+		a.HeadText == b.HeadText &&
+		a.HeadWarn == b.HeadWarn &&
+		a.CompactStatus == b.CompactStatus &&
+		a.HoverDetail == b.HoverDetail &&
+		a.statusTone == b.statusTone &&
+		a.hoverLeft == b.hoverLeft &&
+		a.hoverRight == b.hoverRight &&
+		a.hoverTone == b.hoverTone &&
+		slices.EqualFunc(a.Windows, b.Windows, trayQuotaWindowModelEqual)
+}
+
+func trayQuotaGroupModelEqual(a, b trayQuotaGroupModel) bool {
+	return a.Provider == b.Provider &&
+		a.IconID == b.IconID &&
+		a.Title == b.Title &&
+		a.Plan == b.Plan &&
+		a.HeadText == b.HeadText &&
+		a.HeadWarn == b.HeadWarn &&
+		a.MultiAccount == b.MultiAccount &&
+		a.HasErr == b.HasErr &&
+		a.ErrText == b.ErrText &&
+		a.ErrFull == b.ErrFull &&
+		slices.Equal(a.Columns, b.Columns) &&
+		slices.Equal(a.NoReadings, b.NoReadings) &&
+		slices.EqualFunc(a.Accounts, b.Accounts, trayQuotaAccountModelEqual)
+}
+
+func trayQuotaGroupModelsEqual(a, b []trayQuotaGroupModel) bool {
+	return slices.EqualFunc(a, b, trayQuotaGroupModelEqual)
+}
+
 func (p quotaStripDisplayPlan) visible() bool { return len(p.windows) == 0 || len(p.readouts) > 0 }
 
 func composerQuotaReadouts(provider string, windows []ProviderQuotaWindow, tier composerChinSize) []composerQuotaReadout {
@@ -2170,10 +2303,16 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 						Label(s.providerDisplayName(provider)).
 						Children(func() { renderProviderIconColor(provider, IconSM, ThemeSecondaryText()) })
 				})
-				ui.Dynamic(func() {
+				type quotaGroupReadoutSnap struct {
+					plan         quotaStripDisplayPlan
+					accountLabel string
+				}
+				readoutSnap := ui.NewMemoFunc(func() quotaGroupReadoutSnap {
+					if s != nil {
+						_ = s.composerQuotaDataSignal().Get()
+					}
 					item := plan.Get()
 					th := thread()
-
 					accountLabel := ""
 					// 嵌入子代理浮窗很窄，不渲染账号名以免挤占或裁掉额度读数（账号仍可在悬停提示和弹层里看到）。
 					if (s == nil || !s.embeddedBee) && th != nil && strings.TrimSpace(th.Account) != "" {
@@ -2182,6 +2321,14 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 							accountLabel = agyAccountDisplayNameForID(provider, th.Account, allWindows)
 						}
 					}
+					return quotaGroupReadoutSnap{plan: item, accountLabel: accountLabel}
+				}, func(a, b quotaGroupReadoutSnap) bool {
+					return a.accountLabel == b.accountLabel && quotaStripDisplayPlanEqual(a.plan, b.plan)
+				})
+				ui.Dynamic(func() {
+					snap := readoutSnap.Get()
+					item := snap.plan
+					accountLabel := snap.accountLabel
 					outer, inner := quotaRingWindows(provider, item.windows)
 					if tier < composerChinIcons && accountLabel != "" {
 						ui.Text(accountLabel).
@@ -2616,11 +2763,28 @@ type composerQuotaAccountState struct {
 	onSelect         func(accountID string)
 	pickManualID     func() string
 	listOpts         quotaGroupListOptions
+	group            quotaStripGroup
+	targetThreadID   string
+	inUseAccount     string
+	windows          []ProviderQuotaWindow
+}
+
+func composerQuotaAccountStateEqual(a, b composerQuotaAccountState) bool {
+	return a.selectable == b.selectable &&
+		a.locked == b.locked &&
+		a.currentAccountID == b.currentAccountID &&
+		a.listOpts.HideSingleGroupTitle == b.listOpts.HideSingleGroupTitle &&
+		a.listOpts.SelectedAccount == b.listOpts.SelectedAccount &&
+		a.group == b.group &&
+		a.targetThreadID == b.targetThreadID &&
+		a.inUseAccount == b.inUseAccount &&
+		providerQuotaWindowsEqual(a.windows, b.windows)
 }
 
 func buildComposerQuotaAccountState(s *chatState, th *Thread, provider string, g quotaStripGroup, windows []ProviderQuotaWindow) composerQuotaAccountState {
 	state := composerQuotaAccountState{
 		listOpts: quotaGroupListOptions{HideSingleGroupTitle: true},
+		group:    g,
 	}
 	if len(windows) == 0 {
 		return state
@@ -2634,9 +2798,18 @@ func buildComposerQuotaAccountState(s *chatState, th *Thread, provider string, g
 	if !state.selectable {
 		return state
 	}
+	state.windows = windows
+	if s != nil {
+		state.inUseAccount = s.quotaInUseAccount(provider, windows)
+	}
 	options := agyAccountOptions(provider, windows)
 	if isBeeGroup {
 		state.currentAccountID = strings.TrimSpace(th.BeesAccount)
+		leadID := th.ID
+		if leadID == "" && s != nil {
+			leadID = s.selectedThreadID
+		}
+		state.targetThreadID = leadID
 		state.onSelect = func(accountID string) {
 			selectComposerBeesAccount(s, th, accountID)
 		}
@@ -2653,6 +2826,7 @@ func buildComposerQuotaAccountState(s *chatState, th *Thread, provider string, g
 		if targetThreadID == "" && s != nil {
 			targetThreadID = s.selectedThreadID
 		}
+		state.targetThreadID = targetThreadID
 		state.onSelect = func(accountID string) {
 			selectComposerAgyAccount(s, th, provider, targetThreadID, g.threadID, g.model, accountID)
 		}
@@ -2815,7 +2989,6 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 }
 
 func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStripGroup) {
-	refreshing := composerQuotaRefreshing(s, provider)
 	hovered := ui.NewSignal(false)
 	refresh := ui.ButtonBase().Key("composer-quota-refresh").
 		Label(locale.T("cmpUsageRefresh")).
@@ -2841,45 +3014,52 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 			s.refreshComposerQuotaForProvider(provider, g.threadID, g.model)
 		})
 	refresh.Children(func() {
-		if refreshing && !reduceMotion() {
-			// 仅重绘图标本身，不重建组件树；静止或减少动效时退回静态图标。
-			var secondaryColor, primaryColor style.Color
-			ui.Effect(func() {
-				secondaryColor = ThemeSecondaryText()
-				primaryColor = ThemePrimaryText()
-			})
-			ui.Box().Key("composer-quota-refresh-spin").
-				Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true)).
-				Draw(func(p *ui.Painter, r ui.Rect) {
-					if reduceMotionPeek() || p.ReduceMotion() {
+		ui.DynamicOn(func() bool {
+			if s != nil {
+				_ = s.composerQuotaDataSignal().Get()
+			}
+			return composerQuotaRefreshing(s, provider) && !reduceMotion()
+		}, func(spinning bool) {
+			if spinning {
+				// 仅重绘图标本身，不重建组件树；静止或减少动效时退回静态图标。
+				var secondaryColor, primaryColor style.Color
+				ui.Effect(func() {
+					secondaryColor = ThemeSecondaryText()
+					primaryColor = ThemePrimaryText()
+				})
+				ui.Box().Key("composer-quota-refresh-spin").
+					Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true)).
+					Draw(func(p *ui.Painter, r ui.Rect) {
+						if reduceMotionPeek() || p.ReduceMotion() {
+							color := secondaryColor
+							if ui.Untrack(hovered.Get) {
+								color = primaryColor
+							}
+							p.Icon(IconRefreshCw(), r, color)
+							return
+						}
+						const periodMs = 900
+						ms := int(p.Now().UnixMilli() % periodMs)
+						p.AnimationFrameRate(30)
+						angle := float32(ms) / float32(periodMs) * 360
 						color := secondaryColor
 						if ui.Untrack(hovered.Get) {
 							color = primaryColor
 						}
-						p.Icon(IconRefreshCw(), r, color)
-						return
-					}
-					const periodMs = 900
-					ms := int(p.Now().UnixMilli() % periodMs)
-					p.AnimationFrameRate(30)
-					angle := float32(ms) / float32(periodMs) * 360
-					color := secondaryColor
-					if ui.Untrack(hovered.Get) {
-						color = primaryColor
-					}
-					p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
-						p.Icon(IconRefreshCw(), r, color)
+						p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
+							p.Icon(IconRefreshCw(), r, color)
+						})
 					})
-				})
-			return
-		}
-		ui.Icon(IconRefreshCw()).Style(style.Dynamic(func() style.Attr {
-			color := ThemeSecondaryText()
-			if hovered.Get() {
-				color = ThemePrimaryText()
+				return
 			}
-			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
-		}))
+			ui.Icon(IconRefreshCw()).Style(style.Dynamic(func() style.Attr {
+				color := ThemeSecondaryText()
+				if hovered.Get() {
+					color = ThemePrimaryText()
+				}
+				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+			}))
+		})
 	})
 }
 
@@ -2931,17 +3111,17 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 	windows := ui.NewMemoFunc(func() []ProviderQuotaWindow {
 		watchData()
 		return quotaGroupWindows(s, group())
-	}, nil)
+	}, providerQuotaWindowsEqual)
 	models := ui.NewMemoFunc(func() []trayQuotaGroupModel {
 		ws := windows.Get()
 		if len(ws) == 0 {
 			return nil
 		}
 		return composerQuotaGroupModels(provider, s.providerDisplayName(provider), ws, s.quotaInUseAccount(provider, ws), quotaRecentAccount(ws), usagePanelNow())
-	}, nil)
+	}, trayQuotaGroupModelsEqual)
 	account := ui.NewMemoFunc(func() composerQuotaAccountState {
 		return buildComposerQuotaAccountState(s, thread(), provider, group(), windows.Get())
-	}, nil)
+	}, composerQuotaAccountStateEqual)
 	panelStyle := style.Of(style.Width(style.Fill), style.Padding(Space4, 0), style.Gap(Space4))
 	if maxHeight > 0 {
 		panelStyle = style.Of(panelStyle, style.MaxHeight(maxHeight))
@@ -3033,24 +3213,44 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 					ui.Dynamic(func() {
 						opts := account.Get().listOpts
 						opts.expansions = listView
+						if composerQuotaPopoverListRenderHook != nil {
+							composerQuotaPopoverListRenderHook()
+						}
 						renderQuotaGroupList("composer-quota-", models.Get(), opts)
 					})
 				})
 		}, func() {
-			ui.Dynamic(func() {
-				watchData()
+			type quotaPopoverEmptyState struct {
+				group   quotaStripGroup
+				loading bool
+				errText string
+				status  usageStatus
+			}
+			emptyState := ui.NewMemo(func() quotaPopoverEmptyState {
+				_ = s.catalogSignal().Get()
+				_ = s.selectionSignal().Get()
+				_ = s.composerQuotaDataSignal().Get()
 				g := group()
 				loading, quotaErr := composerQuotaStatus(s, quotaGroupKey(provider, g.threadID, g.model, s.selectedThreadID))
 				status := chatUsageStatus(s, provider, usagePanelNow())
+				if quotaErr != "" && status.State == usageStateOK {
+					status = usageStatusFor(quotaErr, nil, time.Time{}, usagePanelNow())
+				}
+				return quotaPopoverEmptyState{
+					group:   g,
+					loading: loading,
+					errText: quotaErr,
+					status:  status,
+				}
+			})
+			ui.Dynamic(func() {
+				st := emptyState.Get()
 				switch {
-				case quotaErr != "":
-					if status.State == usageStateOK {
-						status = usageStatusFor(quotaErr, nil, time.Time{}, usagePanelNow())
-					}
+				case st.errText != "":
 					ui.Row().Key("composer-quota-popover-error").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
-						renderUsageStatusLine(status, FontSizeCallout, usageSettingsTarget{s, settingsProvider})
+						renderUsageStatusLine(st.status, FontSizeCallout, usageSettingsTarget{s, settingsProvider})
 					})
-				case loading:
+				case st.loading:
 					ui.Row().Key("composer-quota-popover-loading").
 						Style(style.Width(style.Fill), style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {
