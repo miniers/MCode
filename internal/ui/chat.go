@@ -1245,12 +1245,16 @@ func renderChatActive(s *chatState) {
 							show   bool
 							unread int
 						}
+						// 真机缩放和小数位移下，列表 AtEnd 的容差太小。
+						scrolledToEnd := ui.NewMemo(func() bool {
+							return s.chatScroll != nil && s.chatScroll.MaxY()-s.chatScroll.Y() <= chatJumpEndTolerance
+						})
 						jumpState := ui.NewMemo(func() jumpToLatestState {
 							tv := timelineViewSig.Get()
 							if anchorSig != nil {
 								_ = anchorSig.Get()
 							}
-							atEnd := s.chatList.AtEnd()
+							atEnd := s.chatList.AtEnd() || scrolledToEnd.Get()
 							u := s.observeTimelineUnread(tv.selectedID, tv.messages, atEnd || s.chatAnchorHolding(tv.selectedID))
 							return jumpToLatestState{
 								show:   shouldShowJumpToLatest(atEnd, -1) || u > 0,
