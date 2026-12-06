@@ -599,9 +599,16 @@ func toolBeatReasoningNeedsTruncation(text string) bool {
 // 这条思考还在流式输出时，沿用独立思考行的「思考中…」标识与流式渲染。
 // 关闭「自动折叠思考内容」开关后不再做两行截断，也不渲染「收起」按钮。
 func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
-	s.mu.Lock()
-	full := s.expandedReasoning["beat-full:"+m.ID]
-	s.mu.Unlock()
+	full := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
+		}
+		_ = s.timelineSignal().Get()
+		s.mu.Lock()
+		v := s.expandedReasoning["beat-full:"+m.ID]
+		s.mu.Unlock()
+		return v
+	})
 	isLive := liveID != "" && liveID == m.ID
 	autoCollapse := isAutoCollapseReasoningEnabled(s)
 	long := toolBeatReasoningNeedsTruncation(m.Text)
@@ -617,24 +624,26 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 				})
 			}
 
-			// 流式输出时不折叠：和独立思考行一样把正在生成的正文整段渲染出来
-			if long && !full && !isLive && autoCollapse {
-				ui.Text(strings.TrimSpace(m.Text)).
-					Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
-				renderToolBeatReasoningToggle(s, m, false)
-				return
-			}
+			ui.Dynamic(func() {
+				// 流式输出时不折叠：和独立思考行一样把正在生成的正文整段渲染出来
+				if long && !full.Get() && !isLive && autoCollapse {
+					ui.Text(strings.TrimSpace(m.Text)).
+						Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
+					renderToolBeatReasoningToggle(s, m, false)
+					return
+				}
 
-			timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
-				if isLive {
-					renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
-				} else {
-					markdown.View(m.Text, toolBeatMarkdownOptions(s))
+				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
+					if isLive {
+						renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
+					} else {
+						markdown.View(m.Text, toolBeatMarkdownOptions(s))
+					}
+				})
+				if long && !isLive && autoCollapse {
+					renderToolBeatReasoningToggle(s, m, true)
 				}
 			})
-			if long && !isLive && autoCollapse {
-				renderToolBeatReasoningToggle(s, m, true)
-			}
 		})
 }
 
