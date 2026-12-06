@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -1412,29 +1411,7 @@ func TestGitPaneHeaderUnifiedMoreMenu(t *testing.T) {
 
 func assertGitPaneReactivityClean(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	isTarget := func(loc string) bool {
-		file, _, _ := strings.Cut(loc, ":")
-		switch path.Base(file) {
-		case "git_pane.go", "git_pane_changes.go", "git_pane_history.go", "git_pane_diff.go", "git_branch_popover.go":
-			return true
-		}
-		return false
-	}
-	for _, loc := range tt.OwnedWrites() {
-		if isTarget(loc) {
-			t.Errorf("OwnedWrites=%s", loc)
-		}
-	}
-	for _, loc := range tt.Untracked() {
-		if isTarget(loc) {
-			t.Errorf("Untracked=%s", loc)
-		}
-	}
-	for _, loc := range tt.StaticEffects() {
-		if isTarget(loc) {
-			t.Errorf("StaticEffects=%s", loc)
-		}
-	}
+	assertReactiveClean(t, tt, "git_pane.go", "git_pane_changes.go", "git_pane_history.go", "git_pane_diff.go", "git_branch_popover.go")
 }
 
 type gitHeaderStopClient struct {

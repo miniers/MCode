@@ -913,11 +913,7 @@ func TestPRReviewCardBusyFollowsSignal(t *testing.T) {
 		return ok1 && ok2 && !n1.Disabled && !n2.Disabled
 	})
 
-	for _, u := range tt.Untracked() {
-		if strings.Contains(u, "pr_review_card") {
-			t.Fatalf("PR 评审卡片存在未追踪读取：%s", u)
-		}
-	}
+	assertReactiveClean(t, tt, "pr_review_card")
 	if owned := tt.OwnedWrites(); len(owned) != 0 {
 		t.Fatalf("存在主线程外写信号：%v", owned)
 	}

@@ -1,8 +1,6 @@
 package mcodeui
 
 import (
-	"path"
-	"strings"
 	"testing"
 	"time"
 
@@ -152,12 +150,7 @@ func TestComposerBackgroundCatalogAndQuotaUpdateSignals(t *testing.T) {
 func assertComposerSignalDiagnostics(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	// 整窗同时挂载其他模块，未追踪读取只检查本次迁移的视图。
-	for _, loc := range tt.Untracked() {
-		file := path.Base(loc)
-		if strings.HasPrefix(file, "composer") || strings.HasPrefix(file, "model_picker") {
-			t.Errorf("Untracked=%s", loc)
-		}
-	}
+	assertReactiveClean(t, tt, "composer", "model_picker")
 	if got := tt.OwnedWrites(); len(got) != 0 {
 		t.Fatalf("OwnedWrites=%v", got)
 	}

@@ -1062,14 +1062,5 @@ func TestContextPanelNotRebuiltByUnrelatedInvalidate(t *testing.T) {
 	if renderCount != countBefore {
 		t.Fatalf("无关 invalidate 不应重建上下文面板节点：before=%d after=%d", countBefore, renderCount)
 	}
-	for _, u := range tt.Untracked() {
-		if strings.Contains(u, "context_panel") {
-			t.Fatalf("上下文面板存在未追踪读取：%s", u)
-		}
-	}
-	for _, w := range tt.OwnedWrites() {
-		if strings.Contains(w, "context_panel") {
-			t.Fatalf("上下文面板存在主线程外写信号：%s", w)
-		}
-	}
+	assertReactiveClean(t, tt, "context_panel")
 }

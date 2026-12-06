@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -476,29 +475,7 @@ func TestReviewCommentPopoverAndReadButton(t *testing.T) {
 
 func assertReviewReactivityClean(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	isTarget := func(loc string) bool {
-		file, _, _ := strings.Cut(loc, ":")
-		switch path.Base(file) {
-		case "diff_panel.go", "diff_rows.go", "review_comments.go", "review_diff_view.go", "review_scope.go", "git_pr_ui.go":
-			return true
-		}
-		return false
-	}
-	for _, loc := range tt.OwnedWrites() {
-		if isTarget(loc) {
-			t.Errorf("OwnedWrites=%s", loc)
-		}
-	}
-	for _, loc := range tt.Untracked() {
-		if isTarget(loc) {
-			t.Errorf("Untracked=%s", loc)
-		}
-	}
-	for _, loc := range tt.StaticEffects() {
-		if isTarget(loc) {
-			t.Errorf("StaticEffects=%s", loc)
-		}
-	}
+	assertReactiveClean(t, tt, "diff_panel.go", "diff_rows.go", "review_comments.go", "review_diff_view.go", "review_scope.go", "git_pr_ui.go")
 }
 
 func TestReviewReadButtonSettles(t *testing.T) {
