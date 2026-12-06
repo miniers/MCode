@@ -95,9 +95,29 @@ func (h *chatListHandle) SetFollowEnd(on bool) {
 		return
 	}
 	h.followEnd = on
+	if !on {
+		h.pendingScrollToEnd = false
+	}
 	if on && h.list != nil && h.list.Valid() {
 		h.list.FollowEnd()
 	}
+}
+
+func (h *chatListHandle) scheduleScrollToEnd() {
+	if h == nil {
+		return
+	}
+	h.followEnd = true
+	h.hasPendingRow = false
+	h.pendingScrollToEnd = true
+}
+
+func (h *chatListHandle) consumePendingScrollToEnd() bool {
+	if h == nil || !h.pendingScrollToEnd {
+		return false
+	}
+	h.pendingScrollToEnd = false
+	return true
 }
 
 func (h *chatListHandle) FollowEnd() bool {
@@ -196,11 +216,19 @@ type chatRenderSnap struct {
 	showBoard           bool
 }
 
+type chatScrollAction uint8
+
+const (
+	chatScrollNone chatScrollAction = iota
+	chatScrollToEnd
+	chatScrollHoldAnchor
+)
+
 // syncChatAnchorAndScroll 更新宽度、流式 reveal 帧计数，并同步发送锚定与滚动请求。
-// 不触碰 chatWatchKey 依赖的任何信号，也不触发异步加载。
-func syncChatAnchorAndScroll(s *chatState) {
+// 不触碰 chatWatchKey 依赖的任何信号，也不触发异步加载；列表滚动动作由调用方在行数据更新后执行。
+func syncChatAnchorAndScroll(s *chatState) chatScrollAction {
 	if s == nil {
-		return
+		return chatScrollNone
 	}
 	updateChatPaneWidth(s)
 	// 发送后置顶消息的开关：isPinSentMessageEnabled 会锁设置状态的锁，必须在 s.mu 之前取。
@@ -221,10 +249,34 @@ func syncChatAnchorAndScroll(s *chatState) {
 	}
 	s.mu.Unlock()
 
-	if needScrollToEnd && !holdAnchor {
+	if holdAnchor {
+		return chatScrollHoldAnchor
+	}
+	if needScrollToEnd {
+		return chatScrollToEnd
+	}
+	return chatScrollNone
+}
+
+// applyChatScroll 在新行 ID 已写入信号之后同步跟随状态，并把 ScrollToEnd 推迟到下一帧布局前
+// （mygo 的 List.Bind 在 flush 后才更新 v.n），避免按旧会话行数设定目标。
+func applyChatScroll(s *chatState, action chatScrollAction, scrollToEndLoop *ui.FrameLoop) {
+	if s == nil {
+		return
+	}
+	switch action {
+	case chatScrollToEnd:
 		s.chatList.SetFollowEnd(true)
-		s.chatList.ScrollToEnd()
-	} else if holdAnchor {
+		s.chatList.scheduleScrollToEnd()
+		if scrollToEndLoop != nil {
+			scrollToEndLoop.Start()
+		} else {
+			s.chatList.ScrollToEnd()
+		}
+	case chatScrollHoldAnchor:
+		if scrollToEndLoop != nil {
+			scrollToEndLoop.Stop()
+		}
 		s.chatList.SetFollowEnd(false)
 	}
 }
@@ -237,16 +289,17 @@ func syncChatSelectionSideEffects(s *chatState, selectedID string) {
 	s.loadForwardedContext(selectedID)
 }
 
-func syncChatRenderSideEffects(s *chatState) {
+func syncChatRenderSideEffects(s *chatState) chatScrollAction {
 	if s == nil {
-		return
+		return chatScrollNone
 	}
 	s.mu.Lock()
 	selectedID := s.selectedThreadID
 	s.mu.Unlock()
 	syncChatSelectionSideEffects(s, selectedID)
-	syncChatAnchorAndScroll(s)
+	action := syncChatAnchorAndScroll(s)
 	ensureChatMarkdown(s)
+	return action
 }
 
 func buildChatRenderSnap(s *chatState) chatRenderSnap {
@@ -404,9 +457,9 @@ func buildChatRenderSnap(s *chatState) chatRenderSnap {
 	}
 }
 
-func computeChatRenderSnap(s *chatState) chatRenderSnap {
-	syncChatRenderSideEffects(s)
-	return buildChatRenderSnap(s)
+func computeChatRenderSnap(s *chatState) (chatRenderSnap, chatScrollAction) {
+	action := syncChatRenderSideEffects(s)
+	return buildChatRenderSnap(s), action
 }
 
 // renderChat 渲染右侧主会话区。
@@ -615,7 +668,7 @@ func currentChatTimelineItems(s *chatState, fallback []timelineItem) []timelineI
 
 func renderChatActive(s *chatState) {
 	c := ui.Current()
-	initSnap := computeChatRenderSnap(s)
+	initSnap, initScrollAction := computeChatRenderSnap(s)
 	latestSnap := initSnap
 	timelineViewSig := ui.NewSignalFunc(chatTimelineViewFromSnap(initSnap), chatTimelineViewEqual)
 	isDockedSig := ui.NewSignal(initSnap.dockDec.Docked)
@@ -624,6 +677,14 @@ func renderChatActive(s *chatState) {
 	rowIDsSig := ui.NewSignalFunc(initSnap.rowIDs, slices.Equal[[]string])
 	rowSigs := make(map[string]*ui.Signal[timelineRowData])
 	rowEls := make(map[string]ui.Element)
+	scrollToEndLoop := ui.OnFrame(func(ui.Frame) bool {
+		if s != nil && s.chatList.consumePendingScrollToEnd() {
+			s.chatList.ScrollToEnd()
+		}
+		return false
+	})
+	scrollToEndLoop.Stop()
+	applyChatScroll(s, initScrollAction, scrollToEndLoop)
 
 	var (
 		selSig              *ui.Signal[string]
@@ -712,7 +773,7 @@ func renderChatActive(s *chatState) {
 		if chatWatchApplyHook != nil {
 			chatWatchApplyHook()
 		}
-		syncChatAnchorAndScroll(s)
+		scrollAction := syncChatAnchorAndScroll(s)
 		snap := buildChatRenderSnap(s)
 		latestSnap = snap
 		isDockedSig.Set(snap.dockDec.Docked)
@@ -725,6 +786,7 @@ func renderChatActive(s *chatState) {
 		}
 		rowIDsSig.Set(snap.rowIDs)
 		timelineViewSig.Set(chatTimelineViewFromSnap(snap))
+		applyChatScroll(s, scrollAction, scrollToEndLoop)
 	})
 
 	// 回合跳转快捷键：跳到上一个或下一个用户消息所在的 item。
