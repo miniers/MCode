@@ -22,6 +22,7 @@ func messageContextMenu(s *chatState, m Message) func(*ui.Menu) {
 func messageContextMenuWithSelection(s *chatState, m Message, sel func() []ui.SelectedText) func(*ui.Menu) {
 	c := ui.Current()
 	return func(menu *ui.Menu) {
+		m.Text = currentMessageText(s, m)
 		selected := ""
 		if sel != nil {
 			selected = selectedQuoteText(sel())

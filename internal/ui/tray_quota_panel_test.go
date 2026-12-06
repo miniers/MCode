@@ -2051,3 +2051,113 @@ func TestTrayQuotaPanelFlyoutDismissesOnOutsideClick(t *testing.T) {
 		t.Fatalf("opts.CornerRadius = %d, want > 0", gotOpts.CornerRadius)
 	}
 }
+
+func TestTrayQuotaPollUnchangedSkipsPublish(t *testing.T) {
+	oldRunOnMain := trayPanelRunOnMain
+	trayPanelRunOnMain = func(fn func()) { fn() }
+	t.Cleanup(func() { trayPanelRunOnMain = oldRunOnMain })
+
+	var mu sync.Mutex
+	var fetchCalls int
+	groups := []TrayQuotaGroup{
+		{
+			Provider: "codex",
+			Title:    "Codex",
+			Windows: []ProviderQuotaWindow{
+				{Account: "user@example.com", Label: "5h", Period: "5h", UsedPercent: 20},
+			},
+		},
+	}
+
+	panel := NewTrayQuotaPanel(TrayQuotaPanelOptions{
+		Fetch: func(context.Context) []TrayQuotaGroup {
+			mu.Lock()
+			defer mu.Unlock()
+			fetchCalls++
+			return cloneTrayQuotaGroups(groups)
+		},
+	})
+	t.Cleanup(panel.Stop)
+
+	waitPoll := func(wantCalls int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			mu.Lock()
+			calls := fetchCalls
+			mu.Unlock()
+			panel.mu.Lock()
+			loading := panel.loading
+			panel.mu.Unlock()
+			if calls >= wantCalls && !loading {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("等待第 %d 次轮询完成超时", wantCalls)
+	}
+
+	panel.Refresh(true)
+	waitPoll(1)
+	if got := panel.dataSignal.Peek(); got != 1 {
+		t.Fatalf("首次轮询后 dataSignal = %d, want 1", got)
+	}
+
+	// 第二次轮询返回相同数据，dataSignal 不应递增。
+	panel.Refresh(true)
+	waitPoll(2)
+	if got := panel.dataSignal.Peek(); got != 1 {
+		t.Fatalf("相同数据轮询后 dataSignal = %d, want 1", got)
+	}
+
+	// 第三次轮询返回不同数据时应递增。
+	mu.Lock()
+	groups = []TrayQuotaGroup{
+		{
+			Provider: "codex",
+			Title:    "Codex",
+			Windows: []ProviderQuotaWindow{
+				{Account: "user@example.com", Label: "5h", Period: "5h", UsedPercent: 65},
+			},
+		},
+	}
+	mu.Unlock()
+	panel.Refresh(true)
+	waitPoll(3)
+	if got := panel.dataSignal.Peek(); got != 2 {
+		t.Fatalf("不同数据轮询后 dataSignal = %d, want 2", got)
+	}
+
+	// 正常变为错误状态应递增；错误状态不变时不递增；恢复正常再递增。
+	mu.Lock()
+	groups = nil
+	mu.Unlock()
+	panel.Refresh(true)
+	waitPoll(4)
+	if got := panel.dataSignal.Peek(); got != 3 {
+		t.Fatalf("正常变为错误状态后 dataSignal = %d, want 3", got)
+	}
+
+	panel.Refresh(true)
+	waitPoll(5)
+	if got := panel.dataSignal.Peek(); got != 3 {
+		t.Fatalf("错误状态未变时 dataSignal = %d, want 3", got)
+	}
+
+	mu.Lock()
+	groups = []TrayQuotaGroup{
+		{
+			Provider: "codex",
+			Title:    "Codex",
+			Windows: []ProviderQuotaWindow{
+				{Account: "user@example.com", Label: "5h", Period: "5h", UsedPercent: 65},
+			},
+		},
+	}
+	mu.Unlock()
+	panel.Refresh(true)
+	waitPoll(6)
+	if got := panel.dataSignal.Peek(); got != 4 {
+		t.Fatalf("错误恢复正常后 dataSignal = %d, want 4", got)
+	}
+}

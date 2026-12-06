@@ -67,8 +67,11 @@ type TrayQuotaPanel struct {
 	// lastErr 是上一次刷新没拿到数据时的提示；groups 仍保留上次的数据。
 	lastErr string
 
-	panel      trayFlyoutWindow
-	dataSignal *ui.Signal[uint64]
+	panel           trayFlyoutWindow
+	dataSignal      *ui.Signal[uint64]
+	loadingSignal   *ui.Signal[bool]
+	publishedGroups []TrayQuotaGroup
+	publishedErr    string
 
 	ticker           *time.Ticker
 	stopCh           chan struct{}
@@ -80,9 +83,10 @@ type TrayQuotaPanel struct {
 // NewTrayQuotaPanel 创建托盘额度面板实例。
 func NewTrayQuotaPanel(opts TrayQuotaPanelOptions) *TrayQuotaPanel {
 	p := &TrayQuotaPanel{
-		opts:       opts,
-		stopCh:     make(chan struct{}),
-		dataSignal: ui.NewSignal(uint64(0)),
+		opts:          opts,
+		stopCh:        make(chan struct{}),
+		dataSignal:    ui.NewSignal(uint64(0)),
+		loadingSignal: ui.NewSignal(false),
 	}
 	if opts.Subscribe != nil {
 		p.stopQuotaWatch = opts.Subscribe(p.queueQuotaReload)
@@ -230,16 +234,52 @@ func (p *TrayQuotaPanel) invalidatePanel() {
 	trayPanelRunOnMain(p.publishPanel)
 }
 
+func trayQuotaGroupEqual(a, b TrayQuotaGroup) bool {
+	return a.Provider == b.Provider &&
+		a.Title == b.Title &&
+		a.Err == b.Err &&
+		providerQuotaWindowsEqual(a.Windows, b.Windows)
+}
+
+func trayQuotaGroupsEqual(a, b []TrayQuotaGroup) bool {
+	return slices.EqualFunc(a, b, trayQuotaGroupEqual)
+}
+
+func cloneTrayQuotaGroups(groups []TrayQuotaGroup) []TrayQuotaGroup {
+	if groups == nil {
+		return nil
+	}
+	out := make([]TrayQuotaGroup, len(groups))
+	for i, g := range groups {
+		g.Windows = slices.Clone(g.Windows)
+		out[i] = g
+	}
+	return out
+}
+
 // publishPanel runs on the main thread after quota state has been updated.
 func (p *TrayQuotaPanel) publishPanel() {
 	if p.isStopped() {
 		return
 	}
-	p.dataSignal.Set(p.dataSignal.Peek() + 1)
 	p.mu.Lock()
+	dataChanged := p.lastErr != p.publishedErr || !trayQuotaGroupsEqual(p.groups, p.publishedGroups)
+	if dataChanged {
+		p.publishedGroups = cloneTrayQuotaGroups(p.groups)
+		p.publishedErr = p.lastErr
+	}
+	loading := p.loading
 	panel := p.panel
 	p.mu.Unlock()
-	if panel != nil && !panel.IsDestroyed() {
+
+	loadingChanged := p.loadingSignal != nil && p.loadingSignal.Peek() != loading
+	if loadingChanged {
+		p.loadingSignal.Set(loading)
+	}
+	if dataChanged {
+		p.dataSignal.Set(p.dataSignal.Peek() + 1)
+	}
+	if (dataChanged || loadingChanged) && panel != nil && !panel.IsDestroyed() {
 		panel.Invalidate()
 	}
 }
@@ -971,28 +1011,37 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(textColor))
 					}
 
-					refreshLabel := locale.T("miscQuotaRefresh")
-					if m.Loading {
-						ui.ButtonBase().Key("tray-quota-refresh-btn").
-							Style(s.Width(Space7), s.Height(Space7), s.Radius(RadiusSM), s.Align(s.Center), s.Justify(s.Center)).
-							Disabled(true).
-							Label(refreshLabel).
-							Tooltip(locale.T("miscQuotaRefreshing")).
-							Children(func() {
-								renderTrayQuotaRefreshSpin()
+					renderRefreshBtn := func(isLoading bool) {
+						refreshLabel := locale.T("miscQuotaRefresh")
+						if isLoading {
+							ui.ButtonBase().Key("tray-quota-refresh-btn").
+								Style(s.Width(Space7), s.Height(Space7), s.Radius(RadiusSM), s.Align(s.Center), s.Justify(s.Center)).
+								Disabled(true).
+								Label(refreshLabel).
+								Tooltip(locale.T("miscQuotaRefreshing")).
+								Children(func() {
+									renderTrayQuotaRefreshSpin()
+								})
+						} else {
+							IconButton(IconButtonProps{
+								Key:     "tray-quota-refresh-btn",
+								Icon:    IconRefreshCw(),
+								Label:   refreshLabel,
+								Tooltip: locale.T("miscQuotaRefreshTooltip"),
+								Size:    Space7,
+								Variant: ButtonGhost,
+								OnClick: func() {
+									p.Refresh(true)
+								},
 							})
-					} else {
-						IconButton(IconButtonProps{
-							Key:     "tray-quota-refresh-btn",
-							Icon:    IconRefreshCw(),
-							Label:   refreshLabel,
-							Tooltip: locale.T("miscQuotaRefreshTooltip"),
-							Size:    Space7,
-							Variant: ButtonGhost,
-							OnClick: func() {
-								p.Refresh(true)
-							},
+						}
+					}
+					if p.loadingSignal != nil {
+						ui.Dynamic(func() {
+							renderRefreshBtn(p.loadingSignal.Get())
 						})
+					} else {
+						renderRefreshBtn(m.Loading)
 					}
 				})
 

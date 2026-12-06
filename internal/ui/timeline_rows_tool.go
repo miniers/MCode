@@ -273,7 +273,7 @@ func renderSingleToolItem(s *chatState, m Message) ui.Element {
 	}
 	openFn := func() bool {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 		}
 		return s.toolMessageExpanded(m)
 	}
@@ -675,9 +675,6 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 			cancelDurationTick = nil
 		}
 		_ = durationTick.Get()
-		if s != nil {
-			_ = s.timelineSignal().Get()
-		}
 		if c == nil || (!isToolRunning(m) && !isToolBackground(m)) {
 			return
 		}
@@ -719,7 +716,7 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 
 	openFn := func() bool {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 		}
 		return s.toolMessageExpanded(m)
 	}
@@ -913,7 +910,7 @@ func renderToolDetail(s *chatState, m Message) {
 							})
 						ui.Dynamic(func() {
 							if s != nil {
-								_ = s.timelineSignal().Get()
+								_ = s.timelineToolDiffSignal().Get()
 							}
 							renderInlineToolDiff(s, m)
 						})
@@ -926,7 +923,7 @@ func renderToolDetail(s *chatState, m Message) {
 						foldKey := "tool-output-fold-" + m.ID
 						foldedFn := func() bool {
 							if s != nil {
-								_ = s.timelineSignal().Get()
+								_ = s.timelineExpandedRevSignal().Get()
 							}
 							s.mu.Lock()
 							expanded := s.expandedTool[foldKey]

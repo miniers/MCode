@@ -83,12 +83,21 @@ func isToolBlockedByHook(m Message) bool {
 	if strings.EqualFold(strings.TrimSpace(m.ToolStatus), "blocked") {
 		return true
 	}
+	// 先做廉价子串预判再无分配逐行扫描，避免流式重算时对每条消息 Split 整段正文。
+	if !strings.Contains(m.Text, "PreToolUse:") {
+		return false
+	}
 	// 老数据兜底：正文里单独成行的 PreToolUse hook 错误。
-	for _, line := range strings.Split(m.Text, "\n") {
+	for rest := m.Text; rest != ""; {
+		line, after, found := strings.Cut(rest, "\n")
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "PreToolUse:") && strings.Contains(line, " hook error:") {
 			return true
 		}
+		if !found {
+			break
+		}
+		rest = after
 	}
 	return false
 }
@@ -368,10 +377,27 @@ func todoItemsUncached(m Message) ([]todoItem, bool) {
 	return parseTodoItems(m.Text)
 }
 
+// mayHaveTodoItems 快速预判一条消息是否可能是待办清单工具调用。
+// 不加锁、不查缓存、不扫描大段正文，用于让指纹计算跳过非待办消息。
+func mayHaveTodoItems(m Message) bool {
+	if !isTodoToolMessage(m) {
+		return false
+	}
+	switch toolNameKey(toolMessageName(m)) {
+	case "todowrite", "updateplan", "":
+		return true
+	default:
+		return false
+	}
+}
+
 // todoItemsFromMessage 解析一条消息的待办清单，结果按消息 ID 缓存：
 // 时间线每帧都会对每条工具消息解析一次 JSON，而结果只取决于 ToolInput 与 Text。
 // 返回的切片只读，调用方不得修改；m.ID 为空时不走缓存。
 func todoItemsFromMessage(m Message) ([]todoItem, bool) {
+	if !isTodoToolMessage(m) {
+		return nil, false
+	}
 	if m.ID == "" {
 		return todoItemsUncached(m)
 	}

@@ -2262,10 +2262,7 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 				ui.OnCleanup(func() {
 					delete(rowSigs, id)
 				})
-				ui.Dynamic(func() {
-					d := rowSig.Get()
-					renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
-				})
+				mountTimelineRow(s, rowSig)
 			})
 			listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
 				s.chatHoldPlace.Store(false)

@@ -162,7 +162,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 			return true
 		}
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 		}
 		explicitOpen, hasExplicit := false, false
 		if s != nil {
@@ -351,7 +351,7 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
 	expandedFn := func() bool {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 		}
 		return s.todoCardExpanded(m, running)
 	}
@@ -536,7 +536,7 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 								if s == nil {
 									return false
 								}
-								_ = s.timelineSignal().Get()
+								_ = s.timelineExpandedRevSignal().Get()
 								if !s.toolMessageExpanded(tm) {
 									return false
 								}
@@ -603,7 +603,7 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 		if s == nil {
 			return false
 		}
-		_ = s.timelineSignal().Get()
+		_ = s.timelineReasoningExpandedSignal().Get()
 		s.mu.Lock()
 		v := s.expandedReasoning["beat-full:"+m.ID]
 		s.mu.Unlock()

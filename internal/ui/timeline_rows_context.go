@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/locale"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -16,6 +17,156 @@ const (
 	timelineContextChevronSize  float32 = 10
 	timelineContextMetaIconSize float32 = 11
 )
+
+// timelineRowRenderHook 在时间线单行实际构建时供测试统计重建次数，正式运行始终为 nil。
+var timelineRowRenderHook func(item timelineItem)
+
+type streamRowSourceKey struct {
+	state *chatState
+	msgID string
+}
+
+type streamRowSource struct {
+	text *ui.Memo[string]
+	done *ui.Memo[bool]
+}
+
+var (
+	streamRowSourceMu sync.Mutex
+	streamRowSources  = make(map[streamRowSourceKey]*streamRowSource)
+)
+
+func registerStreamRowSource(s *chatState, msgID string, src *streamRowSource) {
+	if s == nil || msgID == "" || src == nil {
+		return
+	}
+	streamRowSourceMu.Lock()
+	streamRowSources[streamRowSourceKey{state: s, msgID: msgID}] = src
+	streamRowSourceMu.Unlock()
+}
+
+func unregisterStreamRowSource(s *chatState, msgID string, src *streamRowSource) {
+	if s == nil || msgID == "" || src == nil {
+		return
+	}
+	key := streamRowSourceKey{state: s, msgID: msgID}
+	streamRowSourceMu.Lock()
+	if streamRowSources[key] == src {
+		delete(streamRowSources, key)
+	}
+	streamRowSourceMu.Unlock()
+}
+
+func lookupStreamRowSource(s *chatState, msgID string) *streamRowSource {
+	if s == nil || msgID == "" {
+		return nil
+	}
+	streamRowSourceMu.Lock()
+	src := streamRowSources[streamRowSourceKey{state: s, msgID: msgID}]
+	streamRowSourceMu.Unlock()
+	return src
+}
+
+// currentMessageText 返回当前最新消息正文：流式行已登记响应式来源时优先读取其最新正文。
+func currentMessageText(s *chatState, m Message) string {
+	if src := lookupStreamRowSource(s, m.ID); src != nil {
+		return src.text.Peek()
+	}
+	return m.Text
+}
+
+type timelineRowRenderKey struct {
+	structRev       uint64
+	statsInComposer bool
+}
+
+func timelineRowHasReactiveText(s *chatState, d timelineRowData) bool {
+	if s == nil || d.item.msg.ID == "" {
+		return false
+	}
+	switch d.item.kind {
+	case timelineItemToolBeat:
+		return isReasoningMessage(d.item.msg) && d.liveID != "" && d.liveID == d.item.msg.ID
+	case timelineItemSingle:
+		m := d.item.msg
+		if isReasoningMessage(m) {
+			return d.liveID != "" && d.liveID == m.ID
+		}
+		if m.Role == "assistant" && !m.IsFinal &&
+			m.Kind != stewardReplyKind &&
+			m.Kind != stewardDecisionKind &&
+			m.Kind != stewardDecisionAnswerKind &&
+			m.Kind != stewardResultKind &&
+			m.Kind != splitSessionKind &&
+			m.Kind != contextCompactedKind {
+			if bees := getSwarmBeesForChat(s); len(bees) > 0 && len(s.swarmMentionMatches(s.stripSwarmFenceCached(m))) > 0 {
+				return false
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
+	if timelineRowHasReactiveText(s, a) && timelineRowHasReactiveText(s, b) {
+		a.item.msg.Text = ""
+		b.item.msg.Text = ""
+	}
+	return timelineRowDataEqual(a, b)
+}
+
+func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
+	initial := rowSig.Peek()
+	msgID := initial.item.msg.ID
+	if s != nil && msgID != "" && (initial.item.msg.Role == "assistant" || isReasoningMessage(initial.item.msg)) {
+		src := &streamRowSource{
+			text: ui.NewMemo(func() string {
+				d := rowSig.Get()
+				if d.item.msg.ID != msgID {
+					return ""
+				}
+				if d.item.msg.Role == "assistant" && !isReasoningMessage(d.item.msg) {
+					return s.stripSwarmFenceCached(d.item.msg)
+				}
+				return d.item.msg.Text
+			}),
+			done: ui.NewMemo(func() bool {
+				d := rowSig.Get()
+				return d.item.msg.IsFinal || d.liveID == "" || d.liveID != msgID
+			}),
+		}
+		registerStreamRowSource(s, msgID, src)
+		ui.OnCleanup(func() {
+			unregisterStreamRowSource(s, msgID, src)
+		})
+	}
+
+	var hasPrev bool
+	var prev timelineRowData
+	var structRev uint64
+	ui.DynamicOn(func() timelineRowRenderKey {
+		d := rowSig.Get()
+		if !hasPrev || !timelineRowStructureEqual(s, prev, d) {
+			hasPrev = true
+			prev = d
+			structRev++
+		}
+		key := timelineRowRenderKey{structRev: structRev}
+		if d.item.kind == timelineItemSessionUsage && s != nil {
+			_ = s.composerAuxSignal().Get()
+			_ = s.composerInputSignal().Get()
+			key.statsInComposer = sessionStatsRowInComposer(s, d.item.threadID)
+		}
+		return key
+	}, func(timelineRowRenderKey) {
+		d := rowSig.Peek()
+		if timelineRowRenderHook != nil {
+			timelineRowRenderHook(d.item)
+		}
+		renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
+	})
+}
 
 // renderTimelineItem 渲染时间线中的一个元素（单条消息或连续工具合并组）。
 // 每行占满列表宽度并居中；内容列最宽由外观设置的内容宽度决定（标准 768），左右 padding 20 放在列上，不放在列表上，使滚动条留在列表右边缘。
@@ -58,12 +209,8 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 		}
 	}
 	// 底部统计行在有改动时让位给输入框上方的改动行，整行不渲染，避免底部多出一行空白。
-	if item.kind == timelineItemSessionUsage {
-		_ = s.composerAuxSignal().Get()
-		_ = s.composerInputSignal().Get()
-		if sessionStatsRowInComposer(s, item.threadID) {
-			return ui.Element{}
-		}
+	if item.kind == timelineItemSessionUsage && sessionStatsRowInComposer(s, item.threadID) {
+		return ui.Element{}
 	}
 	colPadX := timelineColumnPadX(s)
 	// 回合完成块放进列表行渲染时不带时间戳；只有在没有后端耗时记在一轮用量上时，才从现有字段推导：
@@ -153,11 +300,8 @@ func flashTimelineRowStyle(s *chatState, item timelineItem, base style.Attr) fun
 	}
 	readSnap := func() flashSnap {
 		if s != nil {
-			_ = s.timelineSignal().Get()
-			s.mu.Lock()
-			flashID, flashSeq := s.flashMessageID, s.flashSeq
-			s.mu.Unlock()
-			return flashSnap{hit: flashID != "" && timelineItemContainsMessageID(item, flashID), seq: flashSeq}
+			flash := s.timelineFlashSignal().Get()
+			return flashSnap{hit: flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID), seq: flash.seq}
 		}
 		return flashSnap{}
 	}
@@ -208,14 +352,14 @@ func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Elemen
 	}
 	anim := ui.NewAnimated(0, ui.Animation{})
 	ui.Watch(func() flashSnap {
-		_ = s.timelineSignal().Get()
 		reduced := reduceMotion()
-		s.mu.Lock()
-		flashID, flashSeq := s.flashMessageID, s.flashSeq
-		s.mu.Unlock()
+		if s == nil {
+			return flashSnap{reduced: reduced}
+		}
+		flash := s.timelineFlashSignal().Get()
 		return flashSnap{
-			hit:     flashID != "" && timelineItemContainsMessageID(item, flashID),
-			seq:     flashSeq,
+			hit:     flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID),
+			seq:     flash.seq,
 			reduced: reduced,
 		}
 	}, func(snap, prev flashSnap) {
@@ -337,7 +481,7 @@ func renderForwardedContextRow(s *chatState, item timelineItem) {
 		ui.Column().Key(item.id+"-history").Style(style.Width(style.Fill), style.Opacity(0.7), style.Gap(turnGap)).Selectable().Children(func() {
 			expandedFn := func() bool {
 				if s != nil {
-					_ = s.timelineSignal().Get()
+					_ = s.timelineExpandedRevSignal().Get()
 				}
 				return s.forwardedContextExpanded(item.threadID, false)
 			}
@@ -496,7 +640,7 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 			return false
 		}
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 		}
 		s.mu.Lock()
 		v := s.collapsedPlans[id]
@@ -520,6 +664,7 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 					s.collapsedPlans = make(map[string]bool)
 				}
 				s.collapsedPlans[id] = !s.collapsedPlans[id]
+				s.expandedRev++
 				s.mu.Unlock()
 				s.holdChatPlace()
 				s.publishTimeline()
@@ -857,6 +1002,9 @@ func (s *chatState) toggleForwardedContext(threadID string, defaultExpanded bool
 	}
 	st.expanded[threadID] = !cur
 	st.mu.Unlock()
+	s.mu.Lock()
+	s.expandedRev++
+	s.mu.Unlock()
 	s.publishTimeline()
 	s.invalidate()
 }

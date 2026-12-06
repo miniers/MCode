@@ -491,7 +491,7 @@ func stopBackgroundTask(s *chatState, threadID, messageID string) {
 // renderBackgroundTaskRow 渲染可展开的任务或命令，只有任务可以停止。
 func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canStop bool) {
 	ui.Show(func() bool {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineBackgroundTasksSignal().Get()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		_, stopped := s.composerView.backgroundTaskStopped[m.ID]
@@ -510,7 +510,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 	c := ui.Current()
 	rowKey := key + "/task-" + m.ID
 	expanded := func() bool {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineBackgroundTasksSignal().Get()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.composerView.backgroundTaskExpanded == m.ID
@@ -588,7 +588,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 					Size:    ControlSM,
 					Disabled: func() bool {
 						if s != nil {
-							_ = s.timelineSignal().Get()
+							_ = s.timelineBackgroundTasksSignal().Get()
 						}
 						s.mu.Lock()
 						v := s.composerView.backgroundTaskStopping[m.ID]
@@ -614,7 +614,6 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 				}
 				renderCommandGauge(rowKey+"/gauge", func() commandActivityState {
 					_ = tick.Get()
-					_ = s.timelineSignal().Get()
 					return commandActivitySnapshot(s, m.ID)
 				}, false)
 				renderBackgroundTaskLog(s, m.ID, rowKey)
@@ -625,7 +624,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 
 func renderBackgroundTaskLog(s *chatState, id, key string) {
 	log := ui.NewMemo(func() string {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineBackgroundTasksSignal().Get()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		v := &s.composerView

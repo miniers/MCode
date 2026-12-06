@@ -846,7 +846,8 @@ func renderTimelineReview(s *chatState, m Message) {
 	ui.Column().Key("timeline-review-"+m.ID).Style(style.Width(style.Fill), motionCollapse()).Children(func() {
 		ui.Dynamic(func() {
 			if s != nil {
-				_ = s.timelineSignal().Get()
+				_ = s.timelineToolDiffSignal().Get()
+				_ = s.selectionSignal().Get()
 			}
 			s.mu.Lock()
 			tid := s.selectedThreadID

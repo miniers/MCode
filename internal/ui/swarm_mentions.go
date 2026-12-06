@@ -910,16 +910,49 @@ func observeMarkdownReveal(s *chatState, msgID string, track bool, md *markdown.
 	return md.Revealed().Peek()
 }
 
+// watchStreamRevealSource 在流式行保持挂载期间监听响应式正文变化，
+// 补上原本由行重建触发的 takeStreamReveal 基线推进；首次挂载那次 Watch 回调必须跳过，避免同帧重复调用。
+func watchStreamRevealSource(s *chatState, m Message, src *streamRowSource) {
+	if s == nil || src == nil || m.ID == "" {
+		return
+	}
+	initial := true
+	ui.Watch(src.text.Get, func(text, _ string) {
+		if initial {
+			initial = false
+			return
+		}
+		if src.done.Peek() {
+			return
+		}
+		updated := m
+		updated.Text = text
+		s.takeStreamReveal(updated)
+	})
+}
+
 // renderLiveMarkdown 渲染正在流式输出的正文：需要逐字揭示时走 markdown.Stream，
 // 否则（打开会话时已有的正文、视图重建后已显示过的正文）整段显示，不重播打字机动画。
 // takeStreamReveal 会推进基线，每帧每条消息只调用一次。
 func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
+	src := lookupStreamRowSource(s, m.ID)
+	var md *markdown.ViewElement
 	if s.takeStreamReveal(m) {
-		md := markdown.Stream(m.Text, m.IsFinal, o)
-		// 仅返回构建当下是否已揭示的快照，调用方不据此订阅后续变化。
-		return md.Revealed().Peek()
+		if src != nil {
+			md = markdown.Stream(src.text, src.done, o)
+		} else {
+			md = markdown.Stream(m.Text, m.IsFinal, o)
+		}
+	} else {
+		if src != nil {
+			md = markdown.View(src.text, o)
+		} else {
+			md = markdown.View(m.Text, o)
+		}
 	}
-	md := markdown.View(m.Text, o)
+	if src != nil && !src.done.Peek() {
+		watchStreamRevealSource(s, m, src)
+	}
 	// 仅返回构建当下是否已揭示的快照，调用方不据此订阅后续变化。
 	return md.Revealed().Peek()
 }
@@ -935,25 +968,45 @@ func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
 func renderAssistantMarkdownDefault(s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
 	key := "msg-body-" + m.ID
 	trackReveal := isStreamingNow || (lastLiveID != "" && m.ID == lastLiveID)
+	src := lookupStreamRowSource(s, m.ID)
 	if isStreamingNow {
+		var md *markdown.ViewElement
 		// takeStreamReveal 会推进基线，每帧只调用一次。
 		if s.takeStreamReveal(m) {
-			md := markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
-			md.Key(key)
-			return observeMarkdownReveal(s, m.ID, trackReveal, md)
+			if src != nil {
+				md = markdown.Stream(func() string {
+					return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
+				}, src.done, &s.mdOpts)
+			} else {
+				md = markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
+			}
+		} else {
+			if src != nil {
+				md = markdown.View(func() string {
+					return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
+				}, &s.mdStaticOpts)
+			} else {
+				md = markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
+			}
 		}
-		md := markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
+		if src != nil && !src.done.Peek() {
+			watchStreamRevealSource(s, m, src)
+		}
 		md.Key(key)
 		return observeMarkdownReveal(s, m.ID, trackReveal, md)
 	}
-	switch {
-	case lastLiveID != "" && m.ID == lastLiveID:
-		md := markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), &s.mdOpts)
-		md.Key(key)
-		return observeMarkdownReveal(s, m.ID, trackReveal, md)
-	default:
-		md := markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), &s.mdStaticOpts)
-		md.Key(key)
-		return observeMarkdownReveal(s, m.ID, trackReveal, md)
+	opts := &s.mdStaticOpts
+	if lastLiveID != "" && m.ID == lastLiveID {
+		opts = &s.mdOpts
 	}
+	var md *markdown.ViewElement
+	if src != nil && !m.IsFinal {
+		md = markdown.View(func() string {
+			return findHighlightSource(s, m.ID, linkifyMessageText(s, src.text.Get()))
+		}, opts)
+	} else {
+		md = markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), opts)
+	}
+	md.Key(key)
+	return observeMarkdownReveal(s, m.ID, trackReveal, md)
 }

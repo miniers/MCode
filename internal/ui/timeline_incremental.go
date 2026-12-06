@@ -24,11 +24,13 @@ type messageFingerprint struct {
 // makeMessageFingerprint 为单条消息生成变更指纹。
 func makeMessageFingerprint(m Message) messageFingerprint {
 	var todoInput string
-	if _, ok := todoItemsFromMessage(m); ok {
-		if m.ToolInput != "" {
-			todoInput = m.ToolInput
-		} else {
-			todoInput = m.Text
+	if mayHaveTodoItems(m) {
+		if _, ok := todoItemsFromMessage(m); ok {
+			if m.ToolInput != "" {
+				todoInput = m.ToolInput
+			} else {
+				todoInput = m.Text
+			}
 		}
 	}
 	return messageFingerprint{

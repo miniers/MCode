@@ -481,7 +481,8 @@ func renderTurnFilesCard(s *chatState, m Message) {
 		return
 	}
 	keyMemo := ui.NewMemo(func() turnFilesRenderKey {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineToolDiffSignal().Get()
+		_ = s.selectionSignal().Get()
 		threadID := selectedThreadIDSnapshot(s)
 		files := turnFilesForTurn(s, threadID, m.TurnIndex)
 		if len(files) == 0 {
@@ -552,7 +553,7 @@ func renderTurnFilesCard(s *chatState, m Message) {
 			titleTooltip = locale.T("tlTurnDiffUnavailableTooltip")
 		}
 		expandedMemo := ui.NewMemo(func() bool {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineExpandedRevSignal().Get()
 			return s.turnFilesExpanded(m.ID)
 		})
 

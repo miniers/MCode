@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -2177,6 +2178,48 @@ type composerAttachmentsSnap struct {
 	hasAny          bool
 }
 
+var composerAttachmentsRenderHook func()
+
+func inspectorFileRefEqual(a, b *inspectorFileRef) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func composerAttachmentEqual(a, b composerAttachment) bool {
+	return inspectorFileRefEqual(a.InspectorRef, b.InspectorRef) &&
+		a.LocalID == b.LocalID &&
+		a.Name == b.Name &&
+		a.MimeType == b.MimeType &&
+		a.Size == b.Size &&
+		a.ID == b.ID &&
+		a.ByPath == b.ByPath &&
+		a.Err == b.Err &&
+		a.Progress == b.Progress &&
+		a.Thumb == b.Thumb &&
+		a.ContextKind == b.ContextKind &&
+		a.PreviewText == b.PreviewText &&
+		a.SourcePath == b.SourcePath &&
+		bytes.Equal(a.RetryData, b.RetryData) &&
+		bytes.Equal(a.Data, b.Data)
+}
+
+func composerAttachmentsSnapEqual(a, b composerAttachmentsSnap) bool {
+	return a.notice == b.notice &&
+		a.tokenNotice == b.tokenNotice &&
+		a.showTokenNotice == b.showTokenNotice &&
+		a.previewID == b.previewID &&
+		a.sending == b.sending &&
+		a.currentThreadID == b.currentThreadID &&
+		a.hasAny == b.hasAny &&
+		slices.Equal(a.snippets, b.snippets) &&
+		slices.EqualFunc(a.attachments, b.attachments, composerAttachmentEqual)
+}
+
 // renderAttachments 渲染内嵌在输入卡片顶部的提示细条与附件条；没有附件和提示时不占高度。
 func renderAttachments(s *chatState) {
 	c := ui.Current()
@@ -2234,7 +2277,7 @@ func renderAttachments(s *chatState) {
 			currentThreadID: currentThreadID,
 			hasAny:          notice != "" || showToken || hasItems,
 		}
-	}, func(a, b composerAttachmentsSnap) bool { return false })
+	}, composerAttachmentsSnapEqual)
 
 	ui.Effect(func() {
 		snap := attMemo.Get()
@@ -2257,6 +2300,9 @@ func renderAttachments(s *chatState) {
 				PassThrough(true).
 				Children(func() {
 					ui.Dynamic(func() {
+						if composerAttachmentsRenderHook != nil {
+							composerAttachmentsRenderHook()
+						}
 						snap := attMemo.Get()
 						if !snap.hasAny {
 							return

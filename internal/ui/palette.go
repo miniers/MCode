@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1246,11 +1247,30 @@ func renderCommandPalette(s *chatState) {
 			}
 		})
 
-		currentItems := func() []paletteItem {
+		currentItemsMemo := ui.NewMemoFunc(func() []paletteItem {
 			resultsRev.Get()
 			inspectorSig.Get()
 			return paletteCachedItems(s, p, querySig.Get(), paletteInputState(s, true))
-		}
+		}, nil)
+		currentItems := currentItemsMemo.Get
+		rowSpecsMemo := ui.NewMemoFunc(func() []paletteRowSpec {
+			items := currentItemsMemo.Get()
+			shortcutBindingsSignal.Get()
+			specs := make([]paletteRowSpec, len(items))
+			for i, it := range items {
+				specs[i] = makePaletteRowSpec(it)
+			}
+			return specs
+		}, slices.Equal)
+		selectedIDMemo := ui.NewMemo(func() string {
+			specs := rowSpecsMemo.Get()
+			idx := selSig.Get()
+			if idx >= 0 && idx < len(specs) {
+				return specs[idx].id
+			}
+			return ""
+		})
+		isSelected := ui.NewSelector(selectedIDMemo)
 		ui.WatchFunc(func() int {
 			return len(currentItems())
 		}, func(n, _ int) {
@@ -1327,7 +1347,7 @@ func renderCommandPalette(s *chatState) {
 					})
 
 				// 候选项列表或空状态
-				hasItems := ui.NewMemo(func() bool { return len(currentItems()) != 0 })
+				hasItems := ui.NewMemo(func() bool { return len(rowSpecsMemo.Get()) != 0 })
 				ui.Show(func() bool { return !hasItems.Get() }, func() {
 					ui.Dynamic(func() {
 						resultsRev.Get()
@@ -1351,108 +1371,90 @@ func renderCommandPalette(s *chatState) {
 					ui.ScrollView().Key("palette-scroll").
 						Style(style.MaxHeight(paletteListMaxHeight), style.Width(style.Fill)).
 						Children(func() {
-							ui.Dynamic(func() {
-								filtered := currentItems()
-								shortcutBindingsSignal.Get()
-								ui.Column().Key("palette-items-list").
-									Style(style.Width(style.Fill), style.Gap(Space0)).
-									Children(func() {
-										for i, it := range filtered {
-											idx := i
-											item := it
-
-											row := ui.ButtonBase().Key("palette-item-" + item.id).
-												Label(item.title).
-												Style(style.Dynamic(func() style.Attr {
-													st := style.Of(
-														style.Width(style.Fill),
-														style.Padding(Space3, Space3),
-														style.Radius(RadiusSM),
-														style.Align(style.Center),
-														style.Justify(style.Start),
-														style.Gap(Space3),
-														style.Cursor(style.CursorPointer),
-													)
-													if selSig.Get() == idx {
-														st = style.Of(st, style.Background(ThemeSelected()))
-													} else {
-														st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-													}
-													return st
-												})).
-												OnHover(func(in bool) {
-													if in && selSig.Peek() != idx {
-														p.selected = idx
-														selSig.Set(idx)
-													}
-												}).
-												OnClick(func() {
+							ui.Column().Key("palette-items-list").
+								Style(style.Width(style.Fill), style.Gap(Space0)).
+								Children(func() {
+									ui.For(rowSpecsMemo, func(it paletteRowSpec) string { return it.id }, func(item paletteRowSpec) {
+										row := ui.ButtonBase().Key("palette-item-" + item.id).
+											Label(item.title).
+											Style(style.Dynamic(func() style.Attr {
+												st := style.Of(
+													style.Width(style.Fill),
+													style.Padding(Space3, Space3),
+													style.Radius(RadiusSM),
+													style.Align(style.Center),
+													style.Justify(style.Start),
+													style.Gap(Space3),
+													style.Cursor(style.CursorPointer),
+												)
+												if isSelected.Is(item.id) {
+													st = style.Of(st, style.Background(ThemeSelected()))
+												} else {
+													st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+												}
+												return st
+											})).
+											OnHover(func(in bool) {
+												if !in {
+													return
+												}
+												if idx := paletteSpecIndex(rowSpecsMemo.Peek(), item.id); idx >= 0 && selSig.Peek() != idx {
+													p.scrollSelection = false
 													p.selected = idx
 													selSig.Set(idx)
-													executePaletteSelection(s, paletteCachedVisibleItems(s, p, querySig.Peek()))
+												}
+											}).
+											OnClick(func() {
+												items := paletteCachedVisibleItems(s, p, querySig.Peek())
+												if idx := paletteItemIndex(items, item.id); idx >= 0 {
+													p.selected = idx
+													selSig.Set(idx)
+												}
+												executePaletteSelection(s, items)
+											})
+
+										ui.Effect(func() {
+											if isSelected.Is(item.id) && p.scrollSelection {
+												p.scrollSelection = false
+												row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+											}
+										})
+
+										kindLabel := paletteKindLabel(item.kind)
+										row.Children(func() {
+											ui.Box().Key("palette-kind-tag-"+item.id).
+												Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover())).
+												Children(func() {
+													ui.Text(kindLabel).
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 												})
 
-											ui.Effect(func() {
-												if selSig.Get() == idx && p.scrollSelection {
-													p.scrollSelection = false
-													row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-												}
-											})
+											ui.Text(item.title).
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
-											kindLabel := locale.T("sidePalKindCommand")
-											switch item.kind {
-											case "thread":
-												kindLabel = locale.T("sidePalKindChat")
-											case "decision":
-												kindLabel = locale.T("sidePalKindDecision")
-											case "task":
-												kindLabel = locale.T("sidePalKindTask")
-											case "goal":
-												kindLabel = locale.T("sidePalKindGoal")
-											case "automation":
-												kindLabel = locale.T("sidePalKindAutomation")
-											case "project":
-												kindLabel = locale.T("sidePalKindProject")
-											case "message":
-												kindLabel = locale.T("sidePalKindMessage")
+											if item.statusText != "" {
+												ui.Text(item.statusText).
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(item.statusColor), style.NoShrink(true), style.SingleLine(true))
 											}
 
-											row.Children(func() {
-												ui.Box().Key("palette-kind-tag-"+item.id).
-													Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover())).
-													Children(func() {
-														ui.Text(kindLabel).
-															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-													})
-
-												ui.Text(item.title).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-
-												if item.statusText != "" {
-													statusCol := ThemeSecondaryText()
-													if item.statusColor != nil {
-														statusCol = item.statusColor()
-													}
-													ui.Text(item.statusText).
-														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statusCol), style.NoShrink(true), style.SingleLine(true))
-												}
-
-												if item.subtitle != "" {
-													ui.Text(item.subtitle).
-														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-												}
-												if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
-													Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
-												}
-											})
-										}
+											if item.subtitle != "" {
+												ui.Text(item.subtitle).
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+											}
+											if item.shortcut != "" {
+												Kbd("palette-kbd-"+item.id, item.shortcut)
+											}
+										})
+									})
+									ui.Dynamic(func() {
+										resultsRev.Get()
 										if p.msgSearching {
 											renderPaletteStatusRow("palette-msg-searching", locale.T("sidePalSearching"), ThemeSecondaryText())
 										} else if p.msgErr != "" {
 											renderPaletteStatusRow("palette-msg-error", locale.T("sidePalSearchFailed", "err", p.msgErr), ThemeDanger())
 										}
 									})
-							})
+								})
 						})
 				})
 
@@ -1466,14 +1468,82 @@ func renderCommandPalette(s *chatState) {
 							renderPaletteFooterHint("palette-footer-enter", "↵", locale.T("sidePalFooterRun"))
 							renderPaletteFooterHint("palette-footer-esc", "esc", locale.T("commonClose"))
 							ui.Spacer()
-							ui.Dynamic(func() {
-								ui.Text(locale.T("sidePalResultsCount", "count", len(currentItems()))).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-							})
+							ui.Text(func() string {
+								return locale.T("sidePalResultsCount", "count", len(rowSpecsMemo.Get()))
+							}).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 						})
 				})
 			})
 	})
+}
+
+type paletteRowSpec struct {
+	id          string
+	kind        string
+	title       string
+	subtitle    string
+	statusText  string
+	statusColor style.Color
+	shortcut    string
+}
+
+func makePaletteRowSpec(it paletteItem) paletteRowSpec {
+	sc := ""
+	if mods, key, ok := shortcutBindingFor(it.shortcutID); ok {
+		sc = formatShortcutKeys(mods, key)
+	}
+	statusCol := ThemeSecondaryText()
+	if it.statusColor != nil {
+		statusCol = it.statusColor()
+	}
+	return paletteRowSpec{
+		id:          it.id,
+		kind:        it.kind,
+		title:       it.title,
+		subtitle:    it.subtitle,
+		statusText:  it.statusText,
+		statusColor: statusCol,
+		shortcut:    sc,
+	}
+}
+
+func paletteSpecIndex(specs []paletteRowSpec, id string) int {
+	for i, sp := range specs {
+		if sp.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func paletteItemIndex(items []paletteItem, id string) int {
+	for i, it := range items {
+		if it.id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func paletteKindLabel(kind string) string {
+	switch kind {
+	case "thread":
+		return locale.T("sidePalKindChat")
+	case "decision":
+		return locale.T("sidePalKindDecision")
+	case "task":
+		return locale.T("sidePalKindTask")
+	case "goal":
+		return locale.T("sidePalKindGoal")
+	case "automation":
+		return locale.T("sidePalKindAutomation")
+	case "project":
+		return locale.T("sidePalKindProject")
+	case "message":
+		return locale.T("sidePalKindMessage")
+	default:
+		return locale.T("sidePalKindCommand")
+	}
 }
 
 // renderPaletteStatusRow 在命令面板列表末尾渲染非交互的状态/错误提示行。

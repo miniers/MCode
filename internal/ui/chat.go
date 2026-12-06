@@ -1093,10 +1093,7 @@ func renderChatActive(s *chatState) {
 									delete(rowEls, id)
 								})
 								ui.Column().Style(style.Width(style.Fill)).Children(func() {
-									ui.Dynamic(func() {
-										d := rowSig.Get()
-										renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
-									})
+									mountTimelineRow(s, rowSig)
 									// 锚定期间在末行底部垫出空白，把刚发出的消息顶到视口顶部；不改变 List 视口高度。
 									ui.Box().Style(style.Dynamic(func() style.Attr {
 										if r.Index() != len(rowIDsSig.Get())-1 {

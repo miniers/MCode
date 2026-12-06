@@ -470,7 +470,7 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 	// 展开状态与 buildTimelineItems 的判定保持一致：用户显式设置过就以设置为准，
 	// 否则用默认值（所有组默认折叠，运行中的组靠组头实时耗时与折叠预览显示进度）。
 	open := func() bool {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineExpandedRevSignal().Get()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return toolGroupOpen(s.expandedTool, groupID, defaultOpen)

@@ -1121,6 +1121,29 @@ func composerDraftNonEmpty(d composerDraft) bool {
 	return strings.TrimSpace(d.Text) != "" || len(d.Attachments) > 0 || len(d.Snippets) > 0
 }
 
+func (s *chatState) nonSelectedDraftThreadsDigestLocked() uint64 {
+	if len(s.drafts) == 0 {
+		return 0
+	}
+	var ids []string
+	for tid, d := range s.drafts {
+		if tid == "" || tid == s.selectedThreadID || !composerDraftNonEmpty(d) {
+			continue
+		}
+		ids = append(ids, tid)
+	}
+	if len(ids) == 0 {
+		return 0
+	}
+	sort.Strings(ids)
+	h := sidebarFNVOffset64
+	h = hashUint64FNV(h, uint64(len(ids)))
+	for _, tid := range ids {
+		h = hashStringFNV(h, tid)
+	}
+	return h
+}
+
 func (s *chatState) buildDraftThreadsLocked() map[string]bool {
 	var out map[string]bool
 	for tid, d := range s.drafts {
@@ -2402,12 +2425,23 @@ func renderSidebar(s *chatState) {
 		}
 	})
 
+	draftThreadsDigestMemo := ui.NewMemo(func() uint64 {
+		_ = composerInputSig.Get().rev
+		_ = selectionSig.Get()
+		if s == nil {
+			return 0
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.nonSelectedDraftThreadsDigestLocked()
+	})
+
 	frameMemo := ui.NewMemo(func() *sidebarFrameData {
 		_ = c.Locale()
 		_ = catalogSig.Get().rev
 		_ = selectionSig.Get()
 		_ = layoutDepsMemo.Get()
-		_ = composerInputSig.Get().rev
+		_ = draftThreadsDigestMemo.Get()
 		_ = searchQuerySig.Get()
 		_ = dormantProjOpenSig.Get()
 		_ = activitySig.Get()

@@ -153,7 +153,7 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 				}
 				ui.Dynamic(func() {
 					if s != nil {
-						_ = s.timelineSignal().Get()
+						_ = s.timelineMessageMediaSignal().Get()
 					}
 					thumb := cachedMessageMedia(s, threadID, m.ID, media.ID, "thumb")
 					if thumb == nil {
@@ -391,7 +391,7 @@ var userMentionThreadsSnapshot = mentionThreadsSnapshot
 func renderUserMessage(s *chatState, m Message) ui.Element {
 	editingMemo := ui.NewMemo(func() *inlineEditState {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineInlineEditSignal().Get()
 		}
 		if st, ok := inlineEditOf(s); ok && st.msgID == m.ID {
 			return st
@@ -422,7 +422,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 			return false
 		}
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineUserExpandedSignal().Get()
 		}
 		return isUserMessageExpanded(m.ID)
 	}
@@ -512,7 +512,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 			copyKey := "copy-btn-" + m.ID
 			bar := ui.Row().Key("msg-user-actions-" + m.ID).Style(style.Dynamic(func() style.Attr {
 				if s != nil {
-					_ = s.timelineSignal().Get()
+					_ = s.timelineCopyFeedbackSignal().Get()
 				}
 				st := style.Of(style.Align(style.Center), style.Gap(Space3))
 				if !messageActionBarVisible(rowHovered.Get() || row.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
@@ -591,7 +591,7 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 	draftSig := ui.NewSignal(st.draft)
 	ui.WatchFunc(func() string {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineInlineEditSignal().Get()
 		}
 		return st.draft
 	}, func(draft, _ string) {

@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -774,4 +775,113 @@ func TestComposerQuotaPopoverOpenRefreshesAgy(t *testing.T) {
 			t.Fatalf("非 agy provider 不应调用 AgyRefreshQuota，got %v", calls)
 		}
 	})
+}
+
+func TestComposerQuotaUnchangedSkipsPublish(t *testing.T) {
+	testenv.TempHome(t)
+	fake := NewFakeClient()
+	fake.providerQuotaResult = []ProviderQuotaWindow{{Label: "5 hours", Period: "5h", UsedPercent: 20}}
+	s := newChatState(fake)
+	s.mu.Lock()
+	s.selectedThreadID = "t1"
+	s.mu.Unlock()
+	t.Cleanup(s.close)
+
+	waitLoad := func(wantCalls int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			calls := len(fake.ProviderQuotaCalls())
+			s.mu.Lock()
+			loading := s.quotaLoadingProviders["claude"]
+			s.mu.Unlock()
+			if calls >= wantCalls && !loading {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("等待额度轮询 %d 次完成超时", wantCalls)
+	}
+
+	waitSig := func(want uint64) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if s.composerQuotaDataSignal().Peek() >= want {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("等待额度信号到达 %d 超时，当前 %d", want, s.composerQuotaDataSignal().Peek())
+	}
+
+	before := s.composerQuotaDataSignal().Peek()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(1)
+	waitSig(before + 1)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+1 {
+		t.Fatalf("首次轮询应发布额度数据: got %d, want %d", got, before+1)
+	}
+
+	// 冷却过期后再次轮询返回相同数据，不应再发布。
+	s.mu.Lock()
+	s.quotaLoadedProviders["claude"] = time.Now().Add(-2 * time.Minute)
+	s.mu.Unlock()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(2)
+	time.Sleep(20 * time.Millisecond)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+1 {
+		t.Fatalf("两次轮询相同数据时不应再发布: got %d, want %d", got, before+1)
+	}
+
+	// 第三次返回不同数据时应发布。
+	fake.mu.Lock()
+	fake.providerQuotaResult = []ProviderQuotaWindow{{Label: "5 hours", Period: "5h", UsedPercent: 60}}
+	fake.mu.Unlock()
+	s.mu.Lock()
+	s.quotaLoadedProviders["claude"] = time.Now().Add(-2 * time.Minute)
+	s.mu.Unlock()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(3)
+	waitSig(before + 2)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+2 {
+		t.Fatalf("第三次轮询不同数据时应发布: got %d, want %d", got, before+2)
+	}
+
+	// 正常变为出错应发布；相同错误再次轮询不发布；恢复正常再发布。
+	fake.mu.Lock()
+	fake.providerQuotaErr = errors.New("quota failed")
+	fake.mu.Unlock()
+	s.mu.Lock()
+	s.quotaLoadedProviders["claude"] = time.Now().Add(-2 * time.Minute)
+	s.mu.Unlock()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(4)
+	waitSig(before + 3)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+3 {
+		t.Fatalf("正常变为出错时应发布: got %d, want %d", got, before+3)
+	}
+
+	s.mu.Lock()
+	s.quotaLoadedProviders["claude"] = time.Now().Add(-2 * time.Minute)
+	s.mu.Unlock()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(5)
+	time.Sleep(20 * time.Millisecond)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+3 {
+		t.Fatalf("错误未变时不应再发布: got %d, want %d", got, before+3)
+	}
+
+	fake.mu.Lock()
+	fake.providerQuotaErr = nil
+	fake.mu.Unlock()
+	s.mu.Lock()
+	s.quotaLoadedProviders["claude"] = time.Now().Add(-2 * time.Minute)
+	s.mu.Unlock()
+	s.loadComposerQuotaForProvider("claude", "t1", "", false)
+	waitLoad(6)
+	waitSig(before + 4)
+	if got := s.composerQuotaDataSignal().Peek(); got != before+4 {
+		t.Fatalf("错误恢复正常时应发布: got %d, want %d", got, before+4)
+	}
 }

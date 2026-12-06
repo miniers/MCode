@@ -98,11 +98,11 @@ func renderCopyMessageButton(s *chatState, m Message, key string) {
 		Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("tlCopyBodyTooltip"), Text: locale.T("commonCopy"),
 		Copied: func() bool {
 			if s != nil {
-				_ = s.timelineSignal().Get()
+				_ = s.timelineCopyFeedbackSignal().Get()
 			}
 			return copyFeedbackActive(key, time.Now())
 		},
-		Value: func() string { return m.Text }, OnCopy: func() { markCopyFeedback(s, key) },
+		Value: func() string { return currentMessageText(s, m) }, OnCopy: func() { markCopyFeedback(s, key) },
 	})
 }
 
@@ -171,15 +171,19 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 		lastLiveAssistant := lastLiveID != "" && m.ID == lastLiveID && s.lastAssistantPerTurn()[m.TurnIndex] == m.ID
 		ui.Show(func() bool {
 			if s != nil {
-				_ = s.timelineSignal().Get()
+				_ = s.timelineRevealedRevSignal().Get()
 			}
-			return shouldShowAssistantActions(m, isStreamingNow, isLastAssistant || lastLiveAssistant, s.assistantRevealed(m.ID))
+			msg := m
+			if src := lookupStreamRowSource(s, m.ID); src != nil {
+				msg.Text = src.text.Get()
+			}
+			return shouldShowAssistantActions(msg, isStreamingNow, isLastAssistant || lastLiveAssistant, s.assistantRevealed(m.ID))
 		}, func() {
 			copyKey := "copy-btn-" + m.ID
 			bar := ui.Row().Key("msg-actions-" + m.ID).
 				Style(style.Dynamic(func() style.Attr {
 					if s != nil {
-						_ = s.timelineSignal().Get()
+						_ = s.timelineCopyFeedbackSignal().Get()
 					}
 					st := style.Of(style.Align(style.Center), style.Gap(Space3), style.Margin(2, 0, 0, 0))
 					if !messageActionBarVisible(rowHovered.Get() || col.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
@@ -251,7 +255,7 @@ func renderCodeBlockContainer(s *chatState, b *markdown.CodeBlockView) {
 						Key: copyKey, Label: locale.T("tlCopyCode"), Tooltip: locale.T("tlCopyCode"), Text: locale.T("commonCopy"),
 						Copied: func() bool {
 							if s != nil {
-								_ = s.timelineSignal().Get()
+								_ = s.timelineCopyFeedbackSignal().Get()
 							}
 							return copyFeedbackActive(copyKey, time.Now())
 						},
@@ -330,7 +334,7 @@ func renderAssistantHeader(s *chatState, m Message) {
 		return
 	}
 	ui.Show(func() bool {
-		_ = s.timelineSignal().Get()
+		_ = s.timelineRevealedRevSignal().Get()
 		return s.assistantRevealed(m.ID)
 	}, func() {
 		ui.Row().Key("msg-meta-"+m.ID).Style(style.Gap(Space2), style.Align(style.Center), style.Margin(0, 0, 2, 0)).Children(func() {
@@ -415,7 +419,7 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 		}
 		var userOpen bool
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineReasoningExpandedSignal().Get()
 			s.mu.Lock()
 			userOpen = s.expandedReasoning[m.ID]
 			s.mu.Unlock()
@@ -441,10 +445,23 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 
 	// 标题行：显示「思考过程 · 要旨」，要旨取正文第一行（流式中取最后一行，说明当前在想什么），
 	// 正文为空时只显示标题本身。所有会话都带上要旨，不再只限总管会话。
-	headerText := reasoningHeaderTitle(m.Text, isLive)
-	headerTooltip := headerText
-	if full := reasoningHeadlineFull(m.Text, isLive); full != "" {
-		headerTooltip = reasoningHeaderLabel(isLive) + " · " + full
+	src := lookupStreamRowSource(s, m.ID)
+	headerText := func() string {
+		text := m.Text
+		if isLive && src != nil {
+			text = src.text.Get()
+		}
+		return reasoningHeaderTitle(text, isLive)
+	}
+	headerTooltip := func() string {
+		text := m.Text
+		if isLive && src != nil {
+			text = src.text.Get()
+		}
+		if full := reasoningHeadlineFull(text, isLive); full != "" {
+			return reasoningHeaderLabel(isLive) + " · " + full
+		}
+		return reasoningHeaderTitle(text, isLive)
 	}
 
 	// 展开/收起箭头：同一个右箭头按顺时针 90 度插值旋转成下箭头

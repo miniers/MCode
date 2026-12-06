@@ -168,6 +168,16 @@ func formatComposerCreditsErr(err error) string {
 	return locale.T("cmpBalanceReadFailedWithErr", "err", msg)
 }
 
+func providerCreditsEqual(a, b ProviderCredits) bool {
+	return a.Provider == b.Provider &&
+		a.Total == b.Total &&
+		a.Currency == b.Currency &&
+		a.AmountText == b.AmountText &&
+		a.BreakdownText == b.BreakdownText &&
+		a.Usable == b.Usable &&
+		a.ReadAt.Equal(b.ReadAt)
+}
+
 // loadComposerCreditsForProvider 后台加载 provider 的余额：同一 provider 一分钟内不重复请求。
 // 后端未实现或不支持余额时不写入数据，因此这类 provider 不会出现在面板上。
 func (s *chatState) loadComposerCreditsForProvider(provider string, force bool) {
@@ -196,6 +206,9 @@ func (s *chatState) loadComposerCreditsForProvider(provider string, force bool) 
 		composerCreditsMu.Unlock()
 		return
 	}
+	prevCredits := prev.credits
+	prevOK := prev.ok
+	prevErr := prev.err
 	// 先写入 loading 占位，避免同一并发渲染重复发起请求；不提前写 loadedAt，失败时保持零值。
 	entries[provider] = composerCreditsEntry{credits: prev.credits, ok: prev.ok, loading: true, loadedAt: prev.loadedAt}
 	composerCreditsMu.Unlock()
@@ -226,9 +239,12 @@ func (s *chatState) loadComposerCreditsForProvider(provider string, force bool) 
 			}
 		}
 		entries[provider] = entry
+		changed := prevOK != entry.ok || prevErr != entry.err || (entry.ok && !providerCreditsEqual(prevCredits, entry.credits))
 		composerCreditsMu.Unlock()
-		s.publishComposerQuotaData()
-		s.invalidate()
+		if changed {
+			s.publishComposerQuotaData()
+			s.invalidate()
+		}
 	}()
 }
 
@@ -522,6 +538,8 @@ func (s *chatState) startComposerQuotaReadLocked(key string, read composerQuotaR
 			return
 		}
 		prevWindows := s.quotaWindowsByProvider[key]
+		prevErr := s.quotaErrs[key]
+		wasLoaded := !s.quotaLoadedProviders[key].IsZero()
 		if len(windows) > 0 || (err == nil && (!force || len(prevWindows) == 0)) {
 			s.quotaWindowsByProvider[key] = windows
 		}
@@ -529,16 +547,21 @@ func (s *chatState) startComposerQuotaReadLocked(key string, read composerQuotaR
 		if err != nil && !errors.Is(err, ErrNotImplemented) {
 			s.quotaErrs[key] = err.Error()
 		}
+		nextWindows := s.quotaWindowsByProvider[key]
+		nextErr := s.quotaErrs[key]
+		changed := !wasLoaded || (force && len(nextWindows) == 0 && nextErr == "") || prevErr != nextErr || !providerQuotaWindowsEqual(prevWindows, nextWindows)
 		s.quotaLoadedProviders[key] = time.Now()
 		s.quotaProvider = provider
-		s.quotaWindows = append([]ProviderQuotaWindow(nil), s.quotaWindowsByProvider[key]...)
-		s.quotaErr = s.quotaErrs[key]
+		s.quotaWindows = append([]ProviderQuotaWindow(nil), nextWindows...)
+		s.quotaErr = nextErr
 		s.quotaLoading = false
 		s.quotaLoadedAt = time.Now()
 		s.scheduleComposerQuotaReloadLocked()
 		s.mu.Unlock()
-		s.publishComposerQuotaData()
-		s.invalidate()
+		if changed {
+			s.publishComposerQuotaData()
+			s.invalidate()
+		}
 	}()
 }
 

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -301,6 +302,7 @@ type chatState struct {
 	selectionPub     snapPub[string]
 	catalogPub       snapPub[catalogSnapshot]
 	timelinePub      snapPub[timelineSnapshot]
+	timelineNarrow   *timelineNarrowSignals
 	composerInputPub snapPub[composerInputSnapshot]
 	sidebarLayoutPub snapPub[sidebarLayoutSnapshot]
 	rootActionsPub   snapPub[uint64]
@@ -1883,7 +1885,6 @@ func (s *chatState) resetRevealBaseline() {
 // takeStreamReveal 判断一条正在流式输出的消息是否走逐字揭示，并推进揭示基线。
 // 打开会话时已存在的正文立即完整显示；同一消息仅首次挂载时返回 true 走逐字揭示，
 // 后续流式分片或视图重建均更新 st.shown 和 st.lastFrame 并返回 false，让调用方整段铺满当前全文。
-// shortcut: mygo 1.0 下每段流式内容都重建整行，重建后不再逐字淡入；要恢复逐字动画，需让流式行不随文本重建并把响应式文本传给 markdown.Stream。
 func (s *chatState) takeStreamReveal(m Message) bool {
 	if m.ID == "" {
 		return true
@@ -1948,6 +1949,7 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 		s.mu.Unlock()
 		return
 	}
+	prevComposer := s.composerInputSnapshotLocked(0)
 	if op := s.provisionalRetains[update.ThreadID]; op != nil && op.retained {
 		update.Thread.IsProvisional = false
 	}
@@ -2037,37 +2039,18 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	if markRead {
 		readProjectID = pid
 	}
+	var projChanged bool
 	if pid != "" {
-		list := s.threadsByProj[pid]
-		found := false
-		for i, th := range list {
-			if th.ID == update.ThreadID {
-				list[i] = update.Thread
-				found = true
-				break
-			}
-		}
-		if !found {
-			list = append(list, update.Thread)
-		}
-		s.threadsByProj[pid] = SortThreads(list)
+		s.threadsByProj[pid], projChanged = replaceAndSortThreadList(s.threadsByProj[pid], update.Thread, true)
 	}
 
 	// 2. 更新全局 threads 列表：未知会话只在“运行中”时补进平铺列表，
 	// 否则后端推送的运行状态会被丢弃，标题栏与输入框看不到“回复中”；
 	// 非运行中的未知会话交给会话列表刷新处理，避免把已归档/删除的会话塞回侧边栏。
-	foundGlobal := false
-	for i, th := range s.threads {
-		if th.ID == update.ThreadID {
-			s.threads[i] = update.Thread
-			foundGlobal = true
-			break
-		}
-	}
-	if !foundGlobal && update.Thread.IsRunning {
-		s.threads = append(s.threads, update.Thread)
-	}
-	s.threads = SortThreads(s.threads)
+	var globalChanged bool
+	s.threads, globalChanged = replaceAndSortThreadList(s.threads, update.Thread, update.Thread.IsRunning)
+	catalogChanged := projChanged || globalChanged
+	composerChanged := !reflect.DeepEqual(prevComposer, s.composerInputSnapshotLocked(0))
 	// 推送里的会话摘要带着权威的 HasPendingRequest / IsRunning，待处理请求集合必须失效。
 	s.bumpThreadsRuntimeLocked()
 	s.mu.Unlock()
@@ -2081,9 +2064,13 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	if refreshDecision {
 		time.AfterFunc(stewardDecisionCountRefresh, s.refreshStewardDecisionCount)
 	}
-	s.publishCatalog()
+	if catalogChanged {
+		s.publishCatalog()
+	}
 	s.publishTimeline()
-	s.publishComposerInput()
+	if composerChanged {
+		s.publishComposerInput()
+	}
 	s.invalidate()
 
 	if resyncThreadID != "" {
@@ -2107,6 +2094,46 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 		s.fetchUsage(update.ThreadID)
 		s.loadGitState(update.ThreadID)
 	}
+}
+
+func threadEqualIgnoringUpdatedAt(a, b Thread) bool {
+	if !a.LastUserMessageAt.Equal(b.LastUserMessageAt) {
+		return false
+	}
+	b.UpdatedAt = a.UpdatedAt
+	b.LastUserMessageAt = a.LastUserMessageAt
+	if len(a.MCPDisabled) == 0 && len(b.MCPDisabled) == 0 {
+		b.MCPDisabled = a.MCPDisabled
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func replaceAndSortThreadList(list []Thread, th Thread, addIfMissing bool) ([]Thread, bool) {
+	idx := -1
+	for i := range list {
+		if list[i].ID == th.ID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		if !addIfMissing {
+			return list, false
+		}
+		return SortThreads(append(list, th)), true
+	}
+	oldThread := list[idx]
+	list[idx] = th
+	sorted := SortThreads(list)
+	if !threadEqualIgnoringUpdatedAt(oldThread, th) {
+		return sorted, true
+	}
+	for i := range sorted {
+		if sorted[i].ID != list[i].ID {
+			return sorted, true
+		}
+	}
+	return sorted, false
 }
 
 // reloadMessagesAfterResync 在收到 resync 帧后按会话重拉全量消息并替换本地副本。

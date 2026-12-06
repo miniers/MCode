@@ -336,3 +336,71 @@ func TestAttachTraySendBlockHint(t *testing.T) {
 		return !hasText(tt, "有附件上传失败")
 	})
 }
+
+func TestComposerAttachmentsMemoStableOnDraft(t *testing.T) {
+	testenv.TempHome(t)
+
+	var attachRenders int
+	prevHook := composerAttachmentsRenderHook
+	composerAttachmentsRenderHook = func() { attachRenders++ }
+	t.Cleanup(func() { composerAttachmentsRenderHook = prevHook })
+
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+
+	s.mu.Lock()
+	s.attachments = []composerAttachment{{
+		LocalID:  "att-stable-1",
+		ID:       "up-1",
+		Name:     "note.txt",
+		MimeType: "text/plain",
+		Size:     128,
+	}}
+	s.mu.Unlock()
+
+	tt := composerTester(s)
+	waitFor(t, tt, func() bool {
+		chip, ok := tt.Find("附件 note.txt")
+		return ok && chip.H > 0
+	})
+	tt.Advance(DurBase)
+	tt.Frame()
+
+	rendersBefore := attachRenders
+	if rendersBefore == 0 {
+		t.Fatal("渲染附件条后应至少触发一次下游渲染")
+	}
+
+	for _, draft := range []string{"a", "ab", "abc", ""} {
+		s.mu.Lock()
+		s.draft = draft
+		s.mu.Unlock()
+		s.publishComposerInput()
+		waitFor(t, tt, func() bool {
+			return s.composerInputSignal().Peek().draft == draft
+		})
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+	}
+	if attachRenders != rendersBefore {
+		t.Fatalf("只改草稿不应重跑附件 memo 下游：before=%d after=%d", rendersBefore, attachRenders)
+	}
+
+	s.mu.Lock()
+	s.attachments = append(s.attachments, composerAttachment{
+		LocalID:  "att-stable-2",
+		ID:       "up-2",
+		Name:     "plan.md",
+		MimeType: "text/markdown",
+		Size:     256,
+	})
+	s.mu.Unlock()
+	s.publishComposerInput()
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("附件 plan.md")
+		return ok
+	})
+	if attachRenders <= rendersBefore {
+		t.Fatalf("新增附件后应重跑附件 memo 下游：before=%d after=%d", rendersBefore, attachRenders)
+	}
+}

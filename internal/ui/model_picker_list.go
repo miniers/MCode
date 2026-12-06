@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -167,28 +168,44 @@ func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, si
 	renderModelPickerListRegionWithProps(p, state, side, querySig, nil)
 }
 
+type modelPickerListSnapshot struct {
+	props     ModelPickerProps
+	selection ModelSelection
+	providers []ProviderInfo
+	pinned    []modelPickerPinnedEntry
+	onPick    func(ProviderInfo, ModelInfo)
+}
+
 func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	querySig *ui.Signal[string], propsMemo *ui.Memo[ModelPickerProps]) {
+	liveProps := ui.NewMemoFunc(func() ModelPickerProps {
+		if state != nil {
+			state.bodySignal().Get()
+		}
+		if propsMemo != nil {
+			return propsMemo.Get()
+		}
+		if state != nil && state.hasLatestProps {
+			return state.latestProps
+		}
+		return p
+	}, nil)
 	list := ui.ScrollView().Key(p.KeyPrefix+"model-list-rows").
 		Style(s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.MaxHeight(modelPickerListMaxHeight)).
 		ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	list.Children(func() {
-		ui.Dynamic(func() {
-			if state != nil {
-				state.bodySignal().Get()
-			}
-			curP := p
-			if propsMemo != nil {
-				curP = propsMemo.Get()
-			} else if state != nil && state.hasLatestProps {
-				curP = state.latestProps
-			}
-			selection, providers, pinned, onPick := modelPickerListPageData(curP, state, side)
-			query := querySig.Get()
-			// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
-			ui.Column().Style(s.MinWidth(0), s.Width(s.Fill)).Children(func() {
-				renderModelPickerGroupedList(curP, state, side, selection, providers, pinned, query, onPick)
-			})
+		ui.Column().Style(s.MinWidth(0), s.Width(s.Fill)).Children(func() {
+			renderModelPickerGroupedListReactive(p.KeyPrefix, state, side, func() modelPickerListSnapshot {
+				curP := liveProps.Get()
+				selection, providers, pinned, onPick := modelPickerListPageData(curP, state, side)
+				return modelPickerListSnapshot{
+					props:     curP,
+					selection: selection,
+					providers: providers,
+					pinned:    pinned,
+					onPick:    onPick,
+				}
+			}, querySig.Get)
 		})
 	})
 }
@@ -247,155 +264,362 @@ func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open f
 	})
 }
 
+type modelPickerGroupSpec struct {
+	Key          string
+	IsNotice     bool
+	ProviderID   string
+	Title        string
+	Searching    bool
+	NoticeReason string
+}
+
+type modelPickerRowSpec struct {
+	RowKey       string
+	SelKey       string
+	KeyPrefix    string
+	ProviderID   string
+	ModelID      string
+	Name         string
+	DisplayName  string
+	GroupName    string
+	Tip          string
+	SupportsFast bool
+	IsLocked     bool
+	LockedReason string
+	ShowGroup    bool
+	PinnedStar   bool
+}
+
+func modelPickerSelectedKey(providers []ProviderInfo, sel ModelSelection) string {
+	for _, prov := range providers {
+		if prov.ID != sel.Provider {
+			continue
+		}
+		for mIdx, m := range prov.Models {
+			if modelMatches(prov.Models, sel.Model, mIdx, m) {
+				return prov.ID + "\x00" + m.ID
+			}
+		}
+	}
+	return ""
+}
+
+func makeModelPickerRowSpec(p ModelPickerProps, rowPrefix string, prov ProviderInfo, m ModelInfo, dupOrd int, isLocked, showGroup, showGroupName bool) modelPickerRowSpec {
+	name := m.Name
+	if name == "" {
+		name = m.ID
+	}
+	if name == "" {
+		name = locale.T("cmpModelDefault")
+	}
+	if m.IsDefault {
+		name = defaultModelRowDisplayName(prov, m)
+	}
+	groupName := ""
+	if showGroupName {
+		groupName = modelPickerRowGroup(prov, m, showGroup)
+	}
+	displayName := modelPickerStripGroupPrefix(modelPickerRowName(prov, name), groupName)
+	tip := name
+	if groupName != "" && name != groupName && !strings.HasPrefix(name, groupName+"/") {
+		tip = name + " · " + groupName
+	}
+	return modelPickerRowSpec{
+		RowKey:       fmt.Sprintf("%s%s%s\x00%s\x00%d", p.KeyPrefix, rowPrefix, prov.ID, m.ID, dupOrd),
+		SelKey:       prov.ID + "\x00" + m.ID,
+		KeyPrefix:    rowPrefix,
+		ProviderID:   prov.ID,
+		ModelID:      m.ID,
+		Name:         name,
+		DisplayName:  displayName,
+		GroupName:    groupName,
+		Tip:          tip,
+		SupportsFast: m.SupportsFast,
+		IsLocked:     isLocked,
+		ShowGroup:    showGroup,
+		PinnedStar:   !showGroup && providerHasPinnedModel(prov.ID, m.ID, p.Pins),
+	}
+}
+
 // renderModelPickerGroupedList 渲染列表页纵向分组：非搜索态依次包含档位编辑提示、主导侧配对、
 // 执行侧跟随主导、执行侧档位、收藏以及按 Agent 折叠的模型分组；搜索态复用同一套分组卡片，
 // 只保留命中模型的 Agent 组（标题行照常显示，卡片强制展开），便于分辨模型属于哪个 Agent。
 func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	selection ModelSelection, providers []ProviderInfo, pinned []modelPickerPinnedEntry,
 	query string, onPick func(ProviderInfo, ModelInfo)) {
-	searching := strings.TrimSpace(query) != ""
-	ui.Column().Key(p.KeyPrefix+"model-list-items").
-		Style(s.Gap(Space3), s.MinWidth(0), s.Padding(0, 0, Space2, 0), s.Width(s.Fill)).
-		Children(func() {
-			if side == ModelPickerSideBees && state != nil && state.TierEditing != "" {
-				renderTierEditingBanner(p, state)
-			}
-			if !searching {
-				if side == ModelPickerSideLead {
-					renderModelPickerPairsSection(p, state)
-				}
-				if p.Mode == ModelPickerSwarm && side == ModelPickerSideBees {
-					renderModelPickerFollowLeadRow(p, state)
-				}
-				if side == ModelPickerSideBees && len(p.Tiers) > 0 {
-					renderModelPickerTiersSection(p, state)
-				}
-			}
+	renderModelPickerGroupedListReactive(p.KeyPrefix, state, side, func() modelPickerListSnapshot {
+		return modelPickerListSnapshot{
+			props:     p,
+			selection: selection,
+			providers: providers,
+			pinned:    pinned,
+			onPick:    onPick,
+		}
+	}, func() string { return query })
+}
 
-			initialOpen := ""
-			if state != nil && state.openCardSet {
-				initialOpen = state.openCard
-			} else {
-				initialOpen = modelPickerDefaultOpenCard(providers, pinned, selection)
+func renderModelPickerGroupedListReactive(
+	keyPrefix string,
+	state *ModelPickerState,
+	side ModelPickerSide,
+	dataFn func() modelPickerListSnapshot,
+	queryFn func() string,
+) {
+	searchingMemo := ui.NewMemo(func() bool { return strings.TrimSpace(queryFn()) != "" })
+
+	initSnap := ui.Untrack(dataFn)
+	initialOpen := ""
+	if state != nil && state.openCardSet {
+		initialOpen = state.openCard
+	} else {
+		initialOpen = modelPickerDefaultOpenCard(initSnap.providers, initSnap.pinned, initSnap.selection)
+	}
+	// 切换卡片只更新行体和箭头，保留卡片父节点以播放 Exit。
+	openCard := ui.NewSignal(initialOpen)
+	ui.Watch(func() string {
+		snap := dataFn()
+		if state != nil && state.openCardSet {
+			return state.openCard
+		}
+		return modelPickerDefaultOpenCard(snap.providers, snap.pinned, snap.selection)
+	}, func(target, _ string) {
+		if openCard.Peek() != target {
+			openCard.Set(target)
+		}
+	})
+	toggleCard := func(cardID string) {
+		if state == nil {
+			return
+		}
+		if openCard.Peek() == cardID {
+			cardID = ""
+		}
+		state.openCard = cardID
+		state.openCardSet = true
+		openCard.Set(cardID)
+	}
+
+	selectedKeyMemo := ui.NewMemo(func() string {
+		snap := dataFn()
+		return modelPickerSelectedKey(snap.providers, snap.selection)
+	})
+	isSelected := ui.NewSelector(selectedKeyMemo)
+
+	pinnedRowsMemo := ui.NewMemoFunc(func() []modelPickerRowSpec {
+		snap := dataFn()
+		q := queryFn()
+		searching := strings.TrimSpace(q) != ""
+		shown := snap.pinned
+		if searching && len(snap.pinned) > 0 {
+			shown = make([]modelPickerPinnedEntry, 0, len(snap.pinned))
+			for _, entry := range snap.pinned {
+				if modelPickerQueryMatch(entry.Provider, entry.Model, q) {
+					shown = append(shown, entry)
+				}
 			}
-			// 切换卡片只更新行体和箭头，保留卡片父节点以播放 Exit。
-			openCard := ui.NewSignal(initialOpen)
-			toggleCard := func(cardID string) {
-				if state == nil {
+		}
+		specs := make([]modelPickerRowSpec, 0, len(shown))
+		dupCount := make(map[string]int, len(shown))
+		for _, entry := range shown {
+			baseKey := entry.Provider.ID + "\x00" + entry.Model.ID
+			ord := dupCount[baseKey]
+			dupCount[baseKey] = ord + 1
+			isLocked := side == ModelPickerSideLead && snap.props.HasMessages && entry.Provider.ID != snap.selection.Provider
+			specs = append(specs, makeModelPickerRowSpec(snap.props, "pinned-", entry.Provider, entry.Model, ord, isLocked, true, true))
+		}
+		return specs
+	}, slices.Equal)
+
+	groupsMemo := ui.NewMemoFunc(func() []modelPickerGroupSpec {
+		snap := dataFn()
+		q := queryFn()
+		searching := strings.TrimSpace(q) != ""
+		currentAgent := snap.selection.Provider
+		lockAgents := side == ModelPickerSideLead && snap.props.HasMessages
+		groups := make([]modelPickerGroupSpec, 0, len(snap.providers))
+		for _, prov := range snap.providers {
+			if lockAgents && prov.ID != currentAgent {
+				continue
+			}
+			if len(prov.Models) == 0 && !searching {
+				if prov.Available && prov.UnavailableReason != "" {
+					groups = append(groups, modelPickerGroupSpec{
+						Key:          "notice:" + prov.ID,
+						IsNotice:     true,
+						ProviderID:   prov.ID,
+						NoticeReason: prov.UnavailableReason,
+					})
+				}
+				continue
+			}
+			hasMatch := false
+			for _, m := range prov.Models {
+				if !searching || modelPickerQueryMatch(prov, m, q) {
+					hasMatch = true
+					break
+				}
+			}
+			if !hasMatch {
+				continue
+			}
+			groups = append(groups, modelPickerGroupSpec{
+				Key:        "group:" + prov.ID,
+				ProviderID: prov.ID,
+				Title:      modelPickerAgentName(prov),
+				Searching:  searching,
+			})
+		}
+		return groups
+	}, slices.Equal)
+
+	pickRow := func(r modelPickerRowSpec) {
+		snap := dataFn()
+		if snap.onPick == nil {
+			return
+		}
+		for _, prov := range snap.providers {
+			if prov.ID != r.ProviderID {
+				continue
+			}
+			for _, m := range prov.Models {
+				if m.ID == r.ModelID {
+					snap.onPick(prov, m)
 					return
 				}
-				if openCard.Peek() == cardID {
-					cardID = ""
-				}
-				state.openCard = cardID
-				state.openCardSet = true
-				openCard.Set(cardID)
 			}
+			snap.onPick(prov, ModelInfo{ID: r.ModelID, Name: r.Name})
+			return
+		}
+	}
 
-			renderedAny := false
+	ui.Column().Key(keyPrefix+"model-list-items").
+		Style(s.Gap(Space3), s.MinWidth(0), s.Padding(0, 0, Space2, 0), s.Width(s.Fill)).
+		Children(func() {
+			ui.Show(func() bool {
+				return side == ModelPickerSideBees && state != nil && state.TierEditing != ""
+			}, func() {
+				ui.Dynamic(func() {
+					snap := dataFn()
+					renderTierEditingBanner(snap.props, state)
+				})
+			})
+			ui.Show(func() bool { return !searchingMemo.Get() }, func() {
+				ui.Dynamic(func() {
+					curP := dataFn().props
+					if side == ModelPickerSideLead {
+						renderModelPickerPairsSection(curP, state)
+					}
+					if curP.Mode == ModelPickerSwarm && side == ModelPickerSideBees {
+						renderModelPickerFollowLeadRow(curP, state)
+					}
+					if side == ModelPickerSideBees && len(curP.Tiers) > 0 {
+						renderModelPickerTiersSection(curP, state)
+					}
+				})
+			})
+
 			// 搜索命中收藏里的模型时也保留收藏分组；只列命中的收藏行，并强制展开。
-			pinnedShown := pinned
-			if searching && len(pinned) > 0 {
-				pinnedShown = make([]modelPickerPinnedEntry, 0, len(pinned))
-				for _, entry := range pinned {
-					if modelPickerQueryMatch(entry.Provider, entry.Model, query) {
-						pinnedShown = append(pinnedShown, entry)
-					}
-				}
-			}
-			if len(pinnedShown) > 0 {
-				renderedAny = true
-				open := func() bool { return searching || openCard.Get() == modelPickerPinnedCardID }
+			ui.Show(func() bool { return len(pinnedRowsMemo.Get()) > 0 }, func() {
+				open := func() bool { return searchingMemo.Get() || openCard.Get() == modelPickerPinnedCardID }
 				var onToggle func()
-				if !searching {
-					onToggle = func() { toggleCard(modelPickerPinnedCardID) }
-				}
-				renderModelPickerCollapsibleCard(p.KeyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
-					func() {
-						ui.Icon(IconByName("star-filled")).
-							Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextSecondary()))
-					},
-					nil,
-					onToggle,
-					func() {
-						for _, entry := range pinnedShown {
-							mIdx := modelIndexByID(entry.Provider.Models, entry.Model.ID)
-							renderModelPickerListRow(p, modelRowOptions{
-								KeyPrefix: "pinned-",
-								Provider:  entry.Provider,
-								Model:     entry.Model,
-								IsChecked: selection.Provider == entry.Provider.ID && modelMatches(entry.Provider.Models, selection.Model, mIdx, entry.Model),
-								IsLocked:  side == ModelPickerSideLead && p.HasMessages && entry.Provider.ID != selection.Provider,
-								ShowGroup: true,
-								// 收藏卡片跨 Agent，行内要标出模型归属。
-								ShowGroupName: true,
-								OnPick:        onPick,
+				// 非搜索态可折叠；搜索态强制展开。
+				ui.DynamicOn(searchingMemo.Get, func(searching bool) {
+					if searching {
+						onToggle = nil
+					} else {
+						onToggle = func() { toggleCard(modelPickerPinnedCardID) }
+					}
+					renderModelPickerCollapsibleCard(keyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
+						func() {
+							ui.Icon(IconByName("star-filled")).
+								Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextSecondary()))
+						},
+						nil,
+						onToggle,
+						func() {
+							ui.For(pinnedRowsMemo, func(r modelPickerRowSpec) string { return r.RowKey }, func(r modelPickerRowSpec) {
+								curP := ui.Untrack(dataFn).props
+								renderModelPickerListRowFromSpec(curP, r, func() bool { return isSelected.Is(r.SelKey) }, func(ProviderInfo, ModelInfo) {
+									pickRow(r)
+								})
 							})
-						}
-					},
-				)
-			}
+						},
+					)
+				})
+			})
 
-			currentAgent := selection.Provider
-			lockAgents := side == ModelPickerSideLead && p.HasMessages
-			for _, pv := range providers {
-				prov := pv
-				if lockAgents && prov.ID != currentAgent {
-					continue
+			ui.For(groupsMemo, func(g modelPickerGroupSpec) string { return g.Key }, func(grp modelPickerGroupSpec) {
+				if grp.IsNotice {
+					renderModelPickerListCard(keyPrefix+"agent-notice-card-"+grp.ProviderID, func() {
+						snap := ui.Untrack(dataFn)
+						for _, prov := range snap.providers {
+							if prov.ID == grp.ProviderID {
+								renderProviderCatalogNotice(snap.props, "", prov)
+								break
+							}
+						}
+					})
+					return
 				}
-				// 搜索态只保留命中模型的 Agent 组；标题行照常画出来，用来说明模型属于哪个 Agent。
-				matches := make([]int, 0, len(prov.Models))
-				for mIdx, m := range prov.Models {
-					if !searching || modelPickerQueryMatch(prov, m, query) {
-						matches = append(matches, mIdx)
-					}
-				}
-				if len(prov.Models) == 0 && !searching {
-					if prov.Available && prov.UnavailableReason != "" {
-						renderModelPickerListCard(p.KeyPrefix+"agent-notice-card-"+prov.ID, func() {
-							renderProviderCatalogNotice(p, "", prov)
-						})
-						renderedAny = true
-					}
-					continue
-				}
-				if len(matches) == 0 {
-					continue
-				}
-				renderedAny = true
-				open := func() bool { return searching || openCard.Get() == prov.ID }
+
+				open := func() bool { return grp.Searching || openCard.Get() == grp.ProviderID }
 				var onToggle func()
-				if !searching {
-					onToggle = func() { toggleCard(prov.ID) }
+				if !grp.Searching {
+					onToggle = func() { toggleCard(grp.ProviderID) }
 				}
-				renderModelPickerCollapsibleCard(p.KeyPrefix+"agent-group", "-"+prov.ID, modelPickerAgentName(prov), open,
-					func() { renderProviderIcon(prov.ID, IconSM) },
-					func() { renderModelPickerQuotaPercent(p.QuotaUsed, prov.ID) },
+				groupRowsMemo := ui.NewMemoFunc(func() []modelPickerRowSpec {
+					snap := dataFn()
+					q := queryFn()
+					searching := strings.TrimSpace(q) != ""
+					for _, prov := range snap.providers {
+						if prov.ID != grp.ProviderID {
+							continue
+						}
+						specs := make([]modelPickerRowSpec, 0, len(prov.Models))
+						dupCount := make(map[string]int, len(prov.Models))
+						for _, m := range prov.Models {
+							ord := dupCount[m.ID]
+							dupCount[m.ID] = ord + 1
+							if searching && !modelPickerQueryMatch(prov, m, q) {
+								continue
+							}
+							specs = append(specs, makeModelPickerRowSpec(snap.props, "model-", prov, m, ord, false, false, true))
+						}
+						return specs
+					}
+					return nil
+				}, slices.Equal)
+
+				renderModelPickerCollapsibleCard(keyPrefix+"agent-group", "-"+grp.ProviderID, grp.Title, open,
+					func() { renderProviderIcon(grp.ProviderID, IconSM) },
+					func() {
+						ui.Dynamic(func() {
+							curP := dataFn().props
+							renderModelPickerQuotaPercent(curP.QuotaUsed, grp.ProviderID)
+						})
+					},
 					onToggle,
 					func() {
-						for _, mIdx := range matches {
-							m := prov.Models[mIdx]
-							renderModelPickerListRow(p, modelRowOptions{
-								KeyPrefix: "model-",
-								Provider:  prov,
-								Model:     m,
-								IsChecked: selection.Provider == prov.ID && modelMatches(prov.Models, selection.Model, mIdx, m),
-								// 列表页的行也标出分组名（例如网关前缀），与收藏、搜索保持一致。
-								ShowGroupName: true,
-								OnPick:        onPick,
+						ui.For(groupRowsMemo, func(r modelPickerRowSpec) string { return r.RowKey }, func(r modelPickerRowSpec) {
+							curP := ui.Untrack(dataFn).props
+							renderModelPickerListRowFromSpec(curP, r, func() bool { return isSelected.Is(r.SelKey) }, func(ProviderInfo, ModelInfo) {
+								pickRow(r)
 							})
-						}
+						})
 					},
 				)
-			}
-			if !renderedAny {
-				emptyText := locale.T("cmpModelNoneAvailable")
-				if searching {
-					emptyText = locale.T("cmpModelNoneMatching")
-				}
-				ui.Text(emptyText).
-					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(modelPickerTextSecondary()), s.Padding(Space2, Space3))
-			}
+			})
+
+			ui.Show(func() bool {
+				return len(pinnedRowsMemo.Get()) == 0 && len(groupsMemo.Get()) == 0
+			}, func() {
+				ui.Text(func() string {
+					if searchingMemo.Get() {
+						return locale.T("cmpModelNoneMatching")
+					}
+					return locale.T("cmpModelNoneAvailable")
+				}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(modelPickerTextSecondary()), s.Padding(Space2, Space3))
+			})
 		})
 }
 
@@ -637,6 +861,21 @@ func modelPickerStripGroupPrefix(displayName, groupName string) string {
 // renderModelPickerListRow 渲染模型列表页的一行：左侧图标槽（供应商图标或已收藏星标）、模型名与 5B 行内分组名，右侧按需展示当前选中或快速标记。
 // 星标只反映模型是否在配置的精选列表里（见 ModelPickerProps.Pins），不可点击。
 func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
+	checked := opt.IsChecked
+	renderModelPickerListRowWithCheck(p, opt, func() bool { return checked })
+}
+
+func renderModelPickerListRowFromSpec(p ModelPickerProps, r modelPickerRowSpec, isChecked func() bool, onPick func(ProviderInfo, ModelInfo)) {
+	rowKey := p.KeyPrefix + r.KeyPrefix + "model-opt-" + r.ProviderID + "-" + r.ModelID
+	renderModelPickerListRowStyled(rowKey, r.ProviderID, r.Name, r.DisplayName, r.GroupName, r.Tip,
+		r.SupportsFast, r.IsLocked, r.LockedReason, r.ShowGroup, r.PinnedStar, isChecked, func() {
+			if onPick != nil {
+				onPick(ProviderInfo{ID: r.ProviderID}, ModelInfo{ID: r.ModelID, Name: r.Name})
+			}
+		})
+}
+
+func renderModelPickerListRowWithCheck(p ModelPickerProps, opt modelRowOptions, isChecked func() bool) {
 	prov := opt.Provider
 	modelItem := opt.Model
 	rowKey := p.KeyPrefix + opt.KeyPrefix + "model-opt-" + prov.ID + "-" + modelItem.ID
@@ -660,13 +899,25 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 	if groupName != "" && name != groupName && !strings.HasPrefix(name, groupName+"/") {
 		tip = name + " · " + groupName
 	}
+	pinnedStar := !opt.ShowGroup && providerHasPinnedModel(prov.ID, modelItem.ID, p.Pins)
+	renderModelPickerListRowStyled(rowKey, prov.ID, name, displayName, groupName, tip,
+		modelItem.SupportsFast, opt.IsLocked, opt.LockedReason, opt.ShowGroup, pinnedStar, isChecked, func() {
+			if opt.OnPick != nil {
+				opt.OnPick(prov, modelItem)
+			}
+		})
+}
+
+func renderModelPickerListRowStyled(rowKey, providerID, name, displayName, groupName, tip string,
+	supportsFast, isLocked bool, lockedReason string, showGroup, pinnedStar bool,
+	isChecked func() bool, onClick func()) {
 	baseStyle := s.Of(s.Height(modelPickerRowHeight), s.Padding(Space2, Space3), s.Radius(RadiusMD), s.Width(s.Fill))
 	btn := ui.ButtonBase().Key(rowKey).
 		Label(name).
 		Tooltip(tip).
-		Checked(opt.IsChecked)
-	if opt.IsLocked {
-		tip := opt.LockedReason
+		Checked(isChecked)
+	if isLocked {
+		tip := lockedReason
 		if tip == "" {
 			tip = locale.T("cmpModelSameAgentOnly")
 		}
@@ -674,25 +925,23 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 			Style(baseStyle, s.Opacity(0.45), s.Background(s.Transparent)).
 			Tooltip(tip)
 	} else {
-		bg := s.Transparent
-		if opt.IsChecked {
-			bg = ThemeSelected()
-		}
-		st := s.Of(baseStyle, s.Background(bg))
-		if !opt.IsChecked {
-			st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.04))))
-		}
-		btn.Style(st).OnClick(func() {
-			if opt.OnPick != nil {
-				opt.OnPick(prov, modelItem)
+		btn.Style(s.Dynamic(func() s.Attr {
+			bg := s.Transparent
+			checked := isChecked()
+			if checked {
+				bg = ThemeSelected()
 			}
-		})
+			st := s.Of(baseStyle, s.Background(bg))
+			if !checked {
+				st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.04))))
+			}
+			return st
+		})).OnClick(onClick)
 	}
 	btn.Children(func() {
 		ui.Row().Key(rowKey+"-content").
 			Style(s.Align(s.Center), s.Gap(Space2), s.Width(s.Fill)).
 			Children(func() {
-				pinnedStar := !opt.ShowGroup && providerHasPinnedModel(prov.ID, modelItem.ID, p.Pins)
 				iconSlot := ui.Box().Key(rowKey+"-icon-slot").
 					Style(s.Width(IconSM), s.Height(IconSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 				if pinnedStar {
@@ -700,8 +949,8 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 				}
 				iconSlot.Children(func() {
 					// 收藏分组行已有供应商图标；普通分组内已收藏的模型在左侧图标槽显示星标。
-					if opt.ShowGroup {
-						renderProviderIcon(prov.ID, IconSM)
+					if showGroup {
+						renderProviderIcon(providerID, IconSM)
 					} else if pinnedStar {
 						ui.Icon(IconByName("star-filled")).
 							Style(s.Width(modelPickerMiniIconSize), s.Height(modelPickerMiniIconSize), s.TextColor(modelPickerTextSecondary()))
@@ -718,13 +967,15 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 								Style(s.FontSize(uiFont(TypeMicro)), s.TextColor(modelPickerTextSecondary()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						}
 					})
-				if opt.IsChecked {
+				ui.Show(isChecked, func() {
 					ui.Icon(IconCheck()).
 						Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextPrimary()), s.NoShrink(true))
-				} else if modelItem.SupportsFast {
-					ui.Icon(IconByName("zap")).
-						Style(s.Width(modelPickerFastIconSize), s.Height(modelPickerFastIconSize), s.TextColor(modelPickerTextSecondary()), s.NoShrink(true))
-				}
+				}, func() {
+					if supportsFast {
+						ui.Icon(IconByName("zap")).
+							Style(s.Width(modelPickerFastIconSize), s.Height(modelPickerFastIconSize), s.TextColor(modelPickerTextSecondary()), s.NoShrink(true))
+					}
+				})
 			})
 	})
 }

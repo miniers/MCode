@@ -313,7 +313,7 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 	openSig := ui.NewSignal(readOpen())
 	ui.Watch(func() bool {
 		if s != nil {
-			_ = s.timelineSignal().Get()
+			_ = s.timelineMentionPreviewSignal().Get()
 		}
 		return readOpen()
 	}, func(cur, _ bool) {
