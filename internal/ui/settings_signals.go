@@ -99,6 +99,7 @@ func (st *SettingsState) bindUI(c *ui.Context) {
 	if st == nil || c == nil {
 		return
 	}
+	st.subscribeSettingsQuota()
 	st.uiContextMu.Lock()
 	prev := st.uiContext
 	st.uiContext = c

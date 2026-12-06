@@ -1165,6 +1165,7 @@ func Open(opts Options) (*App, error) {
 	var otherHarness harness.Harness
 	var agyAccountsMgr *accounts.Manager
 	var agyHarness harness.Harness
+	client := NewClient(backend)
 
 	if opts.Provider != "memory" {
 		codexBin := opts.CodexBin
@@ -1268,7 +1269,14 @@ func Open(opts Options) (*App, error) {
 			}
 		}
 
-		agyAccountsMgr, agyHarness = registerExtraProviders(backend, cfg, opts.DataDir, opts.AgyAccountsOptions, mcpInjection)
+		agyOpts := opts.AgyAccountsOptions
+		agyOpts.OnQuotaChange = func(accountID string) {
+			client.publishQuotaChange("agy")
+			if fn := opts.AgyAccountsOptions.OnQuotaChange; fn != nil {
+				fn(accountID)
+			}
+		}
+		agyAccountsMgr, agyHarness = registerExtraProviders(backend, cfg, opts.DataDir, agyOpts, mcpInjection)
 		startuptrace.Mark("extra providers registered")
 
 		// 用户显式选择 agy 时把它设为默认 provider（含工作目录与权限模式），新线程默认走 agy；
@@ -1419,7 +1427,6 @@ func Open(opts Options) (*App, error) {
 		}
 	}
 
-	client := NewClient(backend)
 	// 会话删除后把被删的线程号转给界面订阅者，侧边栏据此清掉已删会话（含随主会话删掉的子代理）。
 	backend.AddThreadsChangedListener(func(tc wire.ThreadsChanged) {
 		if len(tc.RemovedThreadIDs) > 0 {

@@ -150,6 +150,7 @@ func RefreshGatewayQuotas(ctx context.Context) (bool, error) {
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return true, errors.New(locale.T("provClaudeMagpieRefreshHTTPStatus", "status", status, "body", strings.TrimSpace(string(body))))
 	}
+	ResetPlanLimitsCache()
 	return true, nil
 }
 

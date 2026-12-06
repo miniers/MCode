@@ -16,6 +16,14 @@ const (
 	SystemAccountID = "system"
 )
 
+// 账号额度刷新状态。
+const (
+	QuotaRefreshIdle    = ""
+	QuotaRefreshWaiting = "waiting"
+	QuotaRefreshRunning = "running"
+	QuotaRefreshFailed  = "failed"
+)
+
 // Index 对应 <dataDir>/agy-accounts.json 的全局元数据索引结构。
 type Index struct {
 	Version          int       `json:"version"`
@@ -40,6 +48,7 @@ type Account struct {
 	Quota         map[string]QuotaGroup `json:"quota"`
 	QuotaReadAt   string                `json:"quotaReadAt"`
 	QuotaStale    bool                  `json:"quotaStale"`
+	QuotaRefresh  string                `json:"-"`
 	AddedAt       string                `json:"addedAt"`
 	LastUsedAt    string                `json:"lastUsedAt,omitempty"`
 	CoolingUntil  time.Time             `json:"-"`

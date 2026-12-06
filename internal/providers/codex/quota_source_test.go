@@ -161,6 +161,22 @@ func TestGatewayRootAndOpenAIHost(t *testing.T) {
 	}
 }
 
+func TestQuotaChangeInvalidateCache(t *testing.T) {
+	const key = "test-quota-invalidation"
+	rateLimitsMu.Lock()
+	rateLimitsCache[key] = cachedQuotaLimits{}
+	rateLimitsMu.Unlock()
+	t.Cleanup(InvalidateQuotaCache)
+
+	InvalidateQuotaCache()
+	rateLimitsMu.Lock()
+	entries := len(rateLimitsCache)
+	rateLimitsMu.Unlock()
+	if entries != 0 {
+		t.Errorf("quota cache has %d entries after invalidation, want 0", entries)
+	}
+}
+
 func TestQuotaCacheKeyIsolatesSources(t *testing.T) {
 	base := quotaCacheKey(QuotaOptions{CodexHome: "/codex/a", WorkDir: "/proj/a"}, "/bin/codex")
 	if base == "" {

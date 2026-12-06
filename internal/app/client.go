@@ -70,6 +70,9 @@ type Client struct {
 	// Magpie 端点启动，测试里可替换 tracker 的 readTrace。
 	quotaTrackerOnce sync.Once
 	quotaTracker     *sessionAccountTracker
+	quotaChangeMu    sync.Mutex
+	nextQuotaWatchID int
+	quotaWatchers    map[int]func(string)
 
 	kanban             *kanban.Service
 	automation         *automation.Service
@@ -186,6 +189,35 @@ func NewClient(b *remote.MemoryBackend) *Client {
 		threadsWatchers:   make(map[int]func([]string)),
 		swarmNotifyTimers: make(map[string]*time.Timer),
 		swarmBeeProgress:  make(map[string]swarmBeeProgress),
+	}
+}
+
+// SubscribeQuotaChanges 订阅额度变更，回调在发布方的 goroutine 上同步执行。
+func (c *Client) SubscribeQuotaChanges(fn func(provider string)) (unsubscribe func()) {
+	c.quotaChangeMu.Lock()
+	if c.quotaWatchers == nil {
+		c.quotaWatchers = make(map[int]func(string))
+	}
+	c.nextQuotaWatchID++
+	id := c.nextQuotaWatchID
+	c.quotaWatchers[id] = fn
+	c.quotaChangeMu.Unlock()
+	return func() {
+		c.quotaChangeMu.Lock()
+		delete(c.quotaWatchers, id)
+		c.quotaChangeMu.Unlock()
+	}
+}
+
+func (c *Client) publishQuotaChange(provider string) {
+	c.quotaChangeMu.Lock()
+	watchers := make([]func(string), 0, len(c.quotaWatchers))
+	for _, watcher := range c.quotaWatchers {
+		watchers = append(watchers, watcher)
+	}
+	c.quotaChangeMu.Unlock()
+	for _, watcher := range watchers {
+		watcher(provider)
 	}
 }
 

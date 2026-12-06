@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"mcode/internal/providers/claude"
+	"mcode/internal/providers/codex"
 	"mcode/internal/providers/magpie"
 	mcodeui "mcode/internal/ui"
 )
@@ -53,7 +54,7 @@ func (c *Client) RefreshThreadQuota(ctx context.Context, threadID, provider stri
 		if !found {
 			return nil
 		}
-		return c.refreshRouteSession(ctx, endpoint.baseURL, endpoint.apiKey, "", threadID)
+		return c.refreshRouteSession(ctx, endpoint.baseURL, endpoint.apiKey, "", threadID, endpoint.quotaChangeProvider())
 	case strings.HasPrefix(provider, "pi:"):
 		providerID := strings.TrimSpace(strings.TrimPrefix(provider, "pi:"))
 		if providerID == "" {
@@ -63,7 +64,8 @@ func (c *Client) RefreshThreadQuota(ctx context.Context, threadID, provider stri
 		if !found {
 			return nil
 		}
-		return c.refreshRouteAccount(ctx, target.baseURL, target.apiKey, "pi", threadID)
+		sessionID := strings.TrimSpace(c.agySessionForThread(ctx, threadID))
+		return c.refreshRouteSession(ctx, target.baseURL, target.apiKey, "pi", sessionID, provider)
 	case provider == "claude":
 		baseURL, token, ok := claude.GatewayEndpoint(ctx)
 		if !ok {
@@ -82,15 +84,15 @@ func (c *Client) RefreshThreadQuota(ctx context.Context, threadID, provider stri
 }
 
 // refreshRouteAccount 按会话的 provider 会话 ID 查实际应答账号，再让网关只重读这个
-// 账号。agent 是 pi、claude 或 codex；查不到路由或路由缺账号时什么都不做。
+// 账号。agent 是 claude 或 codex；查不到路由或路由缺账号时什么都不做。
 func (c *Client) refreshRouteAccount(ctx context.Context, baseURL, token, agent, threadID string) error {
 	sessionID := strings.TrimSpace(c.agySessionForThread(ctx, threadID))
-	return c.refreshRouteSession(ctx, baseURL, token, agent, sessionID)
+	return c.refreshRouteSession(ctx, baseURL, token, agent, sessionID, agent)
 }
 
 // refreshRouteSession 是刷新单个账号的主体：sessionID 直接是 Magpie trace 里的会话键
 // （pi、claude、codex 是落盘的 provider 会话 ID，内置引擎是线程 ID）。
-func (c *Client) refreshRouteSession(ctx context.Context, baseURL, token, agent, sessionID string) error {
+func (c *Client) refreshRouteSession(ctx context.Context, baseURL, token, agent, sessionID, provider string) error {
 	if sessionID == "" {
 		return nil
 	}
@@ -105,5 +107,15 @@ func (c *Client) refreshRouteSession(ctx context.Context, baseURL, token, agent,
 	if !tracker.allowRefresh(traceSourceKey(baseURL), route.Provider, route.User) {
 		return nil
 	}
-	return magpie.RefreshQuotasFor(ctx, baseURL, token, route.Provider, route.User)
+	if err := magpie.RefreshQuotasFor(ctx, baseURL, token, route.Provider, route.User); err != nil {
+		return err
+	}
+	switch agent {
+	case "claude":
+		claude.ResetPlanLimitsCache()
+	case "codex":
+		codex.InvalidateQuotaCache()
+	}
+	c.publishQuotaChange(provider)
+	return nil
 }

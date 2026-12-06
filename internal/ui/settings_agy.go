@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -59,6 +60,132 @@ type agyPageState struct {
 	// 路由配置保存错误
 	routingErr  string
 	routingBusy bool
+}
+
+type settingsQuotaSync struct {
+	mu          sync.Mutex
+	pending     map[string]chan struct{}
+	done        chan struct{}
+	unsubscribe func()
+}
+
+func (st *SettingsState) subscribeSettingsQuota() {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.quotaSync != nil || st.chat == nil || st.chat.client == nil {
+		return
+	}
+	client := st.chat.client
+	syncer := &settingsQuotaSync{pending: make(map[string]chan struct{}), done: make(chan struct{})}
+	st.quotaSync = syncer
+	syncer.unsubscribe = client.SubscribeQuotaChanges(func(provider string) {
+		syncer.mu.Lock()
+		defer syncer.mu.Unlock()
+		select {
+		case <-syncer.done:
+			return
+		default:
+		}
+		ch := syncer.pending[provider]
+		if ch == nil {
+			ch = make(chan struct{}, 1)
+			syncer.pending[provider] = ch
+			providerStatusCacheWriters.Add(1)
+			go func() {
+				defer providerStatusCacheWriters.Done()
+				for {
+					select {
+					case <-syncer.done:
+						return
+					case <-ch:
+					}
+					timer := time.NewTimer(200 * time.Millisecond)
+					select {
+					case <-syncer.done:
+						timer.Stop()
+						return
+					case <-timer.C:
+					}
+					select {
+					case <-ch:
+					default:
+					}
+					st.reloadSettingsQuota(syncer, client, provider)
+					syncer.mu.Lock()
+					if len(ch) == 0 {
+						delete(syncer.pending, provider)
+						syncer.mu.Unlock()
+						return
+					}
+					syncer.mu.Unlock()
+				}
+			}()
+		}
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	})
+}
+
+func (s *settingsQuotaSync) stop() {
+	s.mu.Lock()
+	close(s.done)
+	s.mu.Unlock()
+	s.unsubscribe()
+}
+
+func (st *SettingsState) reloadSettingsQuota(syncer *settingsQuotaSync, client Client, provider string) {
+	if provider == "agy" {
+		accs, err := client.AgyAccounts()
+		if err == nil {
+			st.mu.Lock()
+			active := st.quotaSync == syncer
+			if active {
+				st.agy.accounts = accs
+			}
+			st.mu.Unlock()
+			if active {
+				updateProviderStatusCache(st.dataDir, func(cache *providerStatusCache) { cache.AgyAccounts = accs })
+				st.publish(settingsDomainAgy)
+			}
+		}
+	}
+	st.mu.Lock()
+	_, hasQuota := st.providerRows.quota[provider]
+	_, hasError := st.providerRows.quotaErr[provider]
+	_, hasSetting := st.providerRows.settings[provider]
+	_, hasAvailable := st.providerRows.available[provider]
+	loaded := st.quotaSync == syncer && st.providerRows.loaded && (hasQuota || hasError || hasSetting || hasAvailable)
+	st.mu.Unlock()
+	if !loaded {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), providerRowsLoadTimeout)
+	defer cancel()
+	windows, err := client.ProviderQuota(ctx, provider)
+	if err != nil {
+		return
+	}
+	st.mu.Lock()
+	active := st.quotaSync == syncer
+	if active {
+		if st.providerRows.quota == nil {
+			st.providerRows.quota = make(map[string][]ProviderQuotaWindow)
+		}
+		st.providerRows.quota[provider] = windows
+		delete(st.providerRows.quotaErr, provider)
+	}
+	st.mu.Unlock()
+	if active {
+		updateProviderStatusCache(st.dataDir, func(cache *providerStatusCache) {
+			if cache.Quota == nil {
+				cache.Quota = make(map[string][]ProviderQuotaWindow)
+			}
+			cache.Quota[provider] = windows
+		})
+		st.publish(settingsDomainProviders)
+	}
 }
 
 // agyClient 获取关联的 Client 实例；未关联时返回 nil。
@@ -529,6 +656,18 @@ func renderAgyAccountsSection(st *SettingsState) {
 						ui.Column().Key(accKey + "-quota-box").
 							Style(style.Gap(Space1)).
 							Children(func() {
+								var refreshText string
+								switch accVal.QuotaRefresh {
+								case accounts.QuotaRefreshWaiting:
+									refreshText = locale.T("setExtAgyQuotaRefreshWaiting")
+								case accounts.QuotaRefreshRunning:
+									refreshText = locale.T("setExtAgyQuotaRefreshRunning")
+								case accounts.QuotaRefreshFailed:
+									refreshText = locale.T("setExtAgyQuotaRefreshFailed")
+								}
+								if refreshText != "" {
+									ui.Text(refreshText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								}
 								if accVal.QuotaReadAt == "" {
 									ui.Text(locale.T("setExtAgyQuotaNotFetched")).
 										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))

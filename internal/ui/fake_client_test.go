@@ -614,6 +614,8 @@ type FakeClient struct {
 	providerQuotaCalls  []string
 	providerQuotaResult []ProviderQuotaWindow
 	providerQuotaErr    error
+	quotaWatchers       map[int]func(string)
+	nextQuotaWatchID    int
 
 	refreshProviderQuotaCalls []string
 	refreshProviderQuotaErr   error
@@ -4898,6 +4900,35 @@ func (f *FakeClient) ProviderQuotaCalls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.providerQuotaCalls...)
+}
+
+func (f *FakeClient) SubscribeQuotaChanges(fn func(provider string)) (unsubscribe func()) {
+	f.mu.Lock()
+	if f.quotaWatchers == nil {
+		f.quotaWatchers = make(map[int]func(string))
+	}
+	f.nextQuotaWatchID++
+	id := f.nextQuotaWatchID
+	f.quotaWatchers[id] = fn
+	f.mu.Unlock()
+	return func() {
+		f.mu.Lock()
+		delete(f.quotaWatchers, id)
+		f.mu.Unlock()
+	}
+}
+
+// EmitQuotaChange triggers the registered callbacks for tests.
+func (f *FakeClient) EmitQuotaChange(provider string) {
+	f.mu.Lock()
+	watchers := make([]func(string), 0, len(f.quotaWatchers))
+	for _, watcher := range f.quotaWatchers {
+		watchers = append(watchers, watcher)
+	}
+	f.mu.Unlock()
+	for _, watcher := range watchers {
+		watcher(provider)
+	}
 }
 
 // RefreshProviderQuota 记录手动刷新请求，并按预置的错误与闸门返回。

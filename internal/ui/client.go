@@ -916,6 +916,8 @@ type ProviderQuotaWindow struct {
 	Account     string
 	// AccountID 是 agy 账号 ID，供会话指定账号使用；其它 provider 为空。
 	AccountID string
+	// RefreshState 是该窗口所属账号的额度刷新状态，取值见 accounts.QuotaRefreshIdle 等常量。
+	RefreshState string
 	// Active 表示这是后端认定新会话当前会用到的账号。
 	Active bool
 	// Disabled 表示账号已停用（路由覆盖关了它），不算法在用，界面显示「已停止」。
@@ -1543,8 +1545,12 @@ type Client interface {
 	ProviderAccount(ctx context.Context, provider string) (ProviderAccountInfo, error)
 	// ProviderQuota 获取指定提供方的额度使用窗口列表。
 	ProviderQuota(ctx context.Context, provider string) ([]ProviderQuotaWindow, error)
-	// RefreshProviderQuota 让上游网关（目前是 Magpie）重新向厂商读取额度，直连提供方按空操作处理。
+	// RefreshProviderQuota 让上游网关重新读取额度，或清除提供方的额度缓存。
 	RefreshProviderQuota(ctx context.Context, provider string) error
+	// SubscribeQuotaChanges 订阅额度变更（含 agy 账号刷新状态）。回调参数为供应商 ID，
+	// 回调可在任意 goroutine 上执行，调用方负责切回 UI 线程。取消订阅可重复调用，
+	// 已开始发布的通知仍可调用该回调。
+	SubscribeQuotaChanges(fn func(provider string)) (unsubscribe func())
 	// RefreshThreadQuota 只重读指定会话实际应答账号的额度，查不到账号或直连提供方时按空操作处理。
 	RefreshThreadQuota(ctx context.Context, threadID, provider string) error
 	// PiMagpieEndpoints 列出启用的 Magpie 端点及可注入 pi 的模型。

@@ -131,6 +131,7 @@ type SettingsState struct {
 	domainVersions map[settingsDomain]uint64
 	uiContextMu    sync.Mutex
 	uiContext      *ui.Context
+	quotaSync      *settingsQuotaSync
 
 	open        bool
 	currentPage string
@@ -637,6 +638,8 @@ func (s *SettingsState) Close() {
 	s.flushShortcutDrafts(true)
 
 	s.mu.Lock()
+	syncer := s.quotaSync
+	s.quotaSync = nil
 	disposeEditor := detachSwarmTierEditorLocked(s)
 	s.open = false
 	s.resetPendingPage = ""
@@ -660,6 +663,9 @@ func (s *SettingsState) Close() {
 	s.extensionsJumpHighlightProjectID = ""
 	s.extensionsJumpHighlightSeq = 0
 	s.mu.Unlock()
+	if syncer != nil {
+		syncer.stop()
+	}
 	if disposeEditor != nil {
 		disposeEditor()
 	}

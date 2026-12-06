@@ -136,7 +136,7 @@ func ReadPlanLimits(ctx context.Context) (PlanLimits, error) {
 	return clonePlanLimits(limits), nil
 }
 
-// ResetPlanLimitsCache 清除限额内存缓存，供单元测试使用。
+// ResetPlanLimitsCache 清除限额内存缓存。
 func ResetPlanLimitsCache() {
 	planLimitsMu.Lock()
 	cachedPlanLimits = PlanLimits{}

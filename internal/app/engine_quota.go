@@ -37,6 +37,13 @@ type engineQuotaEndpoint struct {
 	providerID string
 }
 
+func (endpoint engineQuotaEndpoint) quotaChangeProvider() string {
+	if endpoint.providerID != "" {
+		return endpoint.providerID
+	}
+	return endpoint.key
+}
+
 // engineQuotaKey 报告额度 key 是否属于内置引擎会话（mcode:<provider id>、magpie、magpie2…或 custom-<id>）。
 func engineQuotaKey(key string) bool {
 	if providerID, ok := strings.CutPrefix(key, engineMcodeQuotaPrefix); ok {
@@ -343,5 +350,9 @@ func (c *Client) refreshEngineQuota(ctx context.Context, key string) error {
 	if !found {
 		return nil
 	}
-	return magpie.RefreshQuotas(ctx, endpoint.baseURL, endpoint.apiKey, "")
+	if err := magpie.RefreshQuotas(ctx, endpoint.baseURL, endpoint.apiKey, ""); err != nil {
+		return err
+	}
+	c.publishQuotaChange(endpoint.quotaChangeProvider())
+	return nil
 }

@@ -81,6 +81,13 @@ var (
 	rateLimitsCache = map[string]cachedQuotaLimits{}
 )
 
+// InvalidateQuotaCache clears cached limits for all Codex runtimes.
+func InvalidateQuotaCache() {
+	rateLimitsMu.Lock()
+	clear(rateLimitsCache)
+	rateLimitsMu.Unlock()
+}
+
 // ReadQuotaLimits 判定 Codex 实际使用的额度来源并读取：直连 OpenAI 的 ChatGPT 登录走
 // account/rateLimits/read，Magpie 网关读该网关的账号卡片，其他网关、认证方式或读不到的
 // 配置一律返回错误（调用方据此显示不可用，不能回退到本机登录的额度）。

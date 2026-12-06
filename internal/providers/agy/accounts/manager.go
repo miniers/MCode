@@ -33,6 +33,8 @@ type Options struct {
 	QuotaProbe        func(ctx context.Context, accountID string, env, args []string, spawn bool) (quota.Result, error)
 	Now               func() time.Time
 	SystemTokenReader func(context.Context) (OAuthTokenFile, error)
+	// OnQuotaChange runs synchronously outside the manager mutexes when quota or its refresh state changes.
+	OnQuotaChange func(accountID string)
 }
 
 // Manager 统一管理 agy 多账号元数据、隔离目录布局、凭证锁与自动路由。
@@ -50,6 +52,9 @@ type Manager struct {
 	accountOps    map[string]chan struct{}
 	refreshErr    map[string]error
 	activeQuota   map[string]int
+	// mu protects quotaRefresh and the number of pending batches per account.
+	quotaRefresh map[string]string
+	quotaWaiting map[string]int
 }
 
 // NewManager 创建并初始化 Manager 实例。
@@ -72,12 +77,14 @@ func NewManager(opts Options) (*Manager, error) {
 	}
 
 	m := &Manager{
-		opts:        opts,
-		tokenLocks:  make(map[string]*sync.Mutex),
-		lastRefresh: make(map[string]time.Time),
-		accountOps:  make(map[string]chan struct{}),
-		refreshErr:  make(map[string]error),
-		activeQuota: make(map[string]int),
+		opts:         opts,
+		tokenLocks:   make(map[string]*sync.Mutex),
+		lastRefresh:  make(map[string]time.Time),
+		accountOps:   make(map[string]chan struct{}),
+		refreshErr:   make(map[string]error),
+		activeQuota:  make(map[string]int),
+		quotaRefresh: make(map[string]string),
+		quotaWaiting: make(map[string]int),
 	}
 
 	_, statErr := os.Stat(filepath.Join(opts.DataDir, accountsFileName))
@@ -122,6 +129,7 @@ func (m *Manager) List() []Account {
 	result := make([]Account, len(m.index.Accounts))
 	for i, acc := range m.index.Accounts {
 		result[i] = cloneAccount(acc)
+		result[i].QuotaRefresh = m.quotaRefreshStateLocked(acc.ID)
 		if m.router != nil {
 			result[i].CoolingUntil = m.router.CoolingUntil(result[i].ID)
 		}
@@ -137,6 +145,7 @@ func (m *Manager) Get(id string) (Account, bool) {
 	for _, acc := range m.index.Accounts {
 		if acc.ID == id {
 			res := cloneAccount(acc)
+			res.QuotaRefresh = m.quotaRefreshStateLocked(id)
 			if m.router != nil {
 				res.CoolingUntil = m.router.CoolingUntil(res.ID)
 			}
@@ -253,6 +262,8 @@ func (m *Manager) Remove(id string) error {
 		m.index.DefaultAccountID = previousDefault
 		return err
 	}
+	delete(m.quotaRefresh, id)
+	delete(m.quotaWaiting, id)
 
 	// 2. 清理相关会话绑定
 	_ = m.router.ForgetAccount(id)

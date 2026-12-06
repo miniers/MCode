@@ -124,7 +124,46 @@ func (m *Manager) refreshQuotaWithMode(ctx context.Context, id string, spawn boo
 	if id == "" {
 		return m.refreshAllQuota(ctx, spawn, false)
 	}
-	return m.refreshOneQuota(ctx, id, spawn)
+	return m.refreshOneQuota(ctx, id, spawn, false)
+}
+
+// quotaRefreshStateLocked gives an active probe priority over pending batches.
+func (m *Manager) quotaRefreshStateLocked(id string) string {
+	state := m.quotaRefresh[id]
+	if state != QuotaRefreshRunning && m.quotaWaiting[id] > 0 {
+		return QuotaRefreshWaiting
+	}
+	return state
+}
+
+func (m *Manager) notifyQuotaChange(id string) {
+	if fn := m.opts.OnQuotaChange; fn != nil {
+		fn(id)
+	}
+}
+
+func (m *Manager) dropQuotaWaitLocked(id string) {
+	if m.quotaWaiting[id] <= 1 {
+		delete(m.quotaWaiting, id)
+	} else {
+		m.quotaWaiting[id]--
+	}
+}
+
+func (m *Manager) cancelQuotaWaits(ids []string) {
+	var changed []string
+	m.mu.Lock()
+	for _, id := range ids {
+		before := m.quotaRefreshStateLocked(id)
+		m.dropQuotaWaitLocked(id)
+		if before != m.quotaRefreshStateLocked(id) {
+			changed = append(changed, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range changed {
+		m.notifyQuotaChange(id)
+	}
 }
 
 func (m *Manager) refreshAllQuota(ctx context.Context, spawn, recentOnly bool) error {
@@ -137,7 +176,7 @@ func (m *Manager) refreshAllQuota(ctx context.Context, spawn, recentOnly bool) e
 	m.lastRefreshMu.Unlock()
 
 	m.mu.Lock()
-	var targetIDs []string
+	var targetIDs, queuedIDs []string
 	for _, acc := range m.index.Accounts {
 		if acc.Status == StatusDisabled || acc.Status == StatusForbidden {
 			continue
@@ -149,11 +188,26 @@ func (m *Manager) refreshAllQuota(ctx context.Context, spawn, recentOnly bool) e
 			}
 		}
 		targetIDs = append(targetIDs, acc.ID)
+		before := m.quotaRefreshStateLocked(acc.ID)
+		m.quotaWaiting[acc.ID]++
+		if before == QuotaRefreshFailed {
+			delete(m.quotaRefresh, acc.ID)
+		}
+		if before != m.quotaRefreshStateLocked(acc.ID) {
+			queuedIDs = append(queuedIDs, acc.ID)
+		}
 	}
 	m.mu.Unlock()
+	for _, id := range queuedIDs {
+		m.notifyQuotaChange(id)
+	}
 
 	var errs []error
 	for i, accID := range targetIDs {
+		if err := ctx.Err(); err != nil {
+			m.cancelQuotaWaits(targetIDs[i:])
+			return err
+		}
 		if i > 0 && quotaBatchWaitMax > 0 {
 			waitRange := quotaBatchWaitMax - quotaBatchWaitMin
 			var wait time.Duration
@@ -164,11 +218,12 @@ func (m *Manager) refreshAllQuota(ctx context.Context, spawn, recentOnly bool) e
 			}
 			select {
 			case <-ctx.Done():
+				m.cancelQuotaWaits(targetIDs[i:])
 				return ctx.Err()
 			case <-time.After(wait):
 			}
 		}
-		if err := m.refreshQuotaWithMode(ctx, accID, spawn); err != nil {
+		if err := m.refreshOneQuota(ctx, accID, spawn, true); err != nil {
 			// 宿主没登录 agy（没有 token 文件，系统凭据也读不到）是常态，不必每轮记一条错误。
 			if accID != SystemAccountID || !errors.Is(err, fs.ErrNotExist) {
 				log.Printf("agy: refresh quota for %s: %v", accID, err)
@@ -179,7 +234,7 @@ func (m *Manager) refreshAllQuota(ctx context.Context, spawn, recentOnly bool) e
 	return errors.Join(errs...)
 }
 
-func (m *Manager) refreshOneQuota(ctx context.Context, id string, spawn bool) error {
+func (m *Manager) refreshOneQuota(ctx context.Context, id string, spawn, queued bool) error {
 	// 删除检查优先于防抖，避免向已删除账号返回成功。
 	m.mu.Lock()
 	_, exists := m.findAccountLocked(id)
@@ -191,6 +246,9 @@ func (m *Manager) refreshOneQuota(ctx context.Context, id string, spawn bool) er
 	// 获取操作门闩（串行化同账号的 RefreshQuota）
 	release, err := m.acquireAccountGate(ctx, id)
 	if err != nil {
+		if queued {
+			m.cancelQuotaWaits([]string{id})
+		}
 		return err
 	}
 	defer release()
@@ -210,11 +268,13 @@ func (m *Manager) refreshOneQuota(ctx context.Context, id string, spawn bool) er
 	if hadPrev && now.Sub(prevRefresh) < quotaDebounceDuration {
 		lastErr := m.refreshErr[id]
 		m.lastRefreshMu.Unlock()
+		m.setQuotaRefresh(id, QuotaRefreshIdle, queued)
 		return lastErr
 	}
 	m.lastRefresh[id] = now
 	m.lastRefreshMu.Unlock()
 
+	m.setQuotaRefresh(id, QuotaRefreshRunning, queued)
 	err, skipped := m.refreshQuota(ctx, acc, spawn)
 	m.lastRefreshMu.Lock()
 	if skipped {
@@ -228,10 +288,37 @@ func (m *Manager) refreshOneQuota(ctx context.Context, id string, spawn bool) er
 		m.refreshErr[id] = err
 	}
 	m.lastRefreshMu.Unlock()
+	state := QuotaRefreshIdle
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		state = QuotaRefreshFailed
+	}
+	m.setQuotaRefresh(id, state, false)
 	return err
 }
 
+func (m *Manager) setQuotaRefresh(id, state string, queued bool) {
+	m.mu.Lock()
+	if queued {
+		m.dropQuotaWaitLocked(id)
+	}
+	_, exists := m.findAccountLocked(id)
+	if exists {
+		if state == QuotaRefreshIdle {
+			delete(m.quotaRefresh, id)
+		} else {
+			m.quotaRefresh[id] = state
+		}
+	}
+	m.mu.Unlock()
+	if exists {
+		m.notifyQuotaChange(id)
+	}
+}
+
 func (m *Manager) refreshQuota(ctx context.Context, acc Account, spawn bool) (err error, skipped bool) {
+	if err := ctx.Err(); err != nil {
+		return err, false
+	}
 	if m.opts.QuotaProbe == nil {
 		return errors.New("agy: quota probe is not configured"), false
 	}
@@ -240,18 +327,30 @@ func (m *Manager) refreshQuota(ctx context.Context, acc Account, spawn bool) (er
 	defer cancel()
 	id := acc.ID
 	if id == SystemAccountID && !systemLoginAvailable(ctx, m.opts.HostHome) {
+		if err := ctx.Err(); err != nil {
+			return err, false
+		}
 		return m.handleRefreshFailure(id, fmt.Errorf("%s: %w", locale.T("provAgyHostNotLoggedIn"), fs.ErrNotExist), false), false
 	}
 	if id != SystemAccountID && !isolatedLoginAvailable(ctx, m.accountHomeDir(id)) {
+		if err := ctx.Err(); err != nil {
+			return err, false
+		}
 		return m.handleRefreshFailure(id, fmt.Errorf("%s: %w", locale.T("provAgyCredentialsMissing"), ErrQuotaAuth), true), false
 	}
 
 	_, env, args, err := m.buildRuntimeEnv(id)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr, false
+	}
 	if err != nil {
 		return m.handleRefreshFailure(id, err, false), false
 	}
 
 	res, err := m.opts.QuotaProbe(ctx, id, env, args, spawn)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr, false
+	}
 	if err != nil {
 		if errors.Is(err, ErrNoQuotaProcess) {
 			return nil, true

@@ -147,8 +147,14 @@ func (m *Manager) adoptTerminalLoginLocked(id string, res quota.Result) (Account
 	email := strings.TrimSpace(res.Email)
 	name := strings.TrimSpace(res.Name)
 
+	var quotaAccountID string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		if quotaAccountID != "" {
+			m.notifyQuotaChange(quotaAccountID)
+		}
+	}()
 
 	// 检查是否已有相同 email 的账号
 	for i, acc := range m.index.Accounts {
@@ -170,6 +176,7 @@ func (m *Manager) adoptTerminalLoginLocked(id string, res quota.Result) (Account
 				m.index.Accounts[i].Name = name
 			}
 			m.applyQuotaResultLocked(i, res)
+			quotaAccountID = existingID
 			if err := m.saveIndexLocked(); err != nil {
 				return Account{}, err
 			}
@@ -206,6 +213,7 @@ func (m *Manager) adoptTerminalLoginLocked(id string, res quota.Result) (Account
 	m.index.Accounts = append(m.index.Accounts, newAcc)
 	idx := len(m.index.Accounts) - 1
 	m.applyQuotaResultLocked(idx, res)
+	quotaAccountID = id
 	if err := m.saveIndexLocked(); err != nil {
 		return Account{}, err
 	}
