@@ -1524,6 +1524,7 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 	// 额度条也可以独立挂载。先登记窗口，再订阅后台额度通知。
 	s.bindUIContext(ui.Current())
 	s.subscribeComposerQuotaChanges()
+	quotaOpenSig := s.composerQuotaOpenSignal()
 	groups := func() []quotaStripGroup {
 		_ = s.catalogSignal().Get()
 		_ = s.composerAuxSignal().Get()
@@ -1540,7 +1541,7 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 		for _, g := range providers {
 			s.observeQuotaAccounts(g.provider, quotaGroupWindows(s, g))
 		}
-		return quotaStripDisplayPlans(s, providers, tier)
+		return quotaStripDisplayPlans(s, providers, tier, quotaOpenSig)
 	}, nil)
 	ui.Show(func() bool {
 		loading, err := composerQuotaStatus(s, provider)
@@ -1608,11 +1609,14 @@ func renderComposerQuotaStripStatus(s *chatState, provider string, tier composer
 	}
 }
 
-func quotaStripDisplayPlans(s *chatState, groups []quotaStripGroup, tier composerChinSize) []quotaStripDisplayPlan {
+func quotaStripDisplayPlans(s *chatState, groups []quotaStripGroup, tier composerChinSize, quotaOpenSig *ui.Signal[quotaOpenSnapshot]) []quotaStripDisplayPlan {
 	plans := quotaStripPlans(s, groups)
 	if tier == composerChinNarrow && len(plans) > 1 {
 		// 窄档有浮窗时保留它的锚点，关闭后再按最新用量排序。
-		open := s.composerQuotaOpenSignal().Get()
+		var open quotaOpenSnapshot
+		if quotaOpenSig != nil {
+			open = quotaOpenSig.Get()
+		}
 		best, maxUsed := 0, -1.0
 		for i, plan := range plans {
 			if open.open && plan.key == open.key {
@@ -2105,12 +2109,17 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 		return quotaStripGroupTooltip(s.providerDisplayName(provider), item.quotaStripPlan)
 	}
 
+	var quotaOpenSig *ui.Signal[quotaOpenSnapshot]
+	if s != nil {
+		quotaOpenSig = s.composerQuotaOpenSignal()
+	}
+
 	groupOpenSig := ui.NewSignal(groupOpen)
 	watchChange(func() bool {
-		if s == nil {
+		if quotaOpenSig == nil {
 			return false
 		}
-		snap := s.composerQuotaOpenSignal().Get()
+		snap := quotaOpenSig.Get()
 		return snap.open && snap.key == keySuffix
 	}, func(open, _ bool) {
 		groupOpenSig.Set(open)
@@ -2122,8 +2131,8 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 		// 纵向与横向都取半格间距：额度条在输入框上方的行高里只占一行，保持紧凑。
 		Style(style.Dynamic(func() style.Attr {
 			bg := style.Transparent
-			if s != nil {
-				snap := s.composerQuotaOpenSignal().Get()
+			if quotaOpenSig != nil {
+				snap := quotaOpenSig.Get()
 				if snap.open && snap.key == keySuffix {
 					bg = ThemeHover()
 				}
