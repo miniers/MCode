@@ -1881,8 +1881,9 @@ func (s *chatState) resetRevealBaseline() {
 }
 
 // takeStreamReveal 判断一条正在流式输出的消息是否走逐字揭示，并推进揭示基线。
-// 打开会话时已存在的正文立即完整显示；打开后第一次看到的增量先整段铺满，
-// 此后的增量才逐字揭示，避免把历史内容从头播一遍。
+// 打开会话时已存在的正文立即完整显示；同一消息仅首次挂载时返回 true 走逐字揭示，
+// 后续流式分片或视图重建均更新 st.shown 和 st.lastFrame 并返回 false，让调用方整段铺满当前全文。
+// shortcut: mygo 1.0 下每段流式内容都重建整行，重建后不再逐字淡入；要恢复逐字动画，需让流式行不随文本重建并把响应式文本传给 markdown.Stream。
 func (s *chatState) takeStreamReveal(m Message) bool {
 	if m.ID == "" {
 		return true
@@ -1899,15 +1900,9 @@ func (s *chatState) takeStreamReveal(m Message) bool {
 		return true
 	}
 	if st.streaming {
-		// 上一帧未渲染本条消息（虚拟列表滚出视口后被卸载，重新挂载时本地揭示状态已丢失）：
-		// 本帧走 View 把当前全文一次铺满，下一帧起继续逐字揭示新增部分。
-		remounted := st.lastFrame != 0 && st.lastFrame+1 < s.revealFrame
+		st.shown = len(m.Text)
 		st.lastFrame = s.revealFrame
-		if remounted {
-			st.shown = len(m.Text)
-			return false
-		}
-		return true
+		return false
 	}
 	if len(m.Text) <= st.shown {
 		st.lastFrame = s.revealFrame

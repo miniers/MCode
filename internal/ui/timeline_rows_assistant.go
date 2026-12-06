@@ -392,6 +392,7 @@ func reasoningMarkdownOptionsAt(s *chatState, baseSize float32) *markdown.Option
 	opts.Theme.FontSize = scaledFont(baseSize)
 	installMarkdownHooks(opts, s)
 	opts.Reveal = s.mdOpts.Reveal
+	opts.WrapCode = true
 	return opts
 }
 

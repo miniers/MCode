@@ -1395,6 +1395,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 			}
 			bee := *cur
 			child := beeChatState(s, bee)
+			ui.OnCleanup(retainEmbeddedBee(s, bee.ThreadID))
 			currentBee := func() SwarmBee {
 				f := frameMemo.Get()
 				if current := swarmPanelCurBee(f, id, swarmPanelBees(f, id)); current != nil && current.ThreadID == tid {

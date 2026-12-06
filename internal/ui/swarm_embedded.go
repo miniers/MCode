@@ -21,6 +21,7 @@ type embeddedBeeKey struct {
 type embeddedBeeEntry struct {
 	state    *chatState
 	lastUsed time.Time
+	refs     int
 }
 
 var (
@@ -182,6 +183,34 @@ func beeChatState(parent *chatState, bee SwarmBee) *chatState {
 	return child
 }
 
+// retainEmbeddedBee 为已存在的子代理嵌入状态增加一次引用计数，防止显示期间被闲置回收；
+// 返回的 release 幂等，释放引用并刷新 lastUsed 以重新计算闲置超时。
+func retainEmbeddedBee(parent *chatState, threadID string) (release func()) {
+	key := embeddedBeeKey{parent, threadID}
+	embeddedMu.Lock()
+	entry := embeddedBees[key]
+	if entry == nil {
+		embeddedMu.Unlock()
+		return func() {}
+	}
+	entry.refs++
+	embeddedMu.Unlock()
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			embeddedMu.Lock()
+			if cur := embeddedBees[key]; cur == entry {
+				if cur.refs > 0 {
+					cur.refs--
+				}
+				cur.lastUsed = time.Now()
+			}
+			embeddedMu.Unlock()
+		})
+	}
+}
+
 // releaseEmbeddedBeeState 回收一个不在嵌入表里的子会话状态（独立窗口用）：
 // 清掉它的聚焦记录再关闭，避免映射里残留已关闭状态的指针。
 func releaseEmbeddedBeeState(child *chatState) {
@@ -201,6 +230,9 @@ func sweepEmbeddedBees(parent *chatState) {
 	var stale []*chatState
 	embeddedMu.Lock()
 	for key, entry := range embeddedBees {
+		if entry.refs > 0 {
+			continue
+		}
 		if key.parent == parent && now.Sub(entry.lastUsed) > embeddedBeeIdleTTL {
 			stale = append(stale, entry.state)
 			delete(embeddedBees, key)

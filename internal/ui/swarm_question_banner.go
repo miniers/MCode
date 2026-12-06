@@ -97,6 +97,7 @@ func renderSwarmQuestionBanner(s *chatState) {
 
 		firstChild := beeChatState(s, shown[0])
 		if firstChild != nil {
+			ui.OnCleanup(retainEmbeddedBee(s, shown[0].ThreadID))
 			_ = firstChild.timelineSignal().Get()
 		}
 

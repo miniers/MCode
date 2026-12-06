@@ -837,13 +837,15 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 // 竖线与正文之间留 Space3 内边距，外侧按 marginLeft 与折叠头对齐。
 func timelineGutter(e ui.Element, marginLeft float32) ui.Element {
 	st := style.Of(
-		style.Width(style.Fill),
 		style.BorderColor(ThemeBorder()),
 		style.Padding(0, 0, 0, Space3),
 		style.BorderWidth(0, 0, 0, Hairline),
 	)
 	if marginLeft > 0 {
-		st = style.Of(st, style.Margin(0, 0, 0, marginLeft))
+		// Width(Fill) 加 MarginLeft 会让元素占宽超出父容器，改用 Auto+Stretch 扣除左外边距。
+		st = style.Of(st, style.Width(style.Auto), style.AlignSelf(style.Stretch), style.Margin(0, 0, 0, marginLeft))
+	} else {
+		st = style.Of(st, style.Width(style.Fill))
 	}
 	return e.Style(st)
 }
