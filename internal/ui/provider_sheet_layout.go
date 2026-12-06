@@ -161,7 +161,7 @@ func renderProviderSheetHero(st *SettingsState) {
 		}
 	}
 	ui.Text(name).
-		Style(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MaxLines(1))
+		Style(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.Grow(1), s.SingleLine(true))
 }
 
 // providerSheetHasStatusRow 判断供应商面板正文第一行是否需要渲染状态与主操作。
@@ -189,7 +189,7 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 					renderProviderSheetStatusPill(entry.Status)
 					if subtitle != "" {
 						ui.Text(subtitle).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 					}
 				})
 			if ok {
@@ -270,7 +270,7 @@ func renderProviderSheetStatusPill(status string) {
 		Style(s.NoShrink(true), s.Background(ThemeHover()), s.Radius(RadiusPill), s.Padding(settingsPillPadX, Space2)).
 		Children(func() {
 			ui.Text(status).
-				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(color), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(color), s.SingleLine(true))
 		})
 }
 

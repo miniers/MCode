@@ -1258,7 +1258,7 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 
 			ui.Show(func() bool { return readSearch().matchLabel() != "" }, func() {
 				ui.Text(func() string { return readSearch().matchLabel() }).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxWidth(72), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxWidth(72), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			})
 
 			Button(ButtonOpts{

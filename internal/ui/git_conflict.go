@@ -266,7 +266,7 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 			})
 			return
 		}
-		ui.Text(row.text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MinHeight(ControlXS), style.MaxLines(1)).Selectable()
+		ui.Text(row.text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MinHeight(ControlXS), style.SingleLine(true)).Selectable()
 	}).Key("git-conflict-content").
 		Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
 }

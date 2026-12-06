@@ -857,7 +857,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 	})
 	btn.Children(func() {
 		ui.Text(btnText).
-			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		ui.Icon(IconChevronDown()).
 			Style(style.Width(skillAgentChevronSize), style.Height(skillAgentChevronSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 	})
@@ -905,7 +905,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 					})
 					optBtn.Children(func() {
 						ui.Text(agentText).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 						Badge(optKey+"-state", stateText, tone)
 					})
@@ -963,11 +963,11 @@ func renderSkillList(st *SettingsState, page *skillsPageState, groupKey, project
 					Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 					Children(func() {
 						ui.Text(entryVal.Name).
-							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).
 							Tooltip(entryVal.Name)
 						if subText != "" {
 							ui.Text(subText).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 						}
 					})
 

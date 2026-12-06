@@ -1417,7 +1417,7 @@ func renderSwarmHeaderBadge(key string, count int, bg style.Color) {
 	}
 	fg, bg := swarmHeaderBadgeColors(bg)
 	ui.Row().Key(key).Label(text).Style(style.Position(style.Absolute), style.Top(-4), style.Right(-6), style.Height(IconSM), style.MinWidth(14), style.Padding(0, Space1), style.Radius(CapsuleRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(bg)).Children(func() {
-		ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(fg), style.MaxLines(1))
+		ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(fg), style.SingleLine(true))
 	})
 }
 
@@ -1627,10 +1627,10 @@ func renderSwarmMergeReviewContent(s *chatState, st SwarmState) {
 										titleColor = ThemeAccent()
 									}
 									ui.Text(displayName).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(titleColor), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
 									ui.Text(tagText).
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(tagColor), style.MaxLines(1), style.NoShrink(true))
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(tagColor), style.SingleLine(true), style.NoShrink(true))
 								})
 						})
 					}
@@ -1695,15 +1695,15 @@ func renderSwarmMergeReviewContent(s *chatState, st SwarmState) {
 							Children(func() {
 								fileCountText := locale.T("swmChangedFilesCount", "count", len(reviewFiles))
 								ui.Text(fileCountText).
-									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
 
 								if adds > 0 {
 									ui.Textf("+%d", adds).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.MaxLines(1), style.NoShrink(true))
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.SingleLine(true), style.NoShrink(true))
 								}
 								if dels > 0 {
 									ui.Textf("-%d", dels).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.MaxLines(1), style.NoShrink(true))
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.SingleLine(true), style.NoShrink(true))
 								}
 
 								ui.Spacer()
@@ -1899,12 +1899,12 @@ func renderSwarmPanelHeader(s *chatState, isLoading bool, errMsg string, st Swar
 		).
 		Children(func() {
 			ui.Text(locale.T("swmPanelTitle")).
-				Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+				Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
 
 			if normalReady {
 				if summary := swarmPanelHeaderSummary(st); summary != "" {
 					ui.Text(summary).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 				}
 			}
 
@@ -2394,7 +2394,7 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 							// #Index Name
 							title := fmt.Sprintf("#%d %s", h.Index, h.Name)
 							ui.Text(title).
-								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
 							if h.Tier != "" {
 								renderSwarmTierChip("bee-tier-"+h.ThreadID, swarmTierName(s, h.Tier), h.Tier, h.ReadOnly)
@@ -3653,7 +3653,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 						Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Text(p.Name).
-								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
 							if p.TierName != "" {
 								ui.Box().Key(p.KeyPrefix + "-tier-wrap").Style(style.NoShrink(true)).Children(func() {
@@ -3669,7 +3669,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 					Children(func() {
 						captionText := func(text string, color style.Color) {
 							ui.Text(text).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.MaxLines(1), style.NoShrink(true))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.SingleLine(true), style.NoShrink(true))
 						}
 						hasPrev := false
 						renderSeg := func(segKey string, fn func()) {
@@ -3686,7 +3686,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 						if p.Status != "" {
 							renderSeg("status", func() {
 								ui.Text(p.Status).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(p.StatusColor), style.MaxLines(1), style.NoShrink(true))
+									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(p.StatusColor), style.SingleLine(true), style.NoShrink(true))
 							})
 						}
 						if p.Duration != "" {
@@ -3720,7 +3720,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 					Children(func() {
 						if p.Model != "" {
 							ui.Text(p.Model).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 						}
 						if p.DirectModel {
 							ui.Row().Key(p.KeyPrefix+"-direct-model-tag").
@@ -3728,7 +3728,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 								Tooltip(locale.T("swmDirectModelTip")).
 								Children(func() {
 									ui.Text(locale.T("swmDirectModelTag")).
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()), style.MaxLines(1), style.NoShrink(true))
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()), style.SingleLine(true), style.NoShrink(true))
 								})
 						}
 						if p.Violation != "" {
@@ -3737,7 +3737,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 								Tooltip(p.Violation).
 								Children(func() {
 									ui.Text(locale.T("swmReadOnlyViolationTag")).
-										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()), style.MaxLines(1), style.NoShrink(true))
+										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()), style.SingleLine(true), style.NoShrink(true))
 								})
 						}
 					})

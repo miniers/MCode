@@ -243,7 +243,7 @@ func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bo
 					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 				}))
 				ui.Text(title).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				}))
 				var removeBtn ui.Element
 				removeBtn = ui.ButtonBase().Key(key + "-remove").

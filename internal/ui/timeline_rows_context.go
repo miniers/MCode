@@ -406,7 +406,7 @@ func renderForwardedOriginRow(s *chatState, key string, info continuationStartIn
 		}
 		content := func() {
 			ui.Icon(IconGitBranch()).Style(style.Width(timelineContextMetaIconSize), style.Height(timelineContextMetaIconSize), style.TextColor(color))
-			text := ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
+			text := ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
 			if info.DisplayTitle != info.SourceTitle {
 				text.Tooltip(info.SourceTitle)
 			}
@@ -443,7 +443,7 @@ func renderForkOriginRow(s *chatState, item timelineItem) {
 			if missing {
 				ui.Row().Key(item.id+"-label").Style(style.Gap(Space2), style.Align(style.Center), style.Padding(Space0, Space1)).Children(func() {
 					ui.Icon(IconGitBranch()).Style(style.Width(timelineContextMetaIconSize), style.Height(timelineContextMetaIconSize), style.TextColor(ThemeSecondaryText()))
-					ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				})
 			} else {
 				ui.ButtonBase().Key(item.id+"-link").
@@ -459,7 +459,7 @@ func renderForkOriginRow(s *chatState, item timelineItem) {
 					}).
 					Children(func() {
 						ui.Icon(IconGitBranch()).Style(style.Width(timelineContextMetaIconSize), style.Height(timelineContextMetaIconSize), style.TextColor(ThemeAccent()))
-						ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeAccent()), style.MaxLines(1))
+						ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeAccent()), style.SingleLine(true))
 					})
 			}
 			ui.Box().Key(item.id+"-line-right").Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
@@ -885,7 +885,7 @@ func renderContinuationContextCard(s *chatState, info continuationStartInfo) boo
 				ui.Icon(IconGitBranch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
 				label := locale.T("tlOriginWithTitle", "label", info.Label, "title", info.DisplayTitle)
 				origin := ui.Text(label).
-					Style(style.Grow(1), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					Style(style.Grow(1), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				if info.DisplayTitle != info.SourceTitle {
 					// 标题被截断时用 tooltip 补回完整原文，卡片宽度不必为长标题让步。
 					origin.Tooltip(info.SourceTitle)
@@ -971,7 +971,7 @@ func renderTerminalOriginCard(s *chatState, threadID string) bool {
 				Children(func() {
 					ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
 					origin := ui.Text(label).
-						Style(style.Grow(1), style.FontSize(scaledFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+						Style(style.Grow(1), style.FontSize(scaledFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 					origin.Tooltip(title)
 				})
 
@@ -979,7 +979,7 @@ func renderTerminalOriginCard(s *chatState, threadID string) bool {
 				Style(style.Padding(0, 0, 0, Space7), style.Align(style.Center)).
 				Children(func() {
 					ui.Text(meta).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				})
 
 			if len(previewTurns) > 0 {

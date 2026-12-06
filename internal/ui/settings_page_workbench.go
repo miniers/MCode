@@ -410,7 +410,7 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 					},
 				)
 				ui.Row().Key(rowID).Style(style.Gap(Space4), style.Align(style.Center)).Children(func() {
-					ui.Text(doc.title).Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1))
+					ui.Text(doc.title).Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1))
 					ctl.renderDisabled(st, setting{ID: rowID, Title: doc.title}, disabled || always)
 					if always {
 						settingBadge(rowID+"-always", locale.T("setPageWbAlwaysInject"))

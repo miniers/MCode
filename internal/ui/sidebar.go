@@ -1426,7 +1426,7 @@ func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, 
 			Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(secondaryText))
 
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(secondaryText), style.Grow(1), style.MaxLines(1))
+			Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(secondaryText), style.Grow(1), style.SingleLine(true))
 	})
 }
 
@@ -2773,7 +2773,7 @@ func renderSidebarTreeMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) 
 				return locale.T("sideSidebarMoreProjectsCount", "count", dormantToggleMemo.Get().count)
 			}).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
+					return style.Of(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
 				}))
 		})
 		motionUnfoldBody("sidebar-dormant-projects-body", dormantOpenMemo, func() {
@@ -3044,7 +3044,7 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 						if !h.active {
 							nameColor = ThemeSecondaryText().Alpha(0.5)
 						}
-						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(nameColor), style.Grow(1), style.MaxLines(1))
+						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(nameColor), style.Grow(1), style.SingleLine(true))
 					}))
 				})
 
@@ -3719,7 +3719,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		ui.Show(func() bool { return projNameMemo.Get() != "" }, func() {
 			ui.Text(projNameMemo.Get).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}))
 		})
 
@@ -4024,12 +4024,12 @@ func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Col
 				ui.Icon(IconAlertTriangle()).
 					Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(ThemeWarning()))
 				ui.Text(locale.T("sideThreadNeedsApproval")).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeWarning()), style.MaxLines(1))
+					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeWarning()), style.SingleLine(true))
 			})
 	case sidebarStatusRunning:
 		// 运行中用相对时长说明这一轮已经跑了多久；同一时间只占行尾，不再显示相对时间。
 		ui.Text(sidebarRunningLabel(thVal, time.Now())).
-			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText), style.MaxLines(1))
+			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText), style.SingleLine(true))
 	case sidebarStatusWaiting:
 		// 回合已结束但仍有后台任务在跑：强调色时钟加「后台 N」，与运行中的时长文案区分开。
 		label := locale.T("sideThreadBg")
@@ -4044,7 +4044,7 @@ func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Col
 				ui.Icon(IconClock()).
 					Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
 				ui.Text(label).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeAccent()), style.MaxLines(1))
+					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeAccent()), style.SingleLine(true))
 			})
 	case sidebarStatusUnread:
 		// 仍在忙的会话不算未读，见 hasThreadUnread。
@@ -5106,9 +5106,9 @@ func renderWorktreeRow(it WorktreeInfo) {
 		Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(filepath.Base(it.Path)).
-				Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 			ui.Text(it.Branch).
-				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Grow(1))
+				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1))
 			ui.Text(formatFileSize(it.SizeBytes)).
 				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 			ui.Text(locale.T("sideWorktreeAgeDays", "days", it.AgeDays)).

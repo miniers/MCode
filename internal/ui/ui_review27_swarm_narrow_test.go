@@ -333,11 +333,14 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 		tt.Frame()
 
 		winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
-		if nameRect, ok := tt.Find(longBeeName); ok {
-			assertInsideBounds(t, "beeWindow.Name", nameRect, winBounds)
+		nameRect, ok := tt.Find(longBeeName)
+		if !ok {
+			t.Fatalf("未找到子代理名称，texts=%v", tt.Texts())
 		}
+		assertInsideBounds(t, "beeWindow.Name", nameRect, winBounds)
 		if statusRect, ok := tt.Find("正在工作"); ok {
 			assertInsideBounds(t, "beeWindow.Status", statusRect, winBounds)
+			assertNoHorizOverlap(t, "beeWindow.Name", nameRect, "beeWindow.Status", statusRect)
 		} else {
 			t.Fatalf("未找到状态文本，texts=%v", tt.Texts())
 		}
@@ -396,9 +399,12 @@ func TestUIReview27KanbanListRowLongTitle(t *testing.T) {
 	assertInsideBounds(t, "listRow[等待子任务]", sigRect, rowRect)
 	assertInsideBounds(t, "listRowWin[等待子任务]", sigRect, winBounds)
 
-	if titleRect, ok := tt.Find(longTitle); ok {
-		assertInsideBounds(t, "listRow.Title", titleRect, rowRect)
+	titleRect, ok := tt.Find(longTitle)
+	if !ok {
+		t.Fatalf("未找到任务标题，texts=%v", tt.Texts())
 	}
+	assertInsideBounds(t, "listRow.Title", titleRect, rowRect)
+	assertNoHorizOverlap(t, "listRow.Title", titleRect, "listRow[等待子任务]", sigRect)
 
 	// 同宽度下单独渲染列表行，核对项目名称与信号同时不越界。
 	rowTT := ui.NewTesterWith(func() {

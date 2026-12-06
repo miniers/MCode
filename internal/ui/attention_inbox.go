@@ -596,7 +596,7 @@ func attentionToneColor(tone Tone) style.Color {
 func renderAttentionKindMark(kind string) {
 	symbol, tone := attentionKindMark(kind)
 	ui.Text(symbol).
-		Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(attentionToneColor(tone)), style.Width(IconSM), style.TextAlign(style.Center), style.MaxLines(1), style.NoShrink(true))
+		Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(attentionToneColor(tone)), style.Width(IconSM), style.TextAlign(style.Center), style.SingleLine(true), style.NoShrink(true))
 }
 
 func attentionInboxShortcutLabel() string {
@@ -671,7 +671,7 @@ func renderAttentionInboxEntry(s *chatState) {
 	row.Children(func() {
 		ui.Icon(IconTray()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		ui.Text(locale.T("miscAttentionTitle")).
-			Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.MaxLines(1))
+			Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.SingleLine(true))
 		ui.Show(func() bool {
 			return hoverSig.Get() || row.FocusWithin()
 		}, func() {
@@ -689,7 +689,7 @@ func renderAttentionInboxEntry(s *chatState) {
 					Style(style.Align(style.Center), style.NoShrink(true)).
 					Children(func() {
 						ui.Text("○").
-							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					})
 			}
 		})
@@ -861,13 +861,13 @@ func renderAttentionInboxItem(s *chatState, item AttentionItem) {
 			Style(style.Gap(Space0), style.Grow(1)).
 			Children(func() {
 				ui.Text(title).
-					Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				ui.Row().Key("attention-item-meta-"+item.ID).
 					Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
 						if item.Detail != "" {
 							ui.Text(item.Detail).
-								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
 						}
 						if rel := formatRelativeTime(item.CreatedAt); rel != "" {
 							ui.Text(rel).

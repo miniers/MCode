@@ -417,7 +417,7 @@ func (remoteTLSEntryControl) render(st *SettingsState, s setting) {
 		return
 	}
 	ui.Row().Key("row-remote-tls-entry-control").Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
-		ui.Text(startedURL).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		ui.Text(startedURL).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		copyLabel := locale.T("setPageRemoteTLSCopyEntry")
 		CopyButton(CopyButtonProps{Key: "btn-copy-tls-entry", Label: copyLabel, Tooltip: copyLabel, Text: locale.T("commonCopy"), Mode: CopyText, Value: func() string { return startedURL }})
 	})

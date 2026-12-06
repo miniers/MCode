@@ -478,11 +478,11 @@ func renderMagpieModelMatrix(st *SettingsState) {
 				Style(s.Width(s.Fill), s.Gap(Space2), s.Align(s.Center), s.Padding(Space2, settingsRowPadX)).
 				Children(func() {
 					ui.Text(locale.T("setExtModelCol")).
-						Style(s.Grow(1), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+						Style(s.Grow(1), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 					for _, agent := range curAgents {
 						magpieMatrixCell("magpie-matrix-head-"+agent, func() {
 							ui.Text(magpieMatrixAgentTitle(agent)).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+								Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 						})
 					}
 				})
@@ -502,7 +502,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 					for _, gateway := range gateways {
 						if showGateway {
 							ui.Text(gateway.name).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.Padding(Space2, settingsRowPadX))
+								Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Padding(Space2, settingsRowPadX))
 						}
 						epErrs := make(map[string]string, len(gateway.endpoints))
 						for _, agent := range curAgents {
@@ -536,7 +536,7 @@ func renderMagpieMatrixFamily(st *SettingsState, agents []string, gateway magpie
 			Style(s.Width(s.Fill), s.Gap(Space2), s.Align(s.Center), s.Padding(Space1, settingsRowPadX)).
 			Children(func() {
 				ui.Text(family.title).
-					Style(s.Grow(1), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+					Style(s.Grow(1), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 				for _, agent := range agents {
 					agentCap := agent
 					checked, total, picked := true, 0, 0
@@ -601,11 +601,11 @@ func renderMagpieMatrixFamily(st *SettingsState, agents []string, gateway magpie
 					Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(Space1)).
 					Children(func() {
 						ui.Text(rowVal.model.Name).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.MinWidth(0))
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.MinWidth(0))
 
 						if id := magpieMatrixModelIDLabel(rowVal.model); id != "" {
 							ui.Text(id).
-								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.MaxLines(1), s.MinWidth(0))
+								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.MinWidth(0))
 						}
 						var defaults []string
 						for _, agent := range agents {
@@ -616,7 +616,7 @@ func renderMagpieMatrixFamily(st *SettingsState, agents []string, gateway magpie
 						}
 						if badge := magpieMatrixDefaultBadge(defaults); badge != "" {
 							ui.Text(badge).
-								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeAccent()), s.Background(ThemeAccent().Alpha(0.12)), s.Radius(RadiusPill), s.Padding(Space0, settingsPillPadX), s.MaxLines(1), s.NoShrink(true))
+								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeAccent()), s.Background(ThemeAccent().Alpha(0.12)), s.Radius(RadiusPill), s.Padding(Space0, settingsPillPadX), s.SingleLine(true), s.NoShrink(true))
 						}
 					})
 				for _, agent := range agents {
@@ -746,7 +746,7 @@ func renderMagpieAgentDefaultPicker(st *SettingsState, agent string, endpoints [
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2), s.MinHeight(RowHeight)).
 		Children(func() {
 			ui.Text(locale.T("setExtDefaultModel")).
-				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 			ui.Select(pickSig, labels).Key("magpie-default-select-"+agent).
 				Label(locale.T("setExtSelectDefaultModel")).
 				Style(s.Width(260), s.Height(RowHeight))

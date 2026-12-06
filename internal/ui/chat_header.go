@@ -672,7 +672,7 @@ func renderChatHeaderTitleReactive(s *chatState, threadMemo *ui.Memo[headerThrea
 						style.FontSize(uiFont(TypeTitle)),
 						style.FontWeight(600),
 						style.MinWidth(0),
-						style.MaxLines(1),
+						style.SingleLine(true),
 						style.Ellipsis("…"),
 					)
 				}))
@@ -757,7 +757,7 @@ func renderChatHeaderParentChip(s *chatState) {
 				return truncateParentThreadTitle(parentMemo.Get().title)
 			}).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				}))
 		})
 	})
@@ -1359,14 +1359,14 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 				LoadingIndicator(nil, "", IconSM, fgColor())
 			})
 			ui.Text(locale.T("cmpHeaderInitializing")).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true))
 			}))
 		}, func() {
 			ui.Icon(IconGitBranch()).Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
 			}))
 			ui.Text(locale.T("cmpHeaderInitGit")).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true))
 			}))
 		})
 	})
@@ -1407,7 +1407,7 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 						Children(func() {
 							ui.Text(dirMemo).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Font(monoFontFn()), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+									return style.Of(style.Font(monoFontFn()), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 								}))
 						})
 				})
@@ -1656,7 +1656,7 @@ func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn fun
 			}))
 		})
 		ui.Text(func() string { return branchViewMemo.Get().label }).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(112), style.MinWidth(0))
+			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(112), style.MinWidth(0))
 		}))
 		ui.Show(func() bool {
 			v := branchViewMemo.Get()
@@ -1674,7 +1674,7 @@ func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn fun
 						}))
 					ui.Text(func() string { return strconv.Itoa(branchViewMemo.Get().changes) }).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						}))
 				})
 		})
@@ -1809,7 +1809,7 @@ func renderGitPRHeaderChipReactive(s *chatState, hs *chatHeaderState, tidFn func
 				}))
 			ui.Text(func() string { return fmt.Sprintf("#%d", prMemo.Get().num) }).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				}))
 			ui.Show(func() bool { return prMemo.Get().checks == "success" }, func() {
 				ui.Icon(IconCircleCheck()).Style(style.Dynamic(func() style.Attr {
@@ -1850,7 +1850,7 @@ func renderGitCountBadgeReactive(key string, countFn func() int) {
 				return strconv.Itoa(count)
 			}).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeMicro)), style.FontWeight(600), style.TextColor(ThemeOnAccent()), style.MaxLines(1), motionFeedback())
+					return style.Of(style.FontSize(uiFont(TypeMicro)), style.FontWeight(600), style.TextColor(ThemeOnAccent()), style.SingleLine(true), motionFeedback())
 				}))
 		})
 }

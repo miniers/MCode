@@ -157,7 +157,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 				return style.Of(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space3))
 			})).Children(func() {
 				ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
 				}))
 				Button(ButtonOpts{
 					Text:     locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)),

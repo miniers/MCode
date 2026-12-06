@@ -57,12 +57,12 @@ func renderFileManagerMetaBar(tab fileManagerTabSnapshot, keyPrefix string) {
 		Children(func() {
 			if len(segments) > 0 {
 				ui.Text(strings.Join(segments, " · ")).
-					Style(s.FontSize(uiFont(TypeCaption)), s.FontFeatures("tnum"), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.MinWidth(0))
+					Style(s.FontSize(uiFont(TypeCaption)), s.FontFeatures("tnum"), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.MinWidth(0))
 			}
 			if tab.hasGit {
 				if len(segments) > 0 {
 					ui.Text("·").
-						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.MaxLines(1), s.NoShrink(true))
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
 				}
 				renderFileTreeGitTag(keyPrefix+"meta-git-"+tab.path, tab.git)
 			}

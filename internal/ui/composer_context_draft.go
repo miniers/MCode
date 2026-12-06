@@ -498,7 +498,7 @@ func renderContextDraftBadge(key, label string) {
 		Style(style.Padding(Space0, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(label).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		})
 }
 
@@ -564,14 +564,14 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 						Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							ui.Text(a.Name).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 							if stats != "" {
 								statsColor := ThemeSecondaryText()
 								if a.Err != "" {
 									statsColor = ThemeDanger()
 								}
 								ui.Text(stats).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statsColor), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statsColor), style.SingleLine(true))
 							}
 						})
 					_ = titleCol
@@ -684,7 +684,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 			ui.Show(func() bool { return hasPreview && !expanded() && !editing() }, func() {
 				if summary := snippetTitle(a.PreviewText); summary != "" {
 					ui.Text(summary).
-						Style(style.Width(style.Fill), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+						Style(style.Width(style.Fill), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
 				}
 			})
 		})
@@ -710,9 +710,9 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 						Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							ui.Text(title).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 							ui.Text(formatContextTextStats(sn.Text)).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						})
 					renderContextDraftPreviewToggle(itemKey+"-toggle", title, expanded, func() {
 						st.mu.Lock()

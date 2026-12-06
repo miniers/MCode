@@ -1237,7 +1237,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 						if !curP.Compact {
 							ui.Text(capsuleLabel).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(140))
+									return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(140))
 								}))
 						}
 						if !curP.Compact && !curP.NoEffortSignal {
@@ -1278,7 +1278,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 							if !curP.Compact && !curP.HideBeeName {
 								ui.Text(beeLabel).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText().Alpha(0.75)), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(110))
+										return style.Of(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText().Alpha(0.75)), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(110))
 									}))
 							}
 						}
@@ -1304,7 +1304,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 										renderModelBrandIcon(lead.Selection.Provider, leadBrand, 13)
 										ui.Text(capsuleLabel).
 											Style(style.Dynamic(func() style.Attr {
-												return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.FontWeight(500), style.TextColor(ThemePrimaryText().Alpha(0.9)), style.LineHeight(1), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(150))
+												return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.FontWeight(500), style.TextColor(ThemePrimaryText().Alpha(0.9)), style.LineHeight(1), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(150))
 											}))
 										if !curP.NoEffortSignal {
 											renderEffortSignal(curP.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
@@ -1343,7 +1343,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 											})
 										ui.Text(beeLabel).
 											Style(style.Dynamic(func() style.Attr {
-												return style.Of(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText().Alpha(0.75)), style.LineHeight(1), style.MaxLines(1), style.Ellipsis("…"), style.MaxWidth(150))
+												return style.Of(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText().Alpha(0.75)), style.LineHeight(1), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(150))
 											}))
 									})
 							})
@@ -1700,7 +1700,7 @@ func renderModelPickerSideTabs(p ModelPickerProps, state *ModelPickerState) {
 					color = ThemeOnAccent()
 				}
 				ui.Text(item.label).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.MaxLines(1), style.Ellipsis("…"), style.TextColor(color))
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.TextColor(color))
 			})
 		}
 	})
@@ -2083,7 +2083,7 @@ func renderTierEditingBanner(p ModelPickerProps, state *ModelPickerState) {
 		})).
 		Children(func() {
 			ui.Text(locale.T("cmpTierSelectingModel", "tier", tierName)).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextPrimary), style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 			cancelBtn := ui.ButtonBase().Key(p.KeyPrefix+"tier-editing-cancel").
 				Label(locale.T("commonCancel")).
@@ -2162,7 +2162,7 @@ func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) 
 										Style(style.Align(style.Center), style.Gap(Space2), style.MinWidth(0)).
 										Children(func() {
 											ui.Text(effectiveText).
-												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"))
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 											if hasSessionOverride {
 												ui.Box().Key(p.KeyPrefix + "tier-dot-" + tier.ID).
@@ -2335,10 +2335,10 @@ func renderModelListPairRow(p ModelPickerProps, key string, pair SwarmPair, sele
 					Style(style.Gap(Space0), style.Grow(1), style.MinWidth(0)).
 					Children(func() {
 						ui.Text(title).
-							Style(style.FontSize(uiFont(TypeProse)), style.TextColor(modelPickerTextPrimary), style.MaxLines(1), style.Ellipsis("…"))
+							Style(style.FontSize(uiFont(TypeProse)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true), style.Ellipsis("…"))
 						if detail != "" {
 							ui.Text(detail).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.MaxLines(1), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(modelPickerTextSecondary), style.SingleLine(true), style.Ellipsis("…"))
 						}
 					})
 				if selected {
@@ -2414,7 +2414,7 @@ func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov Provide
 					return
 				}
 				ui.Text(locale.T("cmpReprobe")).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary), style.SingleLine(true))
 			})
 		})
 }

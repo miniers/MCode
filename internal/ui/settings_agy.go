@@ -435,11 +435,11 @@ func renderAgyAccountsSection(st *SettingsState) {
 							Style(style.Align(style.Center), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(displayName).
-									Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 								if accVal.Label != "" && accVal.Email != "" && accVal.Label != accVal.Email {
 									ui.Text("("+accVal.Email+")").
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 								}
 
 								if isSystem {

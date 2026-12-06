@@ -285,7 +285,7 @@ func renderBackupControl(st *SettingsState) {
 				st.domainSignal(settingsDomainPage).Get()
 				_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
 				isErr := msgErr || msg != locale.T("setExtBackupSaved")
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(backupResultColor(isErr)), style.MaxLines(1), style.MinWidth(0))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(backupResultColor(isErr)), style.SingleLine(true), style.MinWidth(0))
 			})).Tooltip(msgFn)
 		})
 		ui.Dynamic(func() {

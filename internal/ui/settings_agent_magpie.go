@@ -515,7 +515,7 @@ func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
 		ui.Row().Key(s.ID+"-mode").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).Children(func() {
 			titleEl := ui.Text(s.Title).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1))
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1))
 				}))
 			if h := settingHint(s.ID); h != "" {
 				titleEl.Tooltip(h)

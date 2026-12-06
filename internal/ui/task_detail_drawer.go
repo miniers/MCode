@@ -230,13 +230,13 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 				if projectName != "" {
 					ui.Text(projectName).Key(key + "-project").
 						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						})).Tooltip(projectName)
 				}
 				if !hasMeta && displayTitle != "" {
 					ui.Text(displayTitle).Key(key + "-title").
 						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+							return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 						})).Tooltip(displayTitle)
 				}
 			})
@@ -281,7 +281,7 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 		if hasMeta && displayTitle != "" {
 			ui.Text(displayTitle).Key(key + "-title").
 				Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0))
+					return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0))
 				})).Tooltip(displayTitle)
 		}
 	})

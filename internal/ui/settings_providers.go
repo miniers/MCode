@@ -1265,9 +1265,9 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 			Children(func() {
 				switch {
 				case state.errText != "":
-					ui.Text(state.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					ui.Text(state.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				case state.testErr != "":
-					ui.Text(state.testErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					ui.Text(state.testErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				case state.result != nil && state.result.OK:
 					ui.Row().Key("provider-sheet-status-ok").
 						Style(style.Align(style.Center), style.Gap(Space2)).
@@ -1281,7 +1281,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 					if msg == "" {
 						msg = locale.T("setExtConnectFailed")
 					}
-					ui.Text(msg).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					ui.Text(msg).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				}
 			})
 		ui.Row().Key("provider-sheet-actions").
@@ -1762,19 +1762,19 @@ func renderCustomEndpointRow(key, id, name string, ep CustomEndpoint, disabled b
 						Style(style.Gap(Space1)).
 						Children(func() {
 							ui.Text(name).
-								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							ui.Text(providerSubtitleText(status)).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor), style.SingleLine(true))
 							if endpointText != "" {
 								ui.Text(endpointText).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 							}
 							for _, line := range extra {
 								if strings.TrimSpace(line) == "" {
 									continue
 								}
 								ui.Text(line).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 							}
 						})
 				})

@@ -283,7 +283,7 @@ func renderSidebarHoverCardBody(s *chatState, thVal Thread) {
 	ui.Row().Key("hover-card-status-"+thVal.ID).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 		ui.Text(locale.T("sideHoverStatus")).Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.MinWidth(76))
 		StatusDot(nil, dot, status)
-		ui.Text(status).Style(style.FontSize(sidebarFont(FontSizeCallout)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+		ui.Text(status).Style(style.FontSize(sidebarFont(FontSizeCallout)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 	})
 	if thVal.AIDuration > 0 {
 		hoverCardField("hover-card-ai-duration-"+thVal.ID, locale.T("sideHoverAITime"), formatLiveStatsDuration(thVal.AIDuration))
@@ -411,7 +411,7 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	clip.Children(func() {
 		text = ui.Text(title).Style(style.Dynamic(func() style.Attr {
 			st := style.Of(
-				style.MaxLines(1),
+				style.SingleLine(true),
 				style.FontSize(sidebarFont(size)),
 				style.TextColor(color),
 				style.FontWeight(style.Weight(weight)),

@@ -99,7 +99,7 @@ func renderVisualPicker(key string, selected *string, options []visualPickerOpti
 
 						// 下方文字：单行居中，选中时主色加粗
 						ui.Text(optVal.label).Style(s.Dynamic(func() s.Attr {
-							st := s.Of(s.FontSize(uiFont(TypeFootnote)), s.MaxLines(1))
+							st := s.Of(s.FontSize(uiFont(TypeFootnote)), s.SingleLine(true))
 							switch {
 							case isSelected():
 								st = s.Of(st, s.TextColor(ThemePrimaryText()))

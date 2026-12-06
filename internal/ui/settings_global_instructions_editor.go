@@ -251,7 +251,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				Style(s.Padding(Space4, Space5), s.Align(s.Center), s.Gap(Space3), s.NoShrink(true), modalDragHandleStyle)).Children(func() {
 				ui.Text("AGENTS.md").
 					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+						return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 					}))
 				ui.Show(func() bool {
 					st.domainSignal(settingsDomainPage).Get()

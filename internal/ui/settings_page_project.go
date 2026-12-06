@@ -276,7 +276,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 
 					ui.Column().Key("project-info-meta").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
 						ui.Text(displayName).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 						ui.Row().Key("project-info-sub-row").
 							Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
@@ -290,7 +290,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 											Children(func() {
 												ui.Icon(IconGitBranch()).Style(style.Width(projectBranchIconSize), style.Height(projectBranchIconSize), style.TextColor(ThemeTertiaryText()))
 												ui.Text(curBranch).
-													Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+													Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 											})
 									}
 								})
@@ -298,7 +298,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 									Badge("project-info-current-session", locale.T("setExtCurrentChat"), ToneAccent)
 								}
 								ui.Text(selected.Path).
-									Style(style.Font(monoFont), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+									Style(style.Font(monoFont), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 							})
 					})
 				})
@@ -337,7 +337,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 				st.publish(settingsDomainPage)
 			})
 			pickerBtn.Children(func() {
-				ui.Text(switchProjLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				ui.Text(switchProjLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 			})
 
@@ -396,7 +396,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 																name = proj.Path
 															}
 															ui.Text(name).
-																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 															if optBranch != "" {
 																Badge("project-picker-opt-branch-"+proj.ID, optBranch, ToneNeutral)
 															}
@@ -405,7 +405,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 															}
 														})
 													ui.Text(proj.Path).
-														Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+														Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 												})
 											if isSelected {
 												ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()), style.NoShrink(true))
@@ -742,13 +742,13 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 								Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 								Children(func() {
 									ui.Text(name).
-										Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+										Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 									if sc.RunOnWorktreeCreate {
 										Badge(fmt.Sprintf("project-script-wt-%d", i), locale.T("setExtRunOnWorktreeCreate"), ToneAccent)
 									}
 								})
 							ui.Text(sc.Command).
-								Style(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+								Style(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						})
 					ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
 				})

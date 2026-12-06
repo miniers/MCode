@@ -130,7 +130,7 @@ func searchList(p searchListProps) {
 				ui.Row().Key(p.Key+"-empty").Style(s.Width(s.Fill), s.Padding(Space2, Space3)).Children(func() {
 					ui.Text(p.Empty).
 						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 						}))
 				})
 			})

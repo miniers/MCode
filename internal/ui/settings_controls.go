@@ -832,7 +832,7 @@ func (l linkControl) render(st *SettingsState, s setting) {
 
 func (l linkControl) renderValue(s setting, val func() string) {
 	ui.Row().Key(s.ID+"-link-body").Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
-		ui.Text(val).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		ui.Text(val).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 	})
 }

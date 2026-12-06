@@ -1658,7 +1658,7 @@ func renderAttachmentExtBadge(key string, cat attCategory, tag string, catCol st
 		Children(func() {
 			ui.Text(tag).
 				Style(style.FontSize(uiFont(TypeMicro)), style.FontWeight(style.Weight(
-					weightFor(600))), style.TextColor(catCol), style.MaxLines(1))
+					weightFor(600))), style.TextColor(catCol), style.SingleLine(true))
 		})
 }
 
@@ -1738,7 +1738,7 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 					nameColor = ThemeDanger()
 				}
 				ui.Text(a.Name).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).
 					TruncateMiddle()
 
 				if a.Err != "" {
@@ -1759,7 +1759,7 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 								PassThrough(true).
 								Children(func() {
 									ui.Text(a.Err).
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 								})
 							ui.Box().Key("composer-attach-err-actions-"+a.LocalID).
 								Style(style.Width(ControlSM), style.Height(ControlSM), style.Align(style.Center), style.Justify(style.Center)).
@@ -1780,7 +1780,7 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 						if sizeStr != "" {
 							ui.Text(sizeStr).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Opacity(1-fade.Get()))
+									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Opacity(1-fade.Get()))
 								}))
 						}
 						renderAttachmentRemoveButton(s, a, sending, false, reveal, fade.Get)
@@ -2060,9 +2060,9 @@ func renderAttachmentManageModal(s *chatState) {
 														Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 														Children(func() {
 															ui.Text(title).
-																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 															ui.Text(formatContextTextStats(snVal.Text)).
-																Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+																Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 														})
 													Button(ButtonOpts{
 														Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
@@ -2101,14 +2101,14 @@ func renderAttachmentManageModal(s *chatState) {
 														Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 														Children(func() {
 															ui.Text(a.Name).
-																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 															if sub != "" {
 																subColor := ThemeSecondaryText()
 																if a.Err != "" {
 																	subColor = ThemeDanger()
 																}
 																ui.Text(sub).
-																	Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(subColor), style.MaxLines(1), style.Ellipsis("…"))
+																	Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
 															}
 														})
 													Button(ButtonOpts{
@@ -2392,7 +2392,7 @@ func renderAttachments(s *chatState) {
 											focusRing(moreBtn)
 											moreBtn.Children(func() {
 												ui.Text(locale.T("cmpAttachMoreCount", "count", hiddenCount)).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+													Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 											})
 										}
 
@@ -2444,7 +2444,7 @@ func renderAttachments(s *chatState) {
 													if clearHovered.Get() && !sending {
 														fg = ThemeDanger()
 													}
-													return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.MaxLines(1))
+													return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.SingleLine(true))
 												}))
 										})
 									}

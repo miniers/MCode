@@ -361,12 +361,12 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 										return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(kanbanStatusColor(kanbanDisplayColumn(task))), style.NoShrink(true))
 									}))
 									ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+										return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 									})).TooltipTruncated()
 								})
 								if signal := stewardBoardSignal(task, group); signal != "" {
 									ui.Text(signal).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 									})).TooltipTruncated()
 								}
 							})

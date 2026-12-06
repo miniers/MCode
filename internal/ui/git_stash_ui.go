@@ -489,11 +489,11 @@ func renderGitStashRow(f *gitStashDialog, entry git.StashEntry, busy string, con
 				Children(func() {
 					ui.Text(title).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 						}))
 					ui.Text(gitStashEntryMeta(entry)).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						}))
 				})
 

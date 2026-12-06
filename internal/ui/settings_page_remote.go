@@ -532,7 +532,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 							Style(s.Gap(Space3), s.Align(s.Center)).
 							Children(func() {
 								ui.Text(locale.T("setPageRemoteMagicDNSDomain")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-								ui.Text(fqdn).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+								ui.Text(fqdn).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 								copyFQDN := locale.T("setPageRemoteCopyFQDN")
 								renderRemoteCopyButton(st, "btn-remote-pairing-copy-fqdn", copyFQDN, locale.T("setPageRemoteCopiedFQDN"), copyFQDN, fqdn, copiedKey, copiedAt)
 							})

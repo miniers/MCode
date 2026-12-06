@@ -2780,7 +2780,7 @@ func renderFileTreeSelectionBar(s *chatState, threadID string, count int, totalS
 
 	bar.Children(func() {
 		ui.Text(summary).
-			Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.MinWidth(0), style.Grow(1))
+			Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
 
 		renderBarBtn := func(key, label, tooltip string, icon *ui.SVG, danger, disabled bool, onClick func()) {
 			st := style.Of(

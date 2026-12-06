@@ -395,7 +395,7 @@ func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
 		title = strings.TrimPrefix(seg.Text, "@")
 	}
 	ui.Text(title).
-		Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+		Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。

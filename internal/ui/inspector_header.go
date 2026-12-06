@@ -184,7 +184,7 @@ func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAl
 									})
 								focusRing(tab)
 								tab.Children(func() {
-									ui.Text(paneTitle).Style(style.FontSize(uiFont(TypeBody)), style.MaxLines(1), style.MinWidth(0))
+									ui.Text(paneTitle).Style(style.FontSize(uiFont(TypeBody)), style.SingleLine(true), style.MinWidth(0))
 									ui.Show(func() bool { return badgeCount() > 0 }, func() {
 										rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, id), badgeCount).
 											Style(style.Dynamic(func() style.Attr {

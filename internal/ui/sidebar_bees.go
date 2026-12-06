@@ -746,7 +746,7 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 				ui.Icon(IconChevronRight()).
 					Style(style.Width(Space3), style.Height(Space3), style.TextColor(secondaryText))
 				ui.Text(label).
-					Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(secondaryText), style.MaxLines(1))
+					Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(secondaryText), style.SingleLine(true))
 				if hasRunning {
 					renderRunningGlyph(keyPrefix+"-run-"+o.projectID+"-"+parentID, 10, ThemeAccent())
 				}
@@ -860,7 +860,7 @@ func renderSidebarBeeActionChip(s *chatState, key, text, label, tooltip string, 
 				if hovered.Get() {
 					c = ThemePrimaryText()
 				}
-				return style.Of(style.FontSize(sidebarFont(TypeMicro)), style.TextColor(c), style.MaxLines(1))
+				return style.Of(style.FontSize(sidebarFont(TypeMicro)), style.TextColor(c), style.SingleLine(true))
 			}))
 	})
 }

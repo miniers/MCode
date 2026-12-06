@@ -111,7 +111,7 @@ func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	row.Children(func() {
 		renderStewardSectionAvatar("sidebar-steward-avatar-disabled", avatar)
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
+			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
 	})
 }
 
@@ -217,7 +217,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			}
 		})
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.MaxLines(1))
+			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.SingleLine(true))
 		// 未读点与普通会话行同款：总管回复完而用户没看时能一眼看出来（可与待处理徽标共存）。
 		ui.Show(func() bool {
 			_ = catalogSig.Get()

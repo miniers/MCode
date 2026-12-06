@@ -428,7 +428,7 @@ func renderModelPickerQuotaPercent(quotaUsed func(string) (float64, bool), provi
 		return
 	}
 	ui.Text(text).
-		Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(clamped)), s.MaxLines(1), s.NoShrink(true)).Tooltip(tooltip)
+		Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(clamped)), s.SingleLine(true), s.NoShrink(true)).Tooltip(tooltip)
 
 }
 
@@ -443,7 +443,7 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, open fu
 				}
 			})
 		ui.Text(title).
-			Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(600), s.TextColor(modelPickerTextPrimary), s.MaxLines(1), s.MinWidth(0), s.Ellipsis("…"), s.Grow(1))
+			Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(600), s.TextColor(modelPickerTextPrimary), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), s.Grow(1))
 
 		if trailing != nil {
 			trailing()
@@ -711,11 +711,11 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 					Style(s.Align(s.Center), s.Gap(Space1), s.Grow(1), s.MinWidth(0)).
 					Children(func() {
 						ui.Text(displayName).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(modelPickerTextPrimary), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(modelPickerTextPrimary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 
 						if groupName != "" {
 							ui.Text("· "+groupName).
-								Style(s.FontSize(uiFont(TypeMicro)), s.TextColor(modelPickerTextSecondary), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+								Style(s.FontSize(uiFont(TypeMicro)), s.TextColor(modelPickerTextSecondary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						}
 					})
 				if opt.IsChecked {

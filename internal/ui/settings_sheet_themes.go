@@ -413,7 +413,7 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 					ui.Box().Style(s.Width(Space8), s.Height(Space0), s.Background(palette.TextSecondary))
 				})
 			})
-			ui.Text(name).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+			ui.Text(name).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 		})
 	})
 }

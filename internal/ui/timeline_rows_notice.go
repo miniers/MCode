@@ -111,7 +111,7 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 				Tooltip(m.Text)
 			pill.Children(func() {
 				ui.Icon(icon).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(fg))
-				ui.Text(m.Text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Selectable()
+				ui.Text(m.Text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Selectable()
 			})
 			ui.Box().Key("sys-rule-right-"+m.ID).Label("sys-rule-right-"+m.ID).
 				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(ThemeDivider()))

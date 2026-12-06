@@ -656,7 +656,7 @@ func renderTimelineMinimapMore(s *chatState, row minimapRow, plusCount ui.Reader
 		if active {
 			color = ThemeAccent().Alpha(alpha)
 		}
-		return style.Of(style.FontSize(scaledFont(minimapPlusFontSize)), style.TextColor(color), style.MaxLines(1))
+		return style.Of(style.FontSize(scaledFont(minimapPlusFontSize)), style.TextColor(color), style.SingleLine(true))
 	}
 	el.Children(func() {
 		// 「+」固定不动，只让数字滚动：隐藏条数变化时先右对齐再逐位滚动，
@@ -686,7 +686,7 @@ func renderTimelineMinimapCard(entry minimapEntry, row ui.Element) {
 			Children(func() {
 				ui.Text(entry.Title).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+						return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 					}))
 				if entry.Snippet != "" {
 					ui.Text(entry.Snippet).

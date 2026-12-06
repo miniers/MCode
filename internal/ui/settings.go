@@ -1631,10 +1631,10 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 
 		hitRow.Children(func() {
 			ui.Text(hit.Item.Title).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 			if hit.Item.Section != "" {
 				ui.Text(hit.Item.Section).
-					Style(style.FontSize(uiFont(TypeCaption)), style.MaxLines(1), style.TextColor(ThemeTertiaryText()))
+					Style(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.TextColor(ThemeTertiaryText()))
 			}
 		})
 	}
@@ -1779,7 +1779,7 @@ func renderSettingsNav(st *SettingsState) {
 							topPad = Space2
 						}
 						ui.Row().Key("settings-nav-group-"+item.group).Style(style.Align(style.Center), style.Padding(topPad, Space3, Space1, Space3)).Children(func() {
-							SectionHeading(nil, item.displayGroup()).Style(style.FontWeight(600), style.MaxLines(1))
+							SectionHeading(nil, item.displayGroup()).Style(style.FontWeight(600), style.SingleLine(true))
 						})
 					}
 					previousGroup = item.group
@@ -1843,7 +1843,7 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 		}))
 
 		title := item.displayTitle()
-		ui.Text(title).Style(style.FontSize(uiFont(settingsNavTitleFontSize)), style.MaxLines(1), style.Grow(1), style.Dynamic(func() style.Attr {
+		ui.Text(title).Style(style.FontSize(uiFont(settingsNavTitleFontSize)), style.SingleLine(true), style.Grow(1), style.Dynamic(func() style.Attr {
 			if isSelected() {
 				return style.Of(style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 			}

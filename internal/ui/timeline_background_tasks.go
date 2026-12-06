@@ -297,7 +297,7 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 					// 时钟图标与后台工具胶囊保持同一套语义：还在等它跑完。
 					ui.Icon(IconClock()).Style(style.Width(bgTaskWaitClockSize), style.Height(bgTaskWaitClockSize), style.TextColor(ThemeAccent()))
 					ui.Text(text).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				})
 			})
 		})
@@ -333,7 +333,7 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 						Style(style.Padding(Space0, Space2), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.6))).
 						Children(func() {
 							ui.Text(locale.T("tlBgTasksRunningCount", "count", data.total())).
-								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						})
 				})
 			ui.Box().Key(key+"/divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder().Alpha(0.6)))
@@ -558,11 +558,11 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 						ui.Icon(IconTerminal()).Style(style.Width(bgTaskTermIconSize), style.Height(bgTaskTermIconSize), style.TextColor(ThemeSecondaryText()))
 					})
 				ui.Row().Key(rowKey+"/title").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center)).Children(func() {
-					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				})
 				if start, ok := parseRFC3339Time(m.CreatedAt); ok {
 					tick := timelineSecond(c)
-					ui.Text(func() string { return formatDuration(max(0, tick.Get().Sub(start))) }).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(func() string { return formatDuration(max(0, tick.Get().Sub(start))) }).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}
 				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
 					return style.Of(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(arrowAnim.Get()))
@@ -678,9 +678,9 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 	})
 	btn.Children(func() {
 		renderSwarmPersonaIcon(beeKey+"-avatar", name, 18)
-		ui.Text(name).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+		ui.Text(name).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 		ui.Row().Key(beeKey+"/status").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Start)).Children(func() {
-			ui.Text(status).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			ui.Text(status).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		})
 		if !h.StartedAt.IsZero() {
 			tick := timelineSecond(ui.Current())
@@ -688,7 +688,7 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 				// StartedAt 来自服务端，窗口时钟只驱动刷新。
 				_ = tick.Get()
 				return formatSwarmShortDuration(h.StartedAt, nil)
-			}).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			}).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		}
 		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()))
 	})

@@ -404,7 +404,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 			}, DurFast, EaseSnap)
 			header.Children(func() {
 				ui.Text(autoTitle).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
 					Style(style.Dynamic(func() style.Attr {
 						return style.Of(
@@ -465,10 +465,10 @@ func renderNowledgeSpaceRow(st *SettingsState, ps *nowledgeSpacePageState, index
 				Style(style.Grow(1), style.MinWidth(0), style.Gap(settingsBadgePadY)).
 				Children(func() {
 					ui.Text(p.Name).
-						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…")).
+						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…")).
 						Tooltip(settingHint("row-nowledge-project-spaces"))
 					ui.Text(subtitle).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			ui.Row().Key(key+"-right").
 				Style(style.MinWidth(0), style.Align(style.Center)).

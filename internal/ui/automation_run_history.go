@@ -405,7 +405,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						}
 						renderSummary := func() {
 							if summary != "" {
-								ui.Text(summary).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+								ui.Text(summary).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 							}
 						}
 						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
@@ -430,7 +430,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 								if unread {
 									weight = weightFor(500)
 								}
-								ui.Text(status).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weight)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								ui.Text(status).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weight)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							})
 							ui.Row().Key("run-start-" + run.ID).Style(style.NoShrink(true)).Children(func() {
 								ui.Text(run.StartedAt.Local().Format("15:04")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))

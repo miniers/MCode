@@ -338,7 +338,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 			})
 			summary.Children(func() {
 				ui.Text(bodySig.Get).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.MaxLines(1), style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()))
+					return style.Of(style.SingleLine(true), style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()))
 				}))
 			})
 			if comment.key.path != "" {
@@ -947,7 +947,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 			ui.Show(func() bool { return countSig.Get() > 0 }, func() {
 				ui.Text(func() string {
 					return locale.T("gitReviewCommentsCount", "count", countSig.Get())
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 			})
 		})
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(Space2)).Children(func() {

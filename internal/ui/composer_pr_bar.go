@@ -490,7 +490,7 @@ func renderComposerPRMergedBar(s *chatState, threadID string, currentThread *Thr
 			Children(func() {
 				ui.Icon(IconMerge()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemePlan()))
 				ui.Text(label).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 			})
 
 		Button(ButtonOpts{
@@ -674,7 +674,7 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 						}))
 						ui.Text(prNumText).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
 							}))
 						if cur.state.LocalCommits > 0 {
 							ui.Row().
@@ -684,7 +684,7 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 								Children(func() {
 									ui.Text(locale.T("cmpPRLocalCommitsBadge", "count", cur.state.LocalCommits)).
 										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()), style.MaxLines(1))
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()), style.SingleLine(true))
 										}))
 								})
 						}
@@ -696,7 +696,7 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 								Children(func() {
 									ui.Text("Fork").
 										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.MaxLines(1))
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
 										}))
 								})
 						}
@@ -769,7 +769,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 					Children(func() {
 						ui.Text(locale.T("cmpPRMergeModalTitle", "number", snap.state.Number)).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeHeading)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								return style.Of(style.FontSize(uiFont(TypeHeading)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							}))
 						if snap.state.CrossRepo {
 							ui.Row().Key("composer-pr-merge-popover-fork").
@@ -779,7 +779,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 								Children(func() {
 									ui.Text("Fork").
 										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.MaxLines(1))
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.SingleLine(true))
 										}))
 								})
 						}
@@ -830,7 +830,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 										if active {
 											fg = ThemePrimaryText()
 										}
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fg), style.MaxLines(1))
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
 									}))
 							})
 						}
@@ -916,7 +916,7 @@ func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThrea
 							for i, step := range composerPRMergeSteps {
 								if i > 0 {
 									ui.Text("→").
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 								}
 								renderComposerPRStepItem(step.key, locale.T(step.labelKey), snap)
 							}
@@ -986,6 +986,6 @@ func renderComposerPRStepItem(stepKey, stepLabel string, snap composerPRThreadSn
 				ui.Icon(IconCircleSmall()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
 			}
 			ui.Text(stepLabel).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(textColor), style.MaxLines(1))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(textColor), style.SingleLine(true))
 		})
 }

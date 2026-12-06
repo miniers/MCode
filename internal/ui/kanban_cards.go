@@ -228,17 +228,17 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 		})
 		renderKanbanPriority(task)
 		ui.Text(task.Title).
-			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 
 		if isStewardTaskOrigin(task.Origin) {
 			renderStewardOriginBadge("kanban-list-origin-" + task.ID)
 		}
 		if signal != "" {
-			ui.Text(signal).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.MaxLines(1))
+			ui.Text(signal).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
 		}
 		if mixed {
 			if name := projectNameFor(s, task.ProjectID); name != "" {
-				ui.Text(name).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				ui.Text(name).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 			}
 		}
 	})
@@ -907,7 +907,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				signal += " · "
 			}
 			ui.Row().Key("kanban-task-signal-" + task.ID).Label("kanban-task-signal-" + task.ID).Children(func() {
-				ui.Text(signal+project).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.MaxLines(1))
+				ui.Text(signal+project).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
 			})
 		}
 

@@ -326,6 +326,6 @@ func renderActivityGroupHeader(title, keyID string, isFirst bool, padX float32) 
 		Style(style.Padding(top, padX, Space1, padX), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(title).
-				Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
+				Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
 		})
 }

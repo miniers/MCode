@@ -852,7 +852,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						_ = chatFindSignal(s).Get()
 						return chatFindCounterText(f)
 					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 				})
 

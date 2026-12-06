@@ -461,18 +461,18 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, 0)).
 				Children(func() {
 					ui.Text(locale.T("gitFilesCount", "count", len(opts.Files))).
-						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.NoShrink(true))
+						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.NoShrink(true))
 					if totalAdds > 0 {
 						ui.Textf("+%d", totalAdds).
-							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeSuccess()), s.MaxLines(1), s.NoShrink(true))
+							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeSuccess()), s.SingleLine(true), s.NoShrink(true))
 					}
 					if totalDels > 0 {
 						ui.Textf("-%d", totalDels).
-							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeDanger()), s.MaxLines(1), s.NoShrink(true))
+							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeDanger()), s.SingleLine(true), s.NoShrink(true))
 					}
 					if opts.ShowReadToggle {
 						ui.Text(locale.T("gitViewedCount", "viewed", viewedCount, "total", len(opts.Files))).
-							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.NoShrink(true))
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.NoShrink(true))
 					}
 
 					ui.Spacer()
@@ -613,7 +613,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 
 							if statusText, statusColor := changeReviewStatusBadge(file.Status); statusText != "" {
 								ui.Text(statusText).
-									Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor), s.MaxLines(1), s.NoShrink(true))
+									Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor), s.SingleLine(true), s.NoShrink(true))
 							}
 
 							pathColor := ThemePrimaryText()
@@ -621,16 +621,16 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 								pathColor = ThemeTertiaryText()
 							}
 							ui.Text(path).
-								Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.TextColor(pathColor), s.MaxLines(1), s.MinWidth(0), s.Grow(1), s.Ellipsis("…")).
+								Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.TextColor(pathColor), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…")).
 								Tooltip(path)
 
 							if adds > 0 {
 								ui.Textf("+%d", adds).
-									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSuccess()), s.MaxLines(1), s.NoShrink(true))
+									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSuccess()), s.SingleLine(true), s.NoShrink(true))
 							}
 							if dels > 0 {
 								ui.Textf("-%d", dels).
-									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.MaxLines(1), s.NoShrink(true))
+									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.SingleLine(true), s.NoShrink(true))
 							}
 
 							if opts.ShowReadToggle {

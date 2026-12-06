@@ -44,7 +44,7 @@ func TabButton(p TabButtonProps, body func()) ui.Element {
 			return
 		}
 		ui.Text(p.Label).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+			return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 		}))
 	})
 	return btn

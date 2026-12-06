@@ -536,7 +536,7 @@ func requestArchiveBulkDelete(st *SettingsState) {
 func renderArchiveThreadRow(st *SettingsState, client Client, th Thread, picked map[string]bool, busy string) {
 	ui.Row().Key("row-archive-actions-"+th.ID).Style(s.Gap(Space3), s.Align(s.Center)).Children(func() {
 		ui.Text(th.UpdatedAt.Local().Format("2006-01-02 15:04")).
-			Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+			Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 
 		// 行首复选框：勾选状态存在 picked 里，批量操作失败项会保持勾选。
 		checkedSig := ui.NewSignal(picked[th.ID])
@@ -657,7 +657,7 @@ func renderPageArchive(st *SettingsState) {
 					Style(s.Padding(Space7, Space5), s.Gap(settingsCompactPadX), s.Align(s.Center), s.Justify(s.Center)).
 					Children(func() {
 						ui.Text(locale.T("setExtLoadFailed", "err", view.loadErr)).
-							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MaxLines(1))
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.SingleLine(true))
 						Button(ButtonOpts{
 							Key:     "btn-archive-load-retry",
 							Text:    locale.T("commonRetry"),
@@ -1049,9 +1049,9 @@ func renderArchiveProjectGroupHeader(projectID, name string, count int) {
 		Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space3), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(name).
-				Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 			ui.Text(locale.T("setExtArchiveGroupChats", "count", count)).
-				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 		})
 }
 

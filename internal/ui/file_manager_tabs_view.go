@@ -688,7 +688,7 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 							}
 							return style.Of(
 								style.FontSize(uiFont(TypeFootnote)),
-								style.MaxLines(1),
+								style.SingleLine(true),
 								style.MaxWidth(fileManagerTabMaxWidth),
 								style.TextColor(color),
 								style.Italic(tab.temporary),
@@ -968,7 +968,7 @@ func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManage
 					if isActivePane() {
 						color = ThemePrimaryText()
 					}
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				})).TruncateMiddle().
 				Tooltip(tab.path)
 		})

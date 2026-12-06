@@ -599,7 +599,7 @@ func renderMCPServerRowIn(
 		}, DurFast, EaseOut)
 		advToggleBtn.Children(func() {
 			ui.Text(advPolicyLabel).
-				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 			ui.Icon(IconChevronRight()).Key(mcpKey + "-adv-arrow").
 				Style(style.Dynamic(func() style.Attr {
 					return style.Of(
@@ -940,25 +940,25 @@ func renderMCPServerRowIn(
 				}
 				if detailLine != "" {
 					ui.Text(detailLine).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}
 
 				// 环境变量提示
 				if len(curSrv.EnvKeys) > 0 {
 					ui.Text(locale.T("setExtMcpEnvPrefix", "vars", strings.Join(curSrv.EnvKeys, ", "))).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}
 
 				// 仓库内配置未信任时提示用户：启用开关即代表确认信任该命令
 				if curSrv.Untrusted {
 					ui.Text(locale.T("setExtMcpUntrustedHint")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}
 
 				// 配置文件路径
 				if curSrv.Source != "" {
 					ui.Text(curSrv.Source).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.SingleLine(true))
 				}
 
 				// 授权中把链接摆出来：用户要自己到浏览器里完成授权，只写「授权中…」等于干等。
@@ -968,7 +968,7 @@ func renderMCPServerRowIn(
 						Style(style.Align(style.Center), style.Gap(Space3)).
 						Children(func() {
 							ui.Text(mcpAuthLinkDisplay(authLink)).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 
 							copiedLabel := locale.T("commonCopied")
 							label := mcpAuthURLCopyLabel(uiSt, serverID, locale.T("setExtCopyLink"), copiedLabel)
@@ -996,10 +996,10 @@ func renderMCPServerRowIn(
 								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 
 							ui.Text(userCode).
-								Style(style.FontSize(uiFont(TypeBody)), style.Font(codeFontFamily(st.cfg.Appearance)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeBody)), style.Font(codeFontFamily(st.cfg.Appearance)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 							ui.Text(locale.T("setExtDeviceCodeEnterAt", "uri", verifyURI)).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 
 							copiedLabel := locale.T("commonCopied")
 							label := mcpAuthURLCopyLabel(uiSt, serverID+"#device", locale.T("setExtCopyCode"), copiedLabel)
@@ -1093,7 +1093,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 									if t.Description != "" {
 										ui.Text("- "+t.Description).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 									}
 
 									ui.Spacer()

@@ -131,7 +131,7 @@ func runningTurnHasRunningTool(s *chatState, item timelineItem) bool {
 // renderTurnWorkHeaderText 渲染折叠组头的摘要文字：结束态只显示用时，组头的计数与完成明细
 // 已经移到 Tooltip 与展开体尾部，这里不再需要滚动数字。
 func renderTurnWorkHeaderText(item timelineItem, counts toolGroupCounts, color style.Color) {
-	ui.Text(turnWorkHeaderLabel(item, counts)).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(color), style.MaxLines(1))
+	ui.Text(turnWorkHeaderLabel(item, counts)).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(color), style.SingleLine(true))
 }
 
 // turnWorkSummaryTools 返回用于组头计数的消息：关闭「显示思考过程」时不再统计思考次数，
@@ -305,7 +305,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 						renderShimmerTitle(item.id+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
 							!runningTurnHasRunningTool(s, item), func() ui.Element {
 								return ui.Text(runningLabelFn).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(textColorFn()), style.MaxLines(1))
+									return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(textColorFn()), style.SingleLine(true))
 								}))
 							})
 						return
@@ -409,7 +409,7 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(style.Width(IconSM), style.Height(IconSM))
 		}
 		ui.Textf("%d/%d", done, total).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontFeatures("tnum"), style.TextColor(textColorFn()), style.MaxLines(1))
+			return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontFeatures("tnum"), style.TextColor(textColorFn()), style.SingleLine(true))
 		}))
 	})
 }

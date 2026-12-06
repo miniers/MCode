@@ -500,20 +500,20 @@ func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoar
 					}
 					ui.Text(item.Title).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+							return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 						})).Tooltip(item.Title)
 
 					if item.ProjectName != "" {
 						ui.Text(item.ProjectName).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 							}))
 					}
 				})
 				if item.Subtitle != "" {
 					ui.Text(item.Subtitle).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Width(style.Fill))
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Width(style.Fill))
 						}))
 				}
 			})
@@ -541,7 +541,7 @@ func renderSemanticStatusBadge(key, text string, status semanticStatus) {
 		Label(text).
 		Style(style.NoShrink(true), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(color.Alpha(0.12))).
 		Children(func() {
-			ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
+			ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
 		})
 }
 

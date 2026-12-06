@@ -199,7 +199,7 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 				ui.Row().Key("head-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space4)).Children(func() {
 					ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(s.Grow(1)).Children(func() {
 						ui.Text(gw.Name).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 						}))
 					})
 					ui.Row().Key("actions-magpie-gateway-"+gw.ID).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space4)).Children(func() {

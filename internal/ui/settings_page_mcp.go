@@ -916,14 +916,14 @@ func renderMCPServerList(
 							Style(style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
 								ui.Text(srvVal.Name).
-									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 								if srvVal.ReadOnly {
 									Badge("mcp-list-readonly-"+rowKey, locale.T("setExtReadOnly"), ToneNeutral)
 								}
 							})
 						if subText != "" {
 							ui.Text(subText).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
 						}
 					})
 				ui.Box().Key("mcp-list-dot-"+rowKey).
@@ -1007,7 +1007,7 @@ func renderMCPDetailHeader(st *SettingsState) {
 	ui.Text(func() string {
 		st.domainSignal(settingsDomainMCP).Get()
 		return mcpDetailSheetTitle(st)
-	}).Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+	}).Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 }
 
 func mcpDetailFooterVisible(st *SettingsState) bool {

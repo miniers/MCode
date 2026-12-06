@@ -328,7 +328,7 @@ func renderBulkUndoNotice(s *chatState) {
 			Style(style.Height(ControlLG), style.Margin(Space0, ListInset, Space1, ListInset), style.Padding(0, Space3), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(noticeText).
-					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 
 				ui.Show(func() bool {
 					lb := sig.Get()

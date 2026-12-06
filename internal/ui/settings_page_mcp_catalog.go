@@ -187,7 +187,7 @@ func renderMCPCatalogCard(
 				Style(style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Text(entryVal.Name).
-						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 					renderBadge(key+"-badge-vendor", entryVal.Vendor)
 
@@ -258,12 +258,12 @@ func renderMCPCatalogCard(
 			// 探测失败时在卡片内补充一行错误详情，过长截断
 			if installed && probeErr != "" {
 				ui.Text(probeErr).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 			}
 
 			if len(entryVal.SampleTools) > 0 {
 				ui.Text(locale.T("setExtMcpSampleTools", "tools", strings.Join(entryVal.SampleTools, locale.T("setExtListSep")))).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.SingleLine(true))
 			}
 
 			if entryVal.DocsURL != "" || entryVal.KeysURL != "" {

@@ -501,7 +501,7 @@ func renderGitHubClonePanel(s *chatState) {
 						}))
 						ui.Text(locale.T("miscCloneTitle")).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.Grow(1), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								return style.Of(style.Grow(1), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							}))
 						IconButton(IconButtonProps{
 							Icon:  IconX(),
@@ -603,7 +603,7 @@ func renderGitHubClonePanel(s *chatState) {
 									return cs.parentDir
 								}).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 									}))
 							})
 						Button(ButtonOpts{
@@ -623,7 +623,7 @@ func renderGitHubClonePanel(s *chatState) {
 							if cs.errMsg != "" {
 								ui.Text(cs.errMsg).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.MaxLines(1))
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.SingleLine(true))
 									}))
 							} else {
 								ui.Spacer()
@@ -718,7 +718,7 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 	row.Children(func() {
 		ui.Text(title).
 			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 			}))
 	})
 }

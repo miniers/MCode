@@ -339,7 +339,7 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 
 													ui.Text(item.Name).
 														Style(style.Dynamic(func() style.Attr {
-															return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+															return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 														})).TruncateMiddle()
 
 													ui.Text(formatFileSize(item.Size)).

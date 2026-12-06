@@ -1623,7 +1623,7 @@ func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, 
 										if isSel || hovered.Get() {
 											color = ThemePrimaryText()
 										}
-										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
+										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
 										if isSel {
 											st = style.Of(st, style.FontWeight(style.Weight(weightFor(500))))
 										}
@@ -2080,7 +2080,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 											// 右侧说明换成失效原因，用危险色提示。
 											ui.Spacer()
 											ui.Text(reason).
-												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 										} else if activeKind == completionSkill {
 											ui.Spacer()
 											// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
@@ -2104,7 +2104,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 											}
 											if it.Detail != "" {
 												ui.Text(it.Detail).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 											}
 										}
 									})
@@ -2711,19 +2711,19 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 									ui.Icon(artifactTypeIcon(strings.ToLower(strings.TrimSpace(art.Type)))).
 										Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor), style.NoShrink(true))
 									ui.Text(title).
-										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 									ui.Spacer()
 									if typeLabel != "" {
 										ui.Row().Key(fmt.Sprintf("composer-artifact-recent-type-%d", idx)).
 											Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6)), style.NoShrink(true)).
 											Children(func() {
 												ui.Text(typeLabel).
-													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 											})
 									}
 									if relTime != "" {
 										ui.Text(relTime).
-											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
 									}
 								})
 							}
@@ -2799,7 +2799,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 									tile.Children(func() {
 										ui.Icon(it.Icon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(iconColor), style.NoShrink(true))
 										ui.Text(it.Label).
-											Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+											Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 									})
 								}
 							})
@@ -2871,7 +2871,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 							if skipActive || skipHovered.Get() {
 								textColor = ThemePrimaryText()
 							}
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor), style.SingleLine(true))
 						}))
 				})
 			})

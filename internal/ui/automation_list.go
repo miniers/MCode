@@ -192,7 +192,7 @@ func renderAutomationList(p automationListProps) {
 							if a.ID == cur.SelectedID || cur.Unread[a.ID] > 0 {
 								weight = weightFor(500)
 							}
-							ui.Text(fields.Name).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Weight(weight)), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
+							ui.Text(fields.Name).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Weight(weight)), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 							if isStewardAutomationOrigin(a.Origin) {
 								renderStewardOriginBadge("automation-origin-" + a.ID)
 							}
@@ -200,7 +200,7 @@ func renderAutomationList(p automationListProps) {
 								ui.Box().Key("automation-unread-dot-"+a.ID).Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(ThemeAccent()), s.NoShrink(true)).Label(locale.T("swmAutoUnread"))
 							}
 						})
-						ui.Text(fields.Schedule).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
+						ui.Text(fields.Schedule).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						parts := []string{}
 						for _, part := range []string{fields.Next, fields.Plan, fields.Result} {
 							if part != "" {
@@ -208,7 +208,7 @@ func renderAutomationList(p automationListProps) {
 							}
 						}
 						if len(parts) > 0 {
-							ui.Text(strings.Join(parts, " · ")).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
+							ui.Text(strings.Join(parts, " · ")).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						}
 					})
 				})

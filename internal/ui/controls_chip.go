@@ -122,7 +122,7 @@ func Capsule(p CapsuleProps) ui.Element {
 			ui.Icon(p.Icon).Style(s.Width(IconSM), s.Height(IconSM))
 		}
 		ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(font)), s.MaxLines(1))
+			return s.Of(s.FontSize(uiFont(font)), s.SingleLine(true))
 		}))
 		if p.Dismissible {
 			ui.ButtonBase().Label(locale.T("miscDismissChipLabel", "text", p.Text)).
@@ -145,7 +145,7 @@ func Badge(key any, text string, tone Tone) ui.Element {
 		return s.Of(s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Background(bg), s.TextColor(fg))
 	})).Children(func() {
 		ui.Text(text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(TypeCaption)), s.MaxLines(1))
+			return s.Of(s.FontSize(uiFont(TypeCaption)), s.SingleLine(true))
 		}))
 	})
 	if key != nil {

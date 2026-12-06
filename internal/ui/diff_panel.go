@@ -623,7 +623,7 @@ func renderDiffWorktreeNotice(worktreePath, turnID string) {
 		Style(style.Width(style.Fill), style.Padding(0, Space4, Space3, Space4)).
 		Children(func() {
 			ui.Text(text).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1)).
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true)).
 				Tooltip(worktreePath)
 		})
 }

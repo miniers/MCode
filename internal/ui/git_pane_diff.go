@@ -704,7 +704,7 @@ func gitDiffPath(path string, width float32) {
 	if len(r) > limit {
 		path = "…" + string(r[len(r)-limit+1:])
 	}
-	ui.Text(path).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+	ui.Text(path).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 }
 
 func renderGitHunkActions(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled func() bool) {

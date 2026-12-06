@@ -134,7 +134,7 @@ func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDial
 				modalDragHandle(toolOutputDialogKey, ui.Row().Key(toolOutputDialogKey+"-title-row").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 					ui.Text(dlg.title).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(scaledFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+							return style.Of(style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(scaledFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 						}))
 
 					ui.Text(locale.T("miscToolOutputLines", "count", strings.Count(dlg.text, "\n")+1)).

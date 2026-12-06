@@ -1981,7 +1981,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 									Style(style.Padding(0, Space1), style.Align(style.Center), motionCapsule()).
 									Children(func() {
 										ui.Text(locale.T("miscAttachmentUploadFailed")).
-											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 									})
 							})
 

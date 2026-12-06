@@ -770,7 +770,7 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 													stText := style.Of(
 														style.FontSize(uiFont(TypeCaption)),
 														style.TextColor(textColor),
-														style.MaxLines(1),
+														style.SingleLine(true),
 														style.Ellipsis("…"),
 														style.MinWidth(0),
 													)

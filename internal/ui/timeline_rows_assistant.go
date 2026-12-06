@@ -73,7 +73,7 @@ func renderContextCompactedDivider(m Message) ui.Element {
 			ui.Box().Key("context-compacted-left-"+m.ID).
 				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
 			ui.Text(text).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 			ui.Box().Key("context-compacted-right-"+m.ID).
 				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
 		})

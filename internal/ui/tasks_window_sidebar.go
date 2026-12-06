@@ -219,7 +219,7 @@ func tasksSidebarRow(key, title string, count int, selected bool, confirm, click
 }
 
 func tasksSidebarText(title string, selected bool) {
-	st := style.Of(style.MaxLines(1), style.Ellipsis("…"), style.FontSize(uiFont(TypeBody)), style.Grow(1), style.MinWidth(0))
+	st := style.Of(style.SingleLine(true), style.Ellipsis("…"), style.FontSize(uiFont(TypeBody)), style.Grow(1), style.MinWidth(0))
 	if selected {
 		st = style.Of(st, style.FontWeight(500))
 	}

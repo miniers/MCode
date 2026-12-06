@@ -498,7 +498,7 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 				kanbanStateSignal(s).Get()
 				data := computeTasksShellViewData(s, ks, false)
 				title := tasksWindowToolbarTitle(s, ks, data.p)
-				ui.Text(title).Style(style.MaxLines(1), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+				ui.Text(title).Style(style.SingleLine(true), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
 			})
 		})
 		ui.Show(func() bool {
@@ -854,7 +854,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						s.invalidateKanban()
 					}).Children(func() {
 						ui.Icon(IconOctagonAlert()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()))
-						ui.Text(title).Style(style.MaxLines(1), style.TextColor(ThemePrimaryText()))
+						ui.Text(title).Style(style.SingleLine(true), style.TextColor(ThemePrimaryText()))
 					})
 				}
 			}

@@ -1222,7 +1222,7 @@ func (remoteEntryControl) render(st *SettingsState, s setting) {
 		ui.Row().Key("row-remote-entry-actions").
 			Style(style.Gap(Space4), style.Align(style.Center)).
 			Children(func() {
-				ui.Text(entryURL).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				ui.Text(entryURL).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				if !running || (currentLAN == "" && remoteServingHost(status) == "") {
 					// 没有局域网地址时不提供可复制入口，避免复制出打不开的 loopback 地址。
 					return
@@ -1493,7 +1493,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							ui.Box().Key(devKey+"-online").
 								Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusXS), style.Background(dotColor))
 							ui.Text(name).
-								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 						})
 					ui.Text(desc).
 						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))

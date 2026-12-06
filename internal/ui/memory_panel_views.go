@@ -315,14 +315,14 @@ func renderMemoryTabs(s *chatState, readSnap func() memoryPanelSnapshot) {
 			})
 			ui.Spacer()
 			ui.Text(func() string { return readSnap().projectPath }).
-				Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.MaxLines(1), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.SingleLine(true), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
 		})
 }
 
 // renderMemoryTabButton 渲染单个标签页按钮，count>0 时显示数量徽标。
 func renderMemoryTabButton(s *chatState, tab int, label string, active bool, count int) {
 	TabButton(TabButtonProps{Key: "memory-tab-" + strconv.Itoa(tab), Label: label, Active: func() bool { return active }}, func() {
-		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.TextColor(ThemePrimaryText()))
+		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.TextColor(ThemePrimaryText()))
 		if count > 0 {
 			tone := ToneNeutral
 			if active {
@@ -758,7 +758,7 @@ func renderMemorySimilarItem(s *chatState, p MemoryProposal, item MemoryItem, bu
 				Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).
 				Children(func() {
 					ui.Text(item.Title).
-						Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.MaxLines(1), style.Width(style.Fill), style.MinWidth(0), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.SingleLine(true), style.Width(style.Fill), style.MinWidth(0), style.TextColor(ThemePrimaryText()))
 
 					ui.Text(item.Content).
 						Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.MaxLines(2), style.Width(style.Fill), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
@@ -774,7 +774,7 @@ func renderMemorySimilarItem(s *chatState, p MemoryProposal, item MemoryItem, bu
 				Children(func() {
 					if selected {
 						ui.Text(locale.T("sideMemorySelectedMergeTarget")).
-							Style(style.FontSize(uiFont(TypeCaption)), style.MaxLines(1), style.NoShrink(true), style.TextColor(ThemeAccent()))
+							Style(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.NoShrink(true), style.TextColor(ThemeAccent()))
 						Button(ButtonOpts{
 							Text:     locale.T("sideMemoryCancelMerge"),
 							Size:     ControlSM,
@@ -1202,7 +1202,7 @@ func renderMemoryItemCard(s *chatState, readSnap func() memoryPanelSnapshot, ite
 				Children(func() {
 					ui.Icon(IconNote()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(ThemeAccent()))
 					ui.Text(item.Title).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.MaxLines(1), style.Grow(1), style.MinWidth(0), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0), style.TextColor(ThemePrimaryText()))
 
 					ui.Show(forgetting, func() {
 						LoadingIndicator(nil, "", IconSM)

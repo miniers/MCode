@@ -484,12 +484,15 @@ func TestComposerOpenArtifactRecentAnimationSettles(t *testing.T) {
 }
 
 func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
+	resetRuntimeTheme(t)
 	resetOpenArtifactThemeSyncForTest()
 	t.Cleanup(resetOpenArtifactThemeSyncForTest)
-	prevDark := themeDark.Load()
+	// 两个外观信号共用发布回调，隔离其他用例留下的窗口订阅。
+	previousTheme, previousMotion := activeThemeSig, appReduceMotion
+	activeThemeSig = ui.NewSignal(defaultResolvedTheme)
+	appReduceMotion = ui.NewSignal(false)
 	t.Cleanup(func() {
-		resetThemeGlobals()
-		themeDark.Store(prevDark)
+		activeThemeSig, appReduceMotion = previousTheme, previousMotion
 	})
 
 	client := newOpenArtifactComposerClient()
@@ -512,8 +515,25 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 		t.Fatalf("值变化后应再次上报，实际 = %+v", calls)
 	}
 
-	// 验证应用启动后通过 buildRoot 注册 client 并随系统外观变化同步。
 	resetOpenArtifactThemeSyncForTest()
+	// 模拟前一个用例留下仍订阅旧信号的深色窗口。
+	oldMounted := ui.NewSignal(true)
+	var oldContext *ui.Context
+	oldTester := ui.NewTesterWith(func() {
+		oldContext = ui.Current()
+		ui.Show(oldMounted, applyAppTheme)
+	}, 100, 100, ui.TesterOptions{Dark: true})
+	t.Cleanup(func() {
+		oldContext.Post(func() { oldMounted.Set(false) })
+		oldTester.Frame()
+	})
+	if !themeDark.Load() {
+		t.Fatal("旧窗口应为深色")
+	}
+
+	// 验证新窗口启动后通过 buildRoot 注册 client 并随系统外观变化同步。
+	resetThemeGlobals()
+	activeThemeSig = ui.NewSignal(defaultResolvedTheme)
 	setActiveTheme(config.AppearanceConfig{
 		Theme: config.ThemeSystem,
 		Themes: []config.ThemeDef{

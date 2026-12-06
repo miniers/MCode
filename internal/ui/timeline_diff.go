@@ -898,7 +898,7 @@ func renderTimelineReview(s *chatState, m Message) {
 					continue
 				}
 				file := file
-				ui.Text(file.Path).Style(style.FontSize(TypeFootnote), style.MaxLines(1))
+				ui.Text(file.Path).Style(style.FontSize(TypeFootnote), style.SingleLine(true))
 				if !shown {
 					shown = true
 					ui.Column().Key("timeline-review-file-"+m.ID).Style(style.Width(style.Fill), style.Height(timelineReviewViewportHeight)).Children(func() {
@@ -1021,7 +1021,7 @@ func renderInlineToolDiffFileData(s *chatState, msgID string, fileIdx int, file 
 				Children(func() {
 					ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 					ui.Text(filePath).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 					ui.Textf("+%d", adds).
 						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
 					ui.Textf("-%d", dels).

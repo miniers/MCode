@@ -514,7 +514,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 						Children(func() {
 							ui.Text(headDisplay).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+									return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
 								}))
 							ui.Text("→").
 								Style(style.Dynamic(func() style.Attr {
@@ -541,7 +541,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 							baseBtn.Children(func() {
 								ui.Text(baseDisplay).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+										return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 									}))
 								ui.Icon(IconChevronDown()).
 									Style(style.Dynamic(func() style.Attr {

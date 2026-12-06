@@ -154,10 +154,12 @@ func TestAutomationRunNowDirtyChoices(t *testing.T) {
 			fake := NewFakeClient()
 			fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 			tt, s := newWorkspaceTester(t, fake, "automations")
-			waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
-			if err := tt.Click("auto-1"); err != nil {
+			const row = "自动化项 auto-1"
+			waitFor(t, tt, func() bool { _, ok := tt.Find(row); return ok })
+			if err := tt.Click(row); err != nil {
 				t.Fatal(err)
 			}
+			waitFor(t, tt, func() bool { _, ok := tt.Find("配置"); return ok })
 			openAutomationEditor(t, tt)
 			as := getAutomationState(s)
 			as.prompt = "修改后的任务"
@@ -167,7 +169,8 @@ func TestAutomationRunNowDirtyChoices(t *testing.T) {
 				t.Fatal(err)
 			}
 			if choice == "automation-cancel-run" {
-				if len(fake.RunAutomationCalls()) != 0 || !as.editorOpen || !as.dirty() {
+				waitFor(t, tt, func() bool { _, ok := tt.Find(choice); return !ok })
+				if len(fake.RunAutomationCalls()) != 0 || len(fake.UpdateAutomationCalls()) != 0 || !as.editorOpen || !as.dirty() {
 					t.Fatal("取消后草稿或运行状态错误")
 				}
 				return

@@ -995,7 +995,7 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						Children(func() {
 							ui.Text(locale.T("sideScriptsTitle")).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+									return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 								}))
 							ui.Dynamic(func() {
 								if projectName := projectNameMemo.Get(); projectName != "" {
@@ -1136,7 +1136,7 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						case scriptsSheetStatusDirty:
 							color = ThemeWarning()
 						}
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 					}))
 
 					Button(ButtonOpts{
@@ -1468,7 +1468,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 								}
 								return locale.T("sideScriptsUnnamed")
 							}).Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							}))
 							ui.Show(runSig.Get, func() {
 								Badge("scripts-sheet-wt-"+localID, locale.T("sideScriptsRunOnWorktreeBadge"), ToneAccent)
@@ -1490,7 +1490,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 						if strings.TrimSpace(cmdSig.Get()) == "" {
 							cmdColor = ThemeTertiaryText()
 						}
-						return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(cmdColor), style.MaxLines(1))
+						return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(cmdColor), style.SingleLine(true))
 					}))
 				})
 

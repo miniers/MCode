@@ -197,7 +197,7 @@ func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSele
 			}))
 			ui.Text(selectedName).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 				}))
 			ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.Width(kanbanPickerChevronSize), style.Height(kanbanPickerChevronSize), style.TextColor(ThemeSecondaryText()))

@@ -124,7 +124,7 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 				}
 				ui.Text(capsule.Text).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 					}))
 				if capsule.OnDismiss != nil {
 					renderComposerCapsuleDismiss(capsule)

@@ -508,7 +508,7 @@ func renderContextNav(s *chatState) {
 					newBtn.Children(func() {
 						ui.Icon(IconPlus()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(ThemeAccent()))
 						ui.Text(locale.T("cmpCtxNewCustomDoc")).
-							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.MaxLines(1), style.TextColor(ThemeAccent()))
+							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.SingleLine(true), style.TextColor(ThemeAccent()))
 					})
 				})
 		})
@@ -588,13 +588,13 @@ func renderContextNavRow(s *chatState, nav contextNavKey, doc projctx.DocInfo) {
 				if !doc.Exists && !selected {
 					titleColor = ThemeSecondaryText()
 				}
-				titleStyle := style.Of(style.FontSize(uiFont(TypeBody)), style.MaxLines(1), style.TextColor(titleColor))
+				titleStyle := style.Of(style.FontSize(uiFont(TypeBody)), style.SingleLine(true), style.TextColor(titleColor))
 				if selected {
 					titleStyle = style.Of(titleStyle, style.FontWeight(style.Weight(weightFor(600))))
 				}
 				ui.Text(doc.Title).Style(titleStyle)
 				ui.Text(doc.File).
-					Style(style.FontSize(uiFont(TypeMicro)), style.MaxLines(1), style.TextColor(ThemeTertiaryText()))
+					Style(style.FontSize(uiFont(TypeMicro)), style.SingleLine(true), style.TextColor(ThemeTertiaryText()))
 			})
 
 		switch {
@@ -861,7 +861,7 @@ func renderContextHeadingBar(s *chatState) {
 								btn.Children(func() {
 									ui.Text(heading.title).Style(style.Dynamic(func() style.Attr {
 										active := jumpIdxMemo.Get() == idx
-										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
+										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.TextColor(ThemeSecondaryText()))
 										if active {
 											st = style.Of(st, style.TextColor(ThemeAccent()))
 											st = style.Of(st, style.FontWeight(style.Weight(weightFor(600))))
@@ -949,10 +949,10 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 				Style(style.Align(style.Center), style.Gap(Space2), style.Grow(1), style.MinWidth(0)).
 				Children(func() {
 					ui.Text(doc.File).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(700), style.Font("monospace"), style.MaxLines(1), style.NoShrink(true), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(700), style.Font("monospace"), style.SingleLine(true), style.NoShrink(true), style.TextColor(ThemePrimaryText()))
 					ui.Text("•").Style(style.FontSize(uiFont(TypeFootnote)), style.NoShrink(true), style.TextColor(ThemeSecondaryText()))
 					ui.Text(doc.Subtitle).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
 				})
 
 			ui.Show(showSavedMemo, func() {

@@ -331,7 +331,7 @@ func renderShortcutHelpRow(sc appShortcut, conflicts []string) {
 		Style(style.Width(style.Fill), style.Height(ControlMD), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(sc.title).
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 			if len(conflicts) > 0 {
 				ui.Row().Key("shortcut-help-conflict-"+sc.id).

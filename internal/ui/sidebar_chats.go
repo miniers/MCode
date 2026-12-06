@@ -279,7 +279,7 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 				ui.Text(locale.T("sideChatsTitle")).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 					}))
 			})
 

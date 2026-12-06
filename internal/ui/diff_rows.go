@@ -71,7 +71,7 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 			}
 		})
 		btn.Children(func() {
-			ui.Text(path).Style(style.MaxLines(1), style.FontSize(uiFont(TypeFootnote)))
+			ui.Text(path).Style(style.SingleLine(true), style.FontSize(uiFont(TypeFootnote)))
 			adds, dels := file.Additions, file.Deletions
 			if adds == 0 && dels == 0 {
 				stats := toolDiffFileStatsFor(file)
@@ -146,7 +146,7 @@ func renderLegacyPatch(_ *diffPanelState, path string, file git.FileDiff) {
 	}
 	ui.List(rows, func(r legacyPatchRow) string { return r.key }, func(r legacyPatchRow, _ ui.ListRow) {
 		if r.line == nil {
-			ui.Text(r.header).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.MaxLines(1))
+			ui.Text(r.header).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true))
 			return
 		}
 		renderPatchLine(*r.line)
@@ -168,10 +168,10 @@ func renderPatchLine(line git.Line) {
 			if no > 0 {
 				text = strconv.Itoa(no)
 			}
-			ui.Text(text).Style(style.Width(toolDiffLineNumberWidth), style.Font("monospace"), style.FontSize(codeFontSize()), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
+			ui.Text(text).Style(style.Width(toolDiffLineNumberWidth), style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemeSecondaryText()))
 		}
 		ui.Text(string(line.Kind)).Style(style.Width(Space4), style.Font("monospace"), style.FontSize(codeFontSize()))
-		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.MaxLines(1), style.TextColor(ThemePrimaryText())).Selectable()
+		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemePrimaryText())).Selectable()
 	})
 }
 
@@ -190,7 +190,7 @@ func renderPatchSummary(key string, file git.FileDiff) {
 		if shown >= toolDiffMaxLines {
 			break
 		}
-		ui.Text(hunk.Header).Key(fmt.Sprintf("%s-hunk-%d", key, hi)).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
+		ui.Text(hunk.Header).Key(fmt.Sprintf("%s-hunk-%d", key, hi)).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemeSecondaryText()))
 		for _, line := range hunk.Lines {
 			if shown >= toolDiffMaxLines {
 				break

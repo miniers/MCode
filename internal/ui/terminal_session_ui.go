@@ -330,7 +330,7 @@ func renderTerminalSessionsEntry(s *chatState, selectedID string, isRunning, has
 								ui.Icon(IconTerminal()).
 									Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 								ui.Text(locale.T("cmpTerminalSessionsTitle")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 							})
 
 						allLabel := locale.T("cmpTerminalSessionsAll")
@@ -361,7 +361,7 @@ func renderTerminalSessionsEntry(s *chatState, selectedID string, isRunning, has
 									if allHovered.Get() {
 										textColor = ThemePrimaryText()
 									}
-									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(textColor), style.MaxLines(1))
+									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(textColor), style.SingleLine(true))
 								}))
 						})
 					})
@@ -443,19 +443,19 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 					Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 					Children(func() {
 						ui.Text(title).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
 
 						ui.Row().Key(rowKey+"-meta").
 							Style(style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
 								ui.Text(terminalSessionAgentName(sess.Agent)).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 								if sess.Active {
 									ui.Row().Key(rowKey+"-active-tag").
 										Style(style.Height(ControlKbd), style.Padding(0, Space2), style.Radius(RadiusPill), style.Background(ThemeAccentSubtle()), style.Align(style.Center)).
 										Children(func() {
 											ui.Text(locale.T("cmpTerminalSessionsRunningBranch")).
-												Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeAccent()), style.MaxLines(1))
+												Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeAccent()), style.SingleLine(true))
 										})
 								}
 							})
@@ -463,7 +463,7 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 
 				if !sess.UpdatedAt.IsZero() {
 					ui.Text(formatRelativeTime(sess.UpdatedAt)).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
 	})
@@ -521,7 +521,7 @@ func renderTerminalSessionsModal(s *chatState) {
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Padding(Space4, Space4, Space3, Space4)).
 					Children(func() {
 						ui.Text(locale.T("cmpTerminalSessionsModalTitle")).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 						closeHovered := ui.NewSignal(false)
 						closeBtn := ui.ButtonBase().Key("terminal-sessions-modal-close").

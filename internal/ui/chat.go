@@ -1688,12 +1688,12 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 				Children(func() {
 					if projectName == "" {
 						ui.Text(locale.T("cmpChatWhatToBuild")).
-							Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 						return
 					}
 
 					ui.Text(locale.T("cmpChatBuildInPrefix")).
-						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 
 					us := getChatUIState(s)
 					projectOpen := ui.NewSignal(us.projectPopoverOpen)
@@ -1726,7 +1726,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 								if triggerHovered.Get() {
 									nameColor = ThemeAccent()
 								}
-								return style.Of(style.FontSize(chatHeroFontSize), style.TextColor(nameColor), style.Underline(true), style.MaxLines(1))
+								return style.Of(style.FontSize(chatHeroFontSize), style.TextColor(nameColor), style.Underline(true), style.SingleLine(true))
 							}))
 					})
 					background := ThemeSurfacePopover()
@@ -1738,7 +1738,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					})
 
 					ui.Text(locale.T("cmpChatBuildInSuffix")).
-						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 				})
 		})
 }
@@ -1760,7 +1760,7 @@ func renderStewardEmptyPrompt(s *chatState) {
 			}
 
 			ui.Text(locale.T("cmpChatStewardHere", "name", stewardName(nickname))).
-				Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Margin(20, 0, 0, 0))
+				Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Margin(20, 0, 0, 0))
 
 			ui.Text(locale.T("cmpChatStewardCapabilities")).
 				Style(style.FontSize(TypeProse), style.TextColor(ThemeSecondaryText()), style.MaxWidth(420), style.Margin(8, 0, 0, 0))
@@ -1873,7 +1873,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 					Children(func() {
 						ui.Icon(IconGitFork()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						ui.Text(locale.T("cmpChatCloneGitHub")).
-							Style(style.FontSize(TypeBody), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							Style(style.FontSize(TypeBody), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 					})
 			})
 		})

@@ -805,7 +805,7 @@ func renderPRReviewIssueRow(
 								}))
 								ui.Text(loc).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.Font(codeFont), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+										return style.Of(style.Font(codeFont), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 									}))
 							})
 						})
@@ -827,7 +827,7 @@ func renderPRReviewIssueRow(
 							Children(func() {
 								ui.Text(locale.T("gitPRReviewImpactLabel")).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
+										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
 									})).
 									Unselectable()
 								ui.Text(item.Impact).
@@ -843,7 +843,7 @@ func renderPRReviewIssueRow(
 							Children(func() {
 								ui.Text(locale.T("gitPRReviewSuggestionLabel")).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
+										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
 									})).
 									Unselectable()
 								ui.Text(item.Fix).

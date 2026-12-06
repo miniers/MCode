@@ -483,7 +483,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 						sh.Header(st)
 					} else {
 						ui.Text(shTitle).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 					}
 					IconButton(IconButtonProps{
 						Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
@@ -887,7 +887,7 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 			})
 			header.Children(func() {
 				ui.Text(title).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				angle := motionAnimateTo(func() float32 {
 					if expanded.Get() {
 						return 90

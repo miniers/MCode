@@ -726,13 +726,13 @@ func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]
 						Style(style.Width(planPillBadgeSize), style.Height(planPillBadgeSize), style.NoShrink(true))
 				}
 				ui.Textf("%d/%d", view.Done, view.Total).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 				current := view.Current
 				if view.Complete {
 					current = locale.T("cmpPlanAllDone")
 				}
 				ui.Text(current).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0), style.Ellipsis("…"))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0), style.Ellipsis("…"))
 				ui.Icon(IconChevronDown()).
 					Style(style.Dynamic(func() style.Attr {
 						return style.Of(
@@ -854,7 +854,7 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 						Style(style.Dynamic(func() style.Attr {
 							st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor), style.MinWidth(0))
 							if !expandedSig.Get() {
-								st = style.Of(st, style.MaxLines(1))
+								st = style.Of(st, style.SingleLine(true))
 								st = style.Of(st, style.NoWrap(true))
 								st = style.Of(st, style.Ellipsis("…"))
 							}
@@ -892,14 +892,14 @@ func renderPlanBarOp(idx int, op planOpItem) {
 			renderToolChipCategoryMark(op.Category, op.Command, "monospace")
 			if op.Name != "" && !op.Command {
 				ui.Text(op.Name).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 			}
 			if op.Target != "" {
 				ui.Row().Key(fmt.Sprintf("composer-plan-bar-op-target-%d", idx)).
 					Label(op.Target).
 					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlayHover()), style.MinWidth(0)).
 					Children(func() {
-						st := style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"))
+						st := style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 						if op.Command {
 							st = style.Of(st, style.Font("monospace"))
 						}

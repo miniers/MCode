@@ -505,13 +505,13 @@ func renderArchiveWorktreeRow(st *SettingsState, it archiveWorktreeItem, checked
 
 			ui.Column().Key(key+"-info").Style(s.Grow(1), s.Gap(Space0)).Children(func() {
 				ui.Text(it.Path).
-					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 				branch := it.Branch
 				if branch == "" {
 					branch = locale.T("setExtWorktreeNoBranch")
 				}
 				ui.Text(branch).
-					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 			})
 
 			ui.Text(formatFileSize(it.SizeBytes)).
@@ -585,7 +585,7 @@ func renderArchiveWorktreeConfirmModal(st *SettingsState, targets []archiveWorkt
 						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeDanger()))
 					for _, it := range dirtyItems {
 						ui.Text(it.Path).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.MaxLines(1))
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.SingleLine(true))
 					}
 					ui.Row().Key("modal-archive-wt-dirty-confirm-row").
 						Style(s.Gap(Space2), s.Align(s.Center)).

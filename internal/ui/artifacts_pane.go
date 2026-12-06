@@ -712,8 +712,8 @@ func renderArtifactsGroup(s *chatState, id, label string, items []openartifact.A
 			Style(style.Dynamic(func() style.Attr {
 				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true), style.Rotate(angle.Get()))
 			}))
-		ui.Text(label).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
-		ui.Text(strconv.Itoa(len(items))).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+		ui.Text(label).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+		ui.Text(strconv.Itoa(len(items))).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 	})
 	motionUnfoldBody("artifacts-group-body-"+id, !collapsed, func() {
 		ui.Column().Key("artifacts-group-rows-"+id).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
@@ -767,12 +767,12 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 			weight = 500
 		}
 		ui.Text(title).
-			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(weight))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(weight))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		if p.wide && typeLabel != "" {
 			ui.Row().Key("artifacts-type-"+it.ID).
 				Style(style.Height(ControlXS), style.Padding(0, Space2), style.Radius(RadiusXS), style.Align(style.Center), style.Background(ThemeHover()), style.NoShrink(true)).
 				Children(func() {
-					ui.Text(typeLabel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(typeLabel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				})
 		}
 		ui.Row().Key("artifacts-tail-"+it.ID).Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).Children(func() {
@@ -791,7 +791,7 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 			})
 			if rel := formatRelativeTime(it.UpdatedAt); rel != "" {
 				ui.Show(func() bool { return !rowHovered.Get() }, func() {
-					ui.Text(rel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+					ui.Text(rel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 				})
 			}
 		})

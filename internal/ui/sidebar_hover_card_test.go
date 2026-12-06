@@ -328,7 +328,7 @@ func TestSidebarCompactTitleEllipsis(t *testing.T) {
 			expected := ui.NewTester(func() {
 				ui.Row().Style(s.Width(100)).Children(func() {
 					ui.Row().Key("title").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
-						ui.Text(tc.title).Style(s.MaxLines(1), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"), s.FontSize(sidebarFont(FontSizeThreadTitle)), s.TextColor(ThemePrimaryText()))
+						ui.Text(tc.title).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"), s.FontSize(sidebarFont(FontSizeThreadTitle)), s.TextColor(ThemePrimaryText()))
 
 					})
 				})

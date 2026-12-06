@@ -54,7 +54,7 @@ func settingRowPartsOf(rowKey, controlKey, title string, stacked bool, decorate 
 			return
 		}
 		ui.Column().Key(controlKey + "-header").Style(s.Gap(Space1)).Children(func() {
-			titleEl := ui.Text(title).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+			titleEl := ui.Text(title).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
 			if h := settingHint(controlKey); h != "" {
 				titleEl.Tooltip(h)
 			}

@@ -401,10 +401,10 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 				if readSig.Get() {
 					nameColor = ThemeTertiaryText()
 				}
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.MaxLines(1), style.MinWidth(0))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.SingleLine(true), style.MinWidth(0))
 			}))
 			if dir := path.Dir(file.Path); dir != "." {
-				ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.MinWidth(0)).TruncateStart()
+				ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.MinWidth(0)).TruncateStart()
 			}
 		})
 		if file.Additions > 0 {

@@ -288,7 +288,7 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 					ui.Icon(iconAttachUpload).
 						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeAccent()), style.NoShrink(true))
 					ui.Text(locale.T("cmpAttachPickFiles")).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 				})
 		})
 
@@ -319,7 +319,7 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 					ui.Icon(iconAttachClipboard).
 						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 					ui.Text(locale.T("cmpAttachPasteClipboard")).
-						Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 					ui.Text(shortcutDisplay("⌘V")).
 						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
 				})

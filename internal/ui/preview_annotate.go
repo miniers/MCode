@@ -1820,7 +1820,7 @@ func renderPreviewFinalizedBadge() ui.Element {
 		}))
 		ui.Text(locale.T("sidePreviewFinalized")).
 			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSuccess()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSuccess()), style.SingleLine(true))
 			}))
 	})
 	return badge
@@ -1905,7 +1905,7 @@ func renderPreviewDesignPickTrigger(s *chatState, readSnap func() (previewSnapsh
 	trigger.Children(func() {
 		ui.Text(triggerText).
 			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.FontFeatures("tnum"), style.TextColor(fgColor()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.FontFeatures("tnum"), style.TextColor(fgColor()), style.SingleLine(true))
 			}))
 		ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
 			return style.Of(
@@ -1944,7 +1944,7 @@ func renderPreviewDesignPickPopoverCard(s *chatState, readSnap func() (previewSn
 					cur, _ := readSnap()
 					return locale.T("sidePreviewDesignPickHeader", "changed", max(cur.designPick.Changed, 0), "total", len(cur.designPick.Choices))
 				}).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.FontFeatures("tnum"), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.FontFeatures("tnum"), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				}))
 				IconButton(IconButtonProps{
 					Key:     "preview-design-pick-close",
@@ -2000,7 +2000,7 @@ func renderPreviewDesignPickPopoverCard(s *chatState, readSnap func() (previewSn
 										if qHovered.Get() {
 											qColor = ThemeAccent()
 										}
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(qColor), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.Width(style.Fill))
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(qColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Width(style.Fill))
 									}))
 							})
 							if len(opts) > 0 {
@@ -2331,7 +2331,7 @@ func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
 															style.FontSize(uiFont(TypeCaption)),
 															style.Font("monospace"),
 															style.TextColor(ThemeSecondaryText()),
-															style.MaxLines(1),
+															style.SingleLine(true),
 															style.MinWidth(0),
 															style.Width(style.Fill),
 															style.Ellipsis("…"),

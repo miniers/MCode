@@ -276,12 +276,12 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 							if hovered.Get() {
 								color = ThemePrimaryText()
 							}
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 						})).TooltipTruncated()
 					})
 				} else {
 					ui.Text(decision.Task).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 					}))
 				}
 			}

@@ -1328,7 +1328,7 @@ func renderCommandPalette(s *chatState) {
 									color = ThemeDanger()
 								}
 								ui.Text(title).
-									Style(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
+									Style(style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
 							})
 					})
 				})
@@ -1411,7 +1411,7 @@ func renderCommandPalette(s *chatState) {
 													})
 
 												ui.Text(item.title).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 												if item.statusText != "" {
 													statusCol := ThemeSecondaryText()
@@ -1419,12 +1419,12 @@ func renderCommandPalette(s *chatState) {
 														statusCol = item.statusColor()
 													}
 													ui.Text(item.statusText).
-														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statusCol), style.NoShrink(true), style.MaxLines(1))
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statusCol), style.NoShrink(true), style.SingleLine(true))
 												}
 
 												if item.subtitle != "" {
 													ui.Text(item.subtitle).
-														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 												}
 												if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
 													Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
@@ -1467,7 +1467,7 @@ func renderPaletteStatusRow(key, text string, color style.Color) {
 		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusSM), style.Align(style.Center), style.Justify(style.Start), style.Gap(Space3)).
 		Children(func() {
 			ui.Text(text).
-				Style(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
+				Style(style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
 		})
 }
 

@@ -277,7 +277,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 			kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
 			if reason != "" {
 				ui.Text(reason).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+					return style.Of(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 				})).TooltipTruncated()
 			} else if canCancel {
 				ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(style.Grow(1))

@@ -795,7 +795,7 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
 		// 运行中的工具在标题上扫一道高光，动词时态也在这里变成「正在读取」这类现在进行时。
 		renderToolChipTitle(m, func() ui.Element {
-			titleStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+			titleStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 			if cmdInfo.IsCommand && toolChipDescription(m) == "" {
 				// 命令文本用等宽字体，和终端的观感保持一致；有 description 时是自然语言，用默认字体
 				titleStyle = style.Of(titleStyle, style.Font(fontFam))

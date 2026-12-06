@@ -379,7 +379,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 						title = goal.Prompt
 					}
 					ui.Text(title).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1), style.MaxLines(1))
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1), style.SingleLine(true))
 
 					// 状态标签：文案与颜色分开映射，未知状态也不会露出原始英文。
 					badgeColor := goalStatusBadgeColor(goal.Status)
@@ -432,7 +432,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 			}
 			if desc != "" {
 				ui.Text(desc).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(secondaryText), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(secondaryText), style.SingleLine(true))
 			}
 
 			cardDisabled := func() bool {
@@ -637,7 +637,7 @@ func renderPlanReviewTaskCard(s *chatState, task KanbanTask, numbers map[string]
 
 		if task.Notes != "" {
 			ui.Text(task.Notes).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.80)), style.MaxLines(1))
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.80)), style.SingleLine(true))
 		}
 	})
 }
@@ -739,7 +739,7 @@ func renderGoalOutputRow(s *chatState, ks *kanbanState, out goalOutputTask) {
 
 			if out.Summary != "" {
 				ui.Text(out.Summary).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 			}
 		})
 }

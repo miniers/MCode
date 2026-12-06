@@ -309,7 +309,7 @@ func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKe
 						renderProviderRowIcon(section, IconSM)
 					})
 					ui.Text(sec.sectionName).
-						Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+						Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 				})
 		}
 		rendered = true
@@ -388,7 +388,7 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 			if strings.TrimSpace(item.ID) != "" && item.ID != name {
 				ui.Text(item.ID).
 					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 					}))
 			}
 		})

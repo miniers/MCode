@@ -232,7 +232,7 @@ func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
 			})
 			renderStewardTaskDot(key+"-dot", task)
 			ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			})).TooltipTruncated()
 			status := kanbanStatusBadge(task)
 			if task.Status == "waiting" && task.WaitKind == "human" {
@@ -244,7 +244,7 @@ func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
 		})
 		if signal := stewardTaskSignal(task); signal != "" {
 			ui.Text(signal).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			})).TooltipTruncated()
 		}
 	})
@@ -278,7 +278,7 @@ func renderStewardTaskChip(s *chatState, key string, task KanbanTask) {
 		})
 		renderStewardTaskDot(key+"-dot", task)
 		ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 		})).TooltipTruncated()
 	})
 }

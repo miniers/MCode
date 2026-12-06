@@ -387,11 +387,11 @@ func renderAboutDataDirValue(st *SettingsState) {
 		ui.Row().Key("about-data-dir-value").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
 			if migrationErr != nil {
 				ui.Column().Key("about-data-dir-path").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
-					ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					ui.Text(locale.T("setExtMigrationFailed", "err", migrationErr.Error())).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
 				})
 			} else {
-				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
+				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
 			}
 			if datadir.Pinned() {
 				return
@@ -560,7 +560,7 @@ func renderAboutDiagnosticsControls(st *SettingsState) {
 				case diagErr != "":
 					ui.Text(diagErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				case diagMsg != "":
-					ui.Text(diagMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Tooltip(diagMsg)
+					ui.Text(diagMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Tooltip(diagMsg)
 				}
 
 				Button(ButtonOpts{
@@ -660,7 +660,7 @@ func renderAboutCLIControls(st *SettingsState) {
 				case cliErr != "":
 					ui.Text(cliErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				case cliMsg != "":
-					ui.Text(cliMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Tooltip(cliMsg)
+					ui.Text(cliMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Tooltip(cliMsg)
 				}
 
 				Button(ButtonOpts{

@@ -264,6 +264,6 @@ func renderStewardOriginBadge(key string) {
 		Style(s.NoShrink(true), s.Padding(Space0, Space2), s.Radius(RadiusPill), s.Background(ThemeHover()), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(locale.T("sideStewardBadge")).
-				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 		})
 }

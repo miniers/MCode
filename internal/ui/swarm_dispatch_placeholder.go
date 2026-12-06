@@ -183,7 +183,7 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 			})
 			ui.Text(view.Text).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}))
 		})
 	})

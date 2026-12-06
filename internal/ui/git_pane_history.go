@@ -617,7 +617,7 @@ func gitHistoryBackBar(key string, title string, back func()) {
 	ui.Row().Key(key+"-bar").Style(style.Width(style.Fill), style.Height(diffHeaderHeight), style.Gap(Space2), style.Align(style.Center), style.Padding(0, Space3), style.NoShrink(true)).Children(func() {
 		IconButton(IconButtonProps{Key: key, Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: back})
 		if title != "" {
-			ui.Text(title).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(title).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		}
 	})
 }
@@ -742,7 +742,7 @@ func renderGitHistoryScopeDropdown(ps *gitPaneState, h *gitHistoryState, all boo
 			style.Hover(style.Background(ThemeHover())),
 		)
 	b.Children(func() {
-		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1))
+		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true))
 		ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true))
 	})
 	b.Menu(func(m *ui.Menu) {
@@ -778,7 +778,7 @@ func renderGitHistoryFileChip(ps *gitPaneState, h *gitHistoryState, path string)
 		)
 
 	chip.Children(func() {
-		ui.Text(filepath.Base(path)).Style(style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.FontSize(uiFont(TypeCaption)))
+		ui.Text(filepath.Base(path)).Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.FontSize(uiFont(TypeCaption)))
 		ui.Icon(IconX()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true))
 	})
 	chip.OnClick(func() { h.mu.Lock(); h.opts.Path = ""; h.resetLocked(); h.mu.Unlock(); gitHistoryInvalidate(ps) })
@@ -869,7 +869,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 	row.ContextMenu(menu)
 	row.Children(func() {
 		renderGitGraphRow(graphRow, graphWidth, commit.Unpushed, background, connectTop)
-		ui.Text(commit.Subject).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+		ui.Text(commit.Subject).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		refs, extra := gitHistoryRefs(commit.Refs, branch)
 		for n, ref := range refs {
 			ui.Row().Key(fmt.Sprintf("git-history-ref-%s-%d", commit.SHA, n)).Style(style.Height(ControlXS), style.MaxWidth(TasksSearchWidth), style.MinWidth(0), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center), style.Radius(RadiusXS), style.Background(ThemeHover())).Children(func() {
@@ -881,7 +881,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 					color = colors[1]
 				}
 				ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(color), style.NoShrink(true))
-				ui.Text(ref.Name).Style(style.FontSize(uiFont(TypeCaption)), style.MaxLines(1), style.MinWidth(0))
+				ui.Text(ref.Name).Style(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.MinWidth(0))
 			})
 		}
 		if extra > 0 {
@@ -1182,10 +1182,10 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 						}
 						letter, color := gitStatusPresentation(status)
 						ui.Text(letter).Style(style.Width(IconMD), style.FontSize(uiFont(TypeCaption)), style.TextColor(color))
-						ui.Text(filepath.Base(f.Path)).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.MinWidth(0))
+						ui.Text(filepath.Base(f.Path)).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.MinWidth(0))
 						dir := filepath.Dir(f.Path)
 						if dir != "." {
-							ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+							ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 						} else {
 							ui.Spacer()
 						}

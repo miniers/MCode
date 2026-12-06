@@ -80,7 +80,7 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 					}))
 			}
 		})
-		ui.Textf("%.0f%%", st.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
+		ui.Textf("%.0f%%", st.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
 	})
 	if len(st.processes) == 0 && st.rss <= 0 {
 		return
@@ -92,7 +92,7 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 			}
 			if st.rss > 0 {
 				ui.Row().Key(key+"-memory").Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(0, Space2)).Children(func() {
-					ui.Text(formatFileSize(st.rss)).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(formatFileSize(st.rss)).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				})
 			}
 		})
@@ -131,8 +131,8 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 					style.Width(fillWidth.Get()), style.Radius(RadiusXS), style.Background(tone.Alpha(0.12)),
 				)
 			})).PassThrough(true)
-		ui.Text(p.name).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1)).Selectable()
-		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).Selectable()
+		ui.Text(p.name).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true)).Selectable()
+		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Selectable()
 		if p.object != "" {
 			trunc := objText.Truncated()
 			objText.Tooltip(func() string {
@@ -142,7 +142,7 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 				return ""
 			})
 		}
-		ui.Textf("%.0f%%", p.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(cpuColor), style.MaxLines(1))
+		ui.Textf("%.0f%%", p.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(cpuColor), style.SingleLine(true))
 	})
 }
 
@@ -207,7 +207,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			// 标题外包一层可伸缩的行：运行中扫光的包裹行不带 Grow，由这一层把仪表与耗时推到右侧。
 			ui.Row().Key("command-card-title-"+m.ID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				renderToolChipTitle(m, func() ui.Element {
-					nameStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+					nameStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 					if toolChipDescription(m) == "" {
 						nameStyle = style.Of(nameStyle, style.Font(fontFam))
 					}
@@ -218,7 +218,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
 			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
 			if badge != "" {
-				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.MaxLines(1), style.NoShrink(true))
+				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
 			}
 		})
 

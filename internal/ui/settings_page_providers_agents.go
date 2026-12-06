@@ -1864,7 +1864,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 						}
 						renderSettingRow("provider-model-"+model.ID, title, func() {
 							if strings.TrimSpace(model.ID) != strings.TrimSpace(title) {
-								ui.Text(model.ID).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+								ui.Text(model.ID).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 							}
 						})
 					}
@@ -2155,10 +2155,10 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 								email = locale.T("setExtConnected")
 							}
 							ui.Text(email).
-								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							if acc.Plan != "" {
 								ui.Text(acc.Plan).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 							}
 						})
 

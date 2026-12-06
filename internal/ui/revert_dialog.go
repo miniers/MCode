@@ -363,7 +363,7 @@ func renderRevertFileRow(f RevertFile) {
 		Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(f.Path).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 			if f.Additions > 0 {
 				ui.Textf("+%d", f.Additions).

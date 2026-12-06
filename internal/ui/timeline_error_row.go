@@ -134,7 +134,7 @@ func renderErrorMessage(s *chatState, m Message) ui.Element {
 					Children(func() {
 						ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 						ui.Text(summary).
-							Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Grow(1))
+							Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Grow(1))
 						if errorNeedsDetailToggle(m.Text) {
 							ui.DynamicOn(expanded, func(open bool) {
 								label := locale.T("tlDetails")

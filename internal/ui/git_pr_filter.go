@@ -436,7 +436,7 @@ func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig 
 			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg()))
 		}))
 		ui.Text(locale.T("gitFilter")).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()), style.MaxLines(1))
+			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()), style.SingleLine(true))
 		}))
 		ui.Show(func() bool { return activeCountFn() > 0 }, func() {
 			ui.Dynamic(func() {
@@ -491,7 +491,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 				Children(func() {
 					ui.Text(locale.T("gitFilters")).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 						}))
 					ui.Spacer()
 					Button(ButtonOpts{
@@ -575,7 +575,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 								Children(func() {
 									ui.Text(locale.T("gitHideDrafts")).
 										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+											return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 										}))
 									Switch("modal-git-pr-filter-hide-draft", hideDraftSig, locale.T("gitToggleHideDrafts"), func(next bool) {
 										st.mu.Lock()
@@ -595,7 +595,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 func renderGitPRFilterSectionLabel(title string) {
 	ui.Text(title).
 		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeTertiaryText()), style.Padding(0, Space1), style.MaxLines(1))
+			return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeTertiaryText()), style.Padding(0, Space1), style.SingleLine(true))
 		}))
 }
 
@@ -642,7 +642,7 @@ func renderGitPRListEmptyState(s *chatState, threadID, view string, hasFilterOrQ
 			Children(func() {
 				ui.Text(locale.T("gitPRNoFilterMatches")).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 				Button(ButtonOpts{
 					Key:      "modal-git-pr-empty-clear",
@@ -661,7 +661,7 @@ func renderGitPRListEmptyState(s *chatState, threadID, view string, hasFilterOrQ
 			Children(func() {
 				ui.Text(locale.T("gitPRNoPendingReviews")).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 			})
 		return

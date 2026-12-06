@@ -1214,7 +1214,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 							stText := style.Of(
 								style.FontSize(uiFont(TypeFootnote)),
 								style.TextColor(nameColor()),
-								style.MaxLines(1),
+								style.SingleLine(true),
 								style.MinWidth(0),
 							)
 							if grow {
@@ -1303,7 +1303,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 							if metaText != "" {
 								ui.Text(metaText).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 									}))
 							}
 							if hasGit {

@@ -785,7 +785,7 @@ func renderSwarmTierRow(st *SettingsState, uiSt *swarmTiersUIState, tier config.
 							})
 						if tier.Description != "" {
 							ui.Text(tier.Description).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
 						}
 					})
 

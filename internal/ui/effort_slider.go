@@ -357,7 +357,7 @@ func renderEffortSubtitleRow(p EffortSliderCardProps) {
 					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.NoShrink(true))
 				renderEffortBrandIcon(p.PairBrandID, p.PairProviderID)
 				ui.Text(p.SubtitlePair).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 				if hasAcc {
 					p.SubtitleAccessory()
 				}
@@ -365,7 +365,7 @@ func renderEffortSubtitleRow(p EffortSliderCardProps) {
 			}
 			if hasNote {
 				ui.Text(sub).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 			}
 			if hasAcc {
 				p.SubtitleAccessory()
@@ -1047,7 +1047,7 @@ func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSize 
 	textStyle := style.Of(
 		style.FontSize(fontSize),
 		style.FontWeight(style.Weight(fontWeight)),
-		style.MaxLines(1),
+		style.SingleLine(true),
 		style.Ellipsis("…"),
 		style.MinWidth(0),
 	)
@@ -1395,7 +1395,7 @@ func renderEffortPersonaOption(p EffortSliderCardProps, personaOpen *bool, openS
 			Style(style.Align(style.Center), style.Gap(Space2), style.Grow(1)).
 			Children(func() {
 				ui.Text(title).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ColorTextPrimaryDark), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ColorTextPrimaryDark), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 				if checked {
 					ui.Icon(IconCheck()).Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(effortAccentBright))
@@ -1737,7 +1737,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 							Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(badgeBg), style.NoShrink(true)).
 							Children(func() {
 								ui.Text(slot.Role).
-									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(badgeWeight)), style.MaxLines(1), style.TextColor(badgeFg))
+									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(badgeWeight)), style.SingleLine(true), style.TextColor(badgeFg))
 							})
 					}
 
@@ -1755,7 +1755,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 					switch {
 					case strings.TrimSpace(slot.Placeholder) != "":
 						ui.Text(slot.Placeholder).
-							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextSecondaryDark))
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextSecondaryDark))
 
 					case slot.Active:
 						renderEffortTitleWithStyle(p, slot.ModelTitle, uiFont(TypeProse), 600)
@@ -1765,7 +1765,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 							title = locale.T("cmpEffortStandard")
 						}
 						ui.Text(title).
-							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextPrimaryDark.Alpha(0.76)))
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextPrimaryDark.Alpha(0.76)))
 					}
 				})
 		})
@@ -1826,7 +1826,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 								effWeight = 600
 							}
 							ui.Text(slot.EffortLabel).
-								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(effWeight)), style.MaxLines(1), style.TextColor(effColor))
+								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(effWeight)), style.SingleLine(true), style.TextColor(effColor))
 						}
 						if slot.OnOpenList != nil {
 							ui.Icon(IconChevronRight()).

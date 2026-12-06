@@ -297,15 +297,15 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 				return
 			}
 			if uncommitted {
-				ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				return
 			}
 			ui.Text(blameInitials(line.Author)).Style(style.Width(Space5), style.Height(Space5), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.2)), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
-			ui.Text(formatRelativeTime(line.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
-			ui.Text(line.Summary).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(formatRelativeTime(line.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(line.Summary).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		})
-		ui.Textf("%d", line.Line).Style(style.Width(Space8+Space4), style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeTertiaryText()), style.TextAlign(style.End), style.MaxLines(1))
-		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.MinWidth(0))
+		ui.Textf("%d", line.Line).Style(style.Width(Space8+Space4), style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeTertiaryText()), style.TextAlign(style.End), style.SingleLine(true))
+		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0))
 	})
 }
 

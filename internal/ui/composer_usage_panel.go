@@ -784,10 +784,10 @@ func renderComposerCreditsRow(key string, credits ProviderCredits) {
 				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			ui.Box().Key(key + "-spacer").Style(style.Grow(1))
 			ui.Text(amount).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(creditsAmountColor(credits)), style.MaxLines(1))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(creditsAmountColor(credits)), style.SingleLine(true))
 			if depleted {
 				ui.Text(locale.T("cmpBalanceInsufficient")).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 			}
 		})
 }
@@ -798,7 +798,7 @@ func renderComposerCreditsErrRow(key, errText string) {
 		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 		Children(func() {
 			ui.Text(errText).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		})
 }
 
@@ -1019,10 +1019,10 @@ func renderUsagePanel(s *chatState, th *Thread) {
 										Children(func() {
 											ui.Icon(IconForward()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 											ui.Text(btnLabel).
-												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 											ui.Spacer()
 											ui.Text(shortcutKeysDisplay("forward-thread", "⇧⌘D")).
-												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 										})
 								})
 							}
@@ -1978,7 +1978,7 @@ func renderComposerQuotaProviderGroup(s *chatState, th *Thread, plan quotaStripP
 			Style(style.Margin(0, Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Text("｜").
-					Style(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+					Style(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 			})
 	}
 
@@ -2057,11 +2057,11 @@ func renderComposerQuotaProviderGroup(s *chatState, th *Thread, plan quotaStripP
 				}
 				if tier < composerChinIcons && accountLabel != "" {
 					ui.Text(accountLabel).
-						Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(120))
+						Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(120))
 				}
 				if unknownAccount {
 					ui.Text(locale.T("cmpUsageUnknown")).
-						Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					return
 				}
 				if tier >= composerChinIcons && outer != nil {
@@ -2086,7 +2086,7 @@ func renderComposerQuotaProviderGroup(s *chatState, th *Thread, plan quotaStripP
 					r := r
 					if r.text != "" {
 						ui.Text(r.text).
-							Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+							Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						continue
 					}
 					// 每个窗口自己一组：短标签、迷你进度条、已用百分比，窗口之间靠外层 Gap 留白。
@@ -2095,7 +2095,7 @@ func renderComposerQuotaProviderGroup(s *chatState, th *Thread, plan quotaStripP
 						Children(func() {
 							if tier != composerChinNarrow {
 								ui.Text(r.label).
-									Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 								if tier < composerChinIcons {
 									renderComposerQuotaMiniGauge(keySuffix+"-"+r.label, r.used, r.resetsAt, r.minutes)
 								}
@@ -2688,7 +2688,7 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 							style.FontSize(uiFont(TypeFootnote)),
 							style.FontWeight(style.Weight(weightFor(500))),
 							style.TextColor(textColor),
-							style.MaxLines(1), motionFeedback(),
+							style.SingleLine(true), motionFeedback(),
 						)
 					}))
 			})
@@ -2833,11 +2833,11 @@ func renderComposerQuotaPopover(s *chatState, th *Thread, provider string, maxHe
 						renderProviderIconColor(provider, IconMD, ThemeSecondaryText())
 					})
 				ui.Text(title).
-					Style(style.FontSize(uiFont(FontSizeTitle3)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"))
+					Style(style.FontSize(uiFont(FontSizeTitle3)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 				if len(groups) == 1 && groups[0].Plan != "" {
 					ui.Text("· "+groups[0].Plan).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 				}
 				ui.Spacer()
 				if acct.selectable {

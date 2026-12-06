@@ -83,11 +83,11 @@ func segmentedControl(key any, selected *ui.Signal[int], segments []Segment, onC
 			focusRing(item)
 			item.Children(func() {
 				ui.Text(segment.Label).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.MaxLines(1))
+					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.SingleLine(true))
 				}))
 				if segment.Count > 0 {
 					ui.Text(strconv.Itoa(segment.Count)).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeCaption)), s.MaxLines(1), motionFeedback())
+						return s.Of(s.FontSize(uiFont(TypeCaption)), s.SingleLine(true), motionFeedback())
 					}))
 				}
 			})

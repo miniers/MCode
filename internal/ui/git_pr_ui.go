@@ -756,7 +756,7 @@ func renderGitPRWindow(s *chatState) {
 					Children(func() {
 						ui.Text("Pull Request").
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							}))
 						ui.Spacer()
 						IconButton(IconButtonProps{
@@ -1010,7 +1010,7 @@ func renderGitPRListError(s *chatState, errText string) {
 		Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(errText).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Grow(1)).Tooltip(errText)
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1)).Tooltip(errText)
 
 			Button(ButtonOpts{
 				Key:     "modal-git-pr-list-retry",
@@ -1107,7 +1107,7 @@ func renderGitPRListRow(s *chatState, pr git.PRSummary, active bool) {
 					Children(func() {
 						ui.Text(gitPRListSecondLine(pr)).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 							}))
 
 						switch strings.ToUpper(strings.TrimSpace(pr.ReviewDecision)) {
@@ -1275,7 +1275,7 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 			if errText != "" && detail != nil {
 				ui.Text(errText).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 					})).
 					Tooltip(errText)
 			}
@@ -1700,7 +1700,7 @@ func renderGitPRDetailMetaRow(detail git.PRDetail) {
 			if author := strings.TrimSpace(detail.Author); author != "" {
 				ui.Text(author).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 				hasPrev = true
 			}
@@ -1709,38 +1709,38 @@ func renderGitPRDetailMetaRow(detail git.PRDetail) {
 			if head != "" || base != "" {
 				if hasPrev {
 					ui.Text("·").Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 				}
 				if head != "" {
 					ui.Text(head).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.MaxLines(1))
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.SingleLine(true))
 						}))
 				}
 				ui.Text("→").Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}))
 				if base != "" {
 					ui.Text(base).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.MaxLines(1))
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.SingleLine(true))
 						}))
 				}
 				hasPrev = true
 			}
 			if hasPrev {
 				ui.Text("·").Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 				}))
 			}
 			ui.Textf("+%d", detail.Additions).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSuccess()), style.MaxLines(1))
+					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSuccess()), style.SingleLine(true))
 				}))
 			ui.Textf("−%d", detail.Deletions).
 				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				}))
 		})
 }
@@ -1803,7 +1803,7 @@ func renderGitPRStatusStripLive(
 								ui.Box().Key("modal-git-pr-status-dot").Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusPill), style.NoShrink(true), style.Background(fg))
 							}
 							ui.Text(text).
-								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(fg), style.MaxLines(1))
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
 							if expandable {
 								ui.Show(statusDetailsOpenSig, func() {
 									ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
@@ -2044,7 +2044,7 @@ func renderGitPRChecksCardLive(s *chatState, st *gitPRDialogState, detail git.PR
 						}
 						ui.Text(summaryText).
 							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 							}))
 					})
 					ui.Show(checksOpenSig, func() {
@@ -2160,7 +2160,7 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 			default:
 				ui.Text(locale.T("gitPRConflictFilesCount", "count", len(files))).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 					}))
 				shown := files
 				if len(shown) > gitPRConflictFilesShown {
@@ -2169,14 +2169,14 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 				for _, path := range shown {
 					ui.Text(path).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 						})).
 						Tooltip(path)
 				}
 				if rest := len(files) - len(shown); rest > 0 {
 					ui.Text(locale.T("gitMoreCount", "count", rest)).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 						}))
 				}
 			}
@@ -2186,7 +2186,7 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 // renderGitPRSectionTitle 渲染小节标题。
 func renderGitPRSectionTitle(text string) {
 	ui.Text(text).
-		Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 }
 
 // gitPRCheckURLSafe 判断 CI 检查链接是否允许在浏览器中打开。
@@ -2222,11 +2222,11 @@ func renderGitPRCheckRow(key string, check git.PRCheck) {
 	row.Children(func() {
 		ui.Text(name).
 			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
 			}))
 		ui.Text(gitPRChecksLabel(check.State)).
 			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 			}))
 	})
 }
@@ -2256,12 +2256,12 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 						Children(func() {
 							ui.Text(author).
 								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 								}))
 							if rel := gitPRUpdatedLabel(comment.CreatedAt); rel != "" {
 								ui.Text(rel).
 									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 									}))
 							}
 						})

@@ -419,7 +419,7 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 		}
 		ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		ui.Text(f.name).
-			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		ui.Spacer()
 		statWidth := turnFileStatColumnWidth()
 		adds, dels := "", ""

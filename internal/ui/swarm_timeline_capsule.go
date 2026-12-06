@@ -498,7 +498,7 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 					Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(view.StatusColor), style.NoShrink(true))
 				ui.Text(view.Text).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 					}))
 
 				// 档位徽章紧跟主文案，和 web 端子代理胶囊的信息顺序一致。
@@ -510,7 +510,7 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 				if view.Elapsed != "" {
 					ui.Text(view.Elapsed).
 						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 						}))
 				}
 				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {

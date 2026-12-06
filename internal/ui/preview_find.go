@@ -566,7 +566,7 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 						latest, _ := readSnap()
 						return previewFindCounterText(latest.findQuery, latest.findIndex, latest.findTotal)
 					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
 					}))
 				})
 				IconButton(IconButtonProps{

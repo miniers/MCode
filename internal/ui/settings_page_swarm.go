@@ -1446,7 +1446,7 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 			Children(func() {
 				titleEl := ui.Text(s.Title).
 					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 					}))
 				if h := settingHint(s.ID); h != "" {
 					titleEl.Tooltip(h)

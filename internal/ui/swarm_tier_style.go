@@ -64,7 +64,7 @@ func renderSwarmTierChipColored(key string, name string, col s.Color, readOnly b
 					Style(s.Width(swarmTierLockIconSize), s.Height(swarmTierLockIconSize), s.TextColor(col))
 			}
 			ui.Text(name).
-				Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(col), s.MaxLines(1))
+				Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(col), s.SingleLine(true))
 		})
 }
 

@@ -1167,9 +1167,9 @@ func renderGitTimelineWipHead(tid string, files []ReviewFile, entries []git.Stat
 	ui.Row().Key("git-all-wip-head").Style(style.Width(style.Fill), style.Height(RowHeight), style.Align(style.Stretch), style.Background(ThemeWindowBg())).Children(func() {
 		renderGitTimelineRailNode(graphWidth, ThemeWindowBg(), connectDown)
 		ui.Row().Key("git-all-wip-head-content").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(0, Space2, 0, Space1), style.Gap(Space2), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(func() {
-			ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+			ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 			if fileCount > 0 {
-				ui.Text(locale.T("gitFilesCount", "count", fileCount)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.MinWidth(0))
+				ui.Text(locale.T("gitFilesCount", "count", fileCount)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.MinWidth(0))
 			}
 			if totalAdd > 0 {
 				ui.Text("+"+strconv.Itoa(totalAdd)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()), style.NoShrink(true))
@@ -1590,7 +1590,7 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 		})
 		btn.Children(func() {
 			ui.Icon(IconGitBranch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-			ui.Text(branchName).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.MinWidth(0))
+			ui.Text(branchName).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.MinWidth(0))
 			ui.Dynamic(func() {
 				st := stateSig.Get()
 				if st.HasUpstream {
@@ -1948,7 +1948,7 @@ func renderGitPaneOpBanner(s *chatState, ps *gitPaneState) {
 		}
 		busy := busy()
 		ui.Row().Key("git-pane-op-banner").Style(style.Width(style.Fill), style.Height(ControlLG), style.NoShrink(true), style.Radius(RadiusMD), style.Background(ThemeWarning().Alpha(0.12)), style.Padding(0, Space3), style.Gap(Space2), style.Align(style.Center), motionCollapse()).Children(func() {
-			ui.Text(gitPaneOpTitle(op)).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+			ui.Text(gitPaneOpTitle(op)).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if len(op.Conflicts) > 0 {
 				Button(ButtonOpts{Key: "git-pane-op-conflicts", Text: locale.T("gitConflictsBadge", "count", len(op.Conflicts)), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
 					openReviewUncommitted(s, op.Conflicts[0].Path)

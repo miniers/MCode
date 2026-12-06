@@ -67,13 +67,13 @@ func menuRow(p menuRowProps) ui.Element {
 				}
 				ui.Text(p.Title).
 					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(titleTint()), s.Grow(1), s.MinWidth(menuRowTitleMinWidth), s.MaxLines(1), s.Ellipsis("…"))
+						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(titleTint()), s.Grow(1), s.MinWidth(menuRowTitleMinWidth), s.SingleLine(true), s.Ellipsis("…"))
 					}))
 
 				if p.Trailing != "" {
 					ui.Text(p.Trailing).
 						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxWidth(menuRowTrailingMaxWidth), s.MaxLines(1), s.Ellipsis("…"))
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxWidth(menuRowTrailingMaxWidth), s.SingleLine(true), s.Ellipsis("…"))
 						}))
 				}
 				if p.Checked {

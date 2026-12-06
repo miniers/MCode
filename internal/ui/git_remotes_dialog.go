@@ -296,7 +296,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 								})
 							}, func() {
 								ui.Text(entry.Name).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+									return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
 								}))
 								tip := entry.FetchURL
 								if entry.PushURL != entry.FetchURL {
@@ -308,7 +308,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 									shown = "…" + string(urlRunes[len(urlRunes)-41:])
 								}
 								ui.Text(shown).Tooltip(tip).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+									return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 								}))
 								edit := ui.ButtonBase().Key(key + "-edit").Label(locale.T("commonEdit")).Tooltip(locale.T("commonEdit")).Disabled(busySig).Style(style.Dynamic(func() style.Attr {
 									st := style.Of(style.Height(ControlSM), style.Padding(Space0, Space2), motionFeedback())
@@ -396,7 +396,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 			}
 			ui.Show(func() bool { return errSig.Get() != "" }, func() {
 				ui.Text(errSig).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true))
 				}))
 			})
 		})

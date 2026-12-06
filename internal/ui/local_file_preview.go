@@ -129,7 +129,7 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 							// 按字符截到 72 仍可能比卡片宽（中文与 ASCII 宽度不同），
 							// SingleLine 在布局宽度处再截一次并补省略号。
 							ui.Text(line).
-								Style(s.Font("monospace"), s.FontSize(codeFontSize()), s.MaxLines(1), s.TextColor(ThemePrimaryText()))
+								Style(s.Font("monospace"), s.FontSize(codeFontSize()), s.SingleLine(true), s.TextColor(ThemePrimaryText()))
 						})
 					}
 				})

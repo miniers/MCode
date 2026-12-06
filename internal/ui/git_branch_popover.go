@@ -720,7 +720,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 							baseLabel = curSnap.state.Head
 						}
 						return locale.T("gitBranchBasedOn", "base", baseLabel)
-					}).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+					}).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					ui.Row().Key("git-branch-create-buttons").Style(style.Gap(Space1), style.NoShrink(true)).Children(func() {
 						Button(ButtonOpts{
 							Key:      "git-branch-create-cancel",
@@ -787,7 +787,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			ui.Row().Key("git-branch-sync-strip").Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), style.Background(ThemeOverlayHover())).Children(func() {
 				ui.Column().Key("git-branch-sync-meta").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).Children(func() {
 					ui.Row().Key("git-branch-sync-branch-row").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space1)).Children(func() {
-						ui.Text(curBranch).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						ui.Text(curBranch).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 						ui.Box().Style(style.NoShrink(true)).Children(func() {
 							IconButton(IconButtonProps{
 								Key:      "git-branch-copy-current",
@@ -804,7 +804,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 							})
 						})
 					})
-					ui.Text(syncStatus).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+					ui.Text(syncStatus).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
 				})
 				ui.Box().Style(style.NoShrink(true)).Children(func() {
 					Button(ButtonOpts{
@@ -875,14 +875,14 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 							ui.Text(tb.label).Style(style.Dynamic(func() style.Attr {
 								active := tabSig.Get() == tb.id
 								fg := ThemeSecondaryText()
-								st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.MaxLines(1))
+								st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.SingleLine(true))
 								if active {
 									st = style.Of(st, style.TextColor(ThemePrimaryText()))
 									st = style.Of(st, style.FontWeight(style.Weight(weightFor(500))))
 								}
 								return st
 							}))
-							ui.Text(strconv.Itoa(tb.count)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+							ui.Text(strconv.Itoa(tb.count)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 						})
 					}
 				})
@@ -900,7 +900,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 					index := 0
 					renderGroupLabel := func(title string) {
 						ui.Row().Key("branch-group-label-"+title).Style(style.Width(style.Fill), style.Padding(Space1, Space2)).Children(func() {
-							ui.Text(title).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+							ui.Text(title).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
 						})
 					}
 					renderItem := func(item branchPopoverItem) {
@@ -1078,13 +1078,13 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 											ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
 										}
 									})
-									ui.Text(item.name).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
+									ui.Text(item.name).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 									if sn.showBusy && sn.busyName == item.name {
 										LoadingIndicator(nil, "", IconSM)
 									}
 									if branchOtherWorktree(item.branch, state.WorkDir) {
 										ui.Row().Key(key+"-wt-badge").Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeOverlayHover()), style.NoShrink(true)).Tooltip(item.branch.WorktreePath).Children(func() {
-											ui.Text("WT").Style(style.Font(monoFont), style.FontSize(uiFont(TypeMicro)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+											ui.Text("WT").Style(style.Font(monoFont), style.FontSize(uiFont(TypeMicro)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 										})
 									}
 									if item.branch.Ahead > 0 {
