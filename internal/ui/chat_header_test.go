@@ -2052,9 +2052,7 @@ func TestChatHeaderRedesign(t *testing.T) {
 	tt.Frame()
 
 	// 分支浮层不再包含「创建 PR」，保留「打开 Git 面板」。
-	if err := tt.Click("切换分支与同步"); err != nil {
-		t.Fatalf("点击切换分支与同步失败: %v", err)
-	}
+	waitFor(t, tt, func() bool { return tt.Click("切换分支与同步") == nil })
 	waitFor(t, tt, func() bool { return hasText(tt, "打开 Git 面板") })
 	if hasText(tt, "创建 PR") {
 		t.Fatalf("分支浮层不应包含「创建 PR」，texts=%q", tt.Texts())

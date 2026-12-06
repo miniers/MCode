@@ -12,10 +12,11 @@ import (
 
 func waitMagpie(t *testing.T, tt *ui.Tester, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(uiWaitTimeout)
 	for time.Now().Before(deadline) {
 		tt.Frame()
 		if cond() {
+			tt.Frame()
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
