@@ -1724,14 +1724,6 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 	if threadID != s.stewardThreadID() {
 		loadStewardTaskForThread(s, threadID)
 	}
-	if knownEmpty && threadID != stewardID {
-		s.mu.Lock()
-		emptyProjID := s.terminalSessionProjectLocked(threadID)
-		s.mu.Unlock()
-		if emptyProjID != "" {
-			s.refreshTerminalSessions(emptyProjID)
-		}
-	}
 
 	go func(tid string) {
 		ctx := context.Background()
@@ -1802,14 +1794,7 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 				}
 				s.queue[tid] = s.filterRemovingQueuedLocked(tid, queueItems)
 			}
-			var refreshTerminalProj string
-			if hErr == nil && len(history) == 0 && tid != stewardID {
-				refreshTerminalProj = s.terminalSessionProjectLocked(tid)
-			}
 			s.mu.Unlock()
-			if refreshTerminalProj != "" {
-				s.refreshTerminalSessions(refreshTerminalProj)
-			}
 			s.publishTimeline()
 			if qErr == nil {
 				s.publishComposerInput()

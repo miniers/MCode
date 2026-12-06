@@ -9,8 +9,6 @@ import (
 	"mcode/internal/locale"
 )
 
-const emptyTerminalPreviewLimit = 3
-
 // terminalSessionAgentName 返回终端会话所属代理的显示名称。
 func terminalSessionAgentName(agent string) string {
 	switch strings.ToLower(strings.TrimSpace(agent)) {
@@ -113,18 +111,6 @@ func (s *chatState) terminalOriginPreviewTurns(threadID, projectID, agent, sessi
 	return nil
 }
 
-// terminalSessionProjectLocked 判断会话是否处于通用新会话空态并可展示项目终端会话；调用方需持有 s.mu。
-func (s *chatState) terminalSessionProjectLocked(threadID string) string {
-	if s == nil || s.embeddedBee || threadID == "" {
-		return ""
-	}
-	th, ok := s.threadSnapshotLocked(threadID)
-	if !ok || th.ProjectID == "" || th.IsHelper || th.ForkedFromThreadID != "" || strings.TrimSpace(th.SessionID) != "" {
-		return ""
-	}
-	return th.ProjectID
-}
-
 func (s *chatState) publishTerminalSessions() {
 	s.publishRevision(&s.terminalSessionsPub)
 }
@@ -201,6 +187,7 @@ func (s *chatState) openTerminalSessionsModal(projectID string) {
 	s.mu.Unlock()
 	s.publishTerminalSessions()
 	s.invalidate()
+	s.refreshTerminalSessions(projectID)
 }
 
 func (s *chatState) closeTerminalSessionsModal() {
@@ -288,96 +275,7 @@ func (s *chatState) resumeTerminalSession(projectID string, session TerminalSess
 	}()
 }
 
-// renderTerminalSessionsEntry 在新会话空白页输入框下方渲染最近几条终端会话与「全部」入口；列表为空时不渲染任何内容。
-func renderTerminalSessionsEntry(s *chatState, selectedID string, isRunning, hasForwardedContext bool) {
-	if s == nil || s.embeddedBee || isRunning || hasForwardedContext || selectedID == "" || stewardSelected(s, selectedID) {
-		return
-	}
-	s.mu.Lock()
-	hasMessages := len(s.messages) > 0
-	projectID := s.terminalSessionProjectLocked(selectedID)
-	s.mu.Unlock()
-	if hasMessages || projectID == "" {
-		return
-	}
-	sessions := s.cachedTerminalSessions(projectID)
-	if len(sessions) == 0 {
-		return
-	}
-
-	shown := sessions
-	if len(shown) > emptyTerminalPreviewLimit {
-		shown = shown[:emptyTerminalPreviewLimit]
-	}
-
-	entryExit := motionTransition(
-		ui.Transition{Animation: ui.Animation{Duration: composerHeroExitDuration, Ease: EaseOut}, Colors: true, Opacity: true},
-		style.Attr{},
-		style.Opacity(0),
-	)
-	wrap := ui.Row().Key("terminal-sessions-entry-wrap").
-		Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(0, Space6, 0, Space6), entryExit)
-	wrap.Children(func() {
-		ui.Column().Key("terminal-sessions-entry").
-			Style(style.Grow(1), style.MaxWidth(composerDockMaxWidth), style.Margin(Space4, 0, 0, 0), style.Gap(Space1)).
-			Children(func() {
-				ui.Row().Key("terminal-sessions-header").
-					Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Padding(0, Space2)).
-					Children(func() {
-						ui.Row().Key("terminal-sessions-title-row").
-							Style(style.Align(style.Center), style.Gap(Space2)).
-							Children(func() {
-								ui.Icon(IconTerminal()).
-									Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-								ui.Text(locale.T("cmpTerminalSessionsTitle")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-							})
-
-						allLabel := locale.T("cmpTerminalSessionsAll")
-						allHovered := ui.NewSignal(false)
-						allBtn := ui.ButtonBase().Key("terminal-sessions-all-btn").
-							Label(allLabel).
-							Style(style.Dynamic(func() style.Attr {
-								pressed := motionPressScale(true)
-								st := style.Of(
-									style.Padding(Space0, Space2),
-									style.Radius(RadiusXS),
-									style.Pressed(pressed), motionPressScale(false),
-								)
-								if allHovered.Get() {
-									st = style.Of(st, style.Background(ThemeHover()))
-								}
-								return st
-							})).
-							OnHover(allHovered.Set).
-							OnClick(func() {
-								s.openTerminalSessionsModal(projectID)
-							})
-						focusRing(allBtn)
-						allBtn.Children(func() {
-							ui.Text(locale.T("cmpTerminalSessionsAllCount", "count", len(sessions))).
-								Style(style.Dynamic(func() style.Attr {
-									textColor := ThemeSecondaryText()
-									if allHovered.Get() {
-										textColor = ThemePrimaryText()
-									}
-									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(textColor), style.SingleLine(true))
-								}))
-						})
-					})
-
-				ui.Column().Key("terminal-sessions-list").
-					Style(style.Width(style.Fill), style.Gap(Space0)).
-					Children(func() {
-						for _, sess := range shown {
-							renderTerminalSessionRow(s, projectID, sess, "entry", true)
-						}
-					})
-			})
-	})
-}
-
-func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSession, scope string, compact bool) {
+func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSession, scope string) {
 	rowKey := "terminal-session-row-" + scope + "-" + sess.ID
 	title := strings.TrimSpace(sess.Title)
 	if title == "" {
@@ -389,13 +287,6 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 	disabled := s.terminalResumeInflight[inflightKey]
 	s.mu.Unlock()
 
-	padY := Space2
-	padX := Space3
-	if compact {
-		padY = Space1
-		padX = Space2
-	}
-
 	rowHovered := ui.NewSignal(false)
 	row := ui.ButtonBase().Key(rowKey).
 		Label(title).
@@ -405,7 +296,7 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 			st := style.Of(
 				style.Width(style.Fill),
 				style.Radius(RadiusMD),
-				style.Padding(padY, padX), motionListItem(),
+				style.Padding(Space2, Space3), motionListItem(),
 			)
 			if !disabled {
 				pressed := motionPressScale(true)
@@ -558,8 +449,11 @@ func renderTerminalSessionsModal(s *chatState) {
 							ui.Column().Key("terminal-sessions-modal-list").
 								Style(style.Width(style.Fill), style.Gap(Space0)).
 								Children(func() {
+									if len(sessions) == 0 {
+										ui.Text(locale.T("cmpTerminalSessionsEmpty")).Style(style.Padding(Space3), style.TextColor(ThemeSecondaryText()))
+									}
 									for _, sess := range sessions {
-										renderTerminalSessionRow(s, projectID, sess, "modal", false)
+										renderTerminalSessionRow(s, projectID, sess, "modal")
 									}
 								})
 						})

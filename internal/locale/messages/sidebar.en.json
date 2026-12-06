@@ -481,6 +481,7 @@
   "sideProjMissingPathTip": "Missing path · {path}",
   "sideProjNewChat": "New Chat",
   "sideProjNewChatHere": "New chat in this project",
+  "sideProjResumeTerminalSession": "Resume Terminal Session…",
   "sideProjNewChatInWorktree": "New Chat in Worktree",
   "sideProjNoChats": "No chats",
   "sideProjNoMatchingChats": "No matching chats",

@@ -921,56 +921,6 @@ func renderChatActive(s *chatState) {
 		return suggestionCardKey{threadID: sid}
 	})
 
-	type terminalEntryKey struct {
-		selectedID          string
-		isRunning           bool
-		hasForwardedContext bool
-		projectID           string
-		count               int
-		firstID             string
-		activeCount         int
-	}
-	terminalEntryMemo := ui.NewMemo(func() terminalEntryKey {
-		if s == nil {
-			return terminalEntryKey{}
-		}
-		sid := selectedIDMemo.Get()
-		if sid == "" {
-			return terminalEntryKey{}
-		}
-		tl := tlSig.Get()
-		cat := catSig.Get()
-		running := isThreadRunningInCatalog(cat.threads, sid)
-		fc, fcLoaded := s.loadedForwardedContext(sid)
-		hasFwd := fcLoaded && strings.TrimSpace(fc.Content) != ""
-		s.mu.Lock()
-		projID := s.terminalSessionProjectLocked(sid)
-		s.mu.Unlock()
-		var count, activeCount int
-		var firstID string
-		if projID != "" && tl.messageCount == 0 && !running && !hasFwd && !stewardSelected(s, sid) {
-			sessions := s.cachedTerminalSessions(projID)
-			count = len(sessions)
-			if count > 0 {
-				firstID = sessions[0].ID
-				for _, sess := range sessions {
-					if sess.Active {
-						activeCount++
-					}
-				}
-			}
-		}
-		return terminalEntryKey{
-			selectedID:          sid,
-			isRunning:           running,
-			hasForwardedContext: hasFwd,
-			projectID:           projID,
-			count:               count,
-			firstID:             firstID,
-			activeCount:         activeCount,
-		}
-	})
-
 	ui.Row().Key("steward-chat-layout").Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 		ui.Column().Key("chat-main").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			// 子代理面板停靠在聊天列两侧：先算出它们让出的宽度，再渲染面板（先于头部构建，避免浮窗覆盖标题栏下拉菜单）
@@ -1321,10 +1271,6 @@ func renderChatActive(s *chatState) {
 					})
 
 					ui.Show(isHero, func() {
-						ui.Dynamic(func() {
-							k := terminalEntryMemo.Get()
-							renderTerminalSessionsEntry(s, k.selectedID, k.isRunning, k.hasForwardedContext)
-						})
 						ui.Spacer()
 					})
 

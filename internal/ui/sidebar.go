@@ -2892,6 +2892,9 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 					s.closeWorkspace()
 					s.createThreadInWorktree(projectID)
 				})
+				m.Item(locale.T("sideProjResumeTerminalSession")).OnClick(func() {
+					s.openTerminalSessionsModal(projectID)
+				})
 				m.Item(locale.T("sideProjWorktreeManageMenu")).OnClick(func() {
 					s.openWorktreeManage(projectID, pVal.Path)
 				})

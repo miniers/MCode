@@ -143,20 +143,10 @@ func settleTerminalSessionsAnimations(t *testing.T, tt *ui.Tester) {
 	}
 }
 
-func TestTerminalSessions_EmptyPageListsAndAllModal(t *testing.T) {
+func TestTerminalSessions_NotShownOnBlankPage(t *testing.T) {
 	testenv.TempHome(t)
 	t.Setenv("MCODE_DATA", t.TempDir())
-	setAppReduceMotion(t, false)
-
 	fake := newFakeTerminalClient()
-	now := time.Now()
-	fake.SetTerminalSessions("p1", []TerminalSession{
-		{Agent: "claude", ID: "sess-1", Title: "修复并发刷新 token 竞态", UpdatedAt: now.Add(-10 * time.Second), Active: true},
-		{Agent: "codex", ID: "sess-2", Title: "拆分 TLS 证书校验模块", UpdatedAt: now.Add(-5 * time.Minute), Active: false},
-		{Agent: "claude", ID: "sess-3", Title: "梳理侧栏高亮态判断逻辑", UpdatedAt: now.Add(-2 * time.Hour), Active: false},
-		{Agent: "codex", ID: "sess-4", Title: "更早的终端会话记录", UpdatedAt: now.Add(-25 * time.Hour), Active: false},
-	})
-
 	var s *chatState
 	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 750)
 	t.Cleanup(func() {
@@ -164,48 +154,22 @@ func TestTerminalSessions_EmptyPageListsAndAllModal(t *testing.T) {
 			s.close()
 		}
 	})
-
 	waitChatReady(t, tt)
-	waitFor(t, tt, func() bool {
-		return hasText(tt, "终端里的会话") && hasText(tt, "修复并发刷新 token 竞态")
-	})
-
-	for _, want := range []string{
-		"修复并发刷新 token 竞态",
-		"Claude Code",
-		"运行中 · 分支继续",
-		"拆分 TLS 证书校验模块",
-		"Codex",
-		"梳理侧栏高亮态判断逻辑",
-		"全部",
-	} {
-		if !hasText(tt, want) {
-			t.Fatalf("空白页缺少终端会话文本 %q: %v", want, tt.Texts())
-		}
+	s.mu.Lock()
+	s.terminalSessions = map[string][]TerminalSession{"p1": {{ID: "blank", Title: "空白页隐藏会话"}}}
+	s.mu.Unlock()
+	s.publishTerminalSessions()
+	tt.Frame()
+	if hasText(tt, "终端里的会话") || hasText(tt, "空白页隐藏会话") {
+		t.Fatalf("空白页显示终端会话: %v", tt.Texts())
 	}
-	if hasText(tt, "更早的终端会话记录") {
-		t.Fatalf("空白页不应直接显示第 4 条历史终端会话: %v", tt.Texts())
-	}
-
-	settleTerminalSessionsAnimations(t, tt)
-
-	if err := tt.Click("全部"); err != nil {
-		t.Fatalf("点击全部按钮失败: %v", err)
-	}
-	waitFor(t, tt, func() bool {
-		return hasText(tt, "接续终端会话") && hasText(tt, "更早的终端会话记录")
-	})
-	settleTerminalSessionsAnimations(t, tt)
 }
 
-func TestTerminalSessions_EmptyListRendersNothing(t *testing.T) {
+func TestTerminalSessions_ProjectMenuOpensModal(t *testing.T) {
 	testenv.TempHome(t)
 	t.Setenv("MCODE_DATA", t.TempDir())
-	setAppReduceMotion(t, false)
-
 	fake := newFakeTerminalClient()
-	fake.SetTerminalSessions("p1", nil)
-
+	fake.SetTerminalSessions("p1", []TerminalSession{{Agent: "codex", ID: "menu", Title: "菜单终端会话"}})
 	var s *chatState
 	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 750)
 	t.Cleanup(func() {
@@ -213,15 +177,59 @@ func TestTerminalSessions_EmptyListRendersNothing(t *testing.T) {
 			s.close()
 		}
 	})
-
 	waitChatReady(t, tt)
-	waitFor(t, tt, func() bool {
-		return fake.TerminalSessionsCalls("p1") > 0 && hasText(tt, "mcode-test")
-	})
-	settleTerminalSessionsAnimations(t, tt)
+	if err := tt.RightClick("mcode-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("接续终端会话…"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool { return hasText(tt, "接续终端会话") && hasText(tt, "菜单终端会话") })
+	if err := tt.Click("菜单终端会话"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool { return len(fake.ResumeCalls()) == 1 })
+	if calls := fake.ResumeCalls(); calls[0].ProjectID != "p1" || calls[0].Session.ID != "menu" {
+		t.Fatalf("接续参数错误: %+v", calls)
+	}
+}
 
-	if hasText(tt, "终端里的会话") || hasText(tt, "全部") || hasText(tt, "运行中 · 分支继续") {
-		t.Fatalf("终端会话为空时不应渲染入口区块或空态提示: %v", tt.Texts())
+func TestTerminalSessions_EmptyModal(t *testing.T) {
+	testenv.TempHome(t)
+	t.Setenv("MCODE_DATA", t.TempDir())
+	fake := newFakeTerminalClient()
+	var s *chatState
+	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 750)
+	t.Cleanup(func() {
+		if s != nil {
+			s.close()
+		}
+	})
+	waitChatReady(t, tt)
+	s.openTerminalSessionsModal("p1")
+	waitFor(t, tt, func() bool { return hasText(tt, "接续终端会话") && hasText(tt, "暂无终端会话") })
+}
+
+func TestTerminalSessions_PaletteResume(t *testing.T) {
+	testenv.TempHome(t)
+	t.Setenv("MCODE_DATA", t.TempDir())
+	fake := newFakeTerminalClient()
+	fake.SetTerminalSessions("p1", []TerminalSession{{Agent: "codex", ID: "palette", Title: "面板终端会话"}})
+	var s *chatState
+	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 750)
+	t.Cleanup(func() {
+		if s != nil {
+			s.close()
+		}
+	})
+	waitChatReady(t, tt)
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("面板终端会话")
+	waitFor(t, tt, func() bool { return hasText(tt, "面板终端会话") })
+	tt.Key(0, ui.KeyEnter)
+	waitFor(t, tt, func() bool { return len(fake.ResumeCalls()) == 1 })
+	if calls := fake.ResumeCalls(); calls[0].ProjectID != "p1" || calls[0].Session.ID != "palette" {
+		t.Fatalf("接续参数错误: %+v", calls)
 	}
 }
 
@@ -245,6 +253,7 @@ func TestTerminalSessions_ClickRowResumesBranchAndFadesOriginOnFirstSend(t *test
 	})
 
 	waitChatReady(t, tt)
+	s.openTerminalSessionsModal("p1")
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "排查 macOS 休眠唤醒锁超时")
 	})
@@ -324,12 +333,14 @@ func TestTerminalSessions_InactiveOriginAndRefreshOnReopen(t *testing.T) {
 	})
 
 	waitChatReady(t, tt)
+	s.openTerminalSessionsModal("p1")
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "补充边界单元测试")
 	})
 	firstCount := fake.TerminalSessionsCalls("p1")
 
-	// 切到已有消息会话后再切回空会话，验证再次打开空白页会刷新终端会话缓存。
+	// 关闭并重新打开弹窗，验证列表会刷新。
+	s.closeTerminalSessionsModal()
 	s.selectThread("t2")
 	waitFor(t, tt, func() bool { return hasText(tt, "历史消息") })
 
@@ -339,6 +350,7 @@ func TestTerminalSessions_InactiveOriginAndRefreshOnReopen(t *testing.T) {
 	})
 
 	s.selectThread("t1")
+	s.openTerminalSessionsModal("p1")
 	waitFor(t, tt, func() bool {
 		return fake.TerminalSessionsCalls("p1") > firstCount && hasText(tt, "新扫描到的终端会话")
 	})
@@ -453,6 +465,7 @@ func TestTerminalSessions_ResumeErrorShowsToast(t *testing.T) {
 	})
 
 	waitChatReady(t, tt)
+	s.openTerminalSessionsModal("p1")
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "失败用例会话")
 	})
@@ -495,6 +508,7 @@ func TestTerminalOriginPreview(t *testing.T) {
 	})
 
 	waitChatReady(t, tt)
+	s.openTerminalSessionsModal("p1")
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "带预览的终端会话")
 	})

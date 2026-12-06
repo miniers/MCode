@@ -481,6 +481,7 @@
   "sideProjMissingPathTip": "路径失效 · {path}",
   "sideProjNewChat": "新建会话",
   "sideProjNewChatHere": "在此项目中新建会话",
+  "sideProjResumeTerminalSession": "接续终端会话…",
   "sideProjNewChatInWorktree": "在 Worktree 中新建会话",
   "sideProjNoChats": "暂无会话",
   "sideProjNoMatchingChats": "无匹配会话",

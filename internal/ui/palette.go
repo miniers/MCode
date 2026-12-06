@@ -439,14 +439,23 @@ func buildPaletteItems(s *chatState) []paletteItem {
 
 	s.mu.Lock()
 	selectedTID := s.selectedThreadID
-	var selectedThread Thread
-	for _, th := range s.threads {
-		if th.ID == selectedTID {
-			selectedThread = th
-			break
-		}
-	}
+	selectedThread, _ := s.threadSnapshotLocked(selectedTID)
 	s.mu.Unlock()
+	for _, sess := range s.cachedTerminalSessions(selectedThread.ProjectID) {
+		title := strings.TrimSpace(sess.Title)
+		if title == "" {
+			title = sess.ID
+		}
+		subtitle := terminalSessionAgentName(sess.Agent)
+		if sess.Active {
+			subtitle += " · " + locale.T("cmpTerminalSessionsRunningBranch")
+		}
+		projectID := selectedThread.ProjectID
+		items = append(items, paletteItem{
+			id: "terminal-session-" + sess.ID, kind: "thread", title: title, subtitle: subtitle,
+			run: func(cs *chatState) { cs.resumeTerminalSession(projectID, sess) },
+		})
+	}
 	if selectedTID != "" {
 		pinTitle, dormantTitle := locale.T("sidePalPinChat"), locale.T("sidePalDormantChat")
 		if selectedThread.Pinned {
@@ -887,9 +896,9 @@ func paletteVisibleItems(s *chatState, p *paletteState, query string) []paletteI
 }
 
 type paletteInputs struct {
-	threadID                          string
-	catalog, tasks, steward, settings uint64
-	artifacts                         bool
+	threadID                                    string
+	catalog, tasks, steward, settings, terminal uint64
+	artifacts                                   bool
 }
 
 // paletteInputState reads the domains that supply command candidates.
@@ -902,14 +911,16 @@ func paletteInputState(s *chatState, tracked bool) paletteInputs {
 	selection := s.selectionSignal()
 	steward := stewardStateSignal(s)
 	settings := sidebarSettingsSignal(s)
+	terminal := s.revisionSignal(&s.terminalSessionsPub)
 	if tracked {
 		tasks.Get()
 		catalog.Get()
 		selection.Get()
 		steward.Get()
 		settings.Get()
+		terminal.Get()
 	}
-	return paletteInputs{selection.Peek(), catalog.Peek().rev, tasks.Peek(), steward.Peek(), settings.Peek(), s.openArtifactEnabled()}
+	return paletteInputs{selection.Peek(), catalog.Peek().rev, tasks.Peek(), steward.Peek(), settings.Peek(), terminal.Peek(), s.openArtifactEnabled()}
 }
 
 // paletteCachedVisibleItems recomputes candidates when a source or query changes.
@@ -956,6 +967,10 @@ func openPalette(s *chatState) {
 	if p == nil {
 		return
 	}
+	s.mu.Lock()
+	selected, _ := s.threadSnapshotLocked(s.selectedThreadID)
+	s.mu.Unlock()
+	s.refreshTerminalSessions(selected.ProjectID)
 	p.open = true
 	p.query = ""
 	p.prevQuery = ""
