@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -326,7 +327,7 @@ func TestTurnChecklistChip(t *testing.T) {
 				if !ok {
 					t.Fatalf("回合头缺少图标 %q: %v", label, tt.Texts())
 				}
-				if icon.W != IconSM || icon.H != IconSM {
+				if math.Abs(float64(icon.W-IconSM)) > 1e-3 || math.Abs(float64(icon.H-IconSM)) > 1e-3 {
 					t.Fatalf("%s 尺寸 = %vx%v, want %vx%v", label, icon.W, icon.H, IconSM, IconSM)
 				}
 				if d := (icon.Y + icon.H/2) - (header.Y + header.H/2); d > 1 || d < -1 {

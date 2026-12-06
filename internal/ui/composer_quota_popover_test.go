@@ -369,8 +369,9 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
-	if slices.Contains(tt.Texts(), "刷新") || slices.Contains(tt.Texts(), "刷新中…") {
-		t.Fatalf("刷新按钮应为纯图标不含文字，texts=%q", tt.Texts())
+	texts := visibleTexts(tt)
+	if slices.Contains(texts, "刷新") || slices.Contains(texts, "刷新中…") {
+		t.Fatalf("刷新按钮应为纯图标不含文字，texts=%q", texts)
 	}
 	if !hasText(tt, "· plus") {
 		t.Fatalf("单组有 Plan 时顶栏应保留「· plus」，texts=%q", tt.Texts())
@@ -386,14 +387,15 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	if refreshBtn.Bounds.W != ControlSM || refreshBtn.Bounds.H != ControlSM {
 		t.Fatalf("刷新按钮应为 ControlSM 正方形，bounds=%+v", refreshBtn.Bounds)
 	}
-	if tt.HasText("刷新额度") {
-		t.Fatalf("悬停前「刷新额度」应仅作为无障碍标签出现，texts=%q", tt.Texts())
+	if countVisibleTextContaining(texts, "刷新额度") > 0 {
+		t.Fatalf("悬停前「刷新额度」应仅作为无障碍标签出现，texts=%q", texts)
 	}
 	tt.MoveTo(ui.Point{X: refreshBtn.Bounds.X + refreshBtn.Bounds.W/2, Y: refreshBtn.Bounds.Y + refreshBtn.Bounds.H/2})
 	tt.Advance(time.Second)
 	tt.Advance(DurBase)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !tt.HasText("刷新额度") {
-		t.Fatalf("悬停刷新按钮后应展示 Tooltip「刷新额度」，texts=%q", tt.Texts())
+	texts = visibleTexts(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || countVisibleTextContaining(texts, "刷新额度") == 0 {
+		t.Fatalf("悬停刷新按钮后应展示 Tooltip「刷新额度」，texts=%q", texts)
 	}
 	if tt.FrameRequested() {
 		t.Fatal("静止状态下刷新按钮不应请求后续帧")
@@ -409,8 +411,8 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	s.mu.Unlock()
 	s.publishComposerQuotaData()
 	tt.Frame()
-	if hasText(tt, "刷新中…") {
-		t.Fatalf("加载中刷新按钮仍不应展示文字，texts=%q", tt.Texts())
+	if texts := visibleTexts(tt); countVisibleTextContaining(texts, "刷新中…") > 0 {
+		t.Fatalf("加载中刷新按钮仍不应展示文字，texts=%q", texts)
 	}
 	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时加载中刷新按钮不应请求后续帧")

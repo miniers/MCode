@@ -10,12 +10,6 @@ import (
 	"mcode/internal/config"
 )
 
-// advanceAnchorClock 推进一帧测试时钟，让底部垫高动画（ui.Smooth）往前走一步。
-// Tester 的时钟默认静止，只有 Advance 才会推进，不推进动画永远停不稳、锚定也就收不了口。
-func advanceAnchorClock(tt *ui.Tester) {
-	tt.Advance(50 * time.Millisecond)
-}
-
 // testChatAnchor 拷贝一份会话的锚定状态，调用方无需持有 chatAnchorMu。
 func testChatAnchor(s *chatState) chatAnchor {
 	chatAnchorMu.Lock()
@@ -318,7 +312,6 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	waitFor(t, tt, func() bool { return !testThreadSending(s) })
 	echoUserMessage(fake, "u13", "新问题", 13)
 	waitFor(t, tt, func() bool {
-		advanceAnchorClock(tt)
 		a := testChatAnchor(s)
 		return a.holding && a.pinned
 	})
@@ -348,10 +341,16 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 		}
 	}
 
+	// 先让贴顶后的帧循环停下，再验证滚动能重启循环并撤掉垫高。
+	tt.Advance(DurSlow * 2)
+	tt.Frame()
+	pinnedMaxY := s.chatScroll.MaxY()
 	// 用户自己往上滚：锚定解除，但不再把视口拽回底部。
 	tt.Scroll(ui.Point{X: 400, Y: 300}, 0, -900)
 	tt.Frame()
-	waitFor(t, tt, func() bool { return !s.chatAnchorHolding("t1") })
+	waitFor(t, tt, func() bool {
+		return !s.chatAnchorHolding("t1") && s.chatScroll.MaxY() < pinnedMaxY
+	})
 	if !s.chatList.FollowEnd() {
 		t.Fatalf("用户滚动解除锚定后应恢复跟随")
 	}
@@ -370,7 +369,6 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	waitFor(t, tt, func() bool { return !testThreadSending(s) })
 	echoUserMessage(fake, "u14", "再问一次", 14)
 	waitFor(t, tt, func() bool {
-		advanceAnchorClock(tt)
 		a := testChatAnchor(s)
 		return a.holding && a.pinned && a.messageID != "" && a.messageID != prevAnchor
 	})
@@ -410,6 +408,8 @@ func TestAnchorGlideActionFor(t *testing.T) {
 	ready := anchorGeometry{rowTop: 600, listTop: 100, padTop: 16}
 	reduced := ready
 	reduced.reduceMotion = true
+	settled := ready
+	settled.padSettled = true
 	missing := anchorGeometry{padTop: 16}
 	cases := []struct {
 		name     string
@@ -421,6 +421,7 @@ func TestAnchorGlideActionFor(t *testing.T) {
 		{"减少动态效果走即时跳转", chatAnchor{}, reduced, true, anchorGlideInstant},
 		{"垫高已到位就收口", chatAnchor{padHeld: true}, ready, true, anchorGlideSettle},
 		{"动画推进中继续推进", chatAnchor{padAnimating: true}, ready, true, anchorGlideHold},
+		{"动画停稳后收口", chatAnchor{padAnimating: true}, settled, true, anchorGlideSettle},
 		{"动画中条目数变了提前收口", chatAnchor{padAnimating: true, padItems: 3}, ready, false, anchorGlideSettle},
 		{"动画中用户滚走提前收口", chatAnchor{padAnimating: true, padItems: 5}, ready, false, anchorGlideSettle},
 		{"几何量缺失先等", chatAnchor{}, missing, false, anchorGlideWait},
@@ -439,7 +440,7 @@ func TestAnchorGlideActionFor(t *testing.T) {
 }
 
 // TestChatAnchorReleaseClearsPad 验证解除锚定时把垫高动画的状态全部清零：留着 padHeld
-// 下一帧列表底部还会垫一屏空白，留着 padJumped 下一段动画会直接停在目标值上。
+// 下一帧列表底部还会垫一屏空白。
 func TestChatAnchorReleaseClearsPad(t *testing.T) {
 	s := &chatState{selectedThreadID: "t1"}
 	defer func() {
@@ -453,7 +454,6 @@ func TestChatAnchorReleaseClearsPad(t *testing.T) {
 	a.threadID = "t1"
 	a.holding = true
 	a.padAnimating = true
-	a.padJumped = true
 	a.padHeld = true
 	a.padTarget = chatAnchorBottomPad
 	a.padItems = 7
@@ -461,9 +461,9 @@ func TestChatAnchorReleaseClearsPad(t *testing.T) {
 	got := *a
 	chatAnchorMu.Unlock()
 
-	if got.padAnimating || got.padJumped || got.padHeld {
-		t.Fatalf("解除锚定后垫高状态应清零: animating=%v jumped=%v held=%v",
-			got.padAnimating, got.padJumped, got.padHeld)
+	if got.padAnimating || got.padHeld {
+		t.Fatalf("解除锚定后垫高状态应清零: animating=%v held=%v",
+			got.padAnimating, got.padHeld)
 	}
 	if got.padTarget != 0 || got.padItems != 0 {
 		t.Fatalf("解除锚定后垫高目标与条目数应清零: target=%v items=%d", got.padTarget, got.padItems)

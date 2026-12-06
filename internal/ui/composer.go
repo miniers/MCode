@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -1493,7 +1494,8 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 								})
 							})
 
-							textarea = ui.TextAreaBase(draftSig)
+							// 从一行起随折行增高，高度上限由下方的 MaxHeight 控制。
+							textarea = ui.TextAreaBase(draftSig).Lines(1, math.MaxInt)
 							textarea.OnPaste(func(text string) bool {
 								return s.handlePaste(text)
 							})

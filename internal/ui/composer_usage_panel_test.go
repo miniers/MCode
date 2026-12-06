@@ -813,10 +813,11 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 			t.Fatalf("按钮 %q 应恰好有 1 个，实际=%d", label, btnCounts[label])
 		}
 	}
+	texts := visibleTexts(tt)
 	for _, name := range []string{"个人账号", "工作账号"} {
 		btn, _ := tt.AccessByRole(ui.RoleButton, name)
-		if countExactText(tt.Texts(), name) != 1 || !coversVertically(list, btn.Bounds) {
-			t.Fatalf("账号 %q 应仅在额度列表内出现: list=%+v btn=%+v texts=%q", name, list, btn.Bounds, tt.Texts())
+		if countExactText(texts, name) != 1 || !coversVertically(list, btn.Bounds) {
+			t.Fatalf("账号 %q 应仅在额度列表内出现: list=%+v btn=%+v texts=%q", name, list, btn.Bounds, texts)
 		}
 	}
 	workBtn, ok := tt.AccessByRole(ui.RoleButton, "工作账号")

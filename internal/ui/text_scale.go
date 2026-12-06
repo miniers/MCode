@@ -20,7 +20,10 @@ func resolveThemeFonts(cfg config.AppearanceConfig, id string) themeFonts {
 
 // currentThemeFonts 的读取随 activeTheme 追踪：在 Style 函数、Effect、Watch 里调用，切换主题才会更新。
 func currentThemeFonts() themeFonts {
-	theme := activeTheme()
+	return themeFontsFor(activeTheme())
+}
+
+func themeFontsFor(theme *resolvedTheme) themeFonts {
 	if theme.fixedFonts != nil {
 		return *theme.fixedFonts
 	}

@@ -469,9 +469,12 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开 MCP 范围筛选失败: %v", err)
 	}
+	waitFor(t, tt, func() bool { _, ok := tt.Find("仅全局"); return ok })
+	// 模拟扩展扫描完成时发布的刷新，确认打开的菜单仍可选择。
+	st.publish(settingsDomainSkills)
 	tt.Frame()
 	if err := tt.Click("仅全局"); err != nil {
-		t.Fatalf("MCP 选仅全局失败: %v", err)
+		t.Fatalf("扩展扫描刷新后 MCP 选仅全局失败: %v", err)
 	}
 	tt.Frame()
 	if !hasText(tt, "global-ext-mcp") || hasText(tt, "proj-b-mcp") {
@@ -482,7 +485,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开 MCP 范围筛选失败: %v", err)
 	}
-	tt.Frame()
+	waitFor(t, tt, func() bool { _, ok := tt.Find("全部范围"); return ok })
 	if err := tt.Click("全部范围"); err != nil {
 		t.Fatalf("MCP 切回全部范围失败: %v", err)
 	}

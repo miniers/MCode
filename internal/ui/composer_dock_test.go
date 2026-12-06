@@ -297,4 +297,8 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 			t.Fatalf("动画结束应停在停靠位：期望约 %.1f，实际 %.1f", dockedCard.Y, final.Y)
 		}
 	}
+	tt.Advance(600 * time.Millisecond)
+	if final, ok := tt.Find("消息输入框"); !ok || final.H < dockedCard.H-0.5 || final.H > dockedCard.H+0.5 {
+		t.Fatalf("动画结束后卡片应收缩至停靠高度：期望 %.1f，实际 %.1f", dockedCard.H, final.H)
+	}
 }

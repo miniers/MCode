@@ -387,8 +387,15 @@ func (s *SettingsState) handleConfigChanged() {
 	s.cfgMu.Lock()
 	appearance := s.cfg.Appearance
 	s.cfgMu.Unlock()
-	setActiveTheme(appearance)
+	s.applyAppearance(appearance, true)
 	applyAppLanguage(appearance)
+}
+
+func (s *SettingsState) applyAppearance(appearance config.AppearanceConfig, syncMotion bool) {
+	s.uiContextMu.Lock()
+	c := s.uiContext
+	s.uiContextMu.Unlock()
+	setActiveThemeWithMotion(appearance, syncMotion, c)
 }
 
 // resyncTextDraftsLocked 按当前 cfg 重设文本设置草稿与派生标记，避免重置或重读后输入框仍显示旧值。
@@ -613,7 +620,7 @@ func (s *SettingsState) Open() {
 	s.mu.Unlock()
 	if applyAppearance {
 		setShortcutOverrides(shortcuts)
-		setActiveTheme(appearance)
+		s.applyAppearance(appearance, true)
 	}
 
 	s.navSearch.Set("")
@@ -835,7 +842,7 @@ func (s *SettingsState) saveSnapshot(cfg, base config.Config) bool {
 	s.cfgMu.Unlock()
 	// 后台保存默认供应商等无关设置时，避免旧快照覆盖当前运行时外观。
 	if !reflect.DeepEqual(base.Appearance, merged.Appearance) {
-		setActiveTheme(appearance)
+		s.applyAppearance(appearance, true)
 		applyAppLanguage(appearance)
 	}
 
@@ -1890,11 +1897,16 @@ func renderSettingsDetail(st *SettingsState) {
 			st.domainSignal(settingsDomainProviders).Get(),
 		}
 	}, func(_, _ [3]uint64) {
+		pickerOpen := st.themeColorPickerOpen()
 		// 文本输入与快捷键输入的防抖落盘在主线程同步，由 noteTextEdit/noteShortcutDraftEdit 到期后的 invalidate 唤醒。
-		st.flushTextSave(false)
+		if !pickerOpen {
+			st.flushTextSave(false)
+		}
 		st.flushShortcutDrafts(false)
 		st.applyPendingPageSwitch()
-		syncAppearanceTheme(st)
+		if !pickerOpen {
+			syncAppearanceTheme(st)
+		}
 		st.mu.Lock()
 		toast := st.toastMessage
 		st.toastMessage = ""

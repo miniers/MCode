@@ -43,22 +43,17 @@ var motionEaseStandard = EaseSnap
 var motionEaseEmphasis = ui.CubicBezier(0.2, 0.9, 0.1, 1)
 
 var (
-	// appReduceMotion 是应用内减少动效开关的信号，只在主线程写（storeReduceMotion）。
+	// appReduceMotion 在 UI 线程通知减少动效设置变化。
 	appReduceMotion = ui.NewSignal(false)
-	// appReduceMotionNow 是同一个值的原子镜像，供非响应式和跨线程读取。
+	// appReduceMotionNow 保存最新的减少动效设置。
 	appReduceMotionNow atomic.Bool
 )
-
-// storeReduceMotion 写入应用内开关；与 setActiveTheme 一样在主线程调用。
-func storeReduceMotion(on bool) {
-	appReduceMotionNow.Store(on)
-	appReduceMotion.Set(on)
-}
 
 // reduceMotion 在 Style 函数、Effect、Watch 里读取并被追踪；视图体和 Draw 里用 reduceMotionPeek。
 func reduceMotion() bool {
 	// 减少动效只看应用内开关，有意不读系统偏好。
-	return appReduceMotion.Get()
+	appReduceMotion.Get()
+	return reduceMotionPeek()
 }
 
 // reduceMotionPeek 读取开关但不追踪，任何线程都可调用。

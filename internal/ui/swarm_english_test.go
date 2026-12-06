@@ -113,7 +113,9 @@ func TestSwarmEnglish_AutomationRender(t *testing.T) {
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return hasText(tt, "Run History") && hasText(tt, "Configuration") })
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "Run History") && hasText(tt, "Configuration") && hasText(tt, "No run history yet")
+	})
 
 	texts := collectTesterTexts(tt)
 	for _, want := range []string{"All Sources", "Steward", "Run Now", "Daily at 09:00", "Run History", "Configuration", "No run history yet"} {

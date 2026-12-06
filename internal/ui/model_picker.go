@@ -1545,7 +1545,7 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 		}
 		return fmt.Sprintf("%d:%d:%s", depth, curSide(curP), curP.ScopeKey)
 	})
-	return ui.Column().Key(p.KeyPrefix + "model-menu-list").Style(menuStyle).Children(func() {
+	return ui.Column().Key(p.KeyPrefix+"model-menu-list").Style(menuStyle, style.MinHeight(0)).Children(func() {
 		ui.Show(tabsVisible.Get, func() {
 			ui.Row().Key(p.KeyPrefix+"model-tabs-wrap").
 				Style(style.Padding(Space3, Space4, Space0, Space4), style.AlignSelf(style.Stretch), style.NoShrink(true)).
@@ -1563,13 +1563,13 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 		})
 		ui.Show(func() bool { return listMode.Get() != "" }, func() {
 			// 换页过渡由列表页自己的容器负责，这里只给内边距，避免同一页动画挂在两层上。
-			ui.Box().Key(p.KeyPrefix + "model-list-wrap").Style(style.Padding(Space2)).Children(func() {
+			ui.Column().Key(p.KeyPrefix+"model-list-wrap").Style(style.Padding(Space2), style.MinHeight(0)).Children(func() {
 				ui.Dynamic(func() {
 					if listMode.Get() == "" {
 						return
 					}
 					curP := liveProps()
-					ui.Column().Style(style.Width(style.Fill)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 						renderModelPickerListPageWithProps(curP, state, curSide(curP), propsMemo)
 					})
 				})

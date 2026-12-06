@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -161,11 +162,12 @@ func TestSidebarFocusZoneDefaultAndDeduplication(t *testing.T) {
 			t.Fatalf("会话 %q 应仅渲染 1 次，不能重复: got %d", title, n)
 		}
 	}
-	if n := countText(tt, "项目甲"); n < 2 {
-		t.Fatalf("项目甲名称应同时出现在聚焦区行内与项目标题行: got %d, texts=%q", n, tt.Texts())
+	texts := visibleTexts(tt)
+	if n := countVisibleTextContaining(texts, "项目甲"); n < 2 {
+		t.Fatalf("项目甲名称应同时出现在聚焦区行内与项目标题行: got %d, texts=%q", n, texts)
 	}
-	if n := countText(tt, "项目乙"); n != 1 {
-		t.Fatalf("项目乙名称应仅出现在项目标题行，不应出现在聚焦区: got %d, texts=%q", n, tt.Texts())
+	if n := countVisibleTextContaining(texts, "项目乙"); n != 1 {
+		t.Fatalf("项目乙名称应仅出现在项目标题行，不应出现在聚焦区: got %d, texts=%q", n, texts)
 	}
 }
 
@@ -446,21 +448,25 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 		testenv.TempHome(t)
 		resetSidebarStateGroupLatch()
 		resetSidebarHoverCardForTest()
-		fake := NewFakeClient()
-		now := time.Now()
-		fake.SetProjectsAndThreads(
-			[]Project{{ID: "pa", Name: "项目甲", Path: "/tmp/mcode-fz-motion"}},
-			map[string][]Thread{
-				"pa": {{ID: "t1", ProjectID: "pa", Title: "动效会话", UpdatedAt: now}},
-			},
-		)
-		state, view := buildRoot(fake)
+		state := newChatState(nil)
 		t.Cleanup(state.close)
-		tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduceMotion}})
-		waitFor(t, tt, func() bool {
-			_, ok := tt.Find("打开会话 动效会话")
-			return ok
-		})
+		th := Thread{ID: "t1", ProjectID: "pa", Title: "动效会话", UpdatedAt: time.Now()}
+		state.projects = []Project{{ID: "pa", Name: "项目甲"}}
+		state.threads = []Thread{th}
+		state.threadsByProj["pa"] = []Thread{th}
+		// FrameRequested 也计入后台投递。直接挂载列表，排除主窗口启动任务。
+		tt := ui.NewTesterWith(func() {
+			bindSidebarUIContext(state)
+			catalog := state.catalogSignal()
+			frame := ui.NewMemo(func() *sidebarFrameData {
+				_ = catalog.Get()
+				return buildSidebarFrame(state)
+			})
+			ui.ScrollView().Style(style.Grow(1)).Children(func() { renderSidebarTreeMode(state, frame) })
+		}, SidebarDefaultWidth, 700, ui.TesterOptions{ReduceMotion: reduceMotion})
+		if _, ok := tt.Find("打开会话 动效会话"); !ok {
+			t.Fatalf("找不到项目内会话: %q", tt.Texts())
+		}
 		return tt, state
 	}
 
@@ -525,6 +531,25 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 			t.Fatalf("ReduceMotion 下会话应立即回到项目甲下方: row=%v, projA=%v", rowOut.Y, projA.Y)
 		}
 	})
+
+	t.Run("reduce_motion_after_mount", func(t *testing.T) {
+		setAppReduceMotion(t, false)
+		tt, state := newIdleFixture(false)
+		t.Cleanup(func() { resetSidebarStateGroupLatch(); resetSidebarHoverCardForTest() })
+
+		state.applyThreadSummary(Thread{ID: "t1", ProjectID: "pa", HasPendingRequest: true})
+		tt.Frame()
+		tt.Advance(DurBase + DurSnap)
+		storeReduceMotion(true)
+		state.applyThreadSummary(Thread{ID: "t1", ProjectID: "pa", HasPendingRequest: false})
+		tt.Frame()
+		if tt.FrameRequested() {
+			t.Fatal("聚焦区挂载后开启减少动效，退出也不应请求过渡帧")
+		}
+		if n := countVisibleTextContaining(visibleTexts(tt), "项目甲"); n != 1 {
+			t.Fatalf("聚焦区应立即移除，项目名出现 %d 次", n)
+		}
+	})
 }
 
 // TestSidebarRunningThreadStaysInProjectFolder 验证 IsRunning 会话在默认视图下仍渲染在所属项目文件夹内，
@@ -551,8 +576,8 @@ func TestSidebarRunningThreadStaysInProjectFolder(t *testing.T) {
 	if n := countExactSidebarLabel(tt, "打开会话 乙运行"); n != 1 {
 		t.Fatalf("运行中会话应只渲染 1 次: got %d", n)
 	}
-	if n := countText(tt, "项目乙"); n != 1 {
-		t.Fatalf("运行中会话不应在聚焦区带项目名渲染: got %d, texts=%q", n, tt.Texts())
+	if texts := visibleTexts(tt); countVisibleTextContaining(texts, "项目乙") != 1 {
+		t.Fatalf("运行中会话不应在聚焦区带项目名渲染: texts=%q", texts)
 	}
 
 	// 行首运行点阵图标在正常动效下随时间变化。

@@ -243,10 +243,10 @@ func TestReviewUncommittedStageBox(t *testing.T) {
 // 文件快捷键挂在整个面板上，提交框获得焦点时 j、v、空格必须进入输入框。
 func TestReviewShortcutsDoNotStealCommitInput(t *testing.T) {
 	s, client, dp, tt := reviewUncommittedTester(t)
-	if err := tt.Click("提交信息"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	// 提交卡片入场时标签已经存在，但输入框还未必能获得焦点。
+	waitFor(t, tt, func() bool {
+		return tt.Click("提交信息") == nil && tt.Focused("提交信息")
+	})
 	tt.Type("j v")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

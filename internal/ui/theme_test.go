@@ -123,7 +123,7 @@ func TestCodeFontFamilyFallback(t *testing.T) {
 
 // TestCodeFontSizeClamp 验证代码字号在非法值或边界外的正确钳位逻辑。
 func TestCodeFontSizeClamp(t *testing.T) {
-	t.Cleanup(resetThemeGlobals)
+	resetRuntimeTheme(t)
 	tests := []struct {
 		name     string
 		input    int
@@ -154,7 +154,8 @@ func TestCodeFontSizeClamp(t *testing.T) {
 
 func resetThemeGlobals() {
 	themeHost.Store(nil)
-	setActiveTheme(config.AppearanceConfig{})
+	activeThemeNow.Store(defaultResolvedTheme)
+	appReduceMotionNow.Store(false)
 	themeDark.Store(false)
 }
 
@@ -162,6 +163,52 @@ func resetRuntimeTheme(t *testing.T) {
 	t.Helper()
 	resetThemeGlobals()
 	t.Cleanup(resetThemeGlobals)
+}
+
+func TestAppearanceResetWhileFrameRuns(t *testing.T) {
+	resetRuntimeTheme(t)
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeDark, ReduceMotion: true})
+	trigger := ui.NewSignal(false)
+	started := make(chan struct{})
+	finished := make(chan struct{})
+	var c *ui.Context
+	tester := ui.NewTester(func() {
+		c = ui.Current()
+		applyAppTheme()
+		ui.Watch(trigger.Get, func(run, _ bool) {
+			if run {
+				close(started)
+				for range 256 {
+					_ = activeTheme()
+					_ = reduceMotion()
+				}
+				<-finished
+			}
+		})
+	}, 100, 100)
+	before := activeThemeSig.Peek()
+	if before == nil || !before.fixedDark || !appReduceMotion.Peek() {
+		t.Fatal("首次挂载应发布已保存的外观")
+	}
+
+	go func() {
+		<-started
+		resetThemeGlobals()
+		close(finished)
+	}()
+	c.Post(func() { trigger.Set(true) })
+	tester.Frame()
+	if activeThemePeek().fixed != nil || reduceMotionPeek() {
+		t.Fatal("重置应恢复默认外观快照")
+	}
+	if activeThemeSig.Peek() != before || !appReduceMotion.Peek() {
+		t.Fatal("重置不应写入正在使用的响应式图")
+	}
+
+	ui.NewTester(applyAppTheme, 100, 100)
+	if activeThemeSig.Peek() != activeThemePeek() || appReduceMotion.Peek() {
+		t.Fatal("下次挂载应发布重置后的外观")
+	}
 }
 
 func TestThemeRuntimeDefaultPalette(t *testing.T) {
@@ -385,6 +432,7 @@ func TestThemeRuntimeMarkdownRefresh(t *testing.T) {
 	setAppReduceMotion(t, true)
 	chat := newChatState(nil)
 	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
 		ui.Effect(func() { ensureChatMarkdown(chat) })
 	}, 600, 400, ui.TesterOptions{ReduceMotion: true})
 	storeReduceMotion(true)
@@ -426,11 +474,14 @@ func TestThemeRuntimeConcurrentSnapshot(t *testing.T) {
 					t.Error("读到了不完整主题快照")
 					return
 				}
-				_ = paletteOf()
-				_ = currentThemeFonts()
+				if getTerminalFontSize(nil) != config.DefaultTerminalFontSize {
+					t.Error("后台未读到主题快照中的终端字号")
+					return
+				}
 			}
 		}()
 	}
+	host.Frame()
 	wg.Wait()
 	host.Frame()
 }
@@ -490,6 +541,8 @@ func TestThemeCodeLinkFollowsSystemAccent(t *testing.T) {
 	setActiveTheme(cfg)
 	var gotLink, gotMDLink style.Color
 	tt := ui.NewTesterWith(func() {
+		// 只绑定发布队列，保留 Tester 的原生主题和系统强调色。
+		themeHost.Store(ui.Current())
 		ui.Effect(func() {
 			gotLink = ThemeCodeLink()
 			gotMDLink = buildMarkdownTheme(13, "", 12).Link
@@ -575,6 +628,7 @@ func TestThemeRuntimeCodeColors(t *testing.T) {
 	setActiveTheme(config.AppearanceConfig{})
 	storeReduceMotion(true)
 	chatTT := ui.NewTesterWith(func() {
+		applyAppTheme()
 		ui.Effect(func() { ensureChatMarkdown(chat) })
 	}, 600, 400, ui.TesterOptions{ReduceMotion: true})
 	chatTT.Frame()
@@ -605,6 +659,7 @@ func TestChatMarkdownThemeStableWhileThemeAnimates(t *testing.T) {
 	setAppReduceMotion(t, false)
 	chat := newChatState(nil)
 	chatTT := ui.NewTester(func() {
+		applyAppTheme()
 		ui.Effect(func() { ensureChatMarkdown(chat) })
 	}, 600, 400)
 	chatTT.SetPreferences(ui.Preferences{})
@@ -713,6 +768,7 @@ func TestMarkdownRoleColorOverridesFollowBase(t *testing.T) {
 	setActiveTheme(config.AppearanceConfig{})
 	storeReduceMotion(true)
 	chatTT := ui.NewTesterWith(func() {
+		applyAppTheme()
 		ui.Effect(func() { ensureChatMarkdown(chat) })
 	}, 600, 400, ui.TesterOptions{ReduceMotion: true})
 	chatTT.Frame()
@@ -796,6 +852,7 @@ func TestMarkdownQuoteRoleColors(t *testing.T) {
 	setActiveTheme(config.AppearanceConfig{})
 	storeReduceMotion(true)
 	chatTT := ui.NewTesterWith(func() {
+		applyAppTheme()
 		ui.Effect(func() { ensureChatMarkdown(chat) })
 	}, 600, 400, ui.TesterOptions{ReduceMotion: true})
 	chatTT.Frame()
@@ -926,10 +983,16 @@ func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
 		},
 	})
 	var winCtx *ui.Context
+	mounted := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
 		winCtx = ui.Current()
-		applyAppTheme()
+		ui.Show(mounted, applyAppTheme)
 	}, 100, 100)
+	// Tester 离开作用域后，全局主题信号仍会保留该窗口的订阅。
+	t.Cleanup(func() {
+		winCtx.Post(func() { mounted.Set(false) })
+		tt.Frame()
+	})
 	tt.Frame()
 	if winCtx.Theme() == nil || winCtx.Theme().Dark || winCtx.Theme().Accent != ColorAccentLight {
 		t.Fatalf("初始主题不符合浅色默认: %+v", winCtx.Theme())

@@ -3313,10 +3313,16 @@ func renderSidebarFocusZone(s *chatState, frameMemo *ui.Memo[*sidebarFrameData])
 		}
 		return ids
 	}, slices.Equal[[]string])
+	collapseMotion := style.Dynamic(func() style.Attr {
+		if reduceMotion() {
+			return style.Attr{}
+		}
+		return motionCollapseStyle
+	})
 
 	ui.Show(showFocusZoneMemo, func() {
 		ui.Column().Key("sidebar-focus-zone").
-			Style(style.Width(style.Fill), style.Padding(Space0, 0, Space2, 0), motionCollapse()).
+			Style(style.Width(style.Fill), style.Padding(Space0, 0, Space2, 0), collapseMotion).
 			Children(func() {
 				ui.Show(stewardVisibleMemo, func() {
 					renderSidebarStewardSection(s)
@@ -3335,7 +3341,7 @@ func renderSidebarFocusZone(s *chatState, frameMemo *ui.Memo[*sidebarFrameData])
 						pid0 = initTh.ProjectID
 					}
 					ui.Column().Key("focus-item-"+tid).
-						Style(style.Width(style.Fill), motionCollapse()).
+						Style(style.Width(style.Fill), collapseMotion).
 						Children(func() {
 							renderSidebarThreadRow(s, sidebarThreadRowOptions{
 								keyPrefix: "focus-",

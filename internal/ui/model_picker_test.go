@@ -273,7 +273,7 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 	if !ok || info.Value != "High" {
 		t.Fatalf("expected slider value High, got (%+v, %v)", info, ok)
 	}
-	if tt.HasTextContaining("当前：") || tt.HasTextContaining("低") || tt.HasTextContaining("超高") || tt.HasTextContaining("Low") || tt.HasTextContaining("High") {
+	if tt.HasText("当前：") || tt.HasText("低") || tt.HasText("超高") || tt.HasText("Low") || tt.HasText("High") {
 		t.Fatalf("unexpected tier list text in card, got %v", tt.Texts())
 	}
 }
@@ -393,6 +393,13 @@ func TestModelPickerFlyoutListScroll(t *testing.T) {
 	if r := scroll.Bounds; !ok || r.H <= 0 || r.H > modelPickerListMaxHeight || r.Y+r.H+Space2 > hostHeight+0.5 {
 		t.Fatalf("模型列表超出浮层: %+v", scroll.Bounds)
 	}
+	const compactHeight = 320
+	menu.Resize(modelPickerPanelWidth, compactHeight)
+	compactScroll, ok := menu.AccessByRole(ui.RoleScroll, "")
+	if r := compactScroll.Bounds; !ok || r.H <= 0 || r.H >= scroll.Bounds.H || r.Y+r.H+Space2 > compactHeight+0.5 {
+		t.Fatalf("浮层缩短后列表未收缩: resize前=%+v resize后=%+v", scroll.Bounds, compactScroll.Bounds)
+	}
+	scroll = compactScroll
 	tab, tabOK := menu.Find("主 · Extra High")
 	search, searchOK := menu.Find("model-list-search-input")
 	if !tabOK || !searchOK || tab.H <= 0 || search.H <= 0 || tab.Y+tab.H > search.Y || search.Y+search.H > scroll.Bounds.Y {
@@ -2961,7 +2968,7 @@ func TestModelPickerSimpleUsesSingleCard(t *testing.T) {
 	if resetRect.Y+resetRect.H <= titleRect.Y || resetRect.X < titleRect.X+titleRect.W-1 {
 		t.Fatalf("单卡重置按钮应与标题同处一行右侧，不应落在顶部独立工具栏: title=%+v reset=%+v", titleRect, resetRect)
 	}
-	if tt.HasTextContaining("Med") || magpieTestHasExactText(tt, "主") {
+	if tt.HasText("Med") || magpieTestHasExactText(tt, "主") {
 		t.Fatalf("Simple 模式不应渲染 Roster 槽位文本: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("打开模型列表"); ok {

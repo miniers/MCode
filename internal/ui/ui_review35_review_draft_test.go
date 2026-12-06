@@ -54,6 +54,9 @@ func TestUIReview35ReviewDraftKept(t *testing.T) {
 	}
 	tt.Type("B行草稿")
 	tt.Frame()
+	if dp.commentDraft == nil || !dp.commentDraft.open || dp.commentDraft.lines != lineB || dp.commentDraft.body != "B行草稿" {
+		t.Fatalf("写入 B 行草稿失败: %+v", dp.commentDraft)
+	}
 
 	view.state.OnGutterButton(lineA)
 	tt.Frame()

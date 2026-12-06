@@ -890,11 +890,12 @@ func trayPanelRootBackground(goos string) s.Color {
 
 func renderTrayQuotaRefreshSpin() {
 	color := ThemeSecondaryText()
+	iconStyle := s.Of(s.Width(IconSM), s.Height(IconSM), s.Opacity(0.5))
 	if reduceMotion() {
-		ui.Icon(IconRefreshCw()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color))
+		ui.Icon(IconRefreshCw()).Style(iconStyle, s.TextColor(color))
 		return
 	}
-	ui.Box().Key("tray-quota-refresh-spin").Style(s.Width(IconSM), s.Height(IconSM)).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Key("tray-quota-refresh-spin").Style(iconStyle).Draw(func(p *ui.Painter, r ui.Rect) {
 		const period = 900
 		angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
 		p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
@@ -930,7 +931,8 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 					if m.Loading {
 						ui.ButtonBase().Key("tray-quota-refresh-btn").
 							Style(s.Width(Space7), s.Height(Space7), s.Radius(RadiusSM), s.Align(s.Center), s.Justify(s.Center)).
-							Disabled(true).
+							// 整组变暗会让 mygo 请求额外一帧。只给图标设置透明度。
+							DimDisabled(false).Disabled(true).
 							Label(refreshLabel).
 							Tooltip(locale.T("miscQuotaRefreshing")).
 							Children(func() {

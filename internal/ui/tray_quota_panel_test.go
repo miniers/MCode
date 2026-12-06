@@ -1746,10 +1746,8 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "刷新"); !ok || btn.Disabled {
 		t.Fatalf("未找到可用的刷新按钮：%+v", btn)
 	}
-	for _, txt := range tt.Texts() {
-		if txt == "刷新" {
-			t.Fatalf("刷新按钮应为纯图标：%v", tt.Texts())
-		}
+	if texts := visibleTexts(tt); countExactText(texts, "刷新") > 0 {
+		t.Fatalf("刷新按钮应为纯图标：%v", texts)
 	}
 
 	// 单账号分组省略账号名，套餐移到分组标题行。

@@ -168,6 +168,9 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 	begin := func(lines editor.DiffLineRange) {
 		if text, ok := reviewSelectedText(content, lines); ok {
 			saveReviewCommentDraft(dp, dp.commentDraft)
+			if prev := dp.commentDraft; prev != nil {
+				prev.open = false
+			}
 			body := dp.commentDrafts[reviewCommentDraftKey{key: key, lines: lines}]
 			dp.commentDraft = &reviewCommentDraft{key: key, lines: lines, original: text, body: body, open: true}
 			invalidateGitPaneArea(s, "pane")
@@ -190,11 +193,14 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 	}
 	diffPanelMu.Unlock()
 	draft := dp.commentDraft
+	var draftKey string
 	if draft != nil && draft.open && reviewSameFile(draft.key, key) {
-		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: draft.lines.Side, Line: draft.lines.End, Height: Space1, Key: "comment-draft"})
+		// 同一行可以重新打开草稿，注解必须挂载到这次创建的草稿。
+		draftKey = fmt.Sprintf("comment-draft-%p", draft)
+		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: draft.lines.Side, Line: draft.lines.End, Height: Space1, Key: draftKey})
 	}
 	d.RenderAnnotation = func(annotation editor.DiffAnnotation) {
-		if annotation.Key == "comment-draft" {
+		if annotation.Key == draftKey && draftKey != "" {
 			openSig := ui.NewSignal(draft.open)
 			bodySig := ui.NewSignal(draft.body)
 			if s != nil {
@@ -212,6 +218,9 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 			})
 			anchor := ui.Row().Key("review-comment-anchor").Style(style.Width(style.Fill), style.Height(Space1))
 			appPopover(anchor, openSig, func() {
+				if dp.commentDraft != draft || !draft.open {
+					return
+				}
 				draft.open = false
 				openSig.Set(false)
 				saveReviewCommentDraft(dp, draft)

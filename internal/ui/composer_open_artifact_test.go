@@ -524,7 +524,16 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 	client2 := newOpenArtifactComposerClient()
 	s, view := buildRoot(client2)
 	t.Cleanup(s.close)
-	tt := ui.NewTester(view, 900, 600)
+	mounted := ui.NewSignal(true)
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Show(mounted, view)
+	}, 900, 600)
+	t.Cleanup(func() {
+		c.Post(func() { mounted.Set(false) })
+		tt.Frame()
+	})
 	// ui.NewTester 在构造时已以默认系统外观执行首帧；重复渲染不重发。
 	tt.Frame()
 	tt.Frame()

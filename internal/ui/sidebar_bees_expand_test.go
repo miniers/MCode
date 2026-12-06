@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mcode/internal/config"
 )
 
 func newIdleBeesExpandSidebar(t *testing.T, threads []Thread) (*chatState, *ui.Tester) {
@@ -209,6 +211,18 @@ func TestSidebarIdleBeesExpand(t *testing.T) {
 // (d) 切换到另一个会话后，原空闲父会话的子代理头像与 "2 个子代理" 自动隐藏；
 // (e) 过渡结束后不再持续请求下一帧，且 ReduceMotion 下即时完成。
 func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
+	settingsDir := func(t *testing.T, reduced bool) string {
+		t.Helper()
+		resetRuntimeTheme(t)
+		dir := settingsTestDir(t)
+		cfg := config.Defaults()
+		cfg.Appearance.ReduceMotion = reduced
+		if err := config.Save(dir, cfg); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
 	for _, reduced := range []bool{false, true} {
 		name := "normal_motion"
 		if reduced {
@@ -218,7 +232,6 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			ResetBeeFolded()
 			ResetBeeShowAll()
 			resetSidebarHoverCardForTest()
-			setAppReduceMotion(t, reduced)
 			t.Cleanup(func() {
 				ResetBeeFolded()
 				ResetBeeShowAll()
@@ -237,7 +250,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 				[]Project{{ID: "p1", Name: "mcode-expand", Path: "/path/to/expand"}},
 				map[string][]Thread{"p1": threads},
 			)
-			state, view := buildRoot(fake, WithSettings(settingsTestDir(t), nil))
+			state, view := buildRoot(fake, WithSettings(settingsDir(t, reduced), nil))
 			t.Cleanup(state.close)
 			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: reduced},
@@ -369,7 +382,6 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 		ResetBeeFolded()
 		ResetBeeShowAll()
 		resetSidebarHoverCardForTest()
-		setAppReduceMotion(t, true)
 		t.Cleanup(func() {
 			ResetBeeFolded()
 			ResetBeeShowAll()
@@ -388,7 +400,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			[]Project{{ID: "p1", Name: "mcode-expand", Path: "/path/to/expand"}},
 			map[string][]Thread{"p1": threads},
 		)
-		state, view := buildRoot(fake, WithSettings(settingsTestDir(t), nil))
+		state, view := buildRoot(fake, WithSettings(settingsDir(t, true), nil))
 		t.Cleanup(state.close)
 		tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
@@ -438,6 +450,42 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			t.Fatalf("ReduceMotion 下切走应立即隐藏头像条与摘要行，texts: %q", tt.Texts())
 		}
 	})
+}
+
+func TestSidebarIdleBeesFoldAfterReduceMotionChange(t *testing.T) {
+	setAppReduceMotion(t, false)
+	const parentID = "lead-motion"
+	SetBeeFolded(parentID, false)
+	t.Cleanup(ResetBeeFolded)
+	o := sidebarThreadRowOptions{
+		projectID: "p1",
+		thread:    Thread{ID: parentID},
+		bees:      []Thread{{ID: "bee-1", Title: "Aspen: 已完成", LastStatus: "completed"}},
+	}
+	folded := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		ui.DynamicOn(folded.Get, func(bool) { renderSidebarBeeSubRow(nil, o) })
+	}, 300, 200)
+	fold := func(value bool) {
+		SetBeeFolded(parentID, value)
+		folded.Set(value)
+		tt.Frame()
+	}
+
+	fold(true)
+	if !tt.FrameRequested() {
+		t.Fatal("普通模式下折叠头像条应请求过渡帧")
+	}
+	tt.Advance(DurBase + DurSnap)
+	fold(false)
+	tt.Advance(DurBase + DurSnap)
+
+	storeReduceMotion(true)
+	tt.Frame()
+	fold(true)
+	if tt.FrameRequested() {
+		t.Fatal("头像条展开后开启减少动效，折叠时不应请求过渡帧")
+	}
 }
 
 // TestSidebarBeeFoldAutoHideExpandChip 验证开启自动隐藏空闲子代理且默认折叠时，

@@ -265,6 +265,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 			renderSettingRow("row-magpie-gateway-enabled", locale.T("setExtEnabled"), func() {
 				// 开关的无障碍标签带上网关名，行内标题保持「启用」。
 				enabledSetting := setting{ID: "row-magpie-gateway-enabled", Title: locale.T("setExtEnableItem", "name", gateway.Name)}
+				// 保存和回滚可合并为一次发布，启用值相同也要同步开关。
 				toggleFunc(
 					func(*SettingsState) (bool, bool) {
 						st.domainSignal(settingsDomainProviders).Get()
@@ -275,7 +276,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 						g, _, _ := gatewayByID()
 						toggleCustomEndpointEnabled(st, g, on)
 					},
-				).render(st, enabledSetting)
+				).renderWithRevision(st, enabledSetting, false, st.domainSignal(settingsDomainProviders))
 			})
 			renderSettingsDivider("div-magpie-gateway-operations")
 			renderSettingRow("row-magpie-gateway-operations", locale.T("setExtManage"), func() {

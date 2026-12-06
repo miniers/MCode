@@ -555,12 +555,16 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 			t.Fatalf("点击添加脚本失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return hasText(tt, "添加脚本")
+			_, ok := tt.Find("添加脚本")
+			return ok
 		})
 		if err := tt.Click("添加脚本"); err != nil {
 			t.Fatalf("点击添加脚本失败: %v", err)
 		}
-		tt.Frame()
+		waitFor(t, tt, func() bool {
+			_, ok := tt.Find("脚本命令")
+			return ok
+		})
 		if err := tt.Click("脚本命令"); err != nil {
 			t.Fatalf("点击脚本命令输入框失败: %v", err)
 		}
@@ -570,7 +574,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 			t.Fatalf("点击保存脚本失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return hasText(tt, "新建脚本") && hasText(tt, "make test")
+			return hasText(tt, "项目脚本 (1)") && hasText(tt, "新建脚本") && hasText(tt, "make test")
 		})
 	})
 

@@ -423,6 +423,12 @@ func TestSwarmQuestionBannerNarrowWrap(t *testing.T) {
 				if max(headerRect.Y, openRect.Y) >= min(headerRect.Y+headerRect.H, openRect.Y+openRect.H) {
 					t.Fatalf("winW=%d: 宽窗下标题与按钮应同一行对齐，header=%+v open=%+v", winW, headerRect, openRect)
 				}
+				tt.Resize(460, 560)
+				resizedHeader, headerOK := tt.Find("快手 在提问")
+				resizedHint, hintOK := tt.Find("3 分钟后自动交给主线程")
+				if !headerOK || !hintOK || resizedHint.Y < resizedHeader.Y+resizedHeader.H-0.5 {
+					t.Fatalf("窗口缩窄后倒计时应移到标题下方，header=%+v hint=%+v", resizedHeader, resizedHint)
+				}
 			} else {
 				if summaryRect.W < 120 {
 					t.Fatalf("winW=%d: 窄窗下摘要宽度过窄: %+v", winW, summaryRect)

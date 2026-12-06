@@ -34,6 +34,22 @@ func newThemesTester(t *testing.T) (*SettingsState, *ui.Tester) {
 	}, 1000, 4000)
 }
 
+func TestSettingsThemesRefreshOutsideWindow(t *testing.T) {
+	st, tt := newThemesTester(t)
+	page := getThemesSheetState(st)
+	page.pendingFileTheme.Store(&config.ThemeDef{Name: "文件主题", Base: config.ThemeLight})
+	// 直接发布信号，覆盖窗口事件处理器之外的响应式重算。
+	st.domainSignal(settingsDomainPage).Update(func(v uint64) uint64 { return v + 1 })
+	tt.Frame()
+	theme, ok := st.cfg.Appearance.ThemeByID(page.editingID)
+	if !ok || theme.Name != "文件主题" {
+		t.Fatalf("刷新后未选中导入的主题：%+v", theme)
+	}
+	if tile, ok := tt.AccessByRole(ui.RoleButton, theme.Name); !ok || !tile.Checked {
+		t.Fatal("刷新后导入的主题缩略块未显示选中状态")
+	}
+}
+
 func TestThemeControl_ColorfulBuiltinSelection(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.cfg.Appearance.Theme = config.ThemeColorfulLight

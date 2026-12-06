@@ -140,7 +140,7 @@ func syncAppearanceTheme(st *SettingsState) {
 	st.appliedThemeKey = key
 	st.cfgMu.Unlock()
 	// 动效设置在加载或保存配置时发布。同步主题时保留当前动效设置。
-	setActiveThemeWithMotion(appearance, false)
+	st.applyAppearance(appearance, false)
 	applyThemeSource(mygo.ThemeSource(source))
 }
 

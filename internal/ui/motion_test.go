@@ -12,7 +12,13 @@ func setAppReduceMotion(t *testing.T, value bool) {
 	t.Helper()
 	previous := reduceMotionPeek()
 	storeReduceMotion(value)
-	t.Cleanup(func() { storeReduceMotion(previous) })
+	t.Cleanup(func() { appReduceMotionNow.Store(previous) })
+}
+
+// storeReduceMotion 模拟 UI 线程写入开关，只在驱动 Tester 的 goroutine 调用。
+func storeReduceMotion(on bool) {
+	appReduceMotionNow.Store(on)
+	appReduceMotion.Set(on)
 }
 
 func TestReduceMotionUsesAppPreference(t *testing.T) {

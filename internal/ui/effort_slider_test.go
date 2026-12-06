@@ -87,7 +87,7 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 	// 大标题展示模型名，档位只作为英文短标签画在滑块胶囊与无障碍值里，不再作为独立文本铺在卡片上。
 	tt.Frame()
 	for _, label := range []string{"Low", "Med", "Medium", "High", "Max", "低", "中", "高", "最大"} {
-		if tt.HasTextContaining(label) {
+		if tt.HasText(label) {
 			t.Fatalf("tier label %q must not be rendered as standalone text", label)
 		}
 	}
@@ -486,7 +486,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("expected title 'Claude 3.7 Sonnet', got %v", tt.Texts())
 	}
-	if tt.HasTextContaining("Low") || tt.HasTextContaining("当前：") {
+	if tt.HasText("Low") || tt.HasText("当前：") {
 		t.Fatalf("tier text and current-tier row must not appear as card text, got %v", tt.Texts())
 	}
 	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Low" {
@@ -502,7 +502,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 		t.Fatalf("click must snap to max, got %q", current)
 	}
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasTextContaining("Max") {
+	if !tt.HasExactText("Claude 3.7 Sonnet") || tt.HasText("Max") {
 		t.Fatalf("title must remain model name and not show 'Max' as card text, got %v", tt.Texts())
 	}
 	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Max" {

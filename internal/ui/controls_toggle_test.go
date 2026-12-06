@@ -42,7 +42,7 @@ func TestSwitchNoVisibleLabelText(t *testing.T) {
 			SwitchDisabled("switch-disabled", on, "禁用开关")
 		})
 	}, 200, 100)
-	if texts := tester.Texts(); len(texts) != 0 {
+	if texts := visibleTexts(tester); len(texts) != 0 {
 		t.Fatalf("开关不应渲染可见文字，实际 texts=%v", texts)
 	}
 	for _, tc := range []struct {

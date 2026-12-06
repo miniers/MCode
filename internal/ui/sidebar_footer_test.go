@@ -211,7 +211,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 				tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, float32(width), 100)
 				tt.Frame()
 
-				texts := tt.Texts()
+				texts := visibleTexts(tt)
 				addBtn, ok := tt.AccessByRole(ui.RoleButton, "添加项目")
 				if !ok {
 					t.Fatalf("宽度 %d 缺少「添加项目」按钮: texts=%q", width, texts)
@@ -293,7 +293,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 			tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 280, 100)
 			waitFor(t, tt, func() bool { _, ok := tt.Find("3"); return ok })
 
-			texts := tt.Texts()
+			texts := visibleTexts(tt)
 			if countText(texts, "任务") > 0 {
 				t.Fatalf("任务按钮与角标不应包含文字标签「任务」: texts=%q", texts)
 			}

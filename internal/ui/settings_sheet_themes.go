@@ -182,17 +182,11 @@ func applyImportedTheme(a *config.AppearanceConfig, data string) (string, bool) 
 	return theme.ID, true
 }
 
-func themesPage(st *SettingsState) *themesSheetState {
-	c := ui.Current()
-	page := getThemesSheetState(st)
+func syncThemesPage(c *ui.Context, st *SettingsState, page *themesSheetState) {
 	// 文件导入的 atomic 标记与待应用主题在主线程消费。
 	if atomic.CompareAndSwapInt32(&page.fileImportFailed, 1, 0) {
 		page.message = locale.T("setCoreThemeImportFailed")
-		if c != nil {
-			page.messageUntil = c.Now().Add(2 * time.Second)
-		} else {
-			page.messageUntil = time.Now().Add(2 * time.Second)
-		}
+		page.messageUntil = c.Now().Add(2 * time.Second)
 	}
 	if pending, _ := page.pendingFileTheme.Load().(*config.ThemeDef); pending != nil {
 		page.pendingFileTheme.Store((*config.ThemeDef)(nil))
@@ -204,7 +198,6 @@ func themesPage(st *SettingsState) *themesSheetState {
 	if _, ok := st.cfg.Appearance.ThemeByID(page.editingID); !ok {
 		page.editingID = st.cfg.Appearance.ActiveThemeID(isDark())
 	}
-	return page
 }
 
 func renderThemeTiles(st *SettingsState, page *themesSheetState) {
@@ -305,17 +298,18 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 func renderThemesSheet(st *SettingsState) {
 	c := ui.Current()
 	st.bindUI(c)
-	page := themesPage(st)
-	idMemo := ui.NewMemo(func() string {
-		st.domainSignal(settingsDomainPage).Get()
-		st.domainSignal(settingsDomainCfg).Get()
-		return themesPage(st).editingID
+	page := getThemesSheetState(st)
+	editingID := ui.NewSignal(page.editingID)
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{st.domainSignal(settingsDomainPage).Get(), st.domainSignal(settingsDomainCfg).Get()}
+	}, func(_, _ [2]uint64) {
+		syncThemesPage(c, st, page)
+		editingID.Set(page.editingID)
 	})
 
 	ui.Column().Key("themes-editor").Style(s.Width(s.Fill), s.Gap(settingsSectionGap)).Children(func() {
 		renderThemeTiles(st, page)
-		ui.Dynamic(func() {
-			id := idMemo.Get()
+		ui.DynamicOn(editingID.Get, func(id string) {
 			if !config.IsBuiltinTheme(id) {
 				renderSettingsSection("theme-name-section", "", func() {
 					renderSettingRow("row-theme-name", locale.T("setCoreThemeRowName"), func() { renderThemeName(st, page, id) })
@@ -371,7 +365,7 @@ func renderThemesSheet(st *SettingsState) {
 	})
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
-		renderThemeConfirm(st, themesPage(st))
+		renderThemeConfirm(st, page)
 	})
 }
 

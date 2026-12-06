@@ -273,11 +273,13 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		if got := appUpdateConfirmBody(counts); got != wantZh {
 			t.Fatalf("中文正文不匹配: got=%q want=%q", got, wantZh)
 		}
-		locale.SetLocaleFunc(func() string { return "en" })
-		t.Cleanup(func() { locale.SetLocaleFunc(func() string { return "" }) })
+		useTestLocale(t, "en")
 		wantEn := "2 chats are running, 1 approval is pending, 3 bees are working. Relaunching will interrupt active turns."
 		if got := appUpdateConfirmBody(counts); got != wantEn {
 			t.Fatalf("英文正文不匹配: got=%q want=%q", got, wantEn)
 		}
 	})
+	if got := locale.Current(); got != "zh-Hans" {
+		t.Fatalf("子测试结束后界面语言 = %q，期望 zh-Hans", got)
+	}
 }

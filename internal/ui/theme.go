@@ -300,19 +300,22 @@ type resolvedTheme struct {
 
 // 发布后不再修改调色板或字号，渲染与配置回调可并发读取。
 var (
-	// activeThemeSig 是当前主题的信号，只在主线程写（setActiveTheme 负责切到主线程）。
-	activeThemeSig = ui.NewSignal[*resolvedTheme](nil)
-	// activeThemeNow 是同一个值的原子镜像，写入即生效，供非响应式和跨线程读取。
+	defaultResolvedTheme = resolveTheme(config.AppearanceConfig{})
+	// activeThemeSig 在 UI 线程通知主题变化。
+	activeThemeSig = ui.NewSignal(defaultResolvedTheme)
+	// activeThemeNow 保存最新主题，窗口尚未挂载时也可读取。
 	activeThemeNow atomic.Pointer[resolvedTheme]
 	// themeHost 是最近一个窗口的上下文，供窗口外读取系统偏好与 Tester 投递主题。
 	themeHost atomic.Pointer[ui.Context]
 )
 var themeDark atomic.Bool
-var requestedReduceMotion atomic.Bool
 
 // activeTheme 在 Style 函数、Effect、Watch 里读取并被追踪，切换主题会触发更新；
 // 视图体里不要直接读，Draw 回调和后台线程用 activeThemePeek。
-func activeTheme() *resolvedTheme { return activeThemeSig.Get() }
+func activeTheme() *resolvedTheme {
+	activeThemeSig.Get()
+	return activeThemePeek()
+}
 
 // shortcut: 主题切换时整窗重建，会丢失滚动位置等瞬时状态；把视图里的静态主题读取迁到 style.Dynamic 后去掉
 func themedRoot(render func()) {
@@ -322,7 +325,7 @@ func themedRoot(render func()) {
 // activeThemePeek 读取当前主题但不追踪，任何线程都可调用。
 func activeThemePeek() *resolvedTheme { return activeThemeNow.Load() }
 
-func init() { setActiveTheme(config.AppearanceConfig{}) }
+func init() { activeThemeNow.Store(defaultResolvedTheme) }
 
 func builtinThemeOrder() []string {
 	return []string{config.ThemeLight, config.ThemeDark, config.ThemeColorfulLight, config.ThemeColorfulDark}
@@ -369,25 +372,16 @@ func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {
 }
 
 func publishActiveAppearance() {
-	if rm := requestedReduceMotion.Load(); appReduceMotionNow.Load() != rm {
-		storeReduceMotion(rm)
-	}
-	publishActiveTheme()
-}
-
-func publishActiveTheme() {
-	if latest := activeThemeNow.Load(); activeThemeSig.Peek() != latest {
-		activeThemeSig.Set(latest)
-	}
+	appReduceMotion.Set(reduceMotionPeek())
+	activeThemeSig.Set(activeThemePeek())
 }
 
 // setActiveTheme 应用配置中的主题与动效设置。
 func setActiveTheme(cfg config.AppearanceConfig) {
-	setActiveThemeWithMotion(cfg, true)
+	setActiveThemeWithMotion(cfg, true, nil)
 }
 
-// setActiveThemeWithMotion 可在任何线程调用：原子镜像立即更新，信号在主线程发布。
-func setActiveThemeWithMotion(cfg config.AppearanceConfig, syncMotion bool) {
+func resolveTheme(cfg config.AppearanceConfig) *resolvedTheme {
 	next := &resolvedTheme{
 		light: resolvePalette(cfg, config.ThemeLight), dark: resolvePalette(cfg, config.ThemeDark),
 		lightFonts: resolveThemeFonts(cfg, config.ThemeLight), darkFonts: resolveThemeFonts(cfg, config.ThemeDark),
@@ -403,23 +397,30 @@ func setActiveThemeWithMotion(cfg config.AppearanceConfig, syncMotion bool) {
 			next.fixedDark = base != config.ThemeLight && base != config.ThemeColorfulLight
 		}
 	}
+	return next
+}
+
+// setActiveThemeWithMotion 可在任何线程调用：原子镜像立即更新，信号在主线程发布。
+func setActiveThemeWithMotion(cfg config.AppearanceConfig, syncMotion bool, c *ui.Context) {
+	next := resolveTheme(cfg)
 	if cur := activeThemeNow.Load(); cur != nil && reflect.DeepEqual(*cur, *next) {
 		next = cur
 	} else {
 		activeThemeNow.Store(next)
 	}
-	publish := publishActiveTheme
 	if syncMotion {
-		requestedReduceMotion.Store(cfg.ReduceMotion)
-		publish = publishActiveAppearance
+		appReduceMotionNow.Store(cfg.ReduceMotion)
 	}
 	if mygo.App != nil && mygo.App.IsReady() {
 		// 窗口关闭后，它的 Post 会丢弃回调。主题发布由应用的主线程队列处理。
-		mygo.App.WhenReady(publish)
-	} else if c := themeHost.Load(); c != nil {
-		c.Post(publish)
+		mygo.App.WhenReady(publishActiveAppearance)
 	} else {
-		publish()
+		if c == nil {
+			c = themeHost.Load()
+		}
+		if c != nil {
+			c.Post(publishActiveAppearance)
+		}
 	}
 	syncOpenArtifactThemeFromResolved(next)
 }
@@ -662,6 +663,8 @@ type appThemeWatchKey struct {
 func applyAppTheme() {
 	c := ui.Current()
 	themeHost.Store(c)
+	// 窗口挂载前的外观设置只更新原子镜像。
+	c.Post(publishActiveAppearance)
 	c.Root().Style(s.FontFeatures("tnum"))
 	ui.Watch(reduceMotion, func(on, _ bool) {
 		if on {

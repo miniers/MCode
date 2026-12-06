@@ -313,8 +313,8 @@ func clampTerminalFontSize(size int) int {
 	return size
 }
 
-// getTerminalFontSize 读取当前主题的终端字号。
-func getTerminalFontSize(s *chatState) int { return terminalFontSize() }
+// getTerminalFontSize 为终端启动和后台恢复读取主题快照。
+func getTerminalFontSize(s *chatState) int { return themeFontsFor(activeThemePeek()).terminal }
 
 // getTerminalConfiguredShell 从 chatState 关联的设置状态读取当前配置的终端 Shell。
 func getTerminalConfiguredShell(s *chatState) string {
@@ -1466,7 +1466,7 @@ func renderTerminalDock(s *chatState) {
 		})
 		ui.Effect(func() {
 			viewSig.Get()
-			syncTerminalFontSize(st, dirs.Get().threadID, getTerminalFontSize(s))
+			syncTerminalFontSize(st, dirs.Get().threadID, terminalFontSize())
 		})
 
 		type terminalDockSnap struct {

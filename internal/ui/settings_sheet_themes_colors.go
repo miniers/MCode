@@ -102,6 +102,21 @@ func renderThemeColorRow(rowKey, controlKey, title string, body func()) {
 	row.Label(rowKey).Role(ui.RoleGroup)
 }
 
+// themeColorPickerOpen 只在 UI 线程读取。应用主题会重建窗口，取消取色器的指针操作。
+func (st *SettingsState) themeColorPickerOpen() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.openSheet != "themes" || st.themesPage == nil {
+		return false
+	}
+	for _, open := range st.themesPage.colorOpen {
+		if *open {
+			return true
+		}
+	}
+	return false
+}
+
 func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title string, color s.Color) {
 	currentColor := func() (s.Color, bool, bool) {
 		t, _ := st.cfg.Appearance.ThemeByID(id)
@@ -140,7 +155,13 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 	}
 	openSig := ui.NewSignal(*open)
 	colorSig := ui.NewSignal(*value)
-	ui.Watch(openSig.Get, func(v, _ bool) {
+	ui.OnCleanup(func() {
+		if *open {
+			*open = false
+			st.publish(settingsDomainSave)
+		}
+	})
+	ui.Watch(openSig.Get, func(v, wasOpen bool) {
 		*open = v
 		if v {
 			cur, _, _ := currentColor()
@@ -148,6 +169,8 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 			if colorSig.Peek() != cur {
 				colorSig.Set(cur)
 			}
+		} else if wasOpen {
+			st.publish(settingsDomainSave)
 		}
 	})
 	isFollows := func() bool {

@@ -262,14 +262,22 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 						dp.viewOrder = trimReviewCache(dp, dp.views, dp.viewOrder)
 						diffPanelMu.Unlock()
 					})
-					ui.Dynamic(func() {
-						if s != nil {
-							gitPaneAreaSignal(s, "pane").Get()
-						}
+					type editorInput struct {
+						entry reviewContentEntry
+						split bool
+					}
+					// 草稿更新只刷新注解。文件内容或布局变化才重建编辑器。
+					ui.DynamicOn(func() editorInput {
+						gitPaneAreaSignal(s, "pane").Get()
 						diffPanelMu.Lock()
-						sp, w := dp.preferSplit, dp.reviewWidth
-						diffPanelMu.Unlock()
-						renderReviewFile(s, dp, tid, snapshot, file, sp, max(0, w-railWidth))
+						defer diffPanelMu.Unlock()
+						input := editorInput{split: dp.preferSplit && dp.reviewWidth-railWidth >= reviewWideWidth}
+						if entry := dp.contents[key]; entry != nil && !entry.loading {
+							input.entry = *entry
+						}
+						return input
+					}, func(input editorInput) {
+						renderReviewFile(s, dp, tid, snapshot, file, input.split, reviewWideWidth)
 					})
 				})
 			}

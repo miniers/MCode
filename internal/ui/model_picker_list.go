@@ -128,7 +128,7 @@ func renderModelPickerListPageWithProps(p ModelPickerProps, state *ModelPickerSt
 	}
 
 	body := ui.Column().Key(p.KeyPrefix+"model-list-column").
-		Style(s.MinWidth(0), s.Width(s.Fill), modelPickerPageTransitionStyle(state, modelPickerPageDepth(p, state, side)))
+		Style(s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), modelPickerPageTransitionStyle(state, modelPickerPageDepth(p, state, side)))
 	body.Children(func() {
 		// 搜索框固定在正文顶部：列表滚动时返回按钮与搜索框都不动。
 		ui.Row().Key(p.KeyPrefix+"model-list-search-row").
@@ -170,7 +170,7 @@ func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, si
 func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	querySig *ui.Signal[string], propsMemo *ui.Memo[ModelPickerProps]) {
 	list := ui.ScrollView().Key(p.KeyPrefix+"model-list-rows").
-		Style(s.MinWidth(0), s.Width(s.Fill), s.MaxHeight(modelPickerListMaxHeight)).
+		Style(s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.MaxHeight(modelPickerListMaxHeight)).
 		ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	list.Children(func() {
 		ui.Dynamic(func() {

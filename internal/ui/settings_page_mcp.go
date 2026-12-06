@@ -2,8 +2,10 @@ package mcodeui
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -616,7 +618,8 @@ func renderMCPCustomBody(st *SettingsState) {
 			ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Margin(Space2, settingsRowPadX, Space1, settingsRowPadX))
 			return
 		}
-		renderExtensionsMCPContent(st, snap, false)
+		renderExtensionsMCPHeader(st, false)
+		renderExtensionsMCPContent(st, snap)
 	})
 }
 
@@ -624,19 +627,82 @@ func renderMCPCustomBody(st *SettingsState) {
 func renderExtensionsMCPTab(st *SettingsState) {
 	st.bindUI(ui.Current())
 	ui.Column().Key("mcp-extensions-tab").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
+		renderExtensionsMCPHeader(st, true)
 		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainMCP).Get()
-			snap := mcpPageSnapshot(st)
-			renderExtensionsMCPContent(st, snap, true)
+			renderExtensionsMCPContent(st, mcpPageSnapshot(st))
 		})
 		renderSettingsTreeSection(st, mcpSections[1], false)
 	})
 }
 
-func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandaloneTab bool) {
+func renderExtensionsMCPHeader(st *SettingsState, inStandaloneTab bool) {
+	headerStyle := style.Of(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center))
+	if !inStandaloneTab {
+		headerStyle = style.Of(headerStyle, style.Padding(settingsRowPadY, settingsRowPadX))
+	}
+	header := ui.Row().Key("row-mcp-custom-header").Style(headerStyle)
+	header.Children(func() {
+		type scopeOptions struct {
+			currentFilter                string
+			labels                       []string
+			labelToFilter, filterToLabel map[string]string
+		}
+		// 扫描会发布范围信号。只有选项发生变化时才重建 Select，保留已打开的菜单。
+		options := ui.NewMemoFunc(func() *scopeOptions {
+			currentFilter, _, _, labels, labelToFilter, filterToLabel := extensionsScopeState(st)
+			return &scopeOptions{currentFilter, labels, labelToFilter, filterToLabel}
+		}, func(a, b *scopeOptions) bool {
+			return slices.Equal(a.labels, b.labels) && maps.Equal(a.labelToFilter, b.labelToFilter)
+		})
+		ui.DynamicOn(options.Get, func(o *scopeOptions) {
+			renderExtensionsScopeSelect(st, "sel-mcp-scope", o.currentFilter, o.labels, o.labelToFilter, o.filterToLabel)
+		})
+		ui.Spacer()
+
+		addBtn := ui.ButtonBase().Key("btn-mcp-add-server").
+			Style(style.Dynamic(func() style.Attr {
+				pressed := motionPressScale(true)
+				return style.Of(
+					style.Radius(RadiusSM),
+					style.Height(ControlMD),
+					style.Padding(Space0, Space3),
+					style.Align(style.Center),
+					style.Background(ThemeOverlay(0.08)),
+					style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(ThemeHover())),
+					style.Pressed(pressed), motionPressScale(false),
+				)
+			}))
+		focusRing(addBtn)
+		addBtn.OnClick(func() {
+			uiSt := getMCPUIState(st)
+			uiSt.mu.Lock()
+			uiSt.isFormOpen = true
+			uiSt.editingServer = ""
+			uiSt.editingScope = ""
+			uiSt.editingProjectDir = ""
+			uiSt.editBaseName = ""
+			uiSt.editBaseTransport = ""
+			uiSt.editBaseCommand = ""
+			uiSt.editBaseArgs = ""
+			uiSt.editBaseURL = ""
+			uiSt.editBaseEnv = ""
+			uiSt.editBaseHeaders = ""
+			uiSt.mu.Unlock()
+			openSettingsSheet(st, "mcp-add", "")
+			st.publish(settingsDomainMCP)
+		})
+		addBtn.Children(func() {
+			ui.Text(locale.T("setExtMcpAddServerBtn")).
+				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeAccent()))
+		})
+	})
+}
+
+func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot) {
 	uiSt, allServers := snap.uiSt, snap.servers
 
-	currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
+	currentFilter, showGlobal, projsToShow, _, _, _ := extensionsScopeState(st)
 	for _, p := range projsToShow {
 		st.ensureProjectAgentConf(p.Path)
 	}
@@ -665,54 +731,6 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 	uiSt.mu.Lock()
 	isFormOpen := uiSt.isFormOpen
 	uiSt.mu.Unlock()
-
-	// 工具栏：左侧范围筛选 Select、弹性留白、右侧「+ 添加服务」按钮。
-	headerStyle := style.Of(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center))
-	if !inStandaloneTab {
-		headerStyle = style.Of(headerStyle, style.Padding(settingsRowPadY, settingsRowPadX))
-	}
-	header := ui.Row().Key("row-mcp-custom-header").Style(headerStyle)
-	header.Children(func() {
-		renderExtensionsScopeSelect(st, "sel-mcp-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
-		ui.Spacer()
-
-		addBtn := ui.ButtonBase().Key("btn-mcp-add-server").
-			Style(style.Dynamic(func() style.Attr {
-				pressed := motionPressScale(true)
-				return style.Of(
-					style.Radius(RadiusSM),
-					style.Height(ControlMD),
-					style.Padding(Space0, Space3),
-					style.Align(style.Center),
-					style.Background(ThemeOverlay(0.08)),
-					style.Cursor(style.CursorPointer),
-					style.Hover(style.Background(ThemeHover())),
-					style.Pressed(pressed), motionPressScale(false),
-				)
-			}))
-		focusRing(addBtn)
-		addBtn.OnClick(func() {
-			uiSt.mu.Lock()
-			uiSt.isFormOpen = true
-			uiSt.editingServer = ""
-			uiSt.editingScope = ""
-			uiSt.editingProjectDir = ""
-			uiSt.editBaseName = ""
-			uiSt.editBaseTransport = ""
-			uiSt.editBaseCommand = ""
-			uiSt.editBaseArgs = ""
-			uiSt.editBaseURL = ""
-			uiSt.editBaseEnv = ""
-			uiSt.editBaseHeaders = ""
-			uiSt.mu.Unlock()
-			openSettingsSheet(st, "mcp-add", "")
-			st.publish(settingsDomainMCP)
-		})
-		addBtn.Children(func() {
-			ui.Text(locale.T("setExtMcpAddServerBtn")).
-				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeAccent()))
-		})
-	})
 
 	if snap.loading {
 		ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))

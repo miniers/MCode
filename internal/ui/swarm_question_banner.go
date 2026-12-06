@@ -342,7 +342,7 @@ func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee,
 		})).
 		Children(func() {
 			ui.Row().Key(key+"-summary").
-				Style(style.Width(240), style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).
+				Style(style.Basis(240), style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).
 				Children(func() {
 					ui.Box().Key(key + "-avatar-wrap").Label(locale.T("swmQuestionAvatarA11y", "name", h.Name)).Style(style.NoShrink(true)).Children(func() {
 						renderSwarmGlyph(key+"-avatar", h, 22)

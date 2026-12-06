@@ -1791,12 +1791,11 @@ func TestProviders_UninstalledGroupCollapsedByDefault(t *testing.T) {
 	fake.providerSettings = []ProviderSetting{{ID: "pi", Name: "Pi", Kind: "cli"}, {ID: "copilot", Name: "GitHub Copilot", Kind: "cli"}}
 	fake.SetProviders([]ProviderInfo{{ID: "pi", Available: false}, {ID: "copilot", Available: false}})
 	tt, _ := openProvidersPageTest(t, fake)
-	if _, ok := tt.Find("Pi"); !ok {
-		t.Fatalf("供应商列表缺少未安装的 Pi: %v", tt.Texts())
-	}
-	if _, ok := tt.Find("GitHub Copilot"); !ok {
-		t.Fatalf("供应商列表缺少未安装的 GitHub Copilot: %v", tt.Texts())
-	}
+	waitFor(t, tt, func() bool {
+		_, pi := tt.Find("Pi")
+		_, copilot := tt.Find("GitHub Copilot")
+		return pi && copilot
+	})
 }
 
 // Claude 面板的菜单栏额度开关位于账号节。

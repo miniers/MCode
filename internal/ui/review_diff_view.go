@@ -522,5 +522,12 @@ func renderReviewFile(s *chatState, dp *diffPanelState, tid string, snapshot Rev
 	configureReviewHunkActions(s, dp, tid, snapshot, file, *entry.content, view)
 	configureReviewComments(s, dp, key, *entry.content, view)
 	renderReviewDiffView(fmt.Sprintf("review-diff-%s-%s", key.head, key.path), view, split, width, card)
-	renderReviewOrphanComments(s, dp, key, *entry.content)
+	watchChange(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) {
+		configureReviewComments(s, dp, key, *entry.content, view)
+		view.state.Refresh()
+	})
+	ui.Dynamic(func() {
+		gitPaneAreaSignal(s, "pane").Get()
+		renderReviewOrphanComments(s, dp, key, *entry.content)
+	})
 }

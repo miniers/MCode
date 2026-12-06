@@ -311,12 +311,12 @@ func TestMagpieGatewaySheetBody_SaveKeepsKey(t *testing.T) {
 type magpieGatewaySaveErrClient struct {
 	*FakeClient
 	err       error
-	saveCalls int
+	saveCalls []CustomEndpoint
 }
 
-func (c *magpieGatewaySaveErrClient) SaveCustomEndpoint(_ context.Context, _ CustomEndpoint, _, _ string) (CustomEndpoint, error) {
+func (c *magpieGatewaySaveErrClient) SaveCustomEndpoint(_ context.Context, ep CustomEndpoint, _, _ string) (CustomEndpoint, error) {
 	c.FakeClient.mu.Lock()
-	c.saveCalls++
+	c.saveCalls = append(c.saveCalls, ep)
 	c.FakeClient.mu.Unlock()
 	return CustomEndpoint{}, c.err
 }
@@ -441,12 +441,18 @@ func TestMagpieGatewayToggleSave_RollbackOnFailure(t *testing.T) {
 	}
 	waitMagpie(t, tt, func() bool {
 		client.mu.Lock()
-		calls := client.saveCalls
+		calls := len(client.saveCalls)
 		client.mu.Unlock()
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		return calls == 1 && !st.endpoints.toggling
 	})
+	client.mu.Lock()
+	saved := client.saveCalls[0]
+	client.mu.Unlock()
+	if saved.ID != gw.ID || saved.Enabled {
+		t.Fatalf("应请求停用网关 %q，实际 ID=%q enabled=%v", gw.ID, saved.ID, saved.Enabled)
+	}
 	st.mu.Lock()
 	draftEnabled, draftName, draftModel := st.endpoints.editEnabled, st.endpoints.editName, st.endpoints.editModel
 	listEnabled := st.endpoints.endpoints[0].Enabled

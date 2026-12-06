@@ -901,7 +901,8 @@ func renderSidebarBeeSubRow(s *chatState, o sidebarThreadRowOptions) {
 		Style(
 			style.Margin(0, ListInset, Space1, ListInset+o.indent+Space3+Space2),
 			style.Gap(Space2),
-			style.Align(style.Center), motionCollapse(),
+			style.Align(style.Center),
+			style.When(func() bool { return !reduceMotion() }, motionCollapseStyle),
 		)
 
 	row.Children(func() {
