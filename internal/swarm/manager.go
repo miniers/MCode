@@ -3192,7 +3192,7 @@ func (m *Manager) Tick(ctx context.Context) {
 						Files:           append([]string(nil), tgt.bee.Files...),
 					}
 					// 保留半成品：先统计失败前已有的改动，再决定是复用 worktree 接着做还是删掉重来。
-					m.preparePartialReuse(ctx, tgt.targetWorkDir, fmt.Sprintf("was interrupted by %q", st.FailureReason), st.LastAssistantText, promptText, &tgt.bee, &spec)
+					m.preparePartialReuse(ctx, tgt.targetWorkDir, "was interrupted by an error", st.LastAssistantText, promptText, &tgt.bee, &spec)
 					newBee, err := m.startSingleBee(ctx, tgt.leadThreadID, tgt.bee.ProjectID, tgt.targetWorkDir, spec, tgt.bee.Index, leadPrefix)
 					if err == nil {
 						m.setRetryCount(newBee.ThreadID, 1)

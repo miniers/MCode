@@ -2190,6 +2190,46 @@ func TestManager_RetryFailed(t *testing.T) {
 	}
 }
 
+func TestRetryHandoffOmitsFailureReason(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	runner, dir := initTestRepo(t)
+	driver := newFakeDriver()
+	var requests []kanban.SessionRequest
+	driver.onStart = func(req kanban.SessionRequest) { requests = append(requests, req) }
+	mgr := NewManager(Options{Git: runner, Driver: driver, WorktreeDir: t.TempDir()})
+	mgr.SetSettingsFunc(func() Settings {
+		return Settings{Enabled: true, AutoDelegate: true, RetryFailed: true, WorkspaceMode: "worktree"}
+	})
+	bees, err := mgr.Dispatch(ctx, DispatchRequest{
+		LeadThreadID: "lead-retry-handoff", ProjectID: "proj-retry", LeadWorkDir: dir,
+		Bees: []BeeSpec{{Name: "Bee-Retry", Task: "task retry", Prompt: "pretry"}},
+	})
+	if err != nil {
+		t.Fatalf("Dispatch failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bees[0].WorktreePath, "partial.txt"), []byte("partial work"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	failure := kanban.SessionState{Failed: true, FailureReason: "account alice@example.com quota exhausted"}
+	driver.setSessionState(bees[0].ThreadID, failure)
+	mgr.Tick(ctx)
+	driver.setSessionState(bees[0].ThreadID, failure)
+	mgr.Tick(ctx)
+	if len(requests) != 2 {
+		t.Fatalf("expected two session starts, got %d", len(requests))
+	}
+	prompt := requests[1].Prompt
+	for _, secret := range []string{"alice@example.com", "quota exhausted"} {
+		if strings.Contains(prompt, secret) {
+			t.Errorf("retry prompt contains %q: %q", secret, prompt)
+		}
+	}
+	if !strings.Contains(prompt, "was interrupted by an error") {
+		t.Errorf("retry prompt lacks generic error: %q", prompt)
+	}
+}
+
 // TestManager_RetryFailed_NoThirdAttempt：续接与新 bee 各只有一次机会，之后直接失败，不会无限重试。
 func TestManager_RetryFailed_NoThirdAttempt(t *testing.T) {
 	t.Parallel()
