@@ -48,6 +48,7 @@ import {
   type BackgroundTaskCommand
 } from './timeline/BackgroundTasksRow';
 import { PlanDecisionMessage } from './timeline/PlanDecisionMessage';
+import { PlanHandoffCard } from './timeline/PlanHandoffCard';
 import { useRemoteBackgroundTaskApi } from '../context/remoteBackgroundTaskApi';
 import { PlanMarkdown } from './PlanMarkdown';
 import { PlanReaderSheet } from './PlanReaderSheet';
@@ -1172,7 +1173,16 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
             data-expanded-work-record={item.turnID}
             className="relative pt-2 border-t border-[var(--border)] space-y-2.5"
           >
-            {buildToolSegments(item.entries).map((segment) => {
+            {buildToolSegments(item.entries, { hasPlanDecision: item.hasPlanDecision }).map((segment) => {
+              if (segment.planHandoff) {
+                return (
+                  <PlanHandoffCard
+                    key={`segment-${segment.key}`}
+                    plan={segment.planHandoff}
+                    highlight={highlightFor(segment.entries[0]?.id ?? '')}
+                  />
+                );
+              }
               const segmentKey = toolSegmentOpenKey(threadID, segment.key);
               const segmentIsOpen = toolSegmentOpen(segmentOpenState, threadID, segment.key, !autoCollapse);
               // 最新一段就是整条会话的最后一条活动行时算「运行中」，与桌面端 toolGroupLive 同口径

@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n/LanguageProvider';
 import { threadMessages } from '../../i18n/messages/thread';
 import type { TodoItem, TodoSourceMessage, TodoStatus } from '../../utils/todoProgress';
 import { shouldShowTodoProgress, todoProgressText } from '../../utils/todoProgress';
+import { ExclamationTriangleIcon } from '../Icons';
 
 export interface TodoProgressPillProps {
   /** 当前已加载的消息：取最新一条待办消息，口径与桌面端 latestTodoPlan 一致 */
@@ -27,13 +28,25 @@ const CheckIcon: React.FC = () => (
   </svg>
 );
 
-/** 三种状态的图标：已完成打勾、进行中空心中点（运行中呼吸）、待办空心圈。 */
+/** 五种状态的图标：已完成打勾、已跳过灰横杠、失败红警示、进行中空心中点（运行中呼吸）、待办空心圈。 */
 const StatusIcon: React.FC<{ status: TodoStatus; running: boolean }> = ({ status, running }) => {
   if (status === 'completed') {
     return (
       <span className="mt-[2px] grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-primary text-white">
         <CheckIcon />
       </span>
+    );
+  }
+  if (status === 'skipped') {
+    return (
+      <span className="mt-[2px] grid h-3.5 w-3.5 shrink-0 place-items-center">
+        <span className="h-[2px] w-2.5 rounded-full bg-muted opacity-75" />
+      </span>
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <ExclamationTriangleIcon className="mt-[2px] h-3.5 w-3.5 shrink-0 text-[var(--danger-foreground)]" />
     );
   }
   if (status === 'in_progress') {
@@ -53,10 +66,16 @@ const StatusIcon: React.FC<{ status: TodoStatus; running: boolean }> = ({ status
 const TodoRow: React.FC<{ item: TodoItem; index: number; running: boolean }> = ({ item, index, running }) => {
   const t = useMessages(threadMessages);
   const completed = item.status === 'completed';
+  const skipped = item.status === 'skipped';
+  const failed = item.status === 'failed';
   const inProgress = item.status === 'in_progress';
   const statusLabel =
     item.status === 'completed'
       ? t.todoCompleted
+      : item.status === 'skipped'
+      ? t.todoSkipped
+      : item.status === 'failed'
+      ? t.todoFailed
       : item.status === 'in_progress'
       ? t.todoInProgress
       : t.todoPending;
@@ -65,11 +84,17 @@ const TodoRow: React.FC<{ item: TodoItem; index: number; running: boolean }> = (
       data-todo-index={index}
       data-todo-status={item.status}
       className={`flex items-start gap-2 text-caption ${
-        completed ? 'text-muted' : inProgress ? 'font-medium text-foreground' : 'text-foreground'
+        completed || skipped
+          ? 'text-muted'
+          : failed
+          ? 'text-[var(--danger-foreground)]'
+          : inProgress
+          ? 'font-medium text-foreground'
+          : 'text-foreground'
       }`}
     >
       <StatusIcon status={item.status} running={running} />
-      <span className={`min-w-0 break-words ${completed ? 'line-through opacity-75' : ''}`}>{item.text}</span>
+      <span className={`min-w-0 break-words ${completed || skipped ? 'line-through opacity-75' : ''}`}>{item.text}</span>
       <span className="sr-only">{statusLabel}</span>
     </li>
   );

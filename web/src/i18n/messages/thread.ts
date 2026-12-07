@@ -171,6 +171,8 @@ export const threadMessages = defineMessages({
 
     // 待办进度胶囊
     todoCompleted: '已完成',
+    todoSkipped: '已跳过',
+    todoFailed: '失败',
     todoInProgress: '进行中',
     todoPending: '待办',
     todoProgressAria: (done: number, total: number) => `待办进度 ${done}/${total}`,
@@ -539,6 +541,8 @@ export const threadMessages = defineMessages({
 
     // 待办进度胶囊
     todoCompleted: 'Completed',
+    todoSkipped: 'Skipped',
+    todoFailed: 'Failed',
     todoInProgress: 'In progress',
     todoPending: 'Pending',
     todoProgressAria: (done: number, total: number) => `Checklist progress ${done}/${total}`,

@@ -14,6 +14,7 @@ import (
 const (
 	timelineTodoIconBoxWidth float32 = 11
 	timelineTodoDotSize      float32 = 9
+	timelineTodoDashHeight   float32 = 1.5
 )
 
 // toolInputFields 解析工具消息中的完整输入 JSON 为 map[string]any，结果按消息 ID 缓存。
@@ -326,8 +327,8 @@ func parseCommandToolInfoUncached(m Message) CommandToolInfo {
 	return info
 }
 
-// parseTodoItems 解析 TodoWrite / update_plan 这类工具的输入 JSON（含 todos 或 plan 数组，
-// 每项有 content/step 与 status），返回待办项列表；不是待办工具时 ok 为 false。
+// parseTodoItems 解析 TodoWrite / update_plan / update_steps 这类工具的输入 JSON（含 todos、plan 或 steps 数组，
+// 每项有 content/step/title 与 status），返回待办项列表；不是待办工具时 ok 为 false。
 func parseTodoItems(input string) ([]todoItem, bool) {
 	start := strings.IndexByte(input, '{')
 	if start < 0 {
@@ -336,6 +337,7 @@ func parseTodoItems(input string) ([]todoItem, bool) {
 	var payload struct {
 		Todos []map[string]any `json:"todos"`
 		Plan  []map[string]any `json:"plan"`
+		Steps []map[string]any `json:"steps"`
 	}
 	if err := json.NewDecoder(strings.NewReader(input[start:])).Decode(&payload); err != nil {
 		return nil, false
@@ -343,6 +345,9 @@ func parseTodoItems(input string) ([]todoItem, bool) {
 	raw := payload.Todos
 	if len(raw) == 0 {
 		raw = payload.Plan
+	}
+	if len(raw) == 0 {
+		raw = payload.Steps
 	}
 	if len(raw) == 0 {
 		return nil, false
@@ -384,7 +389,7 @@ func mayHaveTodoItems(m Message) bool {
 		return false
 	}
 	switch toolNameKey(toolMessageName(m)) {
-	case "todowrite", "updateplan", "":
+	case "todowrite", "updateplan", "updatesteps", "":
 		return true
 	default:
 		return false
@@ -441,7 +446,7 @@ func firstTodoText(entry map[string]any) string {
 	return ""
 }
 
-// normalizeTodoStatus 把待办状态归一到 pending / in_progress / completed。
+// normalizeTodoStatus 把待办状态归一到 pending / in_progress / completed / skipped / failed。
 func normalizeTodoStatus(status string) string {
 	s := strings.NewReplacer("-", "_", " ", "_").Replace(strings.ToLower(strings.TrimSpace(status)))
 	switch s {
@@ -449,18 +454,27 @@ func normalizeTodoStatus(status string) string {
 		return "completed"
 	case "in_progress", "inprogress", "active", "running", "doing":
 		return "in_progress"
+	case "skipped", "skip":
+		return "skipped"
+	case "failed", "fail", "error":
+		return "failed"
 	default:
 		return "pending"
 	}
 }
 
+// isTodoDoneStatus 判断待办状态是否已完结（已完成或已跳过均计入进度并允许进度条收起）。
+func isTodoDoneStatus(status string) bool {
+	return status == "completed" || status == "skipped"
+}
+
 // todoCardKey 返回待办卡片开合状态在 s.expandedTool 里的键（与工具胶囊共用同一张表）。
 func todoCardKey(msgID string) string { return "todo-" + msgID }
 
-// todoProgress 返回待办清单的完成数与总数。
+// todoProgress 返回待办清单的已完结数与总数。
 func todoProgress(items []todoItem) (done, total int) {
 	for _, it := range items {
-		if it.Status == "completed" {
+		if isTodoDoneStatus(it.Status) {
 			done++
 		}
 	}
@@ -514,12 +528,19 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 			Children(func() {
 				for i, it := range items {
+					textColor := style.Palette.Text
+					switch it.Status {
+					case "skipped":
+						textColor = style.Palette.TextMuted
+					case "failed":
+						textColor = style.Palette.Danger
+					}
 					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
 						Style(style.Gap(Space3), style.Align(style.Start)).
 						Children(func() {
 							renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
 							ui.Text(it.Text).
-								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(style.Palette.Text))
+								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor))
 						})
 				}
 			})
@@ -527,12 +548,20 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 }
 
 // renderTodoStatusIcon 渲染待办项前的状态图标：待处理为空心圆，进行中在运行时为点阵动效、
-// 停止后为强调色实心点，已完成为绿色圆圈对勾。
+// 停止后为强调色实心点，已完成为绿色圆圈对勾，已跳过为灰色横杠，失败为红色警示图标。
 func renderTodoStatusIcon(key, status string, run bool) {
 	switch status {
 	case "completed":
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Icon(IconCircleCheck()).Style(style.Width(timelineTodoIconBoxWidth), style.Height(timelineTodoIconBoxWidth), style.TextColor(style.Palette.Success))
+		})
+	case "skipped":
+		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Box().Key(key+"-dash").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDashHeight), style.Radius(RadiusPill), style.Background(style.Palette.TextMuted))
+		})
+	case "failed":
+		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Icon(IconAlertTriangle()).Style(style.Width(timelineTodoIconBoxWidth), style.Height(timelineTodoIconBoxWidth), style.TextColor(style.Palette.Danger))
 		})
 	case "in_progress":
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {

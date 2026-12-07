@@ -162,6 +162,7 @@ const (
 	timelineItemSwarmDispatch // 派发占位行：派单块正在写、或已写完但子代理还没出现时占位，不可点击
 	timelineItemResolvedPlan
 	timelineItemPendingPlan
+	timelineItemPlanHandoff
 	timelineItemAnsweredQuestion // 已答复提问的历史态卡片：提问卡片消灭后在时间线里留一条问答记录
 	timelineItemRunning
 	timelineItemSessionUsage
@@ -199,6 +200,7 @@ type timelineItem struct {
 	threadID     string // 该行所属会话 ID（会话统计行用它定位数据），其它行可为空
 	turnIndex    int
 	resolvedPlan resolvedPlan
+	planHandoff  string // exit_plan_mode 内部交接的完整 Markdown 正文（只有 timelineItemPlanHandoff 用它）
 	// answeredQuestion 是已答复提问的历史态（只有 timelineItemAnsweredQuestion 用它）。
 	answeredQuestion answeredQuestion
 	// 该项消息的完成时间，由消息 CreatedAt 解析得到，拿不到时为零值。
@@ -403,7 +405,7 @@ type CommandToolInfo struct {
 // todoItem 表示待办清单中的一项。
 type todoItem struct {
 	Text   string // 待办正文
-	Status string // pending / in_progress / completed
+	Status string // pending / in_progress / completed / skipped / failed
 }
 
 // todoTextKeys 是待办项正文的候选字段名；plan 类工具用 step，todos 类用 content。

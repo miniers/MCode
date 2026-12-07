@@ -92,6 +92,7 @@ func liveToolGroupID(messages []Message, running bool) string {
 	if !running || len(messages) == 0 {
 		return ""
 	}
+	planDecisionTurns := planDecisionTurnSet(messages)
 	lastTurn := messages[len(messages)-1].TurnIndex
 	end := len(messages) - 1
 	for end >= 0 && isTodoTimelineMessage(messages[end]) && messages[end].TurnIndex == lastTurn {
@@ -101,11 +102,11 @@ func liveToolGroupID(messages []Message, running bool) string {
 		return ""
 	}
 	last := messages[end]
-	if !isActivityMessage(last) {
+	if !isActivityMessage(last) || isPlanHandoffMessage(last, planDecisionTurns) {
 		return ""
 	}
 	start := end
-	for start > 0 && isActivityMessage(messages[start-1]) && messages[start-1].TurnIndex == last.TurnIndex {
+	for start > 0 && isActivityMessage(messages[start-1]) && !isPlanHandoffMessage(messages[start-1], planDecisionTurns) && messages[start-1].TurnIndex == last.TurnIndex {
 		start--
 	}
 	var firstNonTodo string
@@ -146,6 +147,10 @@ func buildTimelineItemsOpts(messages []Message, exp map[string]bool, liveGroupID
 }
 
 func buildTimelineItemsFiltered(messages []Message, exp map[string]bool, liveGroupID string, groupsOpenByDefault bool) []timelineItem {
+	return buildTimelineItemsFilteredWithDecisions(messages, exp, liveGroupID, groupsOpenByDefault, planDecisionTurnSet(messages))
+}
+
+func buildTimelineItemsFilteredWithDecisions(messages []Message, exp map[string]bool, liveGroupID string, groupsOpenByDefault bool, planDecisionTurns map[int]bool) []timelineItem {
 	var items []timelineItem
 	n := len(messages)
 	for i := 0; i < n; {
@@ -155,10 +160,23 @@ func buildTimelineItemsFiltered(messages []Message, exp map[string]bool, liveGro
 			i++
 			continue
 		}
+		if plan, ok := planHandoffFromMessage(m, planDecisionTurns); ok {
+			items = append(items, timelineItem{
+				kind:        timelineItemPlanHandoff,
+				msg:         m,
+				id:          "plan-handoff-" + m.ID,
+				turnIndex:   m.TurnIndex,
+				planHandoff: plan,
+				finishedAt:  messageFinishedAt(m),
+				msgIndex:    i,
+			})
+			i++
+			continue
+		}
 		if isActivityMessage(m) {
 			start := i
 			turnIndex := m.TurnIndex
-			for i < n && isActivityMessage(messages[i]) && messages[i].TurnIndex == turnIndex {
+			for i < n && isActivityMessage(messages[i]) && messages[i].TurnIndex == turnIndex && !isPlanHandoffMessage(messages[i], planDecisionTurns) {
 				i++
 			}
 			rawRun := messages[start:i]
@@ -434,10 +452,10 @@ func itemLastMsgIndex(item timelineItem) int {
 	return last
 }
 
-// itemIsActivity 判断条目在回合折叠里算不算「工作过程」：思考、工具组、工具节拍或单条工具调用。
+// itemIsActivity 判断条目在回合折叠里算不算「工作过程」：思考、工具组、工具节拍、规划交接或单条工具调用。
 func itemIsActivity(item timelineItem) bool {
 	switch item.kind {
-	case timelineItemToolGroup, timelineItemToolBeat:
+	case timelineItemToolGroup, timelineItemToolBeat, timelineItemPlanHandoff:
 		return true
 	case timelineItemSingle:
 		return isActivityMessage(item.msg)

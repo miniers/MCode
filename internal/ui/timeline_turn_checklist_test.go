@@ -355,3 +355,86 @@ func TestTurnChecklistChip(t *testing.T) {
 		})
 	}
 }
+
+func TestTurnChecklist_UpdateStepsAndFiveStates(t *testing.T) {
+	stepsInput := `{"steps":[{"status":"done","title":"读代码"},{"status":"skipped","title":"跳过清理"},{"status":"failed","title":"跑静态检查"},{"status":"in_progress","title":"修实现"},{"status":"pending","title":"补单测"}]}`
+	stepMsg := Message{
+		ID:         "step1",
+		Role:       "tool",
+		Kind:       "tool",
+		ToolName:   "update_steps",
+		ToolInput:  stepsInput,
+		Text:       "update_steps " + stepsInput,
+		TurnIndex:  1,
+		ToolStatus: "completed",
+	}
+	if !mayHaveTodoItems(stepMsg) {
+		t.Fatal("mayHaveTodoItems 应识别 update_steps")
+	}
+	if !isPlanTodoTool(stepMsg) {
+		t.Fatal("isPlanTodoTool 应识别 update_steps")
+	}
+	items, ok := todoItemsFromMessage(stepMsg)
+	if !ok || len(items) != 5 {
+		t.Fatalf("todoItemsFromMessage 解析 update_steps 失败: ok=%v items=%+v", ok, items)
+	}
+	wantStatuses := []string{"completed", "skipped", "failed", "in_progress", "pending"}
+	for i, want := range wantStatuses {
+		if items[i].Status != want {
+			t.Fatalf("第 %d 项状态 = %q, want %q", i, items[i].Status, want)
+		}
+	}
+	if done, total := todoProgress(items); done != 2 || total != 5 {
+		t.Fatalf("todoProgress = %d/%d, want 2/5 (completed+skipped 计入已完成)", done, total)
+	}
+
+	// current 回退顺序：in_progress -> pending -> failed -> 空。
+	msgs := []Message{{ID: "u1", Role: "user", Text: "开工", TurnIndex: 1}, stepMsg}
+	if view := buildPlanPillView(msgs, true); !view.Visible || view.Done != 2 || view.Total != 5 || view.Current != "修实现" {
+		t.Fatalf("in_progress 存在时 view = %+v", view)
+	}
+	pendingOnly := todoToolMsg("s2", `{"steps":[{"status":"done","title":"一"},{"status":"skipped","title":"二"},{"status":"failed","title":"三"},{"status":"pending","title":"四"}]}`)
+	pendingOnly.ToolName = "update_steps"
+	if view := buildPlanPillView([]Message{{ID: "u1", Role: "user"}, pendingOnly}, true); !view.Visible || view.Done != 2 || view.Current != "四" {
+		t.Fatalf("无 in_progress 时应取首个 pending: %+v", view)
+	}
+	failedOnly := todoToolMsg("s3", `{"steps":[{"status":"done","title":"一"},{"status":"skipped","title":"二"},{"status":"failed","title":"三"}]}`)
+	failedOnly.ToolName = "update_steps"
+	if view := buildPlanPillView([]Message{{ID: "u1", Role: "user"}, failedOnly}, true); !view.Visible || view.Done != 2 || view.Current != "三" {
+		t.Fatalf("仅剩 failed 时应取 failed: %+v", view)
+	}
+
+	// 全部 completed 或 skipped 时应视为已完结（不卡进度条）。
+	allDoneOrSkipped := todoToolMsg("s4", `{"steps":[{"status":"done","title":"一"},{"status":"skipped","title":"二"}]}`)
+	allDoneOrSkipped.ToolName = "update_steps"
+	allDoneMsgs := []Message{{ID: "u1", Role: "user"}, allDoneOrSkipped}
+	if view := buildPlanPillView(allDoneMsgs, true); view.Visible || !view.Complete || view.Done != 2 || view.Total != 2 {
+		t.Fatalf("completed + skipped 全完结时应置 Complete: %+v", view)
+	}
+	if shouldShowPlanPill(allDoneMsgs, true) || shouldShowPlanPill(allDoneMsgs, false) {
+		t.Fatal("completed + skipped 全完结时 shouldShowPlanPill 应返回 false")
+	}
+
+	// UI 渲染验证五态步骤卡片与进度条，并校验响应式干净。
+	setAppReduceMotion(t, true)
+	fake := NewFakeClient()
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "Proj1", Path: "/workspace"}},
+		map[string][]Thread{"p1": {{ID: "t1", ProjectID: "p1", Title: "运行中", Provider: "agy", UpdatedAt: time.Now(), IsRunning: true}}},
+	)
+	fake.messages["t1"] = []Message{
+		{ID: "u1", Role: "user", Text: "按步骤做", TurnIndex: 1, IsFinal: true},
+		stepMsg,
+	}
+	_, view := buildRoot(fake)
+	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: true})
+	waitFor(t, tt, func() bool { return hasText(tt, "2/5") })
+	clickText(t, tt, "展开步骤清单，已完成 2/5 步")
+	tt.Frame()
+	for _, step := range []string{"读代码", "跳过清理", "跑静态检查", "修实现", "补单测"} {
+		if !hasText(tt, step) {
+			t.Fatalf("展开步骤卡片后缺少 %q: %v", step, tt.Texts())
+		}
+	}
+	assertReactiveClean(t, tt, "timeline_rows_todo.go", "composer_plan_pill.go")
+}

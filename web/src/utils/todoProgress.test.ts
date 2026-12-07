@@ -119,3 +119,64 @@ assertEqual(
   '2/2',
   'omits separator when all completed and current is empty'
 );
+
+// 6. 兼容 update_steps（steps + title + done/skipped/failed 五态）
+const updateStepsMsg = (steps: Array<{ title: string; status: string }>): TodoSourceMessage => ({
+  role: 'tool',
+  kind: 'tool',
+  toolInput: JSON.stringify({ steps })
+});
+
+const fiveStateProgress = shouldShowTodoProgress(
+  [
+    { role: 'user', text: 'start' },
+    updateStepsMsg([
+      { title: '第一步', status: 'done' },
+      { title: '第二步', status: 'skipped' },
+      { title: '第三步', status: 'failed' },
+      { title: '第四步', status: 'in_progress' },
+      { title: '第五步', status: 'pending' }
+    ])
+  ],
+  true
+);
+assert(fiveStateProgress !== null, 'update_steps five-state incomplete shows');
+assertEqual(fiveStateProgress?.done, 2, 'done + skipped count towards done');
+assertEqual(fiveStateProgress?.total, 5, 'five-state total count');
+assertEqual(fiveStateProgress?.current, '第四步', 'prefers in_progress for current');
+
+assertEqual(
+  todoProgressOf([
+    { text: '一', status: 'completed' },
+    { text: '二', status: 'skipped' },
+    { text: '三', status: 'failed' },
+    { text: '四', status: 'pending' }
+  ]).current,
+  '四',
+  'falls back from in_progress to pending before failed'
+);
+
+assertEqual(
+  todoProgressOf([
+    { text: '一', status: 'completed' },
+    { text: '二', status: 'skipped' },
+    { text: '三', status: 'failed' }
+  ]).current,
+  '三',
+  'falls back to failed when no in_progress or pending exists'
+);
+
+assertEqual(
+  shouldShowTodoProgress(
+    [
+      { role: 'user', text: 'start' },
+      updateStepsMsg([
+        { title: '一', status: 'done' },
+        { title: '二', status: 'skipped' }
+      ])
+    ],
+    true
+  ),
+  null,
+  'completed + skipped finishes checklist and hides progress pill'
+);

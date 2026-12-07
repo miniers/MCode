@@ -121,6 +121,7 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 	}
 	// 关闭「自动折叠思考内容」时，用户未显式设置过的工具组默认展开。
 	groupsOpen := !isAutoCollapseReasoningEnabled(s)
+	planDecisionTurns := planDecisionTurnSet(messages)
 	newFps := computeMessageFingerprints(messages)
 
 	oldRunningTurn := s.timelineSnapshotRunningTurn
@@ -182,10 +183,30 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 	}
 
 	// 计算安全的独立重建起点：
-	// 活动消息（工具/推理）会与同回合活动消息聚合为组项，
+	// 1. 若变更后缀里新增或改动了 plan_decision，把同回合之前可能已升级的 exit_plan_mode 纳入重建；
+	// 2. 活动消息（工具/推理）会与同回合活动消息聚合为组项，
 	// 只要变更点前一条仍是活动消息，就需持续向前回退到整段活动消息的起始下标，
 	// 否则缓存前缀会把本应同组的推理/工具项拆开。
 	safeMsgStart := diffMsgIdx
+	if diffMsgIdx < len(messages) {
+		var decisionTurns map[int]bool
+		for _, m := range messages[diffMsgIdx:] {
+			if _, ok := parsePlanDecisionMessage(m); ok {
+				if decisionTurns == nil {
+					decisionTurns = make(map[int]bool)
+				}
+				decisionTurns[m.TurnIndex] = true
+			}
+		}
+		if len(decisionTurns) > 0 {
+			for i := 0; i < safeMsgStart; i++ {
+				if decisionTurns[messages[i].TurnIndex] {
+					safeMsgStart = i
+					break
+				}
+			}
+		}
+	}
 	for safeMsgStart > 0 && isActivityMessage(messages[safeMsgStart-1]) {
 		safeMsgStart--
 	}
@@ -242,7 +263,7 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 
 	// 对 safeMsgStart 之后的后缀消息生成新 items
 	suffixMessages := messages[safeMsgStart:]
-	suffixItems := buildTimelineItemsFiltered(suffixMessages, expanded, liveID, groupsOpen)
+	suffixItems := buildTimelineItemsFilteredWithDecisions(suffixMessages, expanded, liveID, groupsOpen, planDecisionTurns)
 	for i := range suffixItems {
 		suffixItems[i].msgIndex += safeMsgStart
 	}

@@ -42,3 +42,62 @@ assertEqual(multi[2].collapsible, true, '第二段仍可折叠');
 const lone = buildToolSegments([tool('c1', '2026-11-06T08:00:01.000Z')]);
 assertEqual(lone.length, 1, '单条工具调用只返回一段');
 assertEqual(lone[0].collapsible, false, '单条工具调用不折叠');
+
+// (d) 裸名 exit_plan_mode 拆出前后活动段生成 planHandoff 段
+const handoff = message('h1', 'tool', '2026-11-06T08:00:03.500Z', {
+  kind: 'tool',
+  toolName: 'exit_plan_mode',
+  toolStatus: 'completed',
+  toolInput: JSON.stringify({ plan: '# 实施计划\n- 第一步' })
+});
+const splitByHandoff = buildToolSegments([
+  tool('c1', '2026-11-06T08:00:01.000Z'),
+  tool('c2', '2026-11-06T08:00:02.000Z'),
+  handoff,
+  tool('c3', '2026-11-06T08:00:04.000Z'),
+  tool('c4', '2026-11-06T08:00:05.000Z')
+]);
+assertEqual(splitByHandoff.length, 3, 'exit_plan_mode 应把前后工具拆成三段');
+assertEqual(splitByHandoff[0].collapsible, true, '前置规划工具组可折叠');
+assertEqual(splitByHandoff[1].collapsible, false, '规划交接段不包裹工具组头');
+assertEqual(splitByHandoff[1].planHandoff, '# 实施计划\n- 第一步', '规划交接段携带 Markdown 正文');
+assertEqual(splitByHandoff[2].collapsible, true, '后续执行工具组可折叠');
+
+// (e) 同回合有 plan_decision 审批卡、非裸名或失败时不拆出规划交接段
+const suppressedByDecision = buildToolSegments(
+  [
+    tool('c1', '2026-11-06T08:00:01.000Z'),
+    handoff,
+    tool('c2', '2026-11-06T08:00:04.000Z')
+  ],
+  { hasPlanDecision: true }
+);
+assertEqual(suppressedByDecision.length, 1, '同回合已有 plan_decision 时保持连续活动段');
+assertEqual(suppressedByDecision[0].planHandoff, undefined, '同回合已有 plan_decision 时不生成 planHandoff');
+
+const mcpHandoff = message('h2', 'tool', '2026-11-06T08:00:03.500Z', {
+  kind: 'tool',
+  toolName: 'mcp_mcode__exit_plan_mode',
+  toolStatus: 'completed',
+  toolInput: JSON.stringify({ plan: '# 外部' })
+});
+const failedHandoff = message('h3', 'tool', '2026-11-06T08:00:03.500Z', {
+  kind: 'tool',
+  toolName: 'exit_plan_mode',
+  toolStatus: 'failed',
+  toolInput: JSON.stringify({ plan: '# 失败' })
+});
+const emptyHandoff = message('h4', 'tool', '2026-11-06T08:00:03.500Z', {
+  kind: 'tool',
+  toolName: 'exit_plan_mode',
+  toolStatus: 'completed',
+  toolInput: JSON.stringify({ plan: '   ' })
+});
+const nonHandoffSegs = buildToolSegments([
+  tool('c1', '2026-11-06T08:00:01.000Z'),
+  mcpHandoff,
+  failedHandoff,
+  emptyHandoff
+]);
+assertEqual(nonHandoffSegs.length, 1, '排除项不打断连续工具组');
+assertEqual(nonHandoffSegs[0].planHandoff, undefined, '排除项不产生 planHandoff');

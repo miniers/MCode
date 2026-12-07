@@ -77,3 +77,109 @@ func resolvedPlanExport(p resolvedPlan) string {
 	}
 	return text
 }
+
+// planDecisionTurnSet 收集已有宿主计划审批卡（plan_decision）的回合号，
+// 避免同回合的 exit_plan_mode 再被升级为内部规划交接卡片。
+func planDecisionTurnSet(messages []Message) map[int]bool {
+	var turns map[int]bool
+	for _, m := range messages {
+		if _, ok := parsePlanDecisionMessage(m); !ok {
+			continue
+		}
+		if turns == nil {
+			turns = make(map[int]bool)
+		}
+		turns[m.TurnIndex] = true
+	}
+	return turns
+}
+
+// parsePlanHandoffText 判断工具消息是否为裸名 exit_plan_mode 且携带非空 plan Markdown 正文。
+func parsePlanHandoffText(m Message) (string, bool) {
+	if m.Role != "tool" || strings.TrimSpace(toolMessageName(m)) != "exit_plan_mode" {
+		return "", false
+	}
+	if isToolFailed(m) || isToolBlockedByHook(m) {
+		return "", false
+	}
+	if plan := decodePlanFieldFromJSON(m.ToolInput); plan != "" {
+		return plan, true
+	}
+	if start := strings.IndexByte(m.Text, '{'); start >= 0 {
+		if plan := decodePlanFieldFromJSON(m.Text[start:]); plan != "" {
+			return plan, true
+		}
+	}
+	return "", false
+}
+
+func decodePlanFieldFromJSON(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	var payload struct {
+		Plan string `json:"plan"`
+	}
+	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&payload); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(payload.Plan)
+}
+
+func planHandoffFromMessage(m Message, planDecisionTurns map[int]bool) (string, bool) {
+	if planDecisionTurns[m.TurnIndex] {
+		return "", false
+	}
+	return parsePlanHandoffText(m)
+}
+
+func isPlanHandoffMessage(m Message, planDecisionTurns map[int]bool) bool {
+	_, ok := planHandoffFromMessage(m, planDecisionTurns)
+	return ok
+}
+
+// planHandoffTitle 从交接计划正文提取单行标题：跳过代码围栏，取第一条非空行，
+// 剥掉一至三级 ATX 标题标记或常见列表/引用前缀并整理空白。
+func planHandoffTitle(plan string) string {
+	var fence byte
+	var fenceLen int
+	for _, raw := range strings.Split(strings.ReplaceAll(plan, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		var isFence bool
+		if fence, fenceLen, isFence = advanceFence(line, fence, fenceLen); isFence {
+			continue
+		}
+		if fence != 0 || line == "" {
+			continue
+		}
+		n := len(line) - len(strings.TrimLeft(line, "#"))
+		if n >= 1 && n <= 3 && n < len(line) && (line[n] == ' ' || line[n] == '\t') {
+			title := strings.TrimSpace(line[n:])
+			end := strings.TrimRight(title, "#")
+			if len(end) < len(title) && (end == "" || strings.HasSuffix(end, " ") || strings.HasSuffix(end, "\t")) {
+				title = strings.TrimSpace(end)
+			}
+			if cleaned := strings.Join(strings.Fields(title), " "); cleaned != "" {
+				return cleaned
+			}
+			continue
+		}
+		for {
+			trimmed := strings.TrimSpace(line)
+			switch {
+			case strings.HasPrefix(trimmed, "- "), strings.HasPrefix(trimmed, "* "), strings.HasPrefix(trimmed, "> "):
+				line = trimmed[2:]
+				continue
+			}
+			line = trimmed
+			break
+		}
+		if line == "-" || line == "*" || line == ">" {
+			continue
+		}
+		if cleaned := strings.Join(strings.Fields(line), " "); cleaned != "" {
+			return cleaned
+		}
+	}
+	return ""
+}

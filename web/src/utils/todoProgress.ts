@@ -1,8 +1,8 @@
-// 待办清单的解析与进度统计：口径对齐桌面端 internal/ui/timeline_rows.go:3371 parseTodoItems
-// —— 待办来自 TodoWrite / update_plan 这类工具消息的输入 JSON（含 todos 或 plan 数组，每项有 content/step 与 status）。
+// 待办清单的解析与进度统计：口径对齐桌面端 internal/ui/timeline_rows_todo.go parseTodoItems
+// —— 待办来自 TodoWrite / update_plan / update_steps 这类工具消息的输入 JSON（含 todos / plan / steps 数组，每项有 content/step/title 与 status）。
 // 解析只在这里做一份，回合头清单与输入框上方的进度胶囊共用。
 
-export type TodoStatus = 'pending' | 'in_progress' | 'completed';
+export type TodoStatus = 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed';
 
 export interface TodoItem {
   text: string;
@@ -33,7 +33,7 @@ const TODO_TEXT_KEYS = ['content', 'step', 'text', 'task', 'title'] as const;
 export function looksLikeTodoInput(raw: string | undefined | null): boolean {
   if (!raw) return false;
   if (!raw.includes('"status"')) return false;
-  return raw.includes('"todos"') || raw.includes('"plan"');
+  return raw.includes('"todos"') || raw.includes('"plan"') || raw.includes('"steps"');
 }
 
 function normalizeTodoStatus(status: unknown): TodoStatus {
@@ -43,7 +43,14 @@ function normalizeTodoStatus(status: unknown): TodoStatus {
   if (key === 'in_progress' || key === 'inprogress' || key === 'active' || key === 'running' || key === 'doing') {
     return 'in_progress';
   }
+  if (key === 'skipped' || key === 'skip') return 'skipped';
+  if (key === 'failed' || key === 'fail' || key === 'error') return 'failed';
   return 'pending';
+}
+
+/** 是否已完结（已完成或已跳过均计入进度并允许进度条收起）。 */
+export function isTodoDoneStatus(status: TodoStatus): boolean {
+  return status === 'completed' || status === 'skipped';
 }
 
 function firstTodoText(entry: Record<string, unknown>): string {
@@ -56,7 +63,7 @@ function firstTodoText(entry: Record<string, unknown>): string {
 
 /**
  * 从一段文本里解析待办清单：取第一个 `{` 起的 JSON（与桌面端用 json.Decoder 读子串一致），
- * 先看 todos 数组，再看 plan 数组；不是待办工具时返回 null。
+ * 按 todos → plan → steps 顺序取第一个非空数组；不是待办工具时返回 null。
  */
 export function parseTodoItems(raw: string | undefined | null): TodoItem[] | null {
   if (!raw) return null;
@@ -77,11 +84,13 @@ export function parseTodoItems(raw: string | undefined | null): TodoItem[] | nul
     }
   }
   if (!payload || typeof payload !== 'object') return null;
-  const record = payload as { todos?: unknown; plan?: unknown };
+  const record = payload as { todos?: unknown; plan?: unknown; steps?: unknown };
   const list = Array.isArray(record.todos) && record.todos.length > 0
     ? record.todos
-    : Array.isArray(record.plan)
+    : Array.isArray(record.plan) && record.plan.length > 0
     ? record.plan
+    : Array.isArray(record.steps) && record.steps.length > 0
+    ? record.steps
     : null;
   if (!list) return null;
 
@@ -110,22 +119,25 @@ export function todoItemsFromMessage(message: TodoSourceMessage | null | undefin
   return parseTodoItems(message.text ?? '');
 }
 
-/** 统计完成数与总数。 */
+/** 统计已完结数（含已跳过）与总数。 */
 export function todoProgressOf(items: readonly TodoItem[]): TodoProgress {
   let done = 0;
   for (const item of items) {
-    if (item.status === 'completed') done += 1;
+    if (isTodoDoneStatus(item.status)) done += 1;
   }
   return { items: [...items], done, total: items.length, current: todoCurrentText(items) };
 }
 
-/** 进行中那一项的正文；没有进行中项时取第一项未完成的；全部完成时为空。 */
+/** 进行中那一项的正文；没有进行中项时按 pending → failed 回退；全部完结时为空。 */
 export function todoCurrentText(items: readonly TodoItem[]): string {
   for (const item of items) {
     if (item.status === 'in_progress') return item.text;
   }
   for (const item of items) {
-    if (item.status !== 'completed') return item.text;
+    if (item.status === 'pending') return item.text;
+  }
+  for (const item of items) {
+    if (item.status === 'failed') return item.text;
   }
   return '';
 }

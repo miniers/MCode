@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RemoteProvider } from '../../context/RemoteContext';
 import { TimelineEntry } from '../ThreadTimeline';
+import { TodoProgressPill } from '../thread/TodoProgressPill';
 import { turnChecklist, type ThreadMessage } from './projection';
 import { TurnChecklistCard, TurnChecklistTrigger } from './TurnChecklist';
 
@@ -212,3 +213,38 @@ const noChecklistHtml = renderWorkEntry('completed', [
   msg('bash-only', 'tool', t1, { kind: 'tool', toolName: 'Bash', toolInput: '{"command":"ls"}' })
 ]);
 assert(!noChecklistHtml.includes('data-turn-checklist-trigger'), 'workRecord without checklist keeps original header');
+
+// 6. update_steps 与 skipped/failed 五态在 TurnChecklistCard 和 TodoProgressPill 的渲染
+const updateStepsEntry = msg('steps-entry', 'tool', t1, {
+  kind: 'tool',
+  toolName: 'update_steps',
+  toolInput: JSON.stringify({
+    steps: [
+      { title: '读取代码', status: 'done' },
+      { title: '跳过步骤', status: 'skipped' },
+      { title: '失败检查', status: 'failed' },
+      { title: '进行中项', status: 'in_progress' },
+      { title: '待做项', status: 'pending' }
+    ]
+  })
+});
+const fiveStateChecklist = turnChecklist([updateStepsEntry]);
+if (!fiveStateChecklist) throw new Error('expected checklist for update_steps');
+assertEqual(fiveStateChecklist.done, 2, 'completed + skipped count as done in checklist');
+assertEqual(fiveStateChecklist.total, 5, 'five-state checklist total');
+
+const fiveStateCardHtml = renderToStaticMarkup(
+  React.createElement(TurnChecklistCard, { checklist: fiveStateChecklist, open: true, running: true })
+);
+assert(fiveStateCardHtml.includes('data-checklist-status="skipped"'), 'renders skipped row');
+assert(fiveStateCardHtml.includes('data-checklist-status="failed"'), 'renders failed row');
+assert(fiveStateCardHtml.includes('text-[var(--danger-foreground)]'), 'failed row uses danger color');
+assert(fiveStateCardHtml.includes('line-through'), 'skipped row uses line-through');
+
+const pillHtml = renderToStaticMarkup(
+  React.createElement(TodoProgressPill, {
+    messages: [msg('u1', 'user', t0, { kind: 'user', text: 'start' }), updateStepsEntry],
+    isRunning: true
+  })
+);
+assert(pillHtml.includes('2/5 · 进行中项'), 'pill shows done/total and current in_progress step');

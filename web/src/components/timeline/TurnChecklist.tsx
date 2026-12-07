@@ -2,7 +2,7 @@ import React from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { timelineMessages } from '../../i18n/messages/timeline';
 import type { TodoStatus } from '../../utils/todoProgress';
-import { CheckCircleIcon, ChevronRightIcon, CircleIcon } from '../Icons';
+import { CheckCircleIcon, ChevronRightIcon, CircleIcon, ExclamationTriangleIcon } from '../Icons';
 import type { TurnChecklistData } from './projection';
 import { RunningGlyph } from './RunningGlyph';
 
@@ -110,6 +110,19 @@ const ChecklistStepIcon: React.FC<{ status: TodoStatus; running: boolean }> = ({
       <CheckCircleIcon className="h-[var(--mc-icon-sm)] w-[var(--mc-icon-sm)] text-[var(--mc-success)]" />
     );
   }
+  if (status === 'skipped') {
+    return (
+      <span
+        className="block rounded-full bg-[var(--mc-text-tertiary)]"
+        style={{ width: 'var(--mc-space-2)', height: '1.5px' }}
+      />
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <ExclamationTriangleIcon className="h-[var(--mc-icon-sm)] w-[var(--mc-icon-sm)] text-[var(--danger-foreground)]" />
+    );
+  }
   if (status === 'in_progress') {
     if (running) {
       return <RunningGlyph size={12} label={t.inProgress} />;
@@ -170,6 +183,10 @@ export const TurnChecklistCard: React.FC<TurnChecklistCardProps> = ({
                 className={`min-w-0 break-words ${
                   item.status === 'completed'
                     ? 'text-[var(--mc-text-secondary)]'
+                    : item.status === 'skipped'
+                    ? 'text-[var(--mc-text-secondary)] line-through opacity-80'
+                    : item.status === 'failed'
+                    ? 'text-[var(--danger-foreground)]'
                     : 'text-[var(--mc-text-primary)]'
                 }`}
               >

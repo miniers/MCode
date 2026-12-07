@@ -1,5 +1,6 @@
 import { msg } from '../../i18n';
 import { timelineMessages } from '../../i18n/messages/timeline';
+import { extractPlanHandoff } from './planHandoff';
 import type { ThreadMessage } from './projection';
 
 /**
@@ -22,6 +23,8 @@ export interface ToolSegment {
   entries: ThreadMessage[];
   /** 是否渲染成可折叠的组头：不足两条或没有工具调用的活动段逐条单独显示 */
   collapsible: boolean;
+  /** 内部规划交接卡片的完整 Markdown 正文（出现时单独拆段展示） */
+  planHandoff?: string;
 }
 
 /** 是否是思考行（与桌面端 isReasoningMessage 口径一致）。 */
@@ -63,14 +66,25 @@ export function groupSegments(run: ThreadMessage[]): GroupSegment[] {
 /**
  * 把回合内的工作条目切成段（对齐桌面端 buildTimelineItemsOpts 的活动组合并规则）：
  * 连续的活动行合成一段，至少两条且含工具调用时才成组（渲染可折叠组头）；
- * 不足两条或全是思考行、以及夹在中间的系统提示条目都逐条单独展示。
+ * 不足两条或全是思考行、内部规划交接卡片以及夹在中间的系统提示条目都逐条单独展示。
  * 若整批条目只切出一段，则这一段不折叠：此时段组头与回合组头说的是同一件事，重复且要多点一次。
  */
-export function buildToolSegments(entries: ThreadMessage[]): ToolSegment[] {
+export function buildToolSegments(
+  entries: ThreadMessage[],
+  options?: { hasPlanDecision?: boolean }
+): ToolSegment[] {
+  const handoffOf = (entry: ThreadMessage): string | null =>
+    options?.hasPlanDecision ? null : extractPlanHandoff(entry);
   const segments: ToolSegment[] = [];
   let index = 0;
   while (index < entries.length) {
     const entry = entries[index];
+    const handoff = handoffOf(entry);
+    if (handoff) {
+      segments.push({ key: entry.id, entries: [entry], collapsible: false, planHandoff: handoff });
+      index += 1;
+      continue;
+    }
     if (!isActivityEntry(entry)) {
       segments.push({ key: entry.id, entries: [entry], collapsible: false });
       index += 1;
@@ -78,7 +92,7 @@ export function buildToolSegments(entries: ThreadMessage[]): ToolSegment[] {
     }
     const start = index;
     let hasTool = false;
-    while (index < entries.length && isActivityEntry(entries[index])) {
+    while (index < entries.length && isActivityEntry(entries[index]) && !handoffOf(entries[index])) {
       if (isToolCallEntry(entries[index])) hasTool = true;
       index += 1;
     }

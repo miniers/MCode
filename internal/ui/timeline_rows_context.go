@@ -315,6 +315,8 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 				renderSwarmDispatchPlaceholder(item.id, dispatchView)
 			case timelineItemPendingPlan:
 				renderTimelinePlanCard(s, item.resolvedPlan, true)
+			case timelineItemPlanHandoff:
+				renderPlanHandoffCard(s, item.msg, item.planHandoff)
 			case timelineItemResolvedPlan:
 				renderResolvedPlanCard(s, item.resolvedPlan)
 			case timelineItemAnsweredQuestion:
@@ -680,6 +682,150 @@ func renderSessionUsageRow(s *chatState, threadID, key string) {
 // renderResolvedPlanCard 默认只显示一行，整行点击展开计划。
 func renderResolvedPlanCard(s *chatState, plan resolvedPlan) {
 	renderTimelinePlanCard(s, plan, false)
+}
+
+func planHandoffCardKey(msgID string) string { return "plan-handoff-" + msgID }
+
+func (s *chatState) planHandoffExpanded(msgID string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	open := s.expandedTool[planHandoffCardKey(msgID)]
+	s.mu.Unlock()
+	return open
+}
+
+func (s *chatState) togglePlanHandoffCard(msgID string) {
+	if s == nil {
+		return
+	}
+	key := planHandoffCardKey(msgID)
+	s.mu.Lock()
+	if s.expandedTool == nil {
+		s.expandedTool = make(map[string]bool)
+	}
+	s.expandedTool[key] = !s.expandedTool[key]
+	s.expandedRev++
+	s.mu.Unlock()
+	s.holdChatPlace()
+	s.publishTimeline()
+	s.invalidate()
+}
+
+// renderPlanHandoffCard 渲染内部规划交接阶段卡：默认折叠一行（图标 +「规划交接」+ 计划标题 + 复制按钮），
+// 点击整行展开完整 Markdown 计划正文。
+func renderPlanHandoffCard(s *chatState, m Message, plan string) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
+	key := planHandoffCardKey(m.ID)
+	openFn := func() bool {
+		if s != nil {
+			_ = s.timelineExpandedRevSignal().Get()
+		}
+		return s.planHandoffExpanded(m.ID)
+	}
+	title := planHandoffTitle(plan)
+	labelFn := func() string {
+		action := locale.T("tlExpand")
+		if openFn() {
+			action = locale.T("tlCollapse")
+		}
+		if title != "" {
+			return locale.T("tlPlanHandoffTitleA11y", "title", title, "action", action)
+		}
+		return locale.T("tlPlanHandoffA11y", "action", action)
+	}
+	chevronAnim := motionAnimateTo(func() float32 {
+		if openFn() {
+			return 90
+		}
+		return 0
+	}, motionFast, motionEaseStandard)
+
+	ui.Column().Key(key).
+		Style(
+			style.Width(style.Fill),
+			style.MaxWidth(timelineContentMaxWidth(s)),
+			style.Radius(RadiusLG),
+			style.Background(style.Palette.Surface),
+			style.BorderWidth(Hairline),
+			style.BorderColor(style.Palette.Border),
+			style.Padding(Space2, Space3),
+			style.Gap(Space2),
+		).
+		Children(func() {
+			ui.Row().Key(key+"-header-row").
+				Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
+				Children(func() {
+					header := ui.Row().Key(key+"-header").
+						Group().
+						Role(ui.RoleButton).
+						Focusable().
+						Label(labelFn).
+						Style(
+							style.Grow(1),
+							style.MinWidth(0),
+							style.Gap(Space2),
+							style.Align(style.Center),
+							style.Padding(Space1, Space2),
+							style.Radius(RadiusSM),
+							style.Cursor(style.CursorPointer),
+							style.Hover(style.Background(style.Palette.SurfaceHover)),
+						).
+						OnClick(func() {
+							s.togglePlanHandoffCard(m.ID)
+						})
+					if title != "" {
+						header.Tooltip(title)
+					}
+					focusRing(header)
+					header.Children(func() {
+						ui.Icon(IconChevronRight()).Style(
+							style.Width(IconSM),
+							style.Height(IconSM),
+							style.TextColor(style.Palette.TextMuted),
+							style.NoShrink(true),
+							style.Rotate(func() float32 { return float32(chevronAnim.Get()) }),
+						)
+						if isToolRunning(m) {
+							renderRunningGlyph(key+"-run", timelineTodoDotSize, ThemeAccent())
+						} else {
+							ui.Icon(IconClipboardList()).Style(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.TextColor(style.Palette.Accent),
+								style.NoShrink(true),
+							)
+						}
+						ui.Text(locale.T("tlPlanHandoff")).
+							Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+						if title != "" {
+							ui.Text(title).
+								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						}
+					})
+					renderPlanCopyButton(key+"-copy", plan)
+				})
+			motionUnfoldBody(key+"-body-unfold", openFn, func() {
+				body := ui.Column().Key(key+"-body").
+					Style(
+						style.Width(style.Fill),
+						style.Gap(Space2),
+						style.Padding(Space2, 0, Space1, 0),
+						style.BorderWidth(Hairline, 0, 0, 0),
+						style.BorderColor(style.Palette.Border),
+					).
+					Selectable()
+				body = body.ContextMenu(messageContextMenuWithSelection(s, Message{Role: "assistant", Text: plan}, func() []ui.SelectedText {
+					return body.SelectedTexts()
+				}))
+				body.Children(func() {
+					renderPlanMarkdown(s, key+"-markdown", plan, 0)
+				})
+			})
+		})
 }
 
 func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {

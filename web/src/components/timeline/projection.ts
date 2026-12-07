@@ -66,6 +66,7 @@ export interface WorkRecordItem {
   turnStatus?: TurnStatus;
   turnStartedAt?: string;
   turnCompletedAt?: string;
+  hasPlanDecision?: boolean;
   entries: ThreadMessage[];
 }
 
@@ -732,7 +733,13 @@ export function buildTimelineItems(
   >();
 
   const turnTimes = new Map<string, { start?: string; end?: string }>();
+  const planDecisionTurnIDs = new Set<string>();
+  const planDecisionTurnIndexes = new Set<number>();
   for (const message of messages) {
+    if ((message.kind as string) === 'plan_decision') {
+      if (message.turnID) planDecisionTurnIDs.add(message.turnID);
+      else planDecisionTurnIndexes.add(message.turnIndex);
+    }
     if (!message.turnID) continue;
     const times = turnTimes.get(message.turnID) ?? {};
     const start = Date.parse(message.turnStartedAt ?? '');
@@ -795,6 +802,9 @@ export function buildTimelineItems(
             turnStatus,
             turnStartedAt: turnTimes.get(message.turnID)?.start,
             turnCompletedAt: turnTimes.get(message.turnID)?.end,
+            hasPlanDecision:
+              planDecisionTurnIDs.has(message.turnID) ||
+              planDecisionTurnIndexes.has(message.turnIndex),
             entries
           });
         }

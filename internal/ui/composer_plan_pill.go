@@ -227,28 +227,21 @@ func latestTodoPlanWithStarts(msgs []Message) (items []todoItem, latestIdx int, 
 	return tasks, taskIdx, starts, taskIdx
 }
 
-// todoPlanProgress 统计待办清单的已完成数与总项数。
+// todoPlanProgress 统计待办清单的已完结数与总项数（含已跳过项）。
 func todoPlanProgress(items []todoItem) (done, total int) {
 	for _, it := range items {
-		if it.Status == "completed" {
+		if isTodoDoneStatus(it.Status) {
 			done++
 		}
 	}
 	return done, len(items)
 }
 
-// todoPlanCurrentText 返回当前进行中那一项的正文；没有进行中项时取第一项未完成的，
-// 全部完成时返回空文本。
+// todoPlanCurrentText 返回当前进行中那一项的正文；没有进行中项时按 pending -> failed 回退，
+// 全部完结时返回空文本。
 func todoPlanCurrentText(items []todoItem) string {
-	for _, it := range items {
-		if it.Status == "in_progress" {
-			return it.Text
-		}
-	}
-	for _, it := range items {
-		if it.Status != "completed" {
-			return it.Text
-		}
+	if idx := planCurrentIndex(items); idx >= 0 {
+		return items[idx].Text
 	}
 	return ""
 }
@@ -331,7 +324,7 @@ func overlayMergedBees(view planPillView, bees []SwarmBee) planPillView {
 	var items []todoItem
 	changed := false
 	for i, item := range view.Items {
-		if item.Status == "completed" {
+		if isTodoDoneStatus(item.Status) {
 			continue
 		}
 		if _, ok := mergedTasks[strings.TrimSpace(item.Text)]; !ok {
@@ -368,7 +361,7 @@ func isPlanTodoTool(m Message) bool {
 		return true
 	}
 	switch toolNameKey(toolMessageName(m)) {
-	case "todowrite", "updateplan", "taskcreate", "taskupdate":
+	case "todowrite", "updateplan", "updatesteps", "taskcreate", "taskupdate":
 		return true
 	}
 	return false
@@ -487,7 +480,7 @@ func (v *composerViewState) resetPlanBar() {
 	}
 }
 
-// planCurrentIndex 返回当前项下标：进行中的那一项，没有时取第一项未完成的，全部完成时返回 -1。
+// planCurrentIndex 返回当前项下标：依次取首个 in_progress、首个 pending、首个 failed；全部完结时返回 -1。
 func planCurrentIndex(items []todoItem) int {
 	for i, it := range items {
 		if it.Status == "in_progress" {
@@ -495,7 +488,12 @@ func planCurrentIndex(items []todoItem) int {
 		}
 	}
 	for i, it := range items {
-		if it.Status != "completed" {
+		if it.Status == "pending" {
+			return i
+		}
+	}
+	for i, it := range items {
+		if it.Status == "failed" {
 			return i
 		}
 	}
@@ -883,8 +881,10 @@ func renderPlanBarRow(s *chatState, rowStore *ui.Store[planBarRowItem]) {
 							style.LineHeight(1.4),
 							style.TextColor(func() style.Color {
 								switch status.Get() {
-								case "completed":
+								case "completed", "skipped":
 									return ThemeTertiaryText()
+								case "failed":
+									return ThemeDanger()
 								case "in_progress":
 									return ThemePrimaryText()
 								default:
