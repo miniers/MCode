@@ -143,6 +143,7 @@ type surface struct {
 	// the pass of the run loop that drew it (caPass); resized tells that
 	// the view changed size or scale since.
 	linkRunning bool
+	lastTick    time.Time
 	due         bool
 	// deferred tells that the content left the last paced frame to draw
 	// later (FrameNow): the link keeps running meanwhile. soon tells that
@@ -454,6 +455,10 @@ func (s *surface) RequestFrame() {
 	// a view that asks for one in each would keep the backend's queue from
 	// ever emptying, and the main thread in it.
 	if s.link != 0 && sendBool(s.w.win, "isVisible") {
+		// shortcut: mcode 本地补丁，link 停止 tick 但 linkRunning 仍为 true 时，due 永远没人消费；上游修复丢帧后删除
+		if s.linkRunning && time.Since(s.lastTick) > 4*s.refresh() {
+			s.linkRunning = false
+		}
 		switch {
 		case s.linkRunning:
 			s.due = true
@@ -471,6 +476,7 @@ func (s *surface) RequestFrame() {
 			// than pausing after each, which costs a call to the window
 			// server.
 			s.due, s.linkRunning = true, true
+			s.lastTick = time.Now()
 			send(s.link, "setPaused:", 0)
 		}
 		return
@@ -1375,6 +1381,9 @@ func registerSurfaceClass() {
 		}),
 		method("mygoTick:", func(self id, _ objc.SEL, link id) {
 			s := b().surfaceOf(self)
+			if s != nil {
+				s.lastTick = time.Now()
+			}
 			if s == nil || !s.due && !s.deferred {
 				// No frame was asked for since the last refresh, nor
 				// does the content wait to draw the last one.

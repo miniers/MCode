@@ -512,6 +512,7 @@ type engine struct {
 	accessKey                           accessKey
 	accessDerivedTold, accessDerivedNew []bool
 	asked                               bool
+	askedAt                             time.Time
 	// inner is innerText's memory.
 	inner innerTexts
 	// held says that a frame left work for the next while nothing of
@@ -794,14 +795,27 @@ func (e *engine) mount(view func()) {
 	})
 }
 
+// shortcut: mcode 本地补丁，surface 丢一次帧请求会让 asked 永久卡住，超时后重发；上游修复丢帧后删除
+const wakeRetryAfter = 500 * time.Millisecond
+
 // wake asks for a frame. During one, it only notes it: the frame asks
 // for the next as it ends if something is left to do (needsFrame), and
 // not for what it did itself.
 func (e *engine) wake() {
-	if e.asked || e.closed || e.closing || e.host == nil {
+	if e.closed || e.closing || e.host == nil {
 		return
 	}
-	e.asked = true
+	if e.asked {
+		if !e.inFrame {
+			now := e.clock()
+			if now.Sub(e.askedAt) > wakeRetryAfter {
+				e.askedAt = now
+				e.host.requestFrame()
+			}
+		}
+		return
+	}
+	e.asked, e.askedAt = true, e.clock()
 	if e.inFrame {
 		return
 	}
