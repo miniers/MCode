@@ -217,11 +217,29 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	var capsuleBees []SwarmBee
 	if item.kind == timelineItemSwarmCapsules {
 		if s != nil {
-			_ = swarmStateSignal(s).Get()
+			sig := swarmStateSignal(s)
+			span := item.capsuleSpan
+			capsuleMemo := ui.NewMemo(func() string {
+				_ = sig.Get()
+				leadID, bees := swarmTimelineCapsuleData(s, span)
+				bees = swarmCapsuleHideReported(s, bees)
+				var b strings.Builder
+				b.WriteString(leadID)
+				for _, h := range bees {
+					b.WriteByte('\x00')
+					b.WriteString(swarmCapsuleKey(leadID, h, h.Index))
+				}
+				return b.String()
+			})
+			_ = capsuleMemo.Get()
 		}
-		capsuleLeadID, capsuleBees = swarmTimelineCapsuleData(s, item.capsuleSpan)
-		// 汇报已经出现在时间线里的子代理不再显示胶囊：普通会话里汇报行本身已有同名胶囊。
-		capsuleBees = swarmCapsuleHideReported(s, capsuleBees)
+		capsuleRes := ui.Untrack(func() swarmCapsuleRowData {
+			leadID, bees := swarmTimelineCapsuleData(s, item.capsuleSpan)
+			// 汇报已经出现在时间线里的子代理不再显示胶囊：普通会话里汇报行本身已有同名胶囊。
+			bees = swarmCapsuleHideReported(s, bees)
+			return swarmCapsuleRowData{leadID: leadID, bees: bees}
+		})
+		capsuleLeadID, capsuleBees = capsuleRes.leadID, capsuleRes.bees
 		if len(capsuleBees) == 0 {
 			return ui.Element{}
 		}

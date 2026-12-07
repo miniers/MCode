@@ -567,6 +567,21 @@ func renderSwarmTimelineCapsules(s *chatState, rowID, leadID string, bees []Swar
 	})
 }
 
+// swarmCapsuleAppearanceKey 记录决定胶囊按钮外观的字段，用于隔绝 Activity、ToolCalls、Tokens 变化。
+type swarmCapsuleAppearanceKey struct {
+	name         string
+	title        string
+	beeStatus    string
+	reportStatus string
+	tier         string
+	readOnly     bool
+	startedZero  bool
+	startedNano  int64
+	finishedNil  bool
+	finishedZero bool
+	finishedNano int64
+}
+
 // renderSwarmCapsule 渲染单枚子线程胶囊及其汇报浮窗：外观与已完成的汇报胶囊完全一致，
 // 只有状态点颜色、主文案与浮窗正文不同。
 func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
@@ -582,76 +597,132 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		swarmCapsuleOpen[key] = on
 		swarmFloatMu.Unlock()
 	})
-	// 档位展示名留空时不显示徽章；档位 ID 为空则不会有徽章。
-	tierName := ""
-	if h.Tier != "" {
-		tierName = swarmTierName(s, h.Tier)
-	}
-	beeStatus := MapSwarmBeeStatus(h)
-	var elapsed string
-	var elapsedFunc func() string
-	if !h.StartedAt.IsZero() && (h.FinishedAt == nil || h.FinishedAt.IsZero()) && c != nil {
-		tick := timelineSecond(c)
-		elapsedFunc = func() string {
-			return swarmCapsuleElapsedAt(h, tick.Get())
+
+	threadID := strings.TrimSpace(h.ThreadID)
+	latestBee := func() SwarmBee {
+		if s == nil {
+			return h
 		}
-	} else {
-		elapsed = swarmCapsuleElapsed(h)
+		_ = swarmStateSignal(s).Get()
+		if threadID == "" {
+			return h
+		}
+		view := swarmStateViewFor(s)
+		if view == nil {
+			return h
+		}
+		for _, cur := range view.active {
+			if strings.TrimSpace(cur.ThreadID) == threadID {
+				return cur
+			}
+		}
+		return h
 	}
-	renderSwarmCapsuleButton(key, swarmCapsuleView{
-		Label:        locale.T("swmCapsuleLabel", "name", swarmCapsuleName(h), "status", swarmStatusLabel(beeStatus)),
-		Name:         swarmCapsuleName(h),
-		Text:         swarmCapsuleTitle(h),
-		StatusColor:  swarmStatusColor(beeStatus),
-		Tint:         swarmCapsuleTint(swarmReportStatusText(h.Status)),
-		TierName:     tierName,
-		TierColor:    swarmTierColor(h.Tier),
-		TierReadOnly: h.ReadOnly,
-		Elapsed:      elapsed,
-		ElapsedFunc:  elapsedFunc,
-	}, openSig, nil, func() {
-		bodyKey := "swarm-capsule-popover-body-" + key
-		renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {
-			renderSwarmCapsuleHeader(s, h, key)
-			ui.Column().Key(bodyKey+"-content").
-				Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space5, Space5), style.Gap(Space3)).
-				Children(func() {
-					renderSwarmReportTaskQuote("swarm-capsule-task-"+key, h.Task)
-					report := swarmCapsuleReport(h)
-					if report == "" {
-						ui.Text(locale.T("swmNoReport")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							}))
-					} else {
-						ui.Column().Key("swarm-capsule-report-"+key).
-							Style(style.Width(style.Fill), style.Gap(Space2)).
-							Children(func() {
-								// 汇报正文按 Markdown 渲染（粗体、列表、表格、行内代码都还原）：
-								// 静态整段呈现，字号与原来的正文一致，Markdown 视图自带选区复制。
-								renderSwarmReportSplitMarkdown("capsule|"+key, report, func(text string) {
-									markdown.View(text, swarmReportMarkdownOptions(s, TypeFootnote))
-								})
-							})
-					}
-					if strings.TrimSpace(h.MergeError) != "" {
-						ui.Text(locale.T("swmMergeErrorLine", "err", h.MergeError)).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
-							}))
-					}
+
+	appearanceKey := ui.NewMemo(func() swarmCapsuleAppearanceKey {
+		cur := latestBee()
+		var startedNano int64
+		if !cur.StartedAt.IsZero() {
+			startedNano = cur.StartedAt.UnixNano()
+		}
+		finishedNil := cur.FinishedAt == nil
+		finishedZero := finishedNil || cur.FinishedAt.IsZero()
+		var finishedNano int64
+		if !finishedZero {
+			finishedNano = cur.FinishedAt.UnixNano()
+		}
+		return swarmCapsuleAppearanceKey{
+			name:         swarmCapsuleName(cur),
+			title:        swarmCapsuleTitle(cur),
+			beeStatus:    MapSwarmBeeStatus(cur),
+			reportStatus: swarmReportStatusText(cur.Status),
+			tier:         cur.Tier,
+			readOnly:     cur.ReadOnly,
+			startedZero:  cur.StartedAt.IsZero(),
+			startedNano:  startedNano,
+			finishedNil:  finishedNil,
+			finishedZero: finishedZero,
+			finishedNano: finishedNano,
+		}
+	})
+
+	ui.DynamicOn(appearanceKey.Get, func(_ swarmCapsuleAppearanceKey) {
+		cur := ui.Untrack(latestBee)
+		// 档位展示名留空时不显示徽章；档位 ID 为空则不会有徽章。
+		tierName := ""
+		if cur.Tier != "" {
+			tierName = swarmTierName(s, cur.Tier)
+		}
+		beeStatus := MapSwarmBeeStatus(cur)
+		var elapsed string
+		var elapsedFunc func() string
+		if !cur.StartedAt.IsZero() && (cur.FinishedAt == nil || cur.FinishedAt.IsZero()) && c != nil {
+			tick := timelineSecond(c)
+			elapsedFunc = func() string {
+				return swarmCapsuleElapsedAt(cur, tick.Get())
+			}
+		} else {
+			elapsed = swarmCapsuleElapsed(cur)
+		}
+		renderSwarmCapsuleButton(key, swarmCapsuleView{
+			Label:        locale.T("swmCapsuleLabel", "name", swarmCapsuleName(cur), "status", swarmStatusLabel(beeStatus)),
+			Name:         swarmCapsuleName(cur),
+			Text:         swarmCapsuleTitle(cur),
+			StatusColor:  swarmStatusColor(beeStatus),
+			Tint:         swarmCapsuleTint(swarmReportStatusText(cur.Status)),
+			TierName:     tierName,
+			TierColor:    swarmTierColor(cur.Tier),
+			TierReadOnly: cur.ReadOnly,
+			Elapsed:      elapsed,
+			ElapsedFunc:  elapsedFunc,
+		}, openSig, nil, func() {
+			bodyKey := "swarm-capsule-popover-body-" + key
+			renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {
+				ui.Dynamic(func() {
+					bodyBee := latestBee()
+					renderSwarmCapsuleHeader(s, bodyBee, key)
+					ui.Column().Key(bodyKey+"-content").
+						Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space5, Space5), style.Gap(Space3)).
+						Children(func() {
+							renderSwarmReportTaskQuote("swarm-capsule-task-"+key, bodyBee.Task)
+							report := swarmCapsuleReport(bodyBee)
+							if report == "" {
+								ui.Text(locale.T("swmNoReport")).
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+									}))
+							} else {
+								ui.Column().Key("swarm-capsule-report-"+key).
+									Style(style.Width(style.Fill), style.Gap(Space2)).
+									Children(func() {
+										// 汇报正文按 Markdown 渲染（粗体、列表、表格、行内代码都还原）：
+										// 静态整段呈现，字号与原来的正文一致，Markdown 视图自带选区复制。
+										renderSwarmReportSplitMarkdown("capsule|"+key, report, func(text string) {
+											markdown.View(text, swarmReportMarkdownOptions(s, TypeFootnote))
+										})
+									})
+							}
+							if strings.TrimSpace(bodyBee.MergeError) != "" {
+								ui.Text(locale.T("swmMergeErrorLine", "err", bodyBee.MergeError)).
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
+									}))
+							}
+						})
 				})
-		}, func() {
-			renderSwarmCapsuleActions(s, leadID, h, key, func() {
-				openSig.Set(false)
-				swarmFloatMu.Lock()
-				swarmCapsuleOpen[key] = false
-				swarmFloatMu.Unlock()
-				closeAppFlyoutPopover(c, "swarm-capsule-popover-"+key)
-				if s != nil {
-					invalidateSwarmState(s)
-				}
-			}, false, discardOpen)
+			}, func() {
+				actionBee := ui.Untrack(latestBee)
+				renderSwarmCapsuleActions(s, leadID, actionBee, key, func() {
+					openSig.Set(false)
+					swarmFloatMu.Lock()
+					swarmCapsuleOpen[key] = false
+					swarmFloatMu.Unlock()
+					closeAppFlyoutPopover(c, "swarm-capsule-popover-"+key)
+					if s != nil {
+						invalidateSwarmState(s)
+					}
+				}, false, discardOpen)
+			})
 		})
 	})
 	renderSwarmCapsuleDiscardConfirm(s, key, discardOpen)

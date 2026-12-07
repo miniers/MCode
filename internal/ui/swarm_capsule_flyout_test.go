@@ -265,3 +265,206 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 		assertLayout(t, tt)
 	})
 }
+
+func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
+	t.Run("胶囊按钮与浮窗在轮询更新时保留原生浮窗并刷新正文", func(t *testing.T) {
+		entry, capture := setupPopoverFlyoutTest(t)
+		const leadID = "poll-flyout-lead"
+		const beeID = "poll-flyout-bee"
+		key := leadID + "|" + beeID
+		t.Cleanup(func() {
+			swarmFloatMu.Lock()
+			delete(swarmCapsuleOpen, key)
+			swarmFloatMu.Unlock()
+		})
+
+		started := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+		initialBee := SwarmBee{
+			ThreadID:  beeID,
+			Name:      "Aspen",
+			Task:      "排查胶囊闪烁",
+			Status:    "running",
+			Activity:  "初始活动：正在读取代码",
+			ToolCalls: 2,
+			Tokens:    120,
+			StartedAt: started,
+		}
+		s := newChatState(NewFakeClient())
+		t.Cleanup(s.close)
+		s.selectedThreadID = leadID
+		hp := getSwarmPanelState(s)
+		swarmPanelMu.Lock()
+		hp.loadedFor = leadID
+		hp.setStateLocked(SwarmState{
+			Available:    true,
+			Enabled:      true,
+			LeadThreadID: leadID,
+			Bees:         []SwarmBee{initialBee},
+		})
+		swarmPanelMu.Unlock()
+
+		host := ui.NewTesterWith(func() {
+			entry.ctx = ui.Current()
+			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{initialBee})
+		}, 800, 600, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+		if err := host.Click("子线程 Aspen 运行中"); err != nil {
+			t.Fatal(err)
+		}
+		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
+			t.Fatalf("初始打开胶囊浮窗计数异常: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
+		}
+
+		appFlyoutPopoverMu.Lock()
+		popEntry := appFlyoutPopovers[appFlyoutPopoverKey{host: entry.ctx, key: "swarm-capsule-popover-" + key}]
+		var initialWin any
+		if popEntry != nil {
+			initialWin = popEntry.window
+		}
+		appFlyoutPopoverMu.Unlock()
+		if initialWin == nil {
+			t.Fatal("原生浮窗窗口未创建")
+		}
+
+		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 600, ui.TesterOptions{
+			Now:         started,
+			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+		})
+		menu.Frame()
+		if !hasText(menu, "初始活动：正在读取代码") {
+			t.Fatalf("浮窗初始活动缺失: %v", menu.Texts())
+		}
+
+		const nextActivity = "新活动：正在修改胶囊渲染"
+		swarmPanelMu.Lock()
+		nextState := hp.state
+		nextState.Bees = append([]SwarmBee(nil), nextState.Bees...)
+		nextState.Bees[0].Activity = nextActivity
+		nextState.Bees[0].ToolCalls = 7
+		nextState.Bees[0].Tokens = 480
+		hp.setStateLocked(nextState)
+		swarmPanelMu.Unlock()
+
+		invalidateSwarmState(s)
+		menu.Frame()
+		host.Frame()
+		menu.Frame()
+
+		appFlyoutPopoverMu.Lock()
+		afterEntry := appFlyoutPopovers[appFlyoutPopoverKey{host: entry.ctx, key: "swarm-capsule-popover-" + key}]
+		var afterWin any
+		if afterEntry != nil {
+			afterWin = afterEntry.window
+		}
+		appFlyoutPopoverMu.Unlock()
+
+		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 || afterEntry != popEntry || afterWin != initialWin {
+			t.Fatalf("轮询只改 Activity/ToolCalls 时不应关闭或重建原生浮窗: options=%d destroyed=%d sameEntry=%v sameWin=%v",
+				len(capture.options), len(capture.destroyedWindows), afterEntry == popEntry, afterWin == initialWin)
+		}
+		if !hasText(menu, nextActivity) {
+			t.Fatalf("浮窗正文未刷新为新活动 %q: %v", nextActivity, menu.Texts())
+		}
+		if !hasText(menu, "7 次工具调用") {
+			t.Fatalf("浮窗顶栏未刷新为新工具调用次数: %v", menu.Texts())
+		}
+
+		assertReactiveClean(t, host, "swarm_timeline_capsule.go")
+		assertReactiveClean(t, menu, "swarm_timeline_capsule.go")
+	})
+
+	t.Run("时间线行渲染路径只改Activity不重挂载胶囊按钮", func(t *testing.T) {
+		entry, capture := setupPopoverFlyoutTest(t)
+		const leadID = "poll-timeline-lead"
+		const beeID = "poll-timeline-bee"
+		key := leadID + "|" + beeID
+		t.Cleanup(func() {
+			swarmFloatMu.Lock()
+			delete(swarmCapsuleOpen, key)
+			swarmFloatMu.Unlock()
+		})
+
+		started := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+		initialBee := SwarmBee{
+			ThreadID:  beeID,
+			Name:      "Birch",
+			Task:      "验证时间线胶囊行稳定性",
+			Status:    "running",
+			Activity:  "初始时间线活动",
+			ToolCalls: 1,
+			StartedAt: started,
+		}
+		s := newChatState(NewFakeClient())
+		t.Cleanup(s.close)
+		s.selectedThreadID = leadID
+		hp := getSwarmPanelState(s)
+		swarmPanelMu.Lock()
+		hp.loadedFor = leadID
+		hp.setStateLocked(SwarmState{
+			Available:    true,
+			Enabled:      true,
+			LeadThreadID: leadID,
+			Bees:         []SwarmBee{initialBee},
+		})
+		swarmPanelMu.Unlock()
+
+		var capsuleRowBuilds int
+		prevHook := timelineRowRenderHook
+		timelineRowRenderHook = func(item timelineItem) {
+			if item.kind == timelineItemSwarmCapsules {
+				capsuleRowBuilds++
+			}
+		}
+		t.Cleanup(func() { timelineRowRenderHook = prevHook })
+
+		rowSig := ui.NewSignalFunc(timelineRowData{
+			item: swarmCapsuleRow(swarmCapsuleRowID, -1, swarmCapsuleTurnSpan{Latest: true}),
+		}, timelineRowDataEqual)
+		host := ui.NewTesterWith(func() {
+			entry.ctx = ui.Current()
+			mountTimelineRow(s, rowSig)
+		}, 800, 600, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+		host.Frame()
+		if capsuleRowBuilds != 1 {
+			t.Fatalf("初始胶囊行构建次数 = %d, want 1", capsuleRowBuilds)
+		}
+		if err := host.Click("子线程 Birch 运行中"); err != nil {
+			t.Fatal(err)
+		}
+		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
+			t.Fatalf("初始打开胶囊浮窗计数异常: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
+		}
+
+		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 600, ui.TesterOptions{
+			Now:         started,
+			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+		})
+		menu.Frame()
+
+		const updatedActivity = "更新后时间线活动"
+		swarmPanelMu.Lock()
+		nextState := hp.state
+		nextState.Bees = append([]SwarmBee(nil), nextState.Bees...)
+		nextState.Bees[0].Activity = updatedActivity
+		nextState.Bees[0].ToolCalls = 4
+		hp.setStateLocked(nextState)
+		swarmPanelMu.Unlock()
+
+		invalidateSwarmState(s)
+		menu.Frame()
+		host.Frame()
+		menu.Frame()
+
+		if capsuleRowBuilds != 1 {
+			t.Fatalf("只改 Activity 时时间线胶囊行不应重建: builds=%d, want 1", capsuleRowBuilds)
+		}
+		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
+			t.Fatalf("只改 Activity 时原生浮窗不应关闭或重建: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
+		}
+		if !hasText(menu, updatedActivity) {
+			t.Fatalf("时间线路径下浮窗正文未显示新活动 %q: %v", updatedActivity, menu.Texts())
+		}
+
+		assertReactiveClean(t, host, "swarm_timeline_capsule.go", "timeline_rows_context.go")
+		assertReactiveClean(t, menu, "swarm_timeline_capsule.go")
+	})
+}
