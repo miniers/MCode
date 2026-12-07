@@ -284,6 +284,130 @@ func popoverTestView(t *testing.T, host *ui.Context, key string) func() {
 	return entry.render
 }
 
+func TestAppFlyoutPopoverSurvivesRemount(t *testing.T) {
+	settings, capture := setupPopoverFlyoutTest(t)
+	const key = "remount-popover"
+	open := ui.NewSignal(true)
+	width := ui.NewSignal(100)
+	dismissed := 0
+	var anchor ui.Element
+	host := ui.NewTester(func() {
+		settings.ctx = ui.Current()
+		ui.Dynamic(func() {
+			w := width.Get()
+			anchor = ui.ButtonBase().Style(style.Width(float32(w)), style.Height(30))
+			appFlyoutPopover(key, anchor, open, func() { dismissed = w }, appFlyoutProps{Width: 120}, func() {
+				ui.Text(fmt.Sprintf("内容 %d", w))
+			})
+		})
+	}, 400, 300)
+	host.Frame()
+	k := appFlyoutPopoverKey{settings.ctx, key}
+	appFlyoutPopoverMu.Lock()
+	before := appFlyoutPopovers[k]
+	appFlyoutPopoverMu.Unlock()
+	if before == nil || before.window == nil || len(capture.options) != 1 {
+		t.Fatal("首次挂载未创建原生浮窗")
+	}
+	window := before.window
+	menu := ui.NewTester(popoverTestView(t, settings.ctx, key), 120, 200)
+	if !hasText(menu, "内容 100") {
+		t.Fatal("浮窗未渲染首次挂载的内容")
+	}
+
+	// Dynamic 先挂载新组件，再卸载旧组件。
+	width.Set(140)
+	host.Frame()
+	menu.Frame()
+	appFlyoutPopoverMu.Lock()
+	after := appFlyoutPopovers[k]
+	appFlyoutPopoverMu.Unlock()
+	if after != before || after.window != window || len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
+		t.Fatal("同 key 重建后应保留原条目和窗口")
+	}
+	if !hasText(menu, "内容 140") || hasText(menu, "内容 100") {
+		t.Fatal("现有浮窗未更新为新挂载的内容")
+	}
+	wantAnchor, _ := flyoutAnchor(anchor.Bounds(), settings.ctx.Zoom())
+	if n := len(capture.anchors); n == 0 || capture.anchors[n-1] != wantAnchor || wantAnchor == capture.options[0].Anchor {
+		t.Fatalf("重建后锚点更新记录: %v，预期最后一个锚点: %+v", capture.anchors, wantAnchor)
+	}
+
+	capture.closed[0]()
+	host.Frame()
+	if open.Peek() || dismissed != 140 {
+		t.Fatal("原生窗口关闭时未通知新挂载的组件")
+	}
+	assertReactiveClean(t, host, "flyout.go", "flyout_test.go")
+	assertReactiveClean(t, menu, "flyout.go", "flyout_test.go")
+}
+
+func TestAppFlyoutPopoverCleanupClosesOwn(t *testing.T) {
+	settings, capture := setupPopoverFlyoutTest(t)
+	const key = "cleanup-own-popover"
+	show, open := ui.NewSignal(true), ui.NewSignal(true)
+	host := ui.NewTester(func() {
+		settings.ctx = ui.Current()
+		ui.Show(show, func() {
+			anchor := ui.ButtonBase().Style(style.Width(100), style.Height(30))
+			appFlyoutPopover(key, anchor, open, nil, appFlyoutProps{Width: 120}, func() {})
+		})
+	}, 400, 300)
+	host.Frame()
+	k := appFlyoutPopoverKey{settings.ctx, key}
+	appFlyoutPopoverMu.Lock()
+	entry := appFlyoutPopovers[k]
+	appFlyoutPopoverMu.Unlock()
+	if entry == nil || entry.window == nil || len(capture.options) != 1 {
+		t.Fatal("首次挂载未创建原生浮窗")
+	}
+	window := entry.window
+
+	show.Set(false)
+	host.Frame()
+	appFlyoutPopoverMu.Lock()
+	_, exists := appFlyoutPopovers[k]
+	appFlyoutPopoverMu.Unlock()
+	if exists || len(capture.destroyedWindows) != 1 || capture.destroyedWindows[0] != window {
+		t.Fatal("卸载后应删除条目并销毁所属窗口一次")
+	}
+	assertReactiveClean(t, host, "flyout.go", "flyout_test.go")
+}
+
+func TestAppFlyoutPopoverIgnoresStaleWatch(t *testing.T) {
+	settings, capture := setupPopoverFlyoutTest(t)
+	const key = "stale-watch-popover"
+	oldOpen, newOpen := ui.NewSignal(true), ui.NewSignal(false)
+	host := ui.NewTester(func() {
+		settings.ctx = ui.Current()
+		oldAnchor := ui.ButtonBase().Style(style.Width(100), style.Height(30))
+		appFlyoutPopover(key, oldAnchor, oldOpen, nil, appFlyoutProps{Width: 120}, func() {})
+		newAnchor := ui.ButtonBase().Style(style.Width(100), style.Height(30))
+		appFlyoutPopover(key, newAnchor, newOpen, nil, appFlyoutProps{Width: 120}, func() {})
+	}, 400, 300)
+	host.Frame()
+	if len(capture.options) != 1 {
+		t.Fatal("首次挂载未创建原生浮窗")
+	}
+
+	newOpen.Set(true)
+	host.Frame()
+	oldOpen.Set(false)
+	host.Frame()
+	appFlyoutPopoverMu.Lock()
+	entry := appFlyoutPopovers[appFlyoutPopoverKey{settings.ctx, key}]
+	appFlyoutPopoverMu.Unlock()
+	if entry == nil || entry.window == nil || len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
+		t.Fatal("旧挂载的关闭信号影响了新挂载的浮窗")
+	}
+	newOpen.Set(false)
+	host.Frame()
+	if len(capture.destroyedWindows) != 1 {
+		t.Fatal("当前挂载的关闭信号未销毁窗口")
+	}
+	assertReactiveClean(t, host, "flyout.go", "flyout_test.go")
+}
+
 func TestFlyoutComposerKeysAreIndependent(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	mainKey := composerKeyPrefix(&chatState{}, "lead") + "model-popover"

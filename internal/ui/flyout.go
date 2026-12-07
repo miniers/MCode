@@ -227,6 +227,8 @@ type appFlyoutPopoverKey struct {
 
 type appFlyoutPopoverEntry struct {
 	appFlyout
+	owner     *byte // 区分同一 key 的新旧挂载，非零大小保证指针不同。
+	viewOwner *ui.Signal[*byte]
 	parent    *mygo.Window
 	open      *ui.Signal[bool]
 	onDismiss func()
@@ -268,20 +270,26 @@ func disposeFlyoutChildrenLocked(parent *mygo.Window) []func() {
 }
 
 func closeAppFlyoutPopover(host *ui.Context, key string) {
+	closeAppFlyoutPopoverOwned(host, key, nil)
+}
+
+func closeAppFlyoutPopoverOwned(host *ui.Context, key string, owner *byte) {
 	k := appFlyoutPopoverKey{host: host, key: key}
 	appFlyoutPopoverMu.Lock()
 	entry := appFlyoutPopovers[k]
+	if entry == nil || (owner != nil && entry.owner != owner) {
+		appFlyoutPopoverMu.Unlock()
+		return
+	}
 	var actions []func()
 	var parent *mygo.Window
-	if entry != nil {
-		if entry.window != nil {
-			parent = entry.parent
-			actions = append(actions, disposeFlyoutChildrenLocked(entry.window)...)
-		}
-		delete(appFlyoutPopovers, k)
-		if dispose := entry.destroyLocked(); dispose != nil {
-			actions = append(actions, dispose)
-		}
+	if entry.window != nil {
+		parent = entry.parent
+		actions = append(actions, disposeFlyoutChildrenLocked(entry.window)...)
+	}
+	delete(appFlyoutPopovers, k)
+	if dispose := entry.destroyLocked(); dispose != nil {
+		actions = append(actions, dispose)
 	}
 	parentIsFlyout := false
 	for _, e := range appFlyoutPopovers {
@@ -310,6 +318,7 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 		return
 	}
 	k := appFlyoutPopoverKey{host: c, key: key}
+	owner := new(byte)
 	syncAnchor := func() {
 		r, valid := flyoutAnchor(anchor.Bounds(), c.Zoom())
 		if !valid {
@@ -317,22 +326,22 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 		}
 		appFlyoutPopoverMu.Lock()
 		entry := appFlyoutPopovers[k]
-		if entry == nil || entry.closedWindow != nil {
+		if entry == nil || entry.owner != owner || entry.closedWindow != nil {
 			appFlyoutPopoverMu.Unlock()
 			return
 		}
 		action := entry.updateLocked(&appFlyoutPopoverMu, r, func() {
-			createAppFlyoutWindow(c, parent, k, entry, r, open, onDismiss)
+			createAppFlyoutWindow(c, parent, k, entry, r)
 		})
 		appFlyoutPopoverMu.Unlock()
 		if action != nil {
 			action()
 		}
 	}
-	ui.OnCleanup(func() { closeAppFlyoutPopover(c, key) })
+	ui.OnCleanup(func() { closeAppFlyoutPopoverOwned(c, key, owner) })
 	ui.Watch(open.Get, func(on, _ bool) {
 		if !on {
-			closeAppFlyoutPopover(c, key)
+			closeAppFlyoutPopoverOwned(c, key, owner)
 			return
 		}
 		type siblingDismiss struct {
@@ -360,12 +369,15 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 		}
 		entry := appFlyoutPopovers[k]
 		if entry == nil {
-			entry = &appFlyoutPopoverEntry{parent: parent}
+			entry = &appFlyoutPopoverEntry{parent: parent, viewOwner: ui.NewSignal(owner)}
 			appFlyoutPopovers[k] = entry
 		}
+		entry.owner = owner
 		entry.open, entry.onDismiss = open, onDismiss
 		entry.view, entry.props = fn, props
 		appFlyoutPopoverMu.Unlock()
+		// 原生窗口只挂载一次，重建宿主时由此更新浮窗内容。
+		entry.viewOwner.Set(owner)
 		for _, action := range siblingActions {
 			action()
 		}
@@ -388,7 +400,7 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 }
 
 // createAppFlyoutWindow 在 updateLocked 要求创建时建浮窗，并接好浮窗内容与关闭回调；在主线程执行。
-func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPopoverKey, entry *appFlyoutPopoverEntry, r mygo.Rectangle, open *ui.Signal[bool], onDismiss func()) {
+func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPopoverKey, entry *appFlyoutPopoverEntry, r mygo.Rectangle) {
 	key := k.key
 	appFlyoutPopoverMu.Lock()
 	p := entry.props
@@ -413,7 +425,7 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 		fc := ui.Current()
 		appFlyoutPopoverMu.Lock()
 		active := appFlyoutPopovers[k] == entry
-		view, p := entry.view, entry.props
+		p := entry.props
 		if active {
 			entry.host = fc
 		}
@@ -430,7 +442,14 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 			}
 			appFlyoutPopoverMu.Unlock()
 		})
-		renderAppFlyoutWithScroll(key+"-root", key+"-scroll", float32(p.Width), p.Background, p.BackgroundFn, p.RiseY, p.DisableScroll, view)
+		renderAppFlyoutWithScroll(key+"-root", key+"-scroll", float32(p.Width), p.Background, p.BackgroundFn, p.RiseY, p.DisableScroll, func() {
+			ui.DynamicOn(entry.viewOwner.Get, func(_ *byte) {
+				appFlyoutPopoverMu.Lock()
+				view := entry.view
+				appFlyoutPopoverMu.Unlock()
+				view()
+			})
+		})
 	}
 	appFlyoutPopoverMu.Lock()
 	entry.render = render
@@ -453,11 +472,12 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 			// 浮窗是被用户关掉的：回到主线程写回 open=false 并通知调用方。
 			host.Post(func() {
 				appFlyoutPopoverMu.Lock()
-				current := appFlyoutPopovers[k] == entry
-				appFlyoutPopoverMu.Unlock()
-				if !current {
+				if appFlyoutPopovers[k] != entry {
+					appFlyoutPopoverMu.Unlock()
 					return
 				}
+				open, onDismiss := entry.open, entry.onDismiss
+				appFlyoutPopoverMu.Unlock()
 				open.Set(false)
 				if onDismiss != nil {
 					onDismiss()
