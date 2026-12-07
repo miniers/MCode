@@ -1730,7 +1730,6 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 
 		mdPanel.Children(func() {
 			if !snap.mdRawMode {
-				ensureChatMarkdown(s)
 				ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-scroll-%d", snap.index)).
 					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline())).
 					TrackScroll(ensureScrollState(&st.bodyScroll)).
@@ -1739,8 +1738,11 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 							ui.Text(locale.T("cmpAttachNoMarkdown")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							return
 						}
-						markdown.View(item.Text, &s.mdStaticOpts).
-							Key(fmt.Sprintf("attach-preview-md-view-%d-%d", snap.switchGen, snap.index))
+						themedMarkdownBlock(func() {
+							ensureChatMarkdown(s)
+							markdown.View(item.Text, &s.mdStaticOpts).
+								Key(fmt.Sprintf("attach-preview-md-view-%d-%d", snap.switchGen, snap.index))
+						})
 					})
 				return
 			}

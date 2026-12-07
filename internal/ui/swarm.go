@@ -4390,7 +4390,10 @@ func renderSwarmReportEntryCardWithClose(s *chatState, hp *swarmPanelState, msgI
 						Children(func() {
 							renderSwarmReportSplitMarkdown(cardKey, summary, func(text string) {
 								if s != nil {
-									markdown.View(text, &s.mdStaticOpts)
+									themedMarkdownBlock(func() {
+										ensureChatMarkdown(s)
+										markdown.View(text, &s.mdStaticOpts)
+									})
 								} else {
 									ui.Text(text).
 										Selectable().

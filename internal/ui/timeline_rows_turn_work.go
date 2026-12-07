@@ -629,7 +629,9 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 					if isLive {
 						renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
 					} else {
-						markdown.View(m.Text, toolBeatMarkdownOptions(s))
+						themedMarkdownBlock(func() {
+							markdown.View(m.Text, toolBeatMarkdownOptions(s))
+						})
 					}
 				})
 				return
@@ -641,7 +643,9 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 				renderToolBeatReasoningToggle(s, m, false)
 			}, func() {
 				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
-					markdown.View(m.Text, toolBeatMarkdownOptions(s))
+					themedMarkdownBlock(func() {
+						markdown.View(m.Text, toolBeatMarkdownOptions(s))
+					})
 				})
 				renderToolBeatReasoningToggle(s, m, true)
 			})

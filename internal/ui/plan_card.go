@@ -87,11 +87,17 @@ func renderPlanMarkdown(s *chatState, key, plan string, maxHeight float32) {
 	summary, details := splitPlanDetails(plan)
 	renderBody := func() {
 		if details == "" {
-			markdown.View(plan, &s.mdStaticOpts).Key(key + "-md")
+			themedMarkdownBlock(func() {
+				ensureChatMarkdown(s)
+				markdown.View(plan, &s.mdStaticOpts).Key(key + "-md")
+			})
 			return
 		}
 		if summary != "" {
-			markdown.View(summary, &s.mdStaticOpts).Key(key + "-md")
+			themedMarkdownBlock(func() {
+				ensureChatMarkdown(s)
+				markdown.View(summary, &s.mdStaticOpts).Key(key + "-md")
+			})
 		}
 		s.mu.Lock()
 		open := s.planDetailsOpen[key]
@@ -104,7 +110,10 @@ func renderPlanMarkdown(s *chatState, key, plan string, maxHeight float32) {
 			s.planDetailsOpen[key] = next
 			s.mu.Unlock()
 		}, func() {
-			markdown.View(details, &s.mdStaticOpts).Key(key + "-details-md")
+			themedMarkdownBlock(func() {
+				ensureChatMarkdown(s)
+				markdown.View(details, &s.mdStaticOpts).Key(key + "-details-md")
+			})
 		})
 	}
 	if maxHeight <= 0 {

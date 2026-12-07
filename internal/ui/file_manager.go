@@ -1502,9 +1502,11 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 			} else if filepath.IsAbs(tab.path) {
 				baseDir = filepath.Dir(tab.path)
 			}
-			markdown.View(tab.content, markdownDocOptions(s, fileManagerPreviewFontSize(s)+1, baseDir)).
-				Key(keyPrefix + "file-manager-md-view").
-				Style(style.Width(style.Fill))
+			themedMarkdownBlock(func() {
+				markdown.View(tab.content, markdownDocOptions(s, fileManagerPreviewFontSize(s)+1, baseDir)).
+					Key(keyPrefix + "file-manager-md-view").
+					Style(style.Width(style.Fill))
+			})
 		} else {
 			inspectorFollowCodePreview(s, tab, keyPrefix)
 		}

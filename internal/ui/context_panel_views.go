@@ -781,16 +781,20 @@ func renderContextDocView(s *chatState) {
 							}
 						})
 					} else {
-						mdOpts, scrollState := contextPreviewMarkdownOpts(s, curFilePath, snap)
+						_, scrollState := contextPreviewMarkdownOpts(s, curFilePath, snap)
 						scroll := ui.ScrollView().Key("context-preview-scroll").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill))
 						if scrollState != nil {
 							scroll = scroll.TrackScroll(scrollState)
 						}
 						scroll.Children(func() {
-							mdView := markdown.View(draftMemo.Get, mdOpts)
-							mdView.Key("context-markdown-" + doc.File)
+							var mdView *markdown.ViewElement
+							themedMarkdownBlock(func() {
+								curOpts, _ := contextPreviewMarkdownOpts(s, curFilePath, snap)
+								mdView = markdown.View(draftMemo.Get, curOpts)
+								mdView.Key("context-markdown-" + doc.File)
+							})
 							ui.Watch(jumpSeqMemo.Get, func(seq, _ uint64) {
-								if seq == 0 {
+								if seq == 0 || mdView == nil {
 									return
 								}
 								cur := snapshotContextPanel(s)

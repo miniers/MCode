@@ -1302,7 +1302,10 @@ func renderMemoryWorkingTab(s *chatState, readSnap func() memoryPanelSnapshot) {
 				}).Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center))
 			default:
 				ui.ScrollView().Key("memory-working-scroll").Style(style.Grow(1), style.Width(style.Fill), style.Padding(memoryModalPadding)).Children(func() {
-					markdown.View(func() string { return readSnap().wmText }, &s.mdStaticOpts).Key("memory-working-markdown")
+					themedMarkdownBlock(func() {
+						ensureChatMarkdown(s)
+						markdown.View(func() string { return readSnap().wmText }, &s.mdStaticOpts).Key("memory-working-markdown")
+					})
 				})
 			}
 		})

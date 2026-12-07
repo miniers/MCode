@@ -761,9 +761,15 @@ func renderMentionBlocks(s *chatState, msgID string, blocks []mentionBlock, trac
 	for blockIdx, block := range blocks {
 		blockKey := fmt.Sprintf("mention-block-%s-%d", msgID, blockIdx)
 		if mentionBlockUsesMarkdown(block) {
-			md := markdown.View(block.text, &s.mdStaticOpts)
-			md.Key(blockKey)
-			if !observeMarkdownReveal(s, msgID, trackReveal, md) {
+			blockText := block.text
+			blockRevealed := true
+			themedMarkdownBlock(func() {
+				ensureChatMarkdown(s)
+				md := markdown.View(blockText, &s.mdStaticOpts)
+				md.Key(blockKey)
+				blockRevealed = observeMarkdownReveal(s, msgID, trackReveal, md)
+			})
+			if !blockRevealed {
 				revealed = false
 			}
 			continue
@@ -966,25 +972,34 @@ func watchStreamRevealSource(s *chatState, m Message, src *streamRowSource) {
 // takeStreamReveal 会推进基线，每帧每条消息只调用一次。
 func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
 	src := lookupStreamRowSource(s, m.ID)
-	var md *markdown.ViewElement
-	if s.takeStreamReveal(m) {
-		if src != nil {
-			md = markdown.Stream(src.text, src.done, o)
+	revealed := false
+	firstMount := true
+	themedMarkdownBlock(func() {
+		ensureChatMarkdown(s)
+		var md *markdown.ViewElement
+		if firstMount && s.takeStreamReveal(m) {
+			if src != nil {
+				md = markdown.Stream(src.text, src.done, o)
+			} else {
+				md = markdown.Stream(m.Text, m.IsFinal, o)
+			}
 		} else {
-			md = markdown.Stream(m.Text, m.IsFinal, o)
+			if src != nil {
+				md = markdown.View(src.text, o)
+			} else {
+				md = markdown.View(m.Text, o)
+			}
 		}
-	} else {
-		if src != nil {
-			md = markdown.View(src.text, o)
-		} else {
-			md = markdown.View(m.Text, o)
+		if src != nil && !src.done.Peek() {
+			watchStreamRevealSource(s, m, src)
 		}
-	}
-	if src != nil && !src.done.Peek() {
-		watchStreamRevealSource(s, m, src)
-	}
+		if firstMount {
+			revealed = md.Revealed().Peek()
+			firstMount = false
+		}
+	})
 	// 仅返回构建当下是否已揭示的快照，调用方不据此订阅后续变化。
-	return md.Revealed().Peek()
+	return revealed
 }
 
 // renderAssistantMarkdownDefault 执行原本的 Markdown 渲染，分三种情况：
@@ -999,44 +1014,53 @@ func renderAssistantMarkdownDefault(s *chatState, m Message, isStreamingNow bool
 	key := "msg-body-" + m.ID
 	trackReveal := isStreamingNow || (lastLiveID != "" && m.ID == lastLiveID)
 	src := lookupStreamRowSource(s, m.ID)
-	if isStreamingNow {
-		var md *markdown.ViewElement
-		// takeStreamReveal 会推进基线，每帧只调用一次。
-		if s.takeStreamReveal(m) {
-			if src != nil {
-				md = markdown.Stream(func() string {
-					return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
-				}, src.done, &s.mdOpts)
+	revealed := false
+	firstMount := true
+	themedMarkdownBlock(func() {
+		ensureChatMarkdown(s)
+		if isStreamingNow {
+			var md *markdown.ViewElement
+			// takeStreamReveal 会推进基线，首次挂载时调用一次，切主题重建不再重播打字机。
+			if firstMount && s.takeStreamReveal(m) {
+				if src != nil {
+					md = markdown.Stream(func() string {
+						return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
+					}, src.done, &s.mdOpts)
+				} else {
+					md = markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
+				}
 			} else {
-				md = markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
+				if src != nil {
+					md = markdown.View(func() string {
+						return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
+					}, &s.mdStaticOpts)
+				} else {
+					md = markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
+				}
 			}
-		} else {
-			if src != nil {
-				md = markdown.View(func() string {
-					return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
-				}, &s.mdStaticOpts)
-			} else {
-				md = markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
+			if src != nil && !src.done.Peek() {
+				watchStreamRevealSource(s, m, src)
 			}
+			md.Key(key)
+			revealed = observeMarkdownReveal(s, m.ID, trackReveal, md)
+			firstMount = false
+			return
 		}
-		if src != nil && !src.done.Peek() {
-			watchStreamRevealSource(s, m, src)
+		opts := &s.mdStaticOpts
+		if lastLiveID != "" && m.ID == lastLiveID {
+			opts = &s.mdOpts
+		}
+		var md *markdown.ViewElement
+		if src != nil && !m.IsFinal {
+			md = markdown.View(func() string {
+				return findHighlightSource(s, m.ID, linkifyMessageText(s, src.text.Get()))
+			}, opts)
+		} else {
+			md = markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), opts)
 		}
 		md.Key(key)
-		return observeMarkdownReveal(s, m.ID, trackReveal, md)
-	}
-	opts := &s.mdStaticOpts
-	if lastLiveID != "" && m.ID == lastLiveID {
-		opts = &s.mdOpts
-	}
-	var md *markdown.ViewElement
-	if src != nil && !m.IsFinal {
-		md = markdown.View(func() string {
-			return findHighlightSource(s, m.ID, linkifyMessageText(s, src.text.Get()))
-		}, opts)
-	} else {
-		md = markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), opts)
-	}
-	md.Key(key)
-	return observeMarkdownReveal(s, m.ID, trackReveal, md)
+		revealed = observeMarkdownReveal(s, m.ID, trackReveal, md)
+		firstMount = false
+	})
+	return revealed
 }

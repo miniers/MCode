@@ -124,6 +124,7 @@ func renderReviewDiffView(key string, view *reviewDiffView, split bool, width fl
 	}
 	mount := func() {
 		view.element = editor.DiffView(view.state).Style(st)
+		watchDiffStateAppearance(view.state, codeFontSize)
 		if changedLayout {
 			view.state.SetScrollY(scrollY)
 		}

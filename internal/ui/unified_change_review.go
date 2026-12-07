@@ -698,6 +698,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 									diffStyle = s.Of(diffStyle, s.Height(changeReviewMaxViewportHeight))
 								}
 								editor.DiffView(view).Key(cardKey + "-diffview").Style(diffStyle)
+								watchDiffStateAppearance(view, codeFontSize)
 								if changedLayout {
 									view.Refresh()
 								}

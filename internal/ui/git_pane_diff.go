@@ -600,6 +600,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 					d := b.view
 					viewKey := fmt.Sprintf("git-diff-view-%s", b.path)
 					editor.DiffView(d).Key(viewKey).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locale.T("gitFileDiff"))
+					watchDiffStateAppearance(d, uiFontBind(TypeCode))
 					ui.Dynamic(func() {
 						gitPaneAreaSignal(s, "diff").Get()
 						f := git.FileDiff{}

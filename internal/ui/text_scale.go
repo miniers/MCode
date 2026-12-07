@@ -1,6 +1,11 @@
 package mcodeui
 
-import "mcode/internal/config"
+import (
+	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"mcode/internal/config"
+)
 
 type themeFonts struct {
 	sidebar, conversation, inter, code, terminal, editor int
@@ -27,7 +32,7 @@ func themeFontsFor(theme *resolvedTheme) themeFonts {
 	if theme.fixedFonts != nil {
 		return *theme.fixedFonts
 	}
-	if themeDark.Load() {
+	if isDark() {
 		return theme.darkFonts
 	}
 	return theme.lightFonts
@@ -45,3 +50,39 @@ func textScaleFactor() float32         { return chatScaleFactor() }
 func codeFontSize() float32            { return float32(currentThemeFonts().code) }
 func terminalFontSize() int            { return currentThemeFonts().terminal }
 func editorFontSize() float32          { return float32(currentThemeFonts().editor) }
+
+var (
+	fontBindMu      sync.Mutex
+	uiFontBinds     = make(map[float32]func() float32)
+	sidebarFontBinds = make(map[float32]func() float32)
+	scaledFontBinds = make(map[float32]func() float32)
+	uiSizeBinds     = make(map[float32]func() float32)
+	uiSizeLenBinds  = make(map[float32]func() s.Length)
+)
+
+func cachedFloatBind(m map[float32]func() float32, size float32, fn func(float32) float32) func() float32 {
+	fontBindMu.Lock()
+	defer fontBindMu.Unlock()
+	if b := m[size]; b != nil {
+		return b
+	}
+	b := func() float32 { return fn(size) }
+	m[size] = b
+	return b
+}
+
+func uiFontBind(size float32) func() float32      { return cachedFloatBind(uiFontBinds, size, uiFont) }
+func sidebarFontBind(size float32) func() float32 { return cachedFloatBind(sidebarFontBinds, size, sidebarFont) }
+func scaledFontBind(size float32) func() float32  { return cachedFloatBind(scaledFontBinds, size, scaledFont) }
+func uiSizeBind(size float32) func() float32      { return cachedFloatBind(uiSizeBinds, size, uiSize) }
+
+func uiSizeLen(size float32) func() s.Length {
+	fontBindMu.Lock()
+	defer fontBindMu.Unlock()
+	if b := uiSizeLenBinds[size]; b != nil {
+		return b
+	}
+	b := func() s.Length { return s.Px(uiSize(size)) }
+	uiSizeLenBinds[size] = b
+	return b
+}

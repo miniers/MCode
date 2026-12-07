@@ -750,7 +750,9 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 										// 汇报正文按 Markdown 渲染（粗体、列表、表格、行内代码都还原）：
 										// 静态整段呈现，字号与原来的正文一致，Markdown 视图自带选区复制。
 										renderSwarmReportSplitMarkdown("capsule|"+key, report, func(text string) {
-											markdown.View(text, swarmReportMarkdownOptions(s, TypeFootnote))
+											themedMarkdownBlock(func() {
+												markdown.View(text, swarmReportMarkdownOptions(s, TypeFootnote))
+											})
 										})
 									})
 							}

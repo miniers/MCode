@@ -144,7 +144,9 @@ func renderUpdatePopoverContent(s *chatState, st *SettingsState, title, notes fu
 			ui.Text(title).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 			ui.Show(func() bool { return strings.TrimSpace(notes()) != "" }, func() {
 				ui.ScrollView().Key("update-popover-notes").Style(style.Width(style.Fill), style.MaxHeight(320)).Children(func() {
-					markdown.View(notes, swarmReportMarkdownOptions(s, TypeBody)).Key("update-popover-markdown")
+					themedMarkdownBlock(func() {
+						markdown.View(notes, swarmReportMarkdownOptions(s, TypeBody)).Key("update-popover-markdown")
+					})
 				})
 			})
 			if status == nil {

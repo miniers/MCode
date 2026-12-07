@@ -592,16 +592,11 @@ func ThemeHairline() s.Color        { return ThemeOverlay(0.10) }
 func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 	accent := colors.Accent
 	accent.A = 255
-	black, white := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
 	base.Background, base.Surface = colors.Background, colors.Surface
 	base.SurfaceHover, base.SurfacePressed = colors.SurfaceHover, colors.SurfacePressed
-	base.Border, base.Text, base.TextMuted = colors.Border, colors.Text, colors.TextMuted
+	base.Border, base.BorderStrong, base.Text, base.TextMuted = colors.Border, colors.BorderStrong, colors.Text, colors.TextMuted
 	base.Accent = accent
-	if base.Dark {
-		base.AccentHover, base.AccentPressed = accent.Mix(white, 0.2), accent.Mix(black, 0.15)
-	} else {
-		base.AccentHover, base.AccentPressed = accent.Mix(black, 0.12), accent.Mix(black, 0.25)
-	}
+	base.AccentHover, base.AccentPressed = accent.Mix(colors.Text, 0.10), accent.Mix(colors.Text, 0.18)
 	base.AccentText = colors.AccentText
 	base.Danger, base.Warning, base.Success = colors.Danger, colors.Warning, colors.Success
 	base.Selection, base.Focus = colors.Selection, colors.Focus
@@ -635,7 +630,7 @@ func nativeThemeColorsFor(p themePalette, sysAccent s.Color) ui.Theme {
 	return ui.Theme{
 		Background: p.Canvas, Surface: p.Card,
 		SurfaceHover: s.RGBA(p.Text.R, p.Text.G, p.Text.B, 0.05), SurfacePressed: s.RGBA(p.Text.R, p.Text.G, p.Text.B, 0.14),
-		Border: p.Border, Text: p.Text, TextMuted: p.TextSecondary,
+		Border: p.Border, BorderStrong: p.Divider, Text: p.Text, TextMuted: p.TextSecondary,
 		Accent: accent, AccentText: ThemeOnAccent(),
 		Danger: p.Danger, Warning: p.Warning, Success: p.Success,
 		Selection: accent.Alpha(0.12), Focus: accent,
@@ -739,10 +734,86 @@ func currentUIContext() (c *ui.Context) {
 }
 
 func themeContext() *ui.Context {
-	if c := themeHost.Load(); c != nil {
+	if c := currentUIContext(); c != nil {
 		return c
 	}
-	return currentUIContext()
+	return themeHost.Load()
+}
+
+type markdownThemeKey struct {
+	theme        *resolvedTheme
+	dark         bool
+	highContrast bool
+	accent       s.Color
+	textScale    float32
+	reduceMotion bool
+}
+
+func markdownThemeKeyFor(c *ui.Context) markdownThemeKey {
+	var t *ui.Theme
+	var prefs ui.Preferences
+	if c != nil {
+		t = c.Theme()
+		prefs = c.Preferences()
+	}
+	return markdownThemeKey{
+		theme:        activeTheme(),
+		dark:         t != nil && t.Dark,
+		highContrast: prefs.HighContrast,
+		accent:       prefs.Accent,
+		textScale:    prefs.TextScale,
+		reduceMotion: reduceMotion(),
+	}
+}
+
+// themedMarkdownBlock 在主题、明暗、字号或减少动效切换时仅重建内部的单个 markdown.View，
+// 避免整窗重建并保持外层滚动容器位置。
+func themedMarkdownBlock(fn func()) {
+	c := ui.Current()
+	ui.DynamicOn(func() markdownThemeKey {
+		return markdownThemeKeyFor(c)
+	}, func(_ markdownThemeKey) {
+		ui.Untrack(func() struct{} {
+			fn()
+			return struct{}{}
+		})
+	})
+}
+
+func watchChatMarkdownTheme(s *chatState) {
+	if s == nil {
+		return
+	}
+	c := ui.Current()
+	ui.Watch(func() markdownThemeKey {
+		return markdownThemeKeyFor(c)
+	}, func(_, _ markdownThemeKey) {
+		ensureChatMarkdown(s)
+	})
+}
+
+func watchEditorStateAppearance(st *editor.State, fontSizeFn func() float32) {
+	if st == nil || fontSizeFn == nil {
+		return
+	}
+	ui.Watch(fontSizeFn, func(sz, _ float32) {
+		if st.Font.Size != sz {
+			st.Font.Size = sz
+			st.Refresh()
+		}
+	})
+}
+
+func watchDiffStateAppearance(d *editor.DiffState, fontSizeFn func() float32) {
+	if d == nil || fontSizeFn == nil {
+		return
+	}
+	ui.Watch(fontSizeFn, func(sz, _ float32) {
+		if d.Font.Size != sz {
+			d.Font.Size = sz
+			d.Refresh()
+		}
+	})
 }
 
 // isDark 辅助判断当前上下文是否处于深色模式。

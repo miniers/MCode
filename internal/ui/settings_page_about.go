@@ -299,7 +299,9 @@ func renderAboutChangelog(st *SettingsState) {
 			})
 			motionUnfoldBody("about-changelog-unfold-"+ver.Version, expSig.Get, func() {
 				ui.Column().Key("about-changelog-body-"+ver.Version).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
-					markdown.View(ver.Body, swarmReportMarkdownOptions(st.chat, TypeBody)).Key("about-changelog-markdown-" + ver.Version)
+					themedMarkdownBlock(func() {
+						markdown.View(ver.Body, swarmReportMarkdownOptions(st.chat, TypeBody)).Key("about-changelog-markdown-" + ver.Version)
+					})
 				})
 			})
 		}

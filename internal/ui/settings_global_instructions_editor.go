@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"mcode/internal/config"
 	"mcode/internal/locale"
 )
 
@@ -321,6 +322,24 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				Children(func() {
 					editor.View(ed).Key("global-instructions-editor-view").
 						Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
+					type edFontKey struct {
+						family string
+						size   float32
+					}
+					ui.Watch(func() edFontKey {
+						_ = activeTheme()
+						var appCfg config.AppearanceConfig
+						st.cfgMu.Lock()
+						appCfg = st.cfg.Appearance
+						st.cfgMu.Unlock()
+						return edFontKey{family: codeFontFamily(appCfg), size: codeFontSize()}
+					}, func(k, _ edFontKey) {
+						if ed.Font.Family != k.family || ed.Font.Size != k.size {
+							ed.Font.Family = k.family
+							ed.Font.Size = k.size
+							ed.Refresh()
+						}
+					})
 				})
 
 			ui.Box().Key("global-instructions-editor-foot-rule").

@@ -521,7 +521,9 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 				if isLive {
 					renderLiveMarkdown(s, m, reasoningMarkdownOptions(s))
 				} else {
-					markdown.View(m.Text, reasoningMarkdownOptions(s))
+					themedMarkdownBlock(func() {
+						markdown.View(m.Text, reasoningMarkdownOptions(s))
+					})
 				}
 			})
 		})

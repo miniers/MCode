@@ -581,7 +581,10 @@ func renderForwardedTurn(s *chatState, key string, turn forwardedTurn) {
 			})
 		})
 	case "assistant":
-		markdown.View(turn.Text, &s.mdStaticOpts).Key(key)
+		themedMarkdownBlock(func() {
+			ensureChatMarkdown(s)
+			markdown.View(turn.Text, &s.mdStaticOpts).Key(key)
+		})
 	case "omitted":
 		ui.Row().Key(key).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).Children(func() {
 			ui.Box().Key(key+"-left").Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))

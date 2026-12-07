@@ -372,7 +372,14 @@ func renderTablePopupOverlay(s *chatState) {
 								Style(style.Width(style.Fill)).
 								Selectable().
 								Children(func() {
-									markdown.View(st.src, st.opts)
+									themedMarkdownBlock(func() {
+										ensureChatMarkdown(s)
+										opts := st.opts
+										if opts != nil && s.mdStaticOpts.Theme != nil {
+											opts.Theme = s.mdStaticOpts.Theme
+										}
+										markdown.View(st.src, opts)
+									})
 								})
 						})
 					})

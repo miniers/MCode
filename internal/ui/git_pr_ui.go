@@ -1527,7 +1527,7 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git.PRDetail, contentHFn func() float32) {
 	c := ui.Current()
 	bindGitPaneUIContext(s, c)
-	ensureChatMarkdown(s)
+	watchChatMarkdownTheme(s)
 
 	tabSig := ui.NewSignal("")
 	moreOpenSig := ui.NewSignal(false)
@@ -1854,7 +1854,10 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 								ui.Show(func() bool { return strings.TrimSpace(bodyKeyMemo.Get().body) != "" }, func() {
 									ui.DynamicOn(bodyKeyMemo.Get, func(bk overviewBodyKey) {
 										if strings.TrimSpace(bk.body) != "" {
-											markdown.View(bk.body, &s.mdStaticOpts).Key(fmt.Sprintf("modal-git-pr-body-%d", bk.number))
+											themedMarkdownBlock(func() {
+												ensureChatMarkdown(s)
+												markdown.View(bk.body, &s.mdStaticOpts).Key(fmt.Sprintf("modal-git-pr-body-%d", bk.number))
+											})
 										}
 									})
 								})
@@ -2481,7 +2484,10 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 							}
 						})
 					if s != nil {
-						markdown.View(comment.Body, &s.mdStaticOpts).Key(key + "-body")
+						themedMarkdownBlock(func() {
+							ensureChatMarkdown(s)
+							markdown.View(comment.Body, &s.mdStaticOpts).Key(key + "-body")
+						})
 					} else {
 						ui.Text(comment.Body).
 							Style(style.Dynamic(func() style.Attr {

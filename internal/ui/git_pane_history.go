@@ -1110,6 +1110,7 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 					view := h.diffViews[i]
 					view.Font.Size = uiFont(TypeCode)
 					editor.DiffView(view).Key(fmt.Sprintf("git-history-diff-%s-%d", detail.SHA+":"+snap.diffPath, i)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+					watchDiffStateAppearance(view, uiFontBind(TypeCode))
 				}
 			})
 			return
