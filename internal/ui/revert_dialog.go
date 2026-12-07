@@ -249,12 +249,12 @@ func renderRevertDialog(s *chatState) {
 			winW, winH := sz.Width, sz.Height
 			width, height := modalResizeSize(modalDragRevert, 480, max(440, winH-120), 360, 240, winW, winH)
 			ui.Column().Key("modal-revert-card").
-				Style(style.Width(width), style.Height(height), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4)).
+				Style(style.Width(width), style.Height(height), style.Background(style.Palette.Surface), style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4)).
 				Children(func() {
 					// 标题行同时是弹窗的拖拽把手。
 					modalDragHandle(modalDragRevert, ui.Row().Key("modal-revert-title-row").Style(style.Width(style.Fill)).Children(func() {
 						ui.Text(locale.T("miscRevertTitle")).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+							Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 					}))
 
 					switch {
@@ -266,10 +266,10 @@ func renderRevertDialog(s *chatState) {
 							})
 					case errText != "":
 						ui.Text(errText).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 					case preview == nil || len(preview.Files) == 0:
 						ui.Text(locale.T("miscRevertEmpty")).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(ThemeSecondaryText))
 					default:
 						renderRevertFileList(preview, height)
 					}
@@ -308,7 +308,7 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 			default:
 				revert, kept := revertCounts(preview)
 				ui.Text(locale.T("miscRevertSummary", "revert", revert, "kept", kept)).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.Grow(1))
 
 				Button(ButtonOpts{
 					Text:    locale.T("commonCancel"),
@@ -363,19 +363,19 @@ func renderRevertFileRow(f RevertFile) {
 		Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(f.Path).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 			if f.Additions > 0 {
 				ui.Textf("+%d", f.Additions).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.NoShrink(true))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Success), style.NoShrink(true))
 			}
 			if f.Deletions > 0 {
 				ui.Textf("-%d", f.Deletions).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.NoShrink(true))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Danger), style.NoShrink(true))
 			}
 			if f.IsKept {
 				ui.Text(locale.T("miscRevertKept")).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeSecondaryText), style.NoShrink(true))
 			}
 		})
 }

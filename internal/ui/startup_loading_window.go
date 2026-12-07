@@ -119,10 +119,8 @@ func (w *StartupLoadingWindow) render() {
 	doneSig, totalSig := w.doneSig, w.totalSig
 	w.mu.Unlock()
 
-	themedRoot(func() {
-		ui.Dynamic(func() {
-			renderStartupLoading(doneSig.Get(), totalSig.Get())
-		})
+	ui.Dynamic(func() {
+		renderStartupLoading(doneSig.Get(), totalSig.Get())
 	})
 }
 

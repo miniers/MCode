@@ -960,9 +960,7 @@ func (p *TrayQuotaPanel) renderView() {
 		m.StaleNote = lastErr
 		p.renderModelView(m)
 	}
-	themedRoot(func() {
-		ui.Dynamic(render)
-	})
+	ui.Dynamic(render)
 }
 
 func trayPanelRootBackground(goos string) s.Color {

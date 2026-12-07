@@ -798,7 +798,7 @@ func renderGitPRWindow(s *chatState) {
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			s.closeGitPRDialog()
 		})
-		themedRoot(render)
+		render()
 	})
 }
 

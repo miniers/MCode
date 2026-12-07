@@ -61,7 +61,7 @@ func renderProviderSheetBody(st *SettingsState) {
 						// agy 与 API 供应商卡片不重复画小节外标题；仅普通 CLI 保留节标题以便区分账号/模型/命令行。
 						if kind == "cli" && id != "agy" {
 							ui.Text(def.Title).
-								Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()), s.Margin(0, 0, 0, settingsRowPadX))
+								Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText), s.Margin(0, 0, 0, settingsRowPadX))
 						}
 						def.Render(st)
 					})
@@ -161,7 +161,7 @@ func renderProviderSheetHero(st *SettingsState) {
 		}
 	}
 	ui.Text(name).
-		Style(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.Grow(1), s.SingleLine(true))
+		Style(s.FontSize(uiFontBind(TypeTitle)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.Grow(1), s.SingleLine(true))
 }
 
 // providerSheetHasStatusRow 判断供应商面板正文第一行是否需要渲染状态与主操作。
@@ -189,7 +189,7 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 					renderProviderSheetStatusPill(entry.Status)
 					if subtitle != "" {
 						ui.Text(subtitle).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+							Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeSecondaryText), s.SingleLine(true))
 					}
 				})
 			if ok {
@@ -197,8 +197,8 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 					Label(label).
 					Style(
 						s.Radius(RadiusSM), s.Padding(settingsPillPadX, Space4),
-						s.Background(ThemeHover()), s.Cursor(s.CursorPointer), s.NoShrink(true),
-						s.Hover(s.Background(ThemeOverlay(0.15))),
+						s.Background(ThemeHover), s.Cursor(s.CursorPointer), s.NoShrink(true),
+						s.Hover(s.Background(s.Palette.Text.Alpha(0.15))),
 					)
 				focusRing(btn)
 				btn.OnClick(func() {
@@ -206,7 +206,7 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 				})
 				btn.Children(func() {
 					ui.Text(label).
-						Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeAccent()))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Accent))
 				})
 			}
 		})
@@ -259,18 +259,18 @@ func renderProviderSheetStatusPill(status string) {
 	if status == "" {
 		return
 	}
-	color := ThemeSecondaryText()
+	color := ThemeSecondaryText
 	switch {
 	case strings.HasPrefix(status, "已连接"), strings.HasPrefix(status, "已配置"), strings.HasPrefix(status, "已登录"):
-		color = ThemeSuccess()
+		color = ThemeSuccess
 	case strings.HasPrefix(status, "版本错误"), strings.HasPrefix(status, "未安装"), strings.HasPrefix(status, "需登录"):
-		color = ThemeDanger()
+		color = ThemeDanger
 	}
 	ui.Box().Key("settings-sheet-provider-status").
-		Style(s.NoShrink(true), s.Background(ThemeHover()), s.Radius(RadiusPill), s.Padding(settingsPillPadX, Space2)).
+		Style(s.NoShrink(true), s.Background(ThemeHover), s.Radius(RadiusPill), s.Padding(settingsPillPadX, Space2)).
 		Children(func() {
 			ui.Text(status).
-				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(color), s.SingleLine(true))
+				Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(color), s.SingleLine(true))
 		})
 }
 

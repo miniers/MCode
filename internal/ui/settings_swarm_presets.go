@@ -445,7 +445,7 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 			panelStyle = style.Of(panelStyle, style.Background(style.Palette.Surface))
 			panelStyle = style.Of(panelStyle, style.BorderWidth(Hairline))
 			panelStyle = style.Of(panelStyle, style.BorderColor(style.Palette.Border))
-			panelStyle = style.Of(panelStyle, style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: ThemeOverlay(0.18)}))
+			panelStyle = style.Of(panelStyle, style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: style.Palette.Text.Alpha(0.18)}))
 		}
 		panel := ui.Column().Key("swarm-preset-panel").Style(panelStyle)
 		panel.

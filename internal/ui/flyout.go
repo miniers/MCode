@@ -477,19 +477,17 @@ func renderAppFlyoutWithScroll(rootKey, scrollKey string, width float32, backgro
 	applyAppTheme()
 	// 浮窗是新窗口，根节点随首帧创建，mygo 不对它播 Enter，所以用 Keyframes 的入场进度。
 	enter := motionEnter(0)
-	themedRoot(func() {
-		root := ui.Column().Key(rootKey).Style(
-			s.MaxWidth(width), s.Width(s.Fill), s.Height(s.Fill),
-			ui.LiveOpacity(enter),
-			s.Y(func() float32 { return riseY * (1 - enter.Get()) }),
-		)
-		if background != nil {
-			root.Style(s.Background(*background), s.Radius(RadiusMD))
-		}
-		if disableScroll {
-			root.Children(body)
-			return
-		}
-		root.Children(func() { ui.ScrollView().Key(scrollKey).Style(s.Grow(1), s.Width(s.Fill)).Children(body) })
-	})
+	root := ui.Column().Key(rootKey).Style(
+		s.MaxWidth(width), s.Width(s.Fill), s.Height(s.Fill),
+		ui.LiveOpacity(enter),
+		s.Y(func() float32 { return riseY * (1 - enter.Get()) }),
+	)
+	if background != nil {
+		root.Style(s.Background(*background), s.Radius(RadiusMD))
+	}
+	if disableScroll {
+		root.Children(body)
+		return
+	}
+	root.Children(func() { ui.ScrollView().Key(scrollKey).Style(s.Grow(1), s.Width(s.Fill)).Children(body) })
 }

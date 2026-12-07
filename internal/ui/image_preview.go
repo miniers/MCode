@@ -380,10 +380,10 @@ func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 					if label == "" {
 						label = locale.T("miscImageFallback")
 					}
-					ph := ui.Row().Style(style.Padding(Space1, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlay(0.06)))
+					ph := ui.Row().Style(style.Padding(Space1, Space2), style.Radius(RadiusXS), style.Background(func() style.Color { return ThemeOverlay(0.06) }))
 					ph.Role(ui.RoleImage).Label(item.alt)
 					ph.Children(func() {
-						ui.Text(label).Style(style.TextColor(ThemeSecondaryText()), style.FontSize(uiFont(TypeBody)))
+						ui.Text(label).Style(style.TextColor(ThemeSecondaryText), style.FontSize(uiFontBind(TypeBody)))
 					})
 					return
 				}
@@ -623,12 +623,12 @@ func renderImagePreviewOverlay(s *chatState) {
 					Children(func() {
 						if hasGallery {
 							ui.Textf("%d / %d", sk.index+1, sk.total).Key("image-preview-counter").
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(imagePreviewMutedTextColor))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(imagePreviewMutedTextColor))
 						}
 						renderImagePreviewStage(s, readSnap, &snap, sk.src, sk.player, sk.dispW, sk.dispH, sk.index, sk.total, goTo)
 						if sk.alt != "" {
 							ui.Text(sk.alt).Key("image-preview-caption").
-								Style(style.MaxWidth(maxW), style.MaxLines(2), style.FontSize(uiFont(TypeBody)), style.TextColor(imagePreviewTextColor))
+								Style(style.MaxWidth(maxW), style.MaxLines(2), style.FontSize(uiFontBind(TypeBody)), style.TextColor(imagePreviewTextColor))
 						}
 						renderImagePreviewActions(s, &snap)
 					})
@@ -646,7 +646,7 @@ func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, b
 		if src == nil && player == nil {
 			if pv.url != "" && previewImageError(pv.url) != nil {
 				ui.Column().Key("image-preview-error").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
-					ui.Text(locale.T("miscImageLoadFailed")).Key("image-preview-error-text").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+					ui.Text(locale.T("miscImageLoadFailed")).Key("image-preview-error-text").Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 					closeText := locale.T("commonClose")
 					previewActionButton("image-preview-close", closeText, closeText, func() { closeImagePreview(s) })
 				})
@@ -654,7 +654,7 @@ func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, b
 			}
 			// 原图或缩略图还没加载好，先给一行提示，加载完成后由重绘换成图片。
 			ui.Text(locale.T("miscImageLoading")).Key("image-preview-loading").
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(imagePreviewWeakTextColor))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(imagePreviewWeakTextColor))
 			return
 		}
 		var dragging bool
@@ -815,7 +815,7 @@ func previewActionButton(key, label, tip string, onClick func()) {
 		).Label(label).
 		Tooltip(tip)
 	btn.Children(func() {
-		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(imagePreviewTextColor))
+		ui.Text(label).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(imagePreviewTextColor))
 	})
 	btn.OnClick(onClick)
 }

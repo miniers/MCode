@@ -576,7 +576,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 							s.Padding(0, Space2, 0, Space2),
 							s.Gap(Space2),
 							s.Align(s.Center),
-							s.Hover(s.Background(ThemeSurface().Mix(ThemePrimaryText(), 0.04))),
+							s.Hover(s.Background(s.Palette.Text.Alpha(0.04))),
 						)
 						if isOpen {
 							headStyle = s.Of(headStyle, s.BorderWidth(0, 0, Hairline, 0))

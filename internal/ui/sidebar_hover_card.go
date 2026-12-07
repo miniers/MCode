@@ -392,12 +392,11 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	if t := c.Theme(); t != nil {
 		family = t.Font
 	}
-	shapeStyle := style.Of(
+	layout := cachedShapeText(title, style.Of(
 		style.Font(family),
 		style.FontSize(sidebarFont(size)),
 		style.FontWeight(style.Weight(weight)),
-	)
-	layout := cachedShapeText(title, shapeStyle, 0)
+	), 0)
 	natural, textH := layout.Width, layout.Height
 
 	clip := ui.Row().Key(key).Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip))

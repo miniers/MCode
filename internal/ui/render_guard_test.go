@@ -275,3 +275,214 @@ func view() {
 		}
 	})
 }
+
+func isStyleImportCall(call *ast.CallExpr, imports map[string]string) (string, bool) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	if !ok || imports[ident.Name] != "github.com/egoist/mygo/style" {
+		return "", false
+	}
+	return sel.Sel.Name, true
+}
+
+func styleDynamicViolations(file *ast.File, fset *token.FileSet) []renderViolation {
+	imports := renderImports(file)
+	var out []renderViolation
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if name, ok := isStyleImportCall(call, imports); ok && name == "Dynamic" {
+			out = append(out, renderViolation{line: fset.Position(call.Pos()).Line, name: "style.Dynamic"})
+		}
+		return true
+	})
+	return out
+}
+
+func TestNoStyleDynamicGuard(t *testing.T) {
+	allowed := map[string]int{}
+	got := make(map[string][]renderViolation)
+	for _, pf := range uiProdFiles(t) {
+		if violations := styleDynamicViolations(pf.File, pf.Fset); len(violations) > 0 {
+			got[pf.Name] = violations
+		}
+	}
+	checkRenderGuardBaseline(t, "NoStyleDynamic", "禁止在生产代码使用 style.Dynamic，改为单属性绑定（func() / *Bind / uiSizeLen / style.Palette / style.When / GroupHover / LivePose / LiveOpacity）", got, allowed)
+	t.Run("fixture", func(t *testing.T) {
+		file, fset := parseRenderFixture(t, `package fixture
+import (
+  s "github.com/egoist/mygo/style"
+  ui "github.com/egoist/mygo/ui"
+)
+func view() {
+  ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(10) }))
+  ui.Box().Style(s.Width(10), s.When(func() bool { return true }, s.Opacity(0.5)))
+}`)
+		got := styleDynamicViolations(file, fset)
+		if len(got) != 1 || got[0].line != 7 {
+			t.Fatalf("期望只报告 s.Dynamic，得到 %#v", got)
+		}
+	})
+}
+
+var staticFontSizeFuncs = map[string]bool{
+	"uiFont": true, "sidebarFont": true, "scaledFont": true, "chatFont": true, "uiSize": true,
+}
+
+var styleMeasureHelperFuncs = map[string]bool{
+	"cachedMeasureText": true, "cachedMeasureTextWith": true, "cachedShapeText": true,
+}
+
+func isStaticThemeOrFontRead(call *ast.CallExpr) (string, bool) {
+	id, ok := call.Fun.(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	name := id.Name
+	if staticFontSizeFuncs[name] {
+		return name, true
+	}
+	if strings.HasPrefix(name, "Theme") && len(name) > len("Theme") {
+		c := name[len("Theme")]
+		if c >= 'A' && c <= 'Z' {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+func isSpanCompositeLit(lit *ast.CompositeLit, imports map[string]string) bool {
+	switch t := lit.Type.(type) {
+	case *ast.Ident:
+		return t.Name == "Span"
+	case *ast.SelectorExpr:
+		id, ok := t.X.(*ast.Ident)
+		return ok && imports[id.Name] == "github.com/egoist/mygo/ui" && t.Sel.Name == "Span"
+	default:
+		return false
+	}
+}
+
+func isAllowedStaticStyleSubtree(call *ast.CallExpr, imports map[string]string) bool {
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		return styleMeasureHelperFuncs[f.Name]
+	case *ast.SelectorExpr:
+		id, ok := f.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		pkg := imports[id.Name]
+		return (pkg == "github.com/egoist/mygo/ui" && f.Sel.Name == "ShapeText") ||
+			(pkg == "github.com/egoist/mygo/style" && f.Sel.Name == "Resolve")
+	default:
+		return false
+	}
+}
+
+func isStyleContextCall(call *ast.CallExpr, imports map[string]string) bool {
+	if _, ok := isStyleImportCall(call, imports); ok {
+		return true
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && (sel.Sel.Name == "Style" || sel.Sel.Name == "BaseStyle")
+}
+
+func staticThemeReadInStyleViolations(file *ast.File, fset *token.FileSet) []renderViolation {
+	imports := renderImports(file)
+	var out []renderViolation
+	seen := make(map[token.Pos]bool)
+	var walkStyleArgs func(ast.Node)
+	walkStyleArgs = func(n ast.Node) {
+		ast.Inspect(n, func(node ast.Node) bool {
+			if node == nil {
+				return false
+			}
+			switch x := node.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.CompositeLit:
+				if isSpanCompositeLit(x, imports) {
+					return false
+				}
+			case *ast.CallExpr:
+				if isAllowedStaticStyleSubtree(x, imports) {
+					return false
+				}
+				if name, ok := isStaticThemeOrFontRead(x); ok {
+					pos := x.Pos()
+					if !seen[pos] {
+						seen[pos] = true
+						out = append(out, renderViolation{line: fset.Position(pos).Line, name: name})
+					}
+					return false
+				}
+			}
+			return true
+		})
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		if node == nil {
+			return false
+		}
+		switch x := node.(type) {
+		case *ast.FuncLit:
+			// Draw / DrawOver / Effect 等内部若有 style.* 调用仍需检查其参数（但其自身 FuncLit 闭包在 walkStyleArgs 内放行），
+			// 因此继续向下找 Style / BaseStyle / style.* 调用；测量与 Span 子树除外。
+			return true
+		case *ast.CompositeLit:
+			if isSpanCompositeLit(x, imports) {
+				return false
+			}
+		case *ast.CallExpr:
+			if isAllowedStaticStyleSubtree(x, imports) {
+				return false
+			}
+			if isStyleContextCall(x, imports) {
+				for _, arg := range x.Args {
+					walkStyleArgs(arg)
+				}
+				return false
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func TestNoStaticThemeReadInStyleGuard(t *testing.T) {
+	allowed := map[string]int{}
+	got := make(map[string][]renderViolation)
+	for _, pf := range uiProdFiles(t) {
+		if pf.Name == "theme.go" || pf.Name == "text_scale.go" {
+			continue
+		}
+		if violations := staticThemeReadInStyleViolations(pf.File, pf.Fset); len(violations) > 0 {
+			got[pf.Name] = violations
+		}
+	}
+	checkRenderGuardBaseline(t, "NoStaticThemeReadInStyle", "在样式表达式中不要静态调用 Theme*()/uiFont()/sidebarFont()/scaledFont()/chatFont()/uiSize()，改用 style.Palette.*/*Bind/uiSizeLen 或包装成 func() 闭包", got, allowed)
+	t.Run("fixture", func(t *testing.T) {
+		file, fset := parseRenderFixture(t, `package fixture
+import (
+  s "github.com/egoist/mygo/style"
+  ui "github.com/egoist/mygo/ui"
+)
+func view() {
+  ui.Box().Style(s.Background(ThemeWindowBg()), s.FontSize(uiFont(12)))
+  ui.Box().Style(s.Background(s.Palette.Background), s.FontSize(uiFontBind(12)))
+  ui.Box().Style(s.Background(func() s.Color { return ThemeHover() }))
+  ui.ShapeText([]ui.Span{{Text: "ok", Style: s.FontSize(uiFont(12))}})
+  _ = s.Resolve(s.FontSize(uiFont(12)))
+}`)
+		got := staticThemeReadInStyleViolations(file, fset)
+		if len(got) != 2 || got[0].line != 7 || got[1].line != 7 {
+			t.Fatalf("期望只报告第 7 行的两个静态读取，得到 %#v", got)
+		}
+	})
+}

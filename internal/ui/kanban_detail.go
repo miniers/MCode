@@ -803,8 +803,8 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									in.Key("kanban-detail-notes-edit").Label(locale.T("swmKanbanTaskNotes")).Style(
 										style.Width(style.Fill),
 										style.LineHeight(textAreaLineHeight),
-										style.MinHeight(3*uiFont(TypeBody)*textAreaLineHeight+notesPad),
-										style.MaxHeight(8*uiFont(TypeBody)*textAreaLineHeight+notesPad),
+										style.MinHeight(func() float32 { return 3*uiFont(TypeBody)*textAreaLineHeight + notesPad }),
+										style.MaxHeight(func() float32 { return 8*uiFont(TypeBody)*textAreaLineHeight + notesPad }),
 									).AutoFocus()
 									ui.Effect(func() {
 										focused := in.Focused()

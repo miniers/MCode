@@ -341,7 +341,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 					ui.Row().Key("row-nowledge-space-error").
 						Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
 						Children(func() {
-							ui.Text(ps.loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+							ui.Text(ps.loadErr).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.Grow(1))
 							Button(ButtonOpts{
 								Key:     "btn-nowledge-space-retry",
 								Text:    locale.T("commonRetry"),
@@ -365,7 +365,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 					return
 				}
 				if len(projects) == 0 {
-					ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Margin(settingsRowPadY, settingsRowPadX))
+					ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.Margin(settingsRowPadY, settingsRowPadX))
 					return
 				}
 				if currentFilter != extensionsScopeAll {
@@ -438,7 +438,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 						)
 				})
 				motionUnfoldBody("row-memory-space-auto-body", autoSig.Get, func() {
-					ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
 						for idx, item := range auto {
 							if idx > 0 {
 								renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))

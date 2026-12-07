@@ -2135,7 +2135,7 @@ func renderSettingsWindow(st *SettingsState) {
 			closeSettingsWindowForOwner(chat)
 		}
 	})
-	themedRoot(func() { renderSettingsWindowContent(st, chat) })
+	renderSettingsWindowContent(st, chat)
 }
 
 func renderSettingsWindowContent(st *SettingsState, chat *chatState) {

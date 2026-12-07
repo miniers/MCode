@@ -498,9 +498,7 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			renderOnboardingDialog(state)
 			renderCommandPalette(state)
 		}
-		themedRoot(func() {
-			ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(render)
-		})
+		ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(render)
 	}
 
 	return state, view

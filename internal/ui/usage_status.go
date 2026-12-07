@@ -203,12 +203,12 @@ func renderUsageStatusLine(st usageStatus, fontSize float32, targets ...usageSet
 	case usageStateNeedsAuth, usageStateUnsupported:
 		if st.State != usageStateNeedsAuth || len(targets) == 0 || targets[0].owner == nil {
 			ui.Text(message).
-				Style(style.FontSize(fontSize), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(fontSize), style.TextColor(ThemeSecondaryText))
 			return
 		}
 		ui.Column().Key("usage-status-line").Style(style.Gap(Space1)).Children(func() {
 			ui.Text(message).
-				Style(style.FontSize(fontSize), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(fontSize), style.TextColor(ThemeSecondaryText))
 			target := targets[0]
 			Button(ButtonOpts{
 				Key:     "usage-status-settings",
@@ -221,7 +221,7 @@ func renderUsageStatusLine(st usageStatus, fontSize float32, targets ...usageSet
 		})
 	case usageStateError:
 		ui.Text(message).
-			Style(style.FontSize(fontSize), style.TextColor(ThemeWarning()))
+			Style(style.FontSize(fontSize), style.TextColor(ThemeWarning))
 	}
 }
 

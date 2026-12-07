@@ -778,7 +778,7 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
 		// 运行中的工具在标题上扫一道高光，动词时态也在这里变成「正在读取」这类现在进行时。
 		renderToolChipTitle(m, func() ui.Element {
-			titleStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+			titleStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 			if cmdInfo.IsCommand && toolChipDescription(m) == "" {
 				// 命令文本用等宽字体，和终端的观感保持一致；有 description 时是自然语言，用默认字体
 				titleStyle = style.Of(titleStyle, style.Font(fontFam))
@@ -872,7 +872,7 @@ func renderToolDetail(s *chatState, m Message) {
 				Style(style.Width(style.Fill), style.Padding(detailPad), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 				Children(func() {
 					if toolMessageState(m) == ToolPending && strings.TrimSpace(m.ToolInput) != "" {
-						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.TextColor(style.Palette.TextMuted)).Selectable()
+						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.TextColor(style.Palette.TextMuted)).Selectable()
 					}
 					// 编辑类工具：胶囊展开后直接看到这次改动的行级 diff，顶部保留收起入口
 					if diffOpen {
@@ -935,7 +935,7 @@ func renderToolDetail(s *chatState, m Message) {
 						}
 						ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
 							ui.ScrollView().Key("tool-output-scroll-"+m.ID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(st).Children(func() {
-								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
+								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
 							})
 							ui.Show(foldedFn, func() {
 								color := ThemeHover()

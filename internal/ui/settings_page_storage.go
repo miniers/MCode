@@ -286,7 +286,7 @@ func renderStorageCleanupSection(st *SettingsState) {
 							Style(s.Align(s.Baseline), s.Gap(Space3), s.Grow(1)).
 							Children(func() {
 								ui.Text(formatFileSize(selectedBytes)).
-									Style(s.FontSize(uiFont(settingsStorageHeadlineFont)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
+									Style(s.FontSize(uiFontBind(settingsStorageHeadlineFont)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
 								ui.Text(locale.T("setExtStorageTotalUsed", "size", formatFileSize(snap.report.TotalBytes))).
 									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 							})

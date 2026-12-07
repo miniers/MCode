@@ -268,7 +268,7 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 			renderComposer(child)
 		})
 	}
-	themedRoot(render)
+	render()
 }
 
 func renderAcceptanceProgressReactive(bee func() SwarmBee) {

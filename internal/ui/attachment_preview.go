@@ -1739,7 +1739,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			if editable {
 				ui.TextArea(draftSig).Key(fmt.Sprintf("attach-preview-md-editor-%d", snap.index)).
 					Label(locale.T("cmpAttachEditMarkdown")).
-					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(style.Palette.Text), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Padding(Space3))
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.TextColor(style.Palette.Text), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Padding(Space3))
 				return
 			}
 
@@ -1748,7 +1748,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 				TrackScroll(ensureScrollState(&st.bodyScroll)).
 				Children(func() {
 					ui.Text(item.Text).
-						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
+						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 						Selectable()
 				})
 		})
@@ -1922,7 +1922,7 @@ func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWr
 			TrackScroll(ensureScrollState(&st.bodyScroll)).
 			Children(func() {
 				ui.Text(item.Text).
-					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
+					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 					Selectable()
 			})
 	})
@@ -2058,7 +2058,7 @@ func renderAttachPreviewKVRow(key, label, val, fontFam string, codeSz float32) {
 			ui.Text(label).
 				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			ui.Text(val).
-				Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0)).
+				Style(style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0)).
 				Selectable()
 		})
 }

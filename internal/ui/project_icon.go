@@ -361,7 +361,7 @@ func renderProjectIconRow(st *SettingsState) {
 			errText := chat.projectIconErr[selected.ID]
 			chat.mu.Unlock()
 			if errText != "" {
-				ui.Text(errText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true))
+				ui.Text(errText).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.SingleLine(true))
 			}
 			if manual {
 				Button(ButtonOpts{

@@ -509,12 +509,12 @@ func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
 
 		ui.Column().Key(cardKey).
 			Direction(ui.LeftToRight).
-			Style(style.AlignSelf(style.Stretch), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusLG), style.Overflow(style.Clip)).
+			Style(style.AlignSelf(style.Stretch), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusLG), style.Overflow(style.Clip)).
 			Children(func() {
 				ui.Row().Key(cardKey+"-header").
-					Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Gap(Space1), style.Background(ThemeHover()), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
+					Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Gap(Space1), style.Background(ThemeHover), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0)).
 					Children(func() {
-						ui.Text("mermaid").Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText())).Unselectable()
+						ui.Text("mermaid").Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(ThemeSecondaryText)).Unselectable()
 						ui.Spacer()
 						toggleText, toggleLabel := locale.T("miscMermaidSource"), locale.T("miscShowMermaidSource")
 						if showSource {

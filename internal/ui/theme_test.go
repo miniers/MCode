@@ -920,7 +920,7 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 	tt.Frame()
 }
 
-func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
+func TestThemeAndFontSwitchZeroRebuildPreservesScroll(t *testing.T) {
 	resetRuntimeTheme(t)
 	dark := config.AppearanceConfig{Theme: config.ThemeDark}
 	light := config.AppearanceConfig{Theme: config.ThemeLight}
@@ -931,15 +931,24 @@ func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
 	t.Cleanup(func() { mounted.Set(false) })
 	var renders [2]int
 	var windows [2]*ui.Tester
+	var scrolls [2]*ui.ScrollState
 	for i := range windows {
+		scrolls[i] = ui.NewScrollState()
 		windows[i] = ui.NewTester(func() {
 			ui.Show(mounted, func() {
 				applyAppTheme()
-				themedRoot(func() {
-					renders[i]++
-					_ = other.Get()
-					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSidebarBg()))
-				})
+				renders[i]++
+				_ = other.Get()
+				ui.ScrollView().Key("zero-rebuild-scroll").
+					TrackScroll(scrolls[i]).
+					Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSidebarBg)).
+					Children(func() {
+						ui.Column().Style(style.Width(style.Fill)).Children(func() {
+							ui.Box().Key("scaled-box").Label("scaled-box").Style(style.Width(40), style.Height(uiSizeLen(20)))
+							ui.Text("scaled-text").Style(style.FontSize(uiFontBind(14)), style.TextColor(style.Palette.Text))
+							ui.Box().Style(style.Width(style.Fill), style.Height(400))
+						})
+					})
 			})
 		}, 100, 100)
 	}
@@ -949,7 +958,7 @@ func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
 		// 主题发布队列在最后挂载的窗口上。
 		for i := len(windows) - 1; i >= 0; i-- {
 			windows[i].Frame()
-			if got := windows[i].Image().RGBAAt(50, 50); got != want {
+			if got := windows[i].Image().RGBAAt(2, 90); got != want {
 				t.Errorf("窗口 %d 背景 = %v，期望 %v", i, got, want)
 			}
 			if got := renders[i]; got != count {
@@ -958,6 +967,10 @@ func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
 		}
 	}
 	check(darkBackground, 1)
+	beforeMade0, beforeMade1 := windows[0].Stats().Made, windows[1].Stats().Made
+	scrolls[0].ScrollTo(0, 120)
+	windows[0].Frame()
+
 	other.Set(1)
 	setActiveTheme(dark)
 	check(darkBackground, 1)
@@ -967,24 +980,39 @@ func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
 		setActiveTheme(light)
 	})
 	publish.Wait()
-	check(builtinPalette(config.ThemeLight).Canvas, 2)
-	setActiveTheme(dark)
-	check(darkBackground, 3)
+	check(builtinPalette(config.ThemeLight).Canvas, 1)
+	if got := scrolls[0].Y(); got != 120 {
+		t.Fatalf("切主题后滚动位置 = %v，期望保持 120", got)
+	}
+
+	setActiveTheme(config.AppearanceConfig{
+		Theme: config.ThemeDark,
+		Themes: []config.ThemeDef{
+			{ID: config.ThemeDark, Base: config.ThemeDark, Fonts: map[string]int{"interface": 150}},
+		},
+	})
+	check(darkBackground, 1)
+	if box, ok := windows[0].Find("scaled-box"); !ok || box.H != 30 {
+		t.Fatalf("调整 interface 字号缩放后 scaled-box = %+v (ok=%v)，期望高度 30", box, ok)
+	}
+	if after0, after1 := windows[0].Stats().Made, windows[1].Stats().Made; after0 != beforeMade0 || after1 != beforeMade1 {
+		t.Fatalf("切换主题或字号缩放重建了节点：w0=%d->%d w1=%d->%d", beforeMade0, after0, beforeMade1, after1)
+	}
 }
 
-func TestThemedRootRebuildsOnSystemDarkFlip(t *testing.T) {
+func TestSystemDarkFlipZeroRebuild(t *testing.T) {
 	resetRuntimeTheme(t)
 	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight})
 
 	var winCtx *ui.Context
+	var builds int
 	mounted := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
 		winCtx = ui.Current()
 		ui.Show(mounted, func() {
 			applyAppTheme()
-			themedRoot(func() {
-				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()))
-			})
+			builds++
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg))
 		})
 	}, 100, 100)
 	t.Cleanup(func() {
@@ -1002,6 +1030,7 @@ func TestThemedRootRebuildsOnSystemDarkFlip(t *testing.T) {
 	light := builtinPalette(config.ThemeLight).Canvas
 	tt.Frame()
 	checkBg("固定浅色", light)
+	beforeMade := tt.Stats().Made
 
 	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeSystem})
 	tt.Frame()
@@ -1017,6 +1046,9 @@ func TestThemedRootRebuildsOnSystemDarkFlip(t *testing.T) {
 	tt.SetDark(false)
 	tt.Frame()
 	checkBg("跟随系统（切回浅色）", light)
+	if builds != 1 || tt.Stats().Made != beforeMade {
+		t.Fatalf("系统明暗切换不应重建视图或节点：builds=%d made=%d->%d", builds, beforeMade, tt.Stats().Made)
+	}
 }
 
 func TestSystemThemeDarkFlipUpdatesSidebarBg(t *testing.T) {
@@ -1032,11 +1064,9 @@ func TestSystemThemeDarkFlipUpdatesSidebarBg(t *testing.T) {
 			winCtx = ui.Current()
 			ui.Show(mounted, func() {
 				applyAppTheme()
-				themedRoot(func() {
-					builds++
-					// 用对比色确保采样点取到侧栏底色。
-					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#FF00FF"))).Children(render)
-				})
+				builds++
+				// 用对比色确保采样点取到侧栏底色。
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#FF00FF"))).Children(render)
 			})
 		}, 280, 600)
 		t.Cleanup(func() {
@@ -1057,17 +1087,19 @@ func TestSystemThemeDarkFlipUpdatesSidebarBg(t *testing.T) {
 		tt.Frame()
 		checkBg("固定浅色", light)
 
-		before := builds
 		setActiveTheme(config.AppearanceConfig{Theme: config.ThemeSystem})
 		tt.Frame()
-		if builds == before || winCtx.Theme().Dark {
-			t.Fatal("切到跟随系统时应在浅色窗口中重建视图")
+		if builds != 1 || winCtx.Theme().Dark {
+			t.Fatalf("切到跟随系统应保持浅色且不重建视图：builds=%d dark=%v", builds, winCtx.Theme().Dark)
 		}
 		checkBg("跟随系统（浅色）", light)
 
 		tt.SetDark(true)
 		tt.Frame()
 		checkBg("跟随系统（深色）", builtinPalette(config.ThemeDark))
+		if builds != 1 {
+			t.Fatalf("系统切深色不应重建根视图：builds=%d", builds)
+		}
 	}
 
 	t.Run("main-sidebar", func(t *testing.T) {

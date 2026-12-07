@@ -295,9 +295,9 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 			renderShimmerTitle(key+"/shimmer", locale.T("tlBgWaitShimmer"), true, func() ui.Element {
 				return ui.Row().Key(key+"/line").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 					// 时钟图标与后台工具胶囊保持同一套语义：还在等它跑完。
-					ui.Icon(IconClock()).Style(style.Width(bgTaskWaitClockSize), style.Height(bgTaskWaitClockSize), style.TextColor(ThemeAccent()))
+					ui.Icon(IconClock()).Style(style.Width(bgTaskWaitClockSize), style.Height(bgTaskWaitClockSize), style.TextColor(style.Palette.Accent))
 					ui.Text(text).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.SingleLine(true))
 				})
 			})
 		})
@@ -332,7 +332,7 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 					// 浮层存在就说明至少有一项在跑，状态点与标题扫光常驻；减少动效时只显示静态标题。
 					ui.Box().Key(key+"/dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(style.Palette.Accent))
 					renderShimmerTitle(key+"/shimmer", locale.T("tlBgTasksShimmer"), true, func() ui.Element {
-						return ui.Text(locale.T("tlBgTasks")).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						return ui.Text(locale.T("tlBgTasks")).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 					})
 					ui.Row().Key(key+"/count").
 						Style(style.Padding(Space0, Space2), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.6))).
@@ -631,7 +631,7 @@ func renderBackgroundTaskLog(s *chatState, id, key string) {
 	})
 	ui.Show(func() bool { return log.Get() != "" }, func() {
 		scroll := s.composerView.backgroundTaskScrollState()
-		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(backgroundTaskLogMaxLines*scaledFont(TypeCaption)*backgroundTaskLogLineHeight)).Label(locale.T("tlBgTasksLogLabel", "id", id)).
+		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(func() float32 { return backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight })).Label(locale.T("tlBgTasksLogLabel", "id", id)).
 			TrackScroll(scroll).Children(func() {
 			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(style.Palette.TextMuted)).Selectable()
 		})

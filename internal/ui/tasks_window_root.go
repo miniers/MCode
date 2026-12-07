@@ -119,12 +119,10 @@ func tasksRootView(s *chatState) func() {
 				s.invalidateKanban()
 			}
 		})
-		themedRoot(func() {
-			ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				renderTasksShell(s)
-				renderKanbanNewTaskSheet(s)
-				renderKanbanNewGoalSheet(s)
-			})
+		ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			renderTasksShell(s)
+			renderKanbanNewTaskSheet(s)
+			renderKanbanNewGoalSheet(s)
 		})
 	}
 }

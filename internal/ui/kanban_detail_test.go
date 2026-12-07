@@ -227,10 +227,8 @@ func TestKanbanDetailDraftSurvivesThemeSwitch(t *testing.T) {
 			renders := 0
 			tt := ui.NewTester(func() {
 				applyAppTheme()
-				themedRoot(func() {
-					renders++
-					renderTaskDetailContent(s, ks)
-				})
+				renders++
+				renderTaskDetailContent(s, ks)
 			}, 900, 700)
 			if err := tt.Click(tc.original); err != nil {
 				t.Fatal(err)
@@ -256,8 +254,8 @@ func TestKanbanDetailDraftSurvivesThemeSwitch(t *testing.T) {
 			setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight})
 			tt.Advance(250 * time.Millisecond)
 			tt.Frame()
-			if renders <= before {
-				t.Fatal("切换主题后根视图未重建")
+			if renders != before {
+				t.Fatalf("切换主题不应重建根视图：before=%d after=%d", before, renders)
 			}
 			assertDraft()
 			if kanbanTaskBusy(ks, task.ID) {
