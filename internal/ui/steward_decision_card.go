@@ -240,7 +240,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 		return 0
 	}, DurFast, EaseOut)
 
-	card := ui.Column().Key("steward-decision-" + m.ID).Style(
+	card := ui.Column().Key("steward-decision-"+m.ID).Style(
 		style.Width(style.Fill),
 		style.MaxWidth(timelineContentMaxWidth(s)),
 		style.AlignSelf(style.Center),
@@ -261,7 +261,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 			ui.Text(decision.Question).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
 			if decision.Task != "" {
 				if decision.TaskID != "" {
-					btn := ui.ButtonBase().Key("steward-decision-task-" + m.ID).Label(decision.Task).
+					btn := ui.ButtonBase().Key("steward-decision-task-"+m.ID).Label(decision.Task).
 						Group().
 						Style(
 							style.Radius(RadiusSM),
@@ -320,7 +320,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 				option := option
 				label := option.Key + " " + option.Text
 				notSubmitting := func() bool { return !isSubmitting() }
-				btn := ui.ButtonBase().Key("steward-decision-option-" + m.ID + "-" + option.Key).
+				btn := ui.ButtonBase().Key("steward-decision-option-"+m.ID+"-"+option.Key).
 					Label(label).Disabled(isSubmitting).
 					Style(
 						style.Width(style.Fill),

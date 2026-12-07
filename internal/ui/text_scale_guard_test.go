@@ -29,6 +29,21 @@ var sidebarScaleFiles = map[string]bool{
 	"sidebar_state_groups.go": true, "sidebar_steward.go": true, "sidebar_bulk.go": true,
 }
 
+func isSidebarFontExpr(expr ast.Expr) bool {
+	switch v := expr.(type) {
+	case *ast.CallExpr:
+		fn, ok := v.Fun.(*ast.Ident)
+		return ok && (fn.Name == "sidebarFont" || fn.Name == "sidebarFontBind")
+	case *ast.FuncLit:
+		if len(v.Body.List) != 1 {
+			return false
+		}
+		ret, ok := v.Body.List[0].(*ast.ReturnStmt)
+		return ok && len(ret.Results) == 1 && isSidebarFontExpr(ret.Results[0])
+	}
+	return false
+}
+
 // TestTextScaleOnlyChatAndSidebar 限制文字缩放的适用范围。
 func TestTextScaleOnlyChatAndSidebar(t *testing.T) {
 	for _, pf := range uiProdFiles(t) {
@@ -39,20 +54,17 @@ func TestTextScaleOnlyChatAndSidebar(t *testing.T) {
 				return true
 			}
 			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "FontSize" && sidebarScaleFiles[name] && len(call.Args) > 0 {
-				font, ok := call.Args[0].(*ast.CallExpr)
-				if !ok {
-					t.Errorf("%s: 侧栏 FontSize 必须经过 sidebarFont", fset.Position(call.Pos()))
-				} else if fn, ok := font.Fun.(*ast.Ident); !ok || fn.Name != "sidebarFont" {
+				if !isSidebarFontExpr(call.Args[0]) {
 					t.Errorf("%s: 侧栏 FontSize 必须经过 sidebarFont", fset.Position(call.Pos()))
 				}
 			}
 			if ident, ok := call.Fun.(*ast.Ident); ok && name != "text_scale.go" {
 				switch ident.Name {
-				case "sidebarFont":
+				case "sidebarFont", "sidebarFontBind":
 					if !sidebarScaleFiles[name] {
 						t.Errorf("%s: sidebarFont 只能用于侧栏", fset.Position(call.Pos()))
 					}
-				case "scaledFont", "chatFont":
+				case "scaledFont", "scaledFontBind", "chatFont":
 					if !chatScaleFiles[name] {
 						t.Errorf("%s: 对话字号只能用于对话区域，侧栏请用 sidebarFont", fset.Position(call.Pos()))
 					}

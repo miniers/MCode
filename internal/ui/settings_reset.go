@@ -122,7 +122,7 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 		Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
 			resetText := locale.T("setCoreResetPageButton")
-			btn := ui.ButtonBase().Key("btn-settings-reset-" + page).
+			btn := ui.ButtonBase().Key("btn-settings-reset-"+page).
 				Label(resetText).
 				Style(
 					style.Height(ControlMD),

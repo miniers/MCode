@@ -474,7 +474,7 @@ func renderSplitterHandleLines(handle ui.Element, key string, hovered, held *ui.
 		}
 		// 高亮竖线：2 DIP，透明度由动画值驱动，淡到 0 后不再建节点。
 		ui.Show(func() bool { return ink.Get() > 0 }, func() {
-			inkBox := ui.Box().Key(key + "/ink").
+			inkBox := ui.Box().Key(key+"/ink").
 				Style(
 					style.Position(style.Absolute), style.Top(0), style.Bottom(0),
 					style.Left((sidePaneHandleWidth-motionHandleLine)/2), style.Width(motionHandleLine),

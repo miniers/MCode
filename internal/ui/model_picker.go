@@ -1265,7 +1265,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 						if showBee {
 							ui.Text("·").
 								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted.Alpha(0.5)))
-							ui.Box().Key(curP.KeyPrefix + "model-bee-icon").
+							ui.Box().Key(curP.KeyPrefix+"model-bee-icon").
 								Style(
 									style.Width(modelPickerSmallBrandSize),
 									style.Height(modelPickerSmallBrandSize),
@@ -1325,7 +1325,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 									Style(style.Height(modelPickerBeeLineHeight), style.Gap(Space1), style.Align(style.Center)).
 									Children(func() {
 										// 盒子宽 13，与上一行的主代理图标左对齐。
-										ui.Box().Key(curP.KeyPrefix + "model-bee-icon").
+										ui.Box().Key(curP.KeyPrefix+"model-bee-icon").
 											Style(
 												style.Width(modelPickerSmallBrandSize),
 												style.Height(modelPickerMiniChevronSize),
@@ -1923,7 +1923,7 @@ func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState
 		state.MaxBeesOpen = on
 	})
 
-	btn := ui.ButtonBase().Key(p.KeyPrefix + "bees-max-capsule").
+	btn := ui.ButtonBase().Key(p.KeyPrefix+"bees-max-capsule").
 		Label(label).
 		Tooltip(locale.T("cmpMaxBeesTip")).
 		// 纵向 2 与卡片行内高度对齐，左右收紧为 Space2 使并发胶囊更紧凑。
@@ -2369,7 +2369,7 @@ func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov Provide
 			if p.OnRefreshCatalog == nil {
 				return
 			}
-			btn := ui.ButtonBase().Key(key + "-rescan-btn").
+			btn := ui.ButtonBase().Key(key+"-rescan-btn").
 				Label(locale.T("cmpReprobe")).
 				Disabled(p.CatalogRefreshing).
 				Style(

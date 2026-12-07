@@ -874,7 +874,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 		}
 		return ThemeWindowBg()
 	}
-	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(
+	row := ui.Row().Key("git-history-row-"+commit.SHA).Style(
 		style.Width(style.Fill),
 		style.Height(RowHeight),
 		style.Align(style.Center),

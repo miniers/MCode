@@ -715,7 +715,7 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 	parentID := o.thread.ID
 	secondaryText := ThemeSecondaryText()
 
-	btn := ui.ButtonBase().Key(keyPrefix + "-btn-" + o.projectID + "-" + parentID).
+	btn := ui.ButtonBase().Key(keyPrefix+"-btn-"+o.projectID+"-"+parentID).
 		Style(
 			style.Margin(Space0, ListInset, Space1, ListInset+o.indent+10),
 			style.Padding(Space0, Space1),

@@ -458,7 +458,7 @@ func renderReviewReadButton(filePath string, read, hovered func() bool, onClick 
 		}
 		return locale.T("gitReviewMarkViewed")
 	}
-	button := ui.ButtonBase().Key("review-read-" + filePath).Label(label).Tooltip(label).Style(
+	button := ui.ButtonBase().Key("review-read-"+filePath).Label(label).Tooltip(label).Style(
 		style.Width(ControlXS),
 		style.Height(ControlXS),
 		style.Radius(RadiusSM),

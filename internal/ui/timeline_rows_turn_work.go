@@ -367,7 +367,7 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	}
 
 	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{})
-	btn := ui.Row().Key("turnwork-todo-toggle-" + m.ID).
+	btn := ui.Row().Key("turnwork-todo-toggle-"+m.ID).
 		Group().
 		Style(
 			style.Gap(Space2),

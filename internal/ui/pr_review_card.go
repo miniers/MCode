@@ -594,7 +594,7 @@ func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen func() b
 					Unselectable()
 			})
 			ui.Show(diffOpen, func() {
-				ui.Column().Key(itemKey + "-patch-lines").
+				ui.Column().Key(itemKey+"-patch-lines").
 					Style(
 						style.Width(style.Fill),
 						style.BorderColor(style.Palette.Text.Alpha(0.10)),
@@ -778,7 +778,7 @@ func renderPRReviewIssueRow(
 			_, open := readState()
 			return open
 		}, func() {
-			ui.Column().Key(itemKey + "-detail").
+			ui.Column().Key(itemKey+"-detail").
 				Style(style.Width(style.Fill), style.Padding(0, Space4, Space3, Space8), style.Gap(Space2), motionCollapse()).
 				Children(func() {
 					if item.Impact != "" {

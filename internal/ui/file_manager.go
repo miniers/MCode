@@ -1143,7 +1143,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 								}
 								return false
 							})
-						in.Key(props.key + "-rename-input").
+						in.Key(props.key+"-rename-input").
 							Label(locale.T("commonRename")).
 							Style(
 								style.FontSize(uiFontBind(TypeFootnote)),
@@ -1194,7 +1194,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 						ui.Show(func() bool {
 							return renameErr() != ""
 						}, func() {
-							ui.Row().Key(props.key + "-rename-error").
+							ui.Row().Key(props.key+"-rename-error").
 								Style(
 									style.Width(style.Fill),
 									style.Padding(Space0, Space2),
@@ -1288,7 +1288,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 					}
 				}
 				if metaText != "" || hasGit {
-					ui.Row().Key(props.key + "-trailing").
+					ui.Row().Key(props.key+"-trailing").
 						Style(
 							style.NoShrink(true),
 							style.Align(style.Center),
@@ -1319,7 +1319,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 				Style(style.Position(style.Absolute), style.Right(Space2), style.Top(0), style.Bottom(0), style.Align(style.Center)).
 				Hidden(func() bool { return !showMore() })
 			moreWrap.Children(func() {
-				more = ui.ButtonBase().Key(props.key + "-more").
+				more = ui.ButtonBase().Key(props.key+"-more").
 					Label(locale.T("sideSidebarMoreActions")).
 					Tooltip(locale.T("sideSidebarMoreActions")).
 					Style(

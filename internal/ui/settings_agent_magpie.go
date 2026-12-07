@@ -781,7 +781,7 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 			Style(style.Padding(Space0, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
 			Children(func() {
 				reapplyLabel := locale.T("setExtMagpieGlobalReapply")
-				reapply := ui.ButtonBase().Key("btn-agent-magpie-reapply-" + agent).
+				reapply := ui.ButtonBase().Key("btn-agent-magpie-reapply-"+agent).
 					Label(reapplyLabel).
 					Style(
 						style.Radius(RadiusSM), style.Padding(Space1, Space4),
@@ -797,7 +797,7 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 				})
 
 				keepLabel := locale.T("setExtMagpieGlobalKeep")
-				keep := ui.ButtonBase().Key("btn-agent-magpie-keep-" + agent).
+				keep := ui.ButtonBase().Key("btn-agent-magpie-keep-"+agent).
 					Label(keepLabel).
 					Style(
 						style.Radius(RadiusSM), style.Padding(Space1, Space4), style.Background(ThemeHover),

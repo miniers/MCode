@@ -546,7 +546,7 @@ func renderContextNavRow(s *chatState, nav contextNavKey, doc projctx.DocInfo) {
 		tooltip = doc.RelativePath()
 	}
 
-	row := ui.Row().Key("context-nav-doc-" + doc.File).
+	row := ui.Row().Key("context-nav-doc-"+doc.File).
 		Style(
 			style.Width(style.Fill),
 			style.MinHeight(ControlLG),

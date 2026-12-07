@@ -1369,7 +1369,7 @@ func renderCommandPalette(s *chatState) {
 								Style(style.Width(style.Fill), style.Gap(Space0)).
 								Children(func() {
 									ui.For(rowSpecsMemo, func(it paletteRowSpec) string { return it.id }, func(item paletteRowSpec) {
-										row := ui.ButtonBase().Key("palette-item-" + item.id).
+										row := ui.ButtonBase().Key("palette-item-"+item.id).
 											Label(item.title).
 											Style(
 												style.Width(style.Fill),

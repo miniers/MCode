@@ -1318,7 +1318,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 
 	dropTargetSig := ui.NewSignal(false)
 	wasDraggingSig := ui.NewSignal(false)
-	item := ui.Column().Key("scripts-sheet-row-" + localID).
+	item := ui.Column().Key("scripts-sheet-row-"+localID).
 		Style(
 			style.Width(style.Fill),
 			style.When(wasDraggingSig.Get, style.Opacity(KanbanDragSourceOpacity)),
@@ -1357,7 +1357,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 		})
 
 		summaryHovered := ui.NewSignal(false)
-		summary := ui.Row().Key("scripts-sheet-row-summary-" + localID).
+		summary := ui.Row().Key("scripts-sheet-row-summary-"+localID).
 			Style(
 				style.Width(style.Fill),
 				style.MinHeight(scriptsSheetRowMinHeight),
@@ -1382,7 +1382,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 		})
 
 		summary.Children(func() {
-			grip := ui.Row().Key("scripts-sheet-grip-" + localID).
+			grip := ui.Row().Key("scripts-sheet-grip-"+localID).
 				Style(
 					style.Width(scriptsSheetDragHandleWidth),
 					style.Height(ControlSM),
@@ -1474,7 +1474,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 			ui.Row().Key("scripts-sheet-row-actions-"+localID).
 				Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).
 				Children(func() {
-					delWrap := ui.Box().Key("scripts-sheet-remove-wrap-" + localID).
+					delWrap := ui.Box().Key("scripts-sheet-remove-wrap-"+localID).
 						Style(
 							style.Width(ControlSM),
 							style.Height(ControlSM),
@@ -1493,7 +1493,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 							}
 							return ThemeSecondaryText()
 						}
-						delBtn := ui.ButtonBase().Key("scripts-sheet-remove-" + localID).
+						delBtn := ui.ButtonBase().Key("scripts-sheet-remove-"+localID).
 							Style(
 								style.Width(ControlSM),
 								style.Height(ControlSM),
@@ -1546,7 +1546,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 			}
 			st.mu.Unlock()
 
-			ui.Column().Key("scripts-sheet-editor-" + localID).
+			ui.Column().Key("scripts-sheet-editor-"+localID).
 				Style(
 					style.Width(style.Fill),
 					style.Padding(Space3, Space4, Space4, Space4),

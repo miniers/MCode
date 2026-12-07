@@ -200,7 +200,7 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		})
 	focusRing(trigger)
 	trigger.Children(func() {
-		ui.Box().Key("theme-color-swatch-" + key).Style(
+		ui.Box().Key("theme-color-swatch-"+key).Style(
 			s.Width(Space6), s.Height(Space6), s.Radius(RadiusXS),
 			s.Background(func() s.Color {
 				st.domainSignal(settingsDomainPage).Get()

@@ -442,7 +442,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							return uiSt.draft.Model != ""
 						}, func() {
 							followChat := locale.T("setPageTierFollowChat")
-							btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
+							btnClear := ui.ButtonBase().Key("btn-clear-tier-model-"+popKey).
 								Label(followChat).
 								Style(
 									s.Padding(Space1, Space4),
@@ -524,7 +524,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							st.domainSignal(settingsDomainCfg).Get()
 							return !isDeleteDisabled()
 						}
-						btnDelete := ui.ButtonBase().Key("btn-tier-delete-" + popKey).
+						btnDelete := ui.ButtonBase().Key("btn-tier-delete-"+popKey).
 							Label(locale.T("commonDelete")).
 							Tooltip(deleteTooltip).
 							Disabled(isDeleteDisabled).
@@ -570,7 +570,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 								st.domainSignal(settingsDomainCfg).Get()
 								return !isResetDisabled()
 							}
-							btnReset := ui.ButtonBase().Key("btn-tier-reset-" + popKey).
+							btnReset := ui.ButtonBase().Key("btn-tier-reset-"+popKey).
 								Label(locale.T("setPageReset")).
 								Tooltip(locale.T("setPageTierRestoreDefaultTip")).
 								Disabled(isResetDisabled).
@@ -610,7 +610,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				ui.Row().Key("actions-right-"+popKey).
 					Style(s.Gap(Space3), s.Align(s.Center)).
 					Children(func() {
-						btnCancel := ui.ButtonBase().Key("btn-tier-cancel-" + popKey).
+						btnCancel := ui.ButtonBase().Key("btn-tier-cancel-"+popKey).
 							Label(locale.T("commonCancel")).
 							Style(
 								s.Padding(Space1, Space4),
@@ -626,7 +626,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							ui.Text(locale.T("commonCancel")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 						})
 
-						btnSave := ui.ButtonBase().Key("btn-tier-save-" + popKey).
+						btnSave := ui.ButtonBase().Key("btn-tier-save-"+popKey).
 							Label(locale.T("commonSave")).
 							Style(
 								s.Padding(Space1, Space4),

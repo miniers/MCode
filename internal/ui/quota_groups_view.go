@@ -201,7 +201,7 @@ func renderQuotaRadioRing(key string, selected, disabled bool, rowHovered func()
 	dotScale := motionAnimateTo(func() float32 { return dotTarget }, DurFast, EaseOut)
 	ring.Children(func() {
 		ui.Show(func() bool { return dotScale.Get() > 0 }, func() {
-			ui.Box().Key(key + "-dot").
+			ui.Box().Key(key+"-dot").
 				Style(
 					s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill),
 					s.Background(s.Palette.AccentText),
@@ -324,7 +324,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 						}
 
 						if collapsibleGroup {
-							hdrBtn := ui.ButtonBase().Key(groupKey + "-title-btn").
+							hdrBtn := ui.ButtonBase().Key(groupKey+"-title-btn").
 								Label(g.Title).
 								Style(
 									s.Height(ControlSM), s.Margin(0, Space2),
@@ -607,7 +607,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									rowEl = btn
 								} else {
 									rowActive = func() bool { return rowHovered.Get() || rowFocused.Get() }
-									row := ui.Row().Key(accKey + "-row").
+									row := ui.Row().Key(accKey+"-row").
 										Style(
 											s.Height(RowHeight), s.Margin(0, Space2),
 											s.Padding(0, Space2), s.Radius(RadiusSM),
@@ -718,7 +718,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							ui.Column().Key(groupKey+"-disclosure").
 								Style(s.Width(s.Fill), s.Padding(Space0, Space4, 0, Space4), s.Gap(Space1)).
 								Children(func() {
-									discBtn := ui.ButtonBase().Key(groupKey + "-no-readings-btn").
+									discBtn := ui.ButtonBase().Key(groupKey+"-no-readings-btn").
 										Label(discLabel).
 										Style(
 											s.AlignSelf(s.Start), s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Align(s.Center), s.Gap(Space1), motionFeedback(),

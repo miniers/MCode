@@ -317,8 +317,6 @@ func activeTheme() *resolvedTheme {
 	return activeThemePeek()
 }
 
-// themeWindowHost 把窗口上下文和运行时外观变化连起来，只更新上下文主题与 palette，不重建整棵视图树。
-
 // activeThemePeek 读取当前主题但不追踪，任何线程都可调用。
 func activeThemePeek() *resolvedTheme { return activeThemeNow.Load() }
 

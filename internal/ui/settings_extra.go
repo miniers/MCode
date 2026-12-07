@@ -979,7 +979,7 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 						st.cfgMu.Unlock()
 						return hasOverride
 					}, func() {
-						reset := ui.ButtonBase().Key("btn-reset-shortcut-" + sc.id).
+						reset := ui.ButtonBase().Key("btn-reset-shortcut-"+sc.id).
 							Label(locale.T("setExtResetItem", "title", sc.title)).
 							Style(
 								style.Radius(RadiusSM), style.Padding(settingsBadgePadY, settingsCompactPadX),

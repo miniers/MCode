@@ -858,7 +858,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 				for _, t := range tabs {
 					tb := t
 					active := func() bool { return tabSig.Get() == tb.id }
-					tabBtn := ui.ButtonBase().Key("git-branch-tab-" + tb.id).
+					tabBtn := ui.ButtonBase().Key("git-branch-tab-"+tb.id).
 						Role(ui.RoleTab).
 						Label(tb.label).
 						Style(
@@ -1108,7 +1108,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 
 					menuOpenSig := ui.NewSignal(e.menuOpen)
 					rowIsPlain := func() bool { return !current && idx != selectedSig.Get() }
-					row := ui.Row().Key(key + "-row").Group().Style(
+					row := ui.Row().Key(key+"-row").Group().Style(
 						style.Width(style.Fill),
 						style.Height(RowHeight),
 						style.Align(style.Center),

@@ -482,7 +482,7 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 			style.When(func() bool { return !isOpen() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
 		)
 	}
-	btn := ui.ButtonBase().Key("swarm-capsule-" + key).
+	btn := ui.ButtonBase().Key("swarm-capsule-"+key).
 		Label(view.Label).
 		Style(
 			style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL),

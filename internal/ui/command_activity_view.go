@@ -281,7 +281,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	ui.Column().Key("command-card-"+m.ID).Style(style.Width(style.Fill), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).Children(func() {
 		headHovered := ui.NewSignal(false)
 		headFocused := ui.NewSignal(false)
-		head := ui.Row().Key("command-card-head-" + m.ID).
+		head := ui.Row().Key("command-card-head-"+m.ID).
 			Style(style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
 			Focusable().Label(toolCallRowLabel(verb, target, detail))
 		showActions := func() bool { return headHovered.Get() || (head.Valid() && head.FocusWithin()) }
@@ -359,7 +359,7 @@ func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, b
 		}
 		return 0
 	}, DurSnap, ui.EaseOut)
-	acts := ui.Row().Key("command-card-actions-" + m.ID).
+	acts := ui.Row().Key("command-card-actions-"+m.ID).
 		Style(style.NoShrink(true), style.Overflow(style.Clip), style.Gap(Space1), style.Align(style.Center), style.Width(func() float32 { return float32(widthAnim.Get()) }), style.Opacity(func() float32 { return float32(widthAnim.Get()) / full }))
 	acts.Children(func() {
 		copyKey := "command-copy-" + m.ID

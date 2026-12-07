@@ -379,7 +379,7 @@ func turnFileStatColumnWidth() float32 {
 // 右侧两列定宽的 +N / -N。statusShown 为真时每一行都给状态列留出同样宽度，
 // 状态未知的文件空着，保证图标与文件名上下对齐。
 func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEditedFile, key string, statusShown bool) {
-	row := ui.Row().Key("turn-file-" + key).
+	row := ui.Row().Key("turn-file-"+key).
 		Style(
 			style.Width(style.Fill),
 			style.Height(ControlSM),

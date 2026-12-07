@@ -2647,7 +2647,7 @@ func renderSidebarActivityMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 				padX  float32
 			}{title: title, first: idx == 0, padX: f.metrics.padX}
 		})
-		ui.Row().Key("activity-header-" + keyID).
+		ui.Row().Key("activity-header-"+keyID).
 			Style(
 				style.Padding(func() style.Edges {
 					hm := headerMemo.Get()
@@ -2893,7 +2893,7 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 			})
 			hasThreadsMemo := ui.NewMemo(func() bool { return headerMemo.Get().threadCount > 0 })
 
-			headerRow := ui.Row().Key(keyPrefix + "proj-header-" + projectID).
+			headerRow := ui.Row().Key(keyPrefix+"proj-header-"+projectID).
 				Style(
 					style.Height(func() float32 { return headerMemo.Get().rowHeight }),
 					style.Padding(func() style.Edges {
@@ -3501,7 +3501,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		return idx >= 0 && idx < len(f.matchingThreads) && f.matchingThreads[idx].ID == thID
 	})
 
-	row := ui.Row().Key(o.keyPrefix + "th-" + o.projectID + "-" + thID).
+	row := ui.Row().Key(o.keyPrefix+"th-"+o.projectID+"-"+thID).
 		Style(
 			style.MinHeight(func() float32 { return getOpt().rowHeight }),
 			style.Padding(func() style.Edges {
@@ -3773,7 +3773,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 
 		// 状态内容始终占位，悬停或聚焦操作覆盖在行尾，避免标题宽度跳变与行高撑大。
 		ui.Row().Key(o.keyPrefix+"th-slot-"+thID).Style(style.MinWidth(ControlMD), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
-			ui.Row().Key(o.keyPrefix + "th-status-" + thID).
+			ui.Row().Key(o.keyPrefix+"th-status-"+thID).
 				Style(
 					style.Align(style.Center),
 					style.When(showRowActions, style.Opacity(0)),

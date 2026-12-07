@@ -247,7 +247,7 @@ func renderExpandableTable(s *chatState, o *markdown.Options, d *parser.Document
 // renderTableExpandButton 渲染表格右上角的「展开」按钮：绝对定位、不占表格布局，
 // 常驻但低对比度，悬停时才变亮，避免遮住表格内容。
 func renderTableExpandButton(s *chatState, key, src string, opts *markdown.Options, rows [][]string) {
-	btn := ui.ButtonBase().Key("md-table-expand-" + key).
+	btn := ui.ButtonBase().Key("md-table-expand-"+key).
 		Style(
 			style.Position(style.Absolute), style.Right(4), style.Top(4), style.Width(tablePopupExpandSize), style.Height(tablePopupExpandSize),
 			style.Radius(RadiusXS), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),

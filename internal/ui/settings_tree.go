@@ -848,7 +848,7 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 
 	ui.Column().Key(section.ID).Style(style.Width(style.Fill)).Children(func() {
 		SectionCard(section.ID+"-card", "", func() {
-			header := ui.ButtonBase().Key(section.ID + "-collapse-toggle").
+			header := ui.ButtonBase().Key(section.ID+"-collapse-toggle").
 				Style(
 					style.Width(style.Fill),
 					style.MinHeight(settingsRowMinHeight),
@@ -1026,7 +1026,7 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 			st.domainSignal(settingsDomainPage).Get()
 			return !isDisabled()
 		}
-		button := ui.ButtonBase().Key(s.ID + "-link").Label(func() string {
+		button := ui.ButtonBase().Key(s.ID+"-link").Label(func() string {
 			return s.Title + " " + linkValMemo.Get()
 		}).Style(
 			style.Width(style.Fill),

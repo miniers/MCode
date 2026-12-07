@@ -640,7 +640,7 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 				Style(style.Gap(Space3), style.Align(style.Center)).
 				Children(func() {
 					popKey := "edit-" + p.ID
-					btnEdit := ui.ButtonBase().Key("btn-swarm-pair-edit-" + p.ID).
+					btnEdit := ui.ButtonBase().Key("btn-swarm-pair-edit-"+p.ID).
 						Label(locale.T("setPageSwarmEditPairNamed", "name", pairName)).
 						Style(
 							style.Padding(settingsBadgePadY, settingsCompactPadX),
@@ -684,7 +684,7 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 						renderSwarmPairEditorPopover(st, uiSt, popKey, providers)
 					})
 
-					btnDelete := ui.ButtonBase().Key("btn-swarm-pair-delete-" + p.ID).
+					btnDelete := ui.ButtonBase().Key("btn-swarm-pair-delete-"+p.ID).
 						Label(locale.T("setPageSwarmDeletePairNamed", "name", pairName)).
 						Style(
 							style.Padding(settingsBadgePadY, settingsCompactPadX),

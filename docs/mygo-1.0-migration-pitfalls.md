@@ -1,6 +1,6 @@
 # mygo 1.0 迁移踩坑记录
 
-基线范围：`b9016eaef`（迁移起点）至 `756f7d28e`，分支 `mygo-1.0`，对应上游 PR `egoist/mygo#2764`（`go.mod:8`）。
+基线范围：`b9016eaef`（迁移起点）至 `c33257e`（已同步上游 PR `egoist/mygo#2764` 提交 `6366223557bc`），分支 `mygo-1.0`。
 
 ---
 
@@ -11,17 +11,16 @@
 - **正确写法**：需要省略号截断的单行文本必须使用 `SingleLine(true)` + `MinWidth(0)` + `Ellipsis("…")`（如 `internal/ui/steward_board.go:364`）；`bc25a1672` 已恢复 513 处 `SingleLine(true)`（如 `internal/ui/swarm_bee_window.go:238`、`internal/ui/swarm_bee_window.go:367`、`internal/ui/kanban_cards.go:231`）。`MaxLines(1)` 仅在确实需要保留完整单词时不启用截断的场景使用。
 - **怎么验证/防回归**：运行 `internal/ui/ui_review27_swarm_narrow_test.go:23` 中的 `assertNoHorizOverlap` 检查窄窗横排元素不重叠；在沙箱实测窄窗长中文标题截断。
 
-## 2. 静态主题色在「跟随系统」下不更新
+## 2. 静态主题色与零重建主题/字号切换
 
-- **现象**：从固定浅色切到「跟随系统」且系统切为深色时，窗口背景、侧栏与设置导航背景停留在浅色。
+- **现象**：从固定浅色切到「跟随系统」且系统切为深色时，窗口背景、侧栏与设置导航背景停留在浅色；早期依靠 `themedRoot` 触发整窗重建会在切换主题时丢失滚动位置等瞬时状态。
 - **根因**：
-  1. `themedRoot` 原先仅以调色板指针为重建键，切到跟随系统时窗口尚未变暗便完成首次构建，后续系统变暗时调色板指针未变，静态 `style.Background(ThemeXxx())` 不重算。
-  2. `c.SetTheme` 与 `c.SetThemes` 只改变绘制主题，NSApp 原生外观由 `mygo.Theme.SetSource` 控制（`internal/ui/settings.go:315`）。
+  1. 构建期静态调用 `ThemeXxx()` 或 `uiFont()` 会把当前帧值写死到静态样式中，调色板或系统明暗变化后不会自动刷新。
+  2. `c.SetTheme` 与 `c.SetThemes` 只改变绘制主题，NSApp 原生外观由 `mygo.Theme.SetSource` 控制（`internal/ui/settings.go`）。
 - **正确写法**：
-  1. `internal/ui/theme.go:321` 的 `themedRoot` 在跟随系统（`key.theme.fixed == nil`）时将 `c.Theme().Dark` 写入 `rootThemeKey`（提交 `452131448`）。
-  2. 需要独立跟随主题的容器改用 `style.Dynamic` 读取主题色，如 `internal/ui/sidebar.go:2423`、`internal/ui/settings.go:1755`。
-  3. 需要系统自动翻转时调用 `c.SetThemes(lightTheme, darkTheme)` 保持 `themeSet=false`，不要在跟随系统分支调用 `c.SetTheme`（`internal/ui/theme.go:727`）。
-- **怎么验证/防回归**：`internal/ui/theme_test.go:975` `TestThemedRootRebuildsOnSystemDarkFlip` 与 `internal/ui/theme_test.go:1022` `TestSystemThemeDarkFlipUpdatesSidebarBg`。
+  1. 彻底移除 `themedRoot` 与生产代码中的 `style.Dynamic`，改用零重建单属性绑定：语义色优先使用 `style.Palette.*`（含 `.Alpha(...)`），自定义主题色传递函数值（如 `style.Background(ThemeSurfaceMain)`、`func() style.Color`），字号与尺寸使用 `uiFontBind` / `sidebarFontBind` / `scaledFontBind` / `uiSizeBind` / `uiSizeLen`。
+  2. 跟随系统自动翻转时通过 `c.SetThemes(lightTheme, darkTheme)` 保持 `themeSet=false`，不在跟随系统分支调用 `c.SetTheme`。
+- **怎么验证/防回归**：`internal/ui/theme_test.go` 中的 `TestThemeAndFontSwitchZeroRebuildPreservesScroll`、`TestSystemDarkFlipZeroRebuild`、`TestSystemThemeDarkFlipUpdatesSidebarBg`，以及 `internal/ui/render_guard_test.go` 中的 `TestNoStyleDynamicGuard` 和 `TestNoStaticThemeReadInStyleGuard`。
 
 ## 3. 容器默认对齐变化导致分段控件拉伸后文字贴左
 
@@ -140,7 +139,7 @@
 - **根因**：mygo 1.0 严格校验响应式上下文与线程归属：窗口外或纯派生 `Memo` 执行期没有当前窗口上下文；跨线程或无上下文直接写信号触发 panic。
 - **正确写法**：
   1. 窗口挂载时通过 `bindUIContext(c)`（`internal/ui/root.go:81`）或 `st.bindUI(c)` 记录上下文；跨组件或兜底读取通过 `currentUIContext()` 保护（`internal/ui/theme.go:732`）。
-  2. 禁止在 `ui.NewMemo` 内调用 `ui.Current()`，应在构建阶段取出 `c := ui.Current()` 后通过参数传入或用 `ui.Watch` 同步（`internal/ui/settings_sheet_themes.go:185`）。
+  2. 禁止在 `ui.NewMemo` 内调用 `ui.Current()`、`ui.NewAnimated` 或 `motionKeyframes`，应在构建阶段创建动画并用 `ui.Watch` + `anim.Play`/`Jump` 驱动（`internal/ui/timeline_rows_context.go`），或取出 `c := ui.Current()` 后通过参数传入（`internal/ui/settings_sheet_themes.go:185`）。
   3. 后台回调统一通过 `postFileManagerUI(s, c, fn)`（`internal/ui/file_manager.go:262`）或 `c.Post(...)` 回到对应窗口上下文再写 `Signal.Set`。
 - **怎么验证/防回归**：`internal/ui/settings_test.go:822` 验证 `bindUIContext` 的上下文绑定行为。
 
@@ -174,6 +173,33 @@
   2. 浮层颜色统一走语义主题函数（如 `modelPickerPanelBg()`、`ThemeBorder()`，`internal/ui/model_picker.go:1461`），测试断言同步改为比对主题语义色而非固定深色常量。
 - **怎么验证/防回归**：`internal/ui/model_picker_popover_test.go`、`internal/ui/approval_test.go` 与全量 `internal/ui` headless 跑通。
 
+## 19. `style.When` / 状态包装器 `KindPlain` 限制、文本度量常量字号与动态 `style.Pad`
+
+- **现象**：
+  1. 将 `ThemeHover`、`ThemeBorder`、`uiFontBind` 等响应式闭包或嵌套 `style.When` 传入 `style.When`、`style.Hover`、`style.GroupHover` 等状态包装器时，运行时直接 panic。
+  2. 把 `uiFontBind(...)` 传给 `ui.ShapeText`、`cachedShapeText`、`cachedMeasureText*`、`style.Resolve`、`ui.Span` 时编译或运行时失败。
+  3. 动态 `style.Padding(func() style.Edges { return style.Edges{} })` 在全 0 边距时不生效。
+- **根因**：mygo 1.0 规定 `style.When` 和状态包装器仅接收 `KindPlain` / `KindState` 属性；文本排版与静态测量 API 需要确定字号；`style.Edges{}` 未设置内部 `set` 标志导致 `IsSet()` 为 false。
+- **正确写法**：
+  1. 带条件的自定义主题色改放进单属性闭包，如 `style.Background(func() style.Color { ... })`；状态包装器内只放 `style.Palette.*`、`style.Palette.*.Alpha(const)`、`style.Pose` 等 `KindPlain` 属性。
+  2. `ui.ShapeText`/`cachedShapeText`/`cachedMeasureText*`/`style.Resolve`/`ui.Span` 保持使用常量字号 `uiFont(...)`/`sidebarFont(...)`。
+  3. 动态内边距返回 `style.Pad(...)`（如 `style.Pad(0)`），不要直接构造 `style.Edges{}`。
+- **怎么验证/防回归**：运行受影响控件测试及 `CGO_ENABLED=0 go tool mygo vet ./internal/ui`。
+
+## 20. 零值 `style.Color{}` 静默透明与独立 `ui.NewTester` 像素对比基准不一致
+
+- **现象**：部分边框或文本在未赋值分支出现透明失效，或独立 `ui.NewTester` 用例中 `style.Palette.Text` 等颜色像素与 `BuiltinThemeColors` 预期相差几度（例如 mygo 默认 `#18181b` 对比应用浅色 `#171717`）。
+- **根因**：`style.Color{}` 在透明与未设置间静默退化，且未挂载 `applyAppTheme()` 的独立 `Tester` 使用 mygo 默认浅色调色板而非应用调色板。
+- **正确写法**：明确使用 `style.Transparent` 或有效语义色替代 `style.Color{}`；对比应用调色板像素或字色的独立 `ui.NewTester` 测试在视图根调用 `applyAppTheme()`。
+- **怎么验证/防回归**：`internal/ui/shortcut_help_test.go` 与 `go test ./internal/ui -shuffle=on -count=1`。
+
+## 21. `Tester.SetLocale` 污染全局测试语言状态
+
+- **现象**：`-shuffle=on` 下，先运行的语言测试调用 `tt.SetLocale("en")` 后，后续中文界面测试间歇读取到英文内置文案。
+- **根因**：`Tester.SetLocale` 会写入全局 `i18nlink.TesterLocale`，测试结束不恢复会影响同进程后续用例。
+- **正确写法**：调用 `tt.SetLocale(...)` 的测试必须在 `t.Cleanup` 中复位：`t.Cleanup(func() { tt.SetLocale("") })`。
+- **怎么验证/防回归**：`CGO_ENABLED=0 go test ./internal/ui -shuffle=on -count=1`。
+
 ---
 
 ## 升级与验证流程
@@ -202,4 +228,4 @@
 - [ ] `rg -n 'shortcut:' internal/ui`：逐条复查针对上游行为或 bug 的临时绕法，上游已修复的立即删掉并恢复标准 API。
 - [ ] `internal/ui/tester_text_test.go:13` `visibleTexts`：核对反射访问的 mygo 内部渲染树字段名（`e`、`nodes`、`texts`、`root`、`layers`、`flags`、`kind`、`first`、`next`）及标志位常量，若上游提供了只含可见文字的公开 API 则立即替换。
 - [ ] `rg -n 'MaxLines\(' internal/ui` 与 `rg -n 'SingleLine\(' internal/ui`：检查新增用法，确认无空格长标题需要截断处使用的是 `SingleLine(true)` + `MinWidth(0)` + `Ellipsis("…")`。
-- [ ] 检查新增视图容器的背景、边框、文字样式：需要随「跟随系统」或运行期主题切换更新的样式是否放在 `style.Dynamic` 中，而非构建期静态调用 `ThemeXxx()`。
+- [ ] 检查新增视图容器的背景、边框、文字与字号样式：确保生产代码保持零 `style.Dynamic`、零 `.Style(...)` 内静态 `Theme*()`/`uiFont()` 读取（运行 `TestNoStyleDynamicGuard` 与 `TestNoStaticThemeReadInStyleGuard` 验证）。

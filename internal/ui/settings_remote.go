@@ -1576,7 +1576,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							},
 						})
 
-						saveBtn := ui.ButtonBase().Key("btn-rename-save-" + devVal.ID).
+						saveBtn := ui.ButtonBase().Key("btn-rename-save-"+devVal.ID).
 							Label(locale.T("commonSave")).
 							Disabled(renameBusy).
 							Style(
@@ -1660,7 +1660,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							_, isBusy := revokeState()
 							return !isBusy
 						}
-						delBtn := ui.ButtonBase().Key("btn-revoke-" + devVal.ID).
+						delBtn := ui.ButtonBase().Key("btn-revoke-"+devVal.ID).
 							Label(locale.T("setPageRemoteRevokeDevice", "name", name)).
 							Tooltip(func() string {
 								isConfirm, _ := revokeState()

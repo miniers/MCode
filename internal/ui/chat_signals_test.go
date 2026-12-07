@@ -9,7 +9,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func isolateComposerModelPickerState(t *testing.T) {
+	t.Helper()
+	// 隔离前序测试残留弹窗对全局菜单信号的订阅，避免在当前 Tester 中未追踪读取主题。
+	prev := composerModelPickerState
+	composerModelPickerState = &ModelPickerState{}
+	t.Cleanup(func() { composerModelPickerState = prev })
+}
+
 func TestChatSignalsBackgroundWritesUpdateSignals(t *testing.T) {
+	isolateComposerModelPickerState(t)
 	setAppReduceMotion(t, true)
 	fake := NewFakeClient()
 	fake.SetMessages("t1", []Message{
@@ -115,6 +124,7 @@ func TestChatSignalsOutOfOrderPostKeepsNewer(t *testing.T) {
 }
 
 func TestChatSignalsAllFiveGroupsRealWriters(t *testing.T) {
+	isolateComposerModelPickerState(t)
 	setAppReduceMotion(t, true)
 	fake := NewFakeClient()
 	fake.SetProjectsAndThreads(
@@ -211,10 +221,7 @@ func TestChatSignalsAllFiveGroupsRealWriters(t *testing.T) {
 }
 
 func TestChatSignalsSelectionChangeUpdatesSignalAndInspector(t *testing.T) {
-	// 隔离前序测试残留弹窗对全局菜单信号的订阅，避免在当前 Tester 中未追踪读取主题。
-	prev := composerModelPickerState
-	composerModelPickerState = &ModelPickerState{}
-	t.Cleanup(func() { composerModelPickerState = prev })
+	isolateComposerModelPickerState(t)
 
 	setAppReduceMotion(t, true)
 	fake := NewFakeClient()

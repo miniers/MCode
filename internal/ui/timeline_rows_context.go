@@ -339,77 +339,20 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	})
 }
 
-// flashTimelineRowStyle 返回带跳转高亮状态的响应式行样式，保留调用方的布局字段。
-func flashTimelineRowStyle(s *chatState, item timelineItem, base style.Attr) style.Attr {
-	type flashSnap struct {
-		hit bool
-		seq uint64
-	}
-	readSnap := func() flashSnap {
-		if s != nil {
-			flash := s.timelineFlashSignal().Get()
-			return flashSnap{hit: flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID), seq: flash.seq}
+func timelineFlashAnimation(s *chatState, item timelineItem) (*ui.Animated, func() bool) {
+	anim := ui.NewAnimated(0, ui.Animation{})
+	isHit := func() bool {
+		if s == nil {
+			return false
 		}
-		return flashSnap{}
-	}
-	var lastSeq uint64
-	var anim *ui.Animated
-	flashKMemo := ui.NewMemo(func() float32 {
-		snap := readSnap()
-		if !snap.hit {
-			anim = nil
-			lastSeq = 0
-			return 0
-		}
-		if reduceMotion() {
-			return 1
-		}
-		if anim == nil || snap.seq != lastSeq {
-			lastSeq = snap.seq
-			anim = motionKeyframes([]ui.Keyframe{
-				{Value: 1},
-				{At: 80 * time.Millisecond, Value: 1},
-				{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
-			})
-		}
-		return float32(anim.Get())
-	})
-	return style.Of(
-		base,
-		style.Background(func() style.Color {
-			if k := flashKMemo.Get(); k > 0 {
-				return ThemeAccent().Alpha(0.14 * k)
-			}
-			return style.Transparent
-		}),
-		style.BorderWidth(func() float32 {
-			if readSnap().hit {
-				return 2
-			}
-			return 0
-		}),
-		style.BorderColor(func() style.Color {
-			if k := flashKMemo.Get(); k > 0 {
-				return ThemeAccent().Alpha(0.5 * k)
-			}
-			return style.Transparent
-		}),
-	)
-}
-
-// flashTimelineRow 给跳转落点所在行加上淡出高亮：背景用强调色的 14% 透明度、2pt 描边用 50%，
-// 1.4s 内淡到透明；动画 key 带跳转序号，连续两次跳转时从头重播。减少动效时直接给静态高亮，
-// 直到 flashMessageID 被清除后自然消失。未命中目标时原样返回。
-func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Element {
-	if s == nil {
-		return row
+		flash := s.timelineFlashSignal().Get()
+		return flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID)
 	}
 	type flashSnap struct {
 		hit     bool
 		seq     uint64
 		reduced bool
 	}
-	anim := ui.NewAnimated(0, ui.Animation{})
 	ui.Watch(func() flashSnap {
 		reduced := reduceMotion()
 		if s == nil {
@@ -439,6 +382,46 @@ func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Elemen
 			})
 		}
 	})
+	return anim, isHit
+}
+
+// flashTimelineRowStyle 返回带跳转高亮状态的响应式行样式，保留调用方的布局字段。
+func flashTimelineRowStyle(s *chatState, item timelineItem, base style.Attr) style.Attr {
+	if s == nil {
+		return base
+	}
+	anim, isHit := timelineFlashAnimation(s, item)
+	return style.Of(
+		base,
+		style.Background(func() style.Color {
+			if k := anim.Get(); k > 0 {
+				return ThemeAccent().Alpha(0.14 * k)
+			}
+			return style.Transparent
+		}),
+		style.BorderWidth(func() float32 {
+			if isHit() {
+				return 2
+			}
+			return 0
+		}),
+		style.BorderColor(func() style.Color {
+			if k := anim.Get(); k > 0 {
+				return ThemeAccent().Alpha(0.5 * k)
+			}
+			return style.Transparent
+		}),
+	)
+}
+
+// flashTimelineRow 给跳转落点所在行加上淡出高亮：背景用强调色的 14% 透明度、2pt 描边用 50%，
+// 1.4s 内淡到透明；动画 key 带跳转序号，连续两次跳转时从头重播。减少动效时直接给静态高亮，
+// 直到 flashMessageID 被清除后自然消失。未命中目标时原样返回。
+func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Element {
+	if s == nil {
+		return row
+	}
+	anim, _ := timelineFlashAnimation(s, item)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		if k := anim.Peek(); k > 0 {
 			p.Fill(r, ThemeAccent().Alpha(0.14*k), 0)

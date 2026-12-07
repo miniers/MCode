@@ -154,7 +154,7 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 		defer previewMu.Unlock()
 		return inspectorPreviewInflight[s][threadID+"\x00"+tab.path]
 	}
-	btn := ui.ButtonBase().Key(keyPrefix + "file-manager-open-browser").
+	btn := ui.ButtonBase().Key(keyPrefix+"file-manager-open-browser").
 		Label(locale.T("sideFileOpenInBrowser")).
 		Disabled(isLoading).
 		Tooltip(locale.T("sideFileOpenInBrowser")).

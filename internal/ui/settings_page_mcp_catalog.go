@@ -196,7 +196,7 @@ func renderMCPCatalogCard(
 						renderMCPCatalogStatusBadge(key+"-badge-status", statusLabel, statusColor)
 
 						if canReprobe {
-							reprobeBtn := ui.ButtonBase().Key(key + "-btn-reprobe").
+							reprobeBtn := ui.ButtonBase().Key(key+"-btn-reprobe").
 								Style(
 									style.Radius(RadiusSM),
 									style.Padding(Space0, Space3),
@@ -216,7 +216,7 @@ func renderMCPCatalogCard(
 						return
 					}
 
-					addBtn := ui.ButtonBase().Key(key + "-btn-add").
+					addBtn := ui.ButtonBase().Key(key+"-btn-add").
 						Style(
 							style.Radius(RadiusSM),
 							style.Padding(settingsBadgePadY, settingsCompactPadX),
@@ -268,7 +268,7 @@ func renderMCPCatalogCard(
 					Style(style.Align(style.Center), style.Gap(Space4), style.Margin(Space0, 0, 0, 0)).
 					Children(func() {
 						if entryVal.DocsURL != "" {
-							docsBtn := ui.ButtonBase().Key(key + "-btn-docs").
+							docsBtn := ui.ButtonBase().Key(key+"-btn-docs").
 								Style(
 									style.Radius(RadiusSM),
 									style.Padding(Space0, Space2),
@@ -284,7 +284,7 @@ func renderMCPCatalogCard(
 							})
 						}
 						if entryVal.KeysURL != "" {
-							keysBtn := ui.ButtonBase().Key(key + "-btn-keys").
+							keysBtn := ui.ButtonBase().Key(key+"-btn-keys").
 								Style(
 									style.Radius(RadiusSM),
 									style.Padding(Space0, Space2),
@@ -346,7 +346,7 @@ func renderMCPCatalogCard(
 						ui.Row().Key(key+"-actions").
 							Style(style.Align(style.Center), style.Gap(settingsCompactPadX), style.Margin(Space0, 0, 0, 0)).
 							Children(func() {
-								saveBtn := ui.ButtonBase().Key(key + "-btn-save").
+								saveBtn := ui.ButtonBase().Key(key+"-btn-save").
 									Style(
 										style.Radius(RadiusSM),
 										style.Padding(Space1, Space4),
@@ -361,7 +361,7 @@ func renderMCPCatalogCard(
 										Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.AccentText))
 								})
 
-								cancelBtn := ui.ButtonBase().Key(key + "-btn-cancel").
+								cancelBtn := ui.ButtonBase().Key(key+"-btn-cancel").
 									Style(
 										style.Radius(RadiusSM),
 										style.Padding(Space1, Space4),

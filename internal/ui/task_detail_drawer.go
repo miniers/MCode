@@ -116,7 +116,7 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 			return false
 		})
 		handle.Children(func() {
-			ui.Box().Key(handleKey + "-line").Style(
+			ui.Box().Key(handleKey+"-line").Style(
 				s.Position(s.Absolute),
 				s.Top(0),
 				s.Bottom(0),

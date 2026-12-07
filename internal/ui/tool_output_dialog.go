@@ -123,8 +123,8 @@ func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDial
 		}
 	})
 	modalDragModal(toolOutputDialogKey, open, func() {
-		ui.Column().Key(toolOutputDialogKey + "-card").
-			Label(toolOutputDialogKey + "-card").
+		ui.Column().Key(toolOutputDialogKey+"-card").
+			Label(toolOutputDialogKey+"-card").
 			Style(
 				style.Width(func() float32 { w, _ := cardSize(); return w }),
 				style.Height(func() float32 { _, h := cardSize(); return h }),

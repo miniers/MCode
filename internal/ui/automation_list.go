@@ -85,7 +85,7 @@ func renderAutomationList(p automationListProps) {
 		ui.Column().Key("automation-items-col").Style(s.Width(s.Fill), s.Padding(0, Space3)).Children(func() {
 			ui.For(idsMemo, func(id string) string { return id }, func(id string) {
 				isSel := func() bool { return id == snap().SelectedID }
-				row := ui.Column().Key("automation-item-" + id).Focusable().
+				row := ui.Column().Key("automation-item-"+id).Focusable().
 					Label(func() string {
 						for _, a := range snap().Visible {
 							if a.ID == id {

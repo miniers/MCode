@@ -807,7 +807,7 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 			}),
 		).
 		Children(func() {
-			handle := ui.Row().Key("handle-" + pinKey).
+			handle := ui.Row().Key("handle-"+pinKey).
 				Group().
 				Label(locale.T("setExtDragReorderItem", "name", accessibleName)).
 				Tooltip(locale.T("setExtDragReorder")).

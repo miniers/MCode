@@ -52,12 +52,12 @@ func terminalFontSize() int            { return currentThemeFonts().terminal }
 func editorFontSize() float32          { return float32(currentThemeFonts().editor) }
 
 var (
-	fontBindMu      sync.Mutex
-	uiFontBinds     = make(map[float32]func() float32)
+	fontBindMu       sync.Mutex
+	uiFontBinds      = make(map[float32]func() float32)
 	sidebarFontBinds = make(map[float32]func() float32)
-	scaledFontBinds = make(map[float32]func() float32)
-	uiSizeBinds     = make(map[float32]func() float32)
-	uiSizeLenBinds  = make(map[float32]func() s.Length)
+	scaledFontBinds  = make(map[float32]func() float32)
+	uiSizeBinds      = make(map[float32]func() float32)
+	uiSizeLenBinds   = make(map[float32]func() s.Length)
 )
 
 func cachedFloatBind(m map[float32]func() float32, size float32, fn func(float32) float32) func() float32 {
@@ -71,10 +71,14 @@ func cachedFloatBind(m map[float32]func() float32, size float32, fn func(float32
 	return b
 }
 
-func uiFontBind(size float32) func() float32      { return cachedFloatBind(uiFontBinds, size, uiFont) }
-func sidebarFontBind(size float32) func() float32 { return cachedFloatBind(sidebarFontBinds, size, sidebarFont) }
-func scaledFontBind(size float32) func() float32  { return cachedFloatBind(scaledFontBinds, size, scaledFont) }
-func uiSizeBind(size float32) func() float32      { return cachedFloatBind(uiSizeBinds, size, uiSize) }
+func uiFontBind(size float32) func() float32 { return cachedFloatBind(uiFontBinds, size, uiFont) }
+func sidebarFontBind(size float32) func() float32 {
+	return cachedFloatBind(sidebarFontBinds, size, sidebarFont)
+}
+func scaledFontBind(size float32) func() float32 {
+	return cachedFloatBind(scaledFontBinds, size, scaledFont)
+}
+func uiSizeBind(size float32) func() float32 { return cachedFloatBind(uiSizeBinds, size, uiSize) }
 
 func uiSizeLen(size float32) func() s.Length {
 	fontBindMu.Lock()

@@ -746,7 +746,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 			ui.For(turnsSig, func(t turnListItem) string { return t.turnID }, func(t turnListItem) {
 				turnItem := t
 				turnTitle := locale.T("gitDiffTurnN", "n", turnItem.index+1)
-				optBtn := ui.ButtonBase().Key("diff-turn-opt-" + turnItem.turnID).
+				optBtn := ui.ButtonBase().Key("diff-turn-opt-"+turnItem.turnID).
 					Label(turnTitle).
 					Style(
 						style.Padding(Space1, Space3),

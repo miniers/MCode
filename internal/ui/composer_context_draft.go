@@ -840,7 +840,7 @@ func renderContextDraftEditor(st *composerContextDraftState, key, label string, 
 					}
 					return false
 				})
-			area.Key(key + "-textarea").
+			area.Key(key+"-textarea").
 				Label(label).
 				AutoFocus().
 				Style(

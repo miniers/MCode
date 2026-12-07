@@ -13,7 +13,7 @@ func unscaledUIFont(expr ast.Expr) bool {
 	if call, ok := expr.(*ast.CallExpr); ok {
 		if name, ok := call.Fun.(*ast.Ident); ok {
 			switch name.Name {
-			case "uiFont", "scaledFont", "chatFont", "sidebarFont":
+			case "uiFont", "uiFontBind", "scaledFont", "scaledFontBind", "chatFont", "sidebarFont", "sidebarFontBind":
 				return false
 			}
 		}
@@ -57,6 +57,7 @@ func TestUnscaledUIFont(t *testing.T) {
 		want bool
 	}{
 		{"TypeBody", true}, {"TypeBody + FontSizeCallout", true}, {"uiFont(TypeBody)", false},
+		{"uiFontBind(TypeBody)", false}, {"scaledFontBind(TypeBody)", false}, {"sidebarFontBind(TypeBody)", false},
 		{"scaledFont(TypeBody)", false}, {"chatFont(TypeBody)", false}, {"sidebarFont(TypeBody)", false},
 		{"codeFontSize()", false}, {"12", false}, {"other(TypeBody)", true},
 	} {

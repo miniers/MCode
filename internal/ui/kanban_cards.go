@@ -236,8 +236,8 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 	})
 
 	shiftPressed := false
-	row := ui.Row().Key("kanban-list-row-" + task.ID).
-		Label("kanban-list-row-" + task.ID).
+	row := ui.Row().Key("kanban-list-row-"+task.ID).
+		Label("kanban-list-row-"+task.ID).
 		Focusable().
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress {
@@ -619,7 +619,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 	})
 
 	shiftPressed := false
-	card := ui.Column().Key("kanban-task-card-" + task.ID).
+	card := ui.Column().Key("kanban-task-card-"+task.ID).
 		Label(cardLabel).
 		Focusable().
 		OnHover(func(in bool) { hoverSig.Set(in) }).
@@ -1194,7 +1194,7 @@ func renderKanbanColumnReactive(
 		railDragOver := ui.NewSignal(false)
 		var rail ui.Element
 		rail = ui.Column().Key("kanban-col-done-rail").
-			Label("kanban-column-" + colKey).
+			Label("kanban-column-"+colKey).
 			Focusable().
 			Style(
 				style.Width(KanbanDoneRailWidth),

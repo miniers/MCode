@@ -2368,7 +2368,7 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 		groupOpenSig.Set(open)
 	})
 
-	group := ui.ButtonBase().Key("composer-quota-provider-" + keySuffix).
+	group := ui.ButtonBase().Key("composer-quota-provider-"+keySuffix).
 		Label(func() string { return locale.T("cmpUsageItemLabel", "name", s.providerDisplayName(provider)) }).
 		Tooltip(groupTooltip).
 		// 纵向与横向都取半格间距：额度条在输入框上方的行高里只占一行，保持紧凑。

@@ -464,7 +464,7 @@ func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoar
 			(item.Kind == "task" && ks.detailTaskID == item.EntityID) ||
 			(item.Kind == "goal" && ks.goalDetailOpen && ks.goalID == item.EntityID)
 	}
-	row := ui.Row().Key("tasks-attention-item-" + item.Key).
+	row := ui.Row().Key("tasks-attention-item-"+item.Key).
 		Style(
 			style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD),
 			style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Gap(Space3), style.Align(style.Center), motionListItem(),

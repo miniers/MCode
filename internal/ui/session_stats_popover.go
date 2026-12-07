@@ -96,7 +96,7 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 			style.Hover(style.Background(style.Palette.SurfaceHover)),
 		)
 	}
-	btn := ui.ButtonBase().Key(key + "-stats-btn").
+	btn := ui.ButtonBase().Key(key+"-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).
 		Style(style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(Space0, Space3), composerPressStyle(true), bgAttr).

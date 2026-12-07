@@ -1826,7 +1826,7 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	openK := motionAnimateTo(func() float32 { return questionStep(pickerOpen.Get()) }, DurBase, EaseOut)
 	okK := motionAnimateTo(func() float32 { return questionStep(isAnswered(current)) }, DurBase, EaseOut)
 
-	trigger := ui.ButtonBase().Key("question-progress-" + id).
+	trigger := ui.ButtonBase().Key("question-progress-"+id).
 		Label(locale.T("tlApprovalQuestionProgress", "current", current+1, "total", total)).
 		HasPopup(ui.PopupDialog).
 		Expanded(pickerOpen.Get).
@@ -2069,7 +2069,7 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		pad = style.Pad(Space3, Space3)
 	}
 
-	btn := ui.ButtonBase().Key("question-choice-" + key).
+	btn := ui.ButtonBase().Key("question-choice-"+key).
 		Label(questionChoiceA11yLabel(title, detail, recommended)).
 		Role(ui.RoleOption).
 		Checked(isSel).
@@ -2205,7 +2205,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	var in ui.Element
 
 	hasOtherFn := func() bool { return strings.TrimSpace(otherSig.Get()) != "" }
-	row := ui.Row().Key("question-other-row-" + key).
+	row := ui.Row().Key("question-other-row-"+key).
 		Style(
 			style.Width(style.Fill),
 			style.MinHeight(questionRowHeight),

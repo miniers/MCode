@@ -631,7 +631,9 @@ func renderBackgroundTaskLog(s *chatState, id, key string) {
 	})
 	ui.Show(func() bool { return log.Get() != "" }, func() {
 		scroll := s.composerView.backgroundTaskScrollState()
-		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(func() float32 { return backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight })).Label(locale.T("tlBgTasksLogLabel", "id", id)).
+		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(func() float32 {
+			return backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight
+		})).Label(locale.T("tlBgTasksLogLabel", "id", id)).
 			TrackScroll(scroll).Children(func() {
 			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(style.Palette.TextMuted)).Selectable()
 		})
@@ -707,28 +709,30 @@ func backgroundTasksBeeLabel(name string) string {
 
 // renderShimmerTitle 在运行中的标题上绘制扫光，只重绘装饰层；停止或减少动效时直接显示标题。
 func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Element) ui.Element {
-	if !running || reduceMotion() {
+	if !running {
 		return fn()
 	}
 	row := ui.Row().Key(key).Style(style.Overflow(style.Clip))
 	row.Children(func() {
 		fn()
-		tint := ThemeAccent().Alpha(0.22)
-		ui.Box().Key(key+"/shimmer-band").
-			Label(bandLabel).
-			Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				k := float32(p.Now().UnixNano()%int64(motionSweep)) / float32(motionSweep)
-				x := k*(r.W+2*toolVerbShimmerWidth) - toolVerbShimmerWidth
-				p.Clip(r, 0, func() {
-					p.FillGradient(ui.Rect{X: r.X + x, Y: r.Y, W: toolVerbShimmerWidth, H: toolChipHeight}, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-						{Color: tint.Alpha(0), At: 0},
-						{Color: tint, At: 0.5},
-						{Color: tint.Alpha(0), At: 1},
-					}}, 0)
+		ui.Show(func() bool { return !reduceMotion() }, func() {
+			ui.Box().Key(key+"/shimmer-band").
+				Label(bandLabel).
+				Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					tint := ui.Untrack(ThemeAccent).Alpha(0.22)
+					k := float32(p.Now().UnixNano()%int64(motionSweep)) / float32(motionSweep)
+					x := k*(r.W+2*toolVerbShimmerWidth) - toolVerbShimmerWidth
+					p.Clip(r, 0, func() {
+						p.FillGradient(ui.Rect{X: r.X + x, Y: r.Y, W: toolVerbShimmerWidth, H: toolChipHeight}, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+							{Color: tint.Alpha(0), At: 0},
+							{Color: tint, At: 0.5},
+							{Color: tint.Alpha(0), At: 1},
+						}}, 0)
+					})
+					p.AnimationFrameRate(30)
 				})
-				p.AnimationFrameRate(30)
-			})
+		})
 	})
 	return row
 }

@@ -1399,22 +1399,33 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 
 	for _, tc := range cards {
 		t.Run(tc.name, func(t *testing.T) {
+			resetRuntimeTheme(t)
 			s := newChatState(NewFakeClient())
 			s.approvals = []Approval{tc.appr}
+			var winCtx *ui.Context
+			mounted := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
-				cardBg := ThemeSurfaceCard()
-				switch tc.appr.Kind {
-				case ApprovalKindPlan:
-					cardBg = ThemeSurface()
-				}
-				ui.Column().Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
-					ui.Column().Style(style.Width(style.Fill), style.Gap(Space1), style.Background(cardBg)).Children(func() {
-						Banner(BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
-						Banner(BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
+				winCtx = ui.Current()
+				ui.Show(mounted, func() {
+					applyAppTheme()
+					cardBg := ThemeSurfaceCard()
+					switch tc.appr.Kind {
+					case ApprovalKindPlan:
+						cardBg = ThemeSurface()
+					}
+					ui.Column().Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
+						ui.Column().Style(style.Width(style.Fill), style.Gap(Space1), style.Background(cardBg)).Children(func() {
+							Banner(BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
+							Banner(BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
+						})
+						renderApprovalCard(s, tc.appr.RequestID)
 					})
-					renderApprovalCard(s, tc.appr.RequestID)
 				})
 			}, 720, 480)
+			t.Cleanup(func() {
+				winCtx.Post(func() { mounted.Set(false) })
+				tt.Frame()
+			})
 
 			const wantNotice = "上次答复未送达：pipe closed，可重新选择"
 			waitFor(t, tt, func() bool { return hasText(tt, wantNotice) })

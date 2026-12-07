@@ -757,7 +757,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 						isActive := func() bool {
 							return gitPRCurrentMergeMethod(prSig.Get().mergeMethod) == methodVal
 						}
-						btn := ui.ButtonBase().Key("composer-pr-method-" + methodVal).
+						btn := ui.ButtonBase().Key("composer-pr-method-"+methodVal).
 							Label(gitPRMergeMethodShortLabel(methodVal)).
 							Style(
 								style.Grow(1),

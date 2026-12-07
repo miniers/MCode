@@ -691,7 +691,7 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 		gitHubCloneTrack(s)
 		return !cs.cloning
 	}
-	row := ui.ButtonBase().Key("github-clone-repo-" + fullName).
+	row := ui.ButtonBase().Key("github-clone-repo-"+fullName).
 		Label(title).
 		Style(
 			style.Padding(Space2, Space3),

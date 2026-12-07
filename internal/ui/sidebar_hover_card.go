@@ -403,7 +403,7 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	clip.Children(func() {
 		text = ui.Text(title).Style(
 			style.SingleLine(true),
-			style.FontSize(func() float32 { return sidebarFont(size) }),
+			style.FontSize(sidebarFontBind(size)),
 			style.TextColor(color),
 			style.FontWeight(style.Weight(weight)),
 			style.When(func() bool { return hovered && !reduceMotion() }, style.NoShrink(true)),

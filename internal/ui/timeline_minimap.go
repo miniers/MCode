@@ -580,7 +580,7 @@ func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig ui.Re
 	base := minimapTickWidthMin + float32(entry.Weight)*(minimapTickWidthMax-minimapTickWidthMin)
 
 	el.Children(func() {
-		ui.Box().Key("timeline-minimap-tick-" + entry.ID).
+		ui.Box().Key("timeline-minimap-tick-"+entry.ID).
 			Style(
 				style.Width(func() float32 {
 					hovered := hoveredID.Get() == entry.ID

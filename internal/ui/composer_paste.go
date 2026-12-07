@@ -240,7 +240,7 @@ func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bo
 	chip.Style(chipStyle)
 	chip.Children(func() {
 		if !previewOpen {
-			ui.Box().Key(key + "-hover").IgnoreInput(true).Style(
+			ui.Box().Key(key+"-hover").IgnoreInput(true).Style(
 				style.Position(style.Absolute),
 				style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.Radius(RadiusLG),

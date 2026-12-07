@@ -431,7 +431,7 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 	ui.Column().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space2), motionListItem()).Children(func() {
 		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, locale.T("swmQuestionAsking", "name", name), swarmQuestionBannerFullSummary(h), forwarding, forwarded)
 		if hasAppr {
-			ui.Column().Key(key + "-inline-card").Style(style.Width(style.Fill), style.MinWidth(0), motionCollapse()).Children(func() {
+			ui.Column().Key(key+"-inline-card").Style(style.Width(style.Fill), style.MinWidth(0), motionCollapse()).Children(func() {
 				renderQuestionCard(child, appr)
 			})
 		}
@@ -468,7 +468,7 @@ func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accen
 // renderSwarmQuestionBannerHeaderRow 渲染单个子线程提问提示的头部行（头像、标题/摘要与操作按钮）。
 func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee, accent style.Color, key, summary, tooltip string, forwarding, forwarded bool) {
 	c := ui.Current()
-	ui.Row().Key(key + "-row").
+	ui.Row().Key(key+"-row").
 		Style(
 			style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Radius(RadiusXL),
 			style.Background(func() style.Color {

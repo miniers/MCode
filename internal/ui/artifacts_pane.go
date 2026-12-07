@@ -680,7 +680,7 @@ func renderArtifactsList(s *chatState, p artifactsListProps) {
 }
 
 func renderArtifactsGroup(s *chatState, id, label string, items []openartifact.ArtifactSummary, collapsed bool, p artifactsListProps) {
-	head := ui.Row().Key("artifacts-group-" + id).
+	head := ui.Row().Key("artifacts-group-"+id).
 		Label(label).
 		Style(
 			style.Width(style.Fill),

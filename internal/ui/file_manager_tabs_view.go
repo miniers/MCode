@@ -621,7 +621,7 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 	// 关闭 ×：当前 tab 一直显示，其他 tab 只在悬停时显示；
 	// 隐藏时仍然占位（Invisible），避免悬停时 tab 宽度跳动。
 	dragging := ui.NewSignal(false)
-	wrapper := ui.Row().Key("file-manager-tab-wrapper-" + tab.path).
+	wrapper := ui.Row().Key("file-manager-tab-wrapper-"+tab.path).
 		Group().
 		Style(
 			fileManagerTabMoveTransition(),
@@ -660,7 +660,7 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 							Label(locale.T("sideFileUnsaved"))
 					}
 
-					closeBtn := ui.ButtonBase().Key("file-manager-tab-close-" + tab.path).
+					closeBtn := ui.ButtonBase().Key("file-manager-tab-close-"+tab.path).
 						Style(
 							style.Width(IconSM),
 							style.Height(IconSM),

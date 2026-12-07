@@ -1791,7 +1791,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 						us.projectPopoverOpen = on
 					})
 
-					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn-" + selectedID).
+					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn-"+selectedID).
 						Group().
 						Label(locale.T("cmpChatSwitchProject")).
 						Style(

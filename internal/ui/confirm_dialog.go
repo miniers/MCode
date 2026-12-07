@@ -139,7 +139,7 @@ func RenderConfirmDialog(d ConfirmDialog) {
 		})
 
 		var cancelBtn, extraBtn, confirmBtn ui.Element
-		ui.Column().Key("confirm-" + key + "-card").
+		ui.Column().Key("confirm-"+key+"-card").
 			Style(
 				s.Width(panelWidth),
 				s.MaxWidth(func() float32 { return max(0, winSize.Get().Width-confirmDialogWindowInset) }),

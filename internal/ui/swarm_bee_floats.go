@@ -1228,10 +1228,7 @@ var swarmPanelExitTransition = style.Of(
 )
 
 func swarmPanelExitStyle() style.Attr {
-	if reduceMotion() {
-		return style.Attr{}
-	}
-	return swarmPanelExitTransition
+	return style.When(func() bool { return !reduceMotion() }, swarmPanelExitTransition)
 }
 
 // swarmPanelBees 返回面板 id 在 frame 中对应的子代理切片。
@@ -1334,7 +1331,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		return borderColor
 	}
 
-	card := ui.Column().Key("swarm-panel-" + string(id)).
+	card := ui.Column().Key("swarm-panel-"+string(id)).
 		Style(
 			style.Position(style.Absolute),
 			style.Left(xAnim.Get),

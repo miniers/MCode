@@ -498,7 +498,7 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 	groupAt := toolGroupStartTime(tools)
 
 	return ui.Column().Key("msg-group-"+groupID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
-		header := ui.Row().Key("group-header-" + groupID).
+		header := ui.Row().Key("group-header-"+groupID).
 			Group().
 			Style(
 				style.Gap(Space2),

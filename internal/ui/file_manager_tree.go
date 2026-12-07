@@ -2083,7 +2083,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				fileManagerMu.Unlock()
 				return rowDragInvalid || dropInvalidSig.Get()
 			}
-			clip := ui.Column().Key("file-tree-row-clip-" + path).
+			clip := ui.Column().Key("file-tree-row-clip-"+path).
 				Style(clipStyle, style.When(isRowDragInvalid, style.Cursor(style.CursorNotAllowed)))
 
 			if entry.IsDir {
@@ -2200,7 +2200,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 						fileManagerMu.Unlock()
 						return !isRowDragInvalid() && !dirLoading
 					}
-					arrow := ui.Box().Key("file-tree-arrow-box-" + path).
+					arrow := ui.Box().Key("file-tree-arrow-box-"+path).
 						Style(
 							style.Width(IconSM),
 							style.Height(IconSM),
