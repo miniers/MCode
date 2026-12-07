@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"mcode/internal/config"
 	"mcode/internal/locale"
 	"strings"
 	"sync"
@@ -78,6 +79,7 @@ func currentMessageText(s *chatState, m Message) string {
 type timelineRowRenderKey struct {
 	structRev       uint64
 	statsInComposer bool
+	paneW           float32
 }
 
 func timelineRowHasReactiveText(s *chatState, d timelineRowData) bool {
@@ -171,6 +173,11 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
 			structRev++
 		}
 		key := timelineRowRenderKey{structRev: structRev}
+		if s != nil {
+			if setting, _, _ := contentWidthPrefs(s); setting == config.ContentWidthFull {
+				key.paneW = chatPaneWidthSignal(s).Get()
+			}
+		}
 		if d.item.kind == timelineItemSessionUsage && s != nil {
 			_ = s.composerAuxSignal().Get()
 			_ = s.composerInputSignal().Get()

@@ -103,13 +103,37 @@ func chatPaneWidth(s *chatState) float32 {
 	return math.Float32frombits(s.chatPaneWidthBits.Load())
 }
 
+func chatPaneWidthSignal(s *chatState) *ui.Signal[float32] {
+	s.mu.Lock()
+	if s.chatPaneWidthSig == nil {
+		s.chatPaneWidthSig = ui.NewSignal(chatPaneWidth(s))
+	}
+	sig := s.chatPaneWidthSig
+	s.mu.Unlock()
+	return sig
+}
+
 // setChatPaneWidth 记录本帧聊天区可用宽度。用原子量存 float32 的位模式：
 // 时间线逐行渲染都要读它，不该为这个值抢 s.mu。
 func setChatPaneWidth(s *chatState, width float32) {
 	if s == nil {
 		return
 	}
-	s.chatPaneWidthBits.Store(math.Float32bits(max(width, 0)))
+	width = max(width, 0)
+	if s.chatPaneWidthBits.Swap(math.Float32bits(width)) == math.Float32bits(width) {
+		return
+	}
+	s.mu.Lock()
+	sig := s.chatPaneWidthSig
+	s.mu.Unlock()
+	if sig == nil {
+		return
+	}
+	if c := s.hostUIContext(); c != nil {
+		c.Post(func() { sig.Set(chatPaneWidth(s)) })
+	} else {
+		sig.Set(width)
+	}
 }
 
 // clampSidebarWidthForWindow 在 clampSidebarWidth 的基础上按窗口宽度收紧上限，
