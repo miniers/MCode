@@ -371,17 +371,30 @@ func renderEffortSignal(key string, props EffortSliderCardProps) {
 	row.Children(func() {
 		for i := 0; i < n; i++ {
 			idx := i
+			on := func() bool { return progress.Get() >= float32(idx)+0.5 }
+			colFn := func() style.Color {
+				return effortSignalThemeColor(effortSignalSampleColor(colors, idx, n))
+			}
 			ui.Box().Key(fmt.Sprintf("%s/bar-%d", key, idx)).
-				Style(style.Dynamic(func() style.Attr {
-					st := style.Of(style.Width(3), style.Height(heights[idx]), style.Radius(RadiusXS), style.BorderWidth(1), motionFeedback())
-					if progress.Get() >= float32(idx)+0.5 {
-						col := effortSignalThemeColor(effortSignalSampleColor(colors, idx, n))
-						st = style.Of(st, style.Background(col), style.BorderColor(col))
-					} else {
-						st = style.Of(st, style.BorderColor(ThemeSecondaryText().Alpha(0.4)))
-					}
-					return st
-				}))
+				Style(
+					style.Width(3),
+					style.Height(heights[idx]),
+					style.Radius(RadiusXS),
+					style.BorderWidth(1),
+					motionFeedback(),
+					style.Background(func() style.Color {
+						if on() {
+							return colFn()
+						}
+						return style.Transparent
+					}),
+					style.BorderColor(func() style.Color {
+						if on() {
+							return colFn()
+						}
+						return ThemeSecondaryText().Alpha(0.4)
+					}),
+				)
 		}
 	})
 }

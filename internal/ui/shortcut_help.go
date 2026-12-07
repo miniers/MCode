@@ -240,10 +240,10 @@ func renderShortcutHelp(s *chatState) {
 	winSize := c.Size()
 	renderBody := func() {
 		modalDragHandle(shortcutHelpKey, ui.Row().Key("shortcut-help-header").
-			Style(style.Width(style.Fill), style.Height(shortcutHelpHeaderHeight), style.Padding(0, Space5), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
+			Style(style.Width(style.Fill), style.Height(shortcutHelpHeaderHeight), style.Padding(0, Space5), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, Hairline, 0)).
 			Children(func() {
 				ui.Text(locale.T("sideScHelpTitle")).
-					Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+					Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 			}))
 
 		ui.Column().Key("shortcut-help-body").
@@ -261,7 +261,7 @@ func renderShortcutHelp(s *chatState) {
 				}, nil)
 				ui.Show(func() bool { return len(groups.Get()) == 0 }, func() {
 					ui.Text(locale.T("sideScHelpEmpty")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.ScrollView().Key("shortcut-help-scroll").
 					Style(style.Width(style.Fill), style.Grow(1)).
@@ -281,10 +281,10 @@ func renderShortcutHelp(s *chatState) {
 			})
 
 		ui.Row().Key("shortcut-help-footer").
-			Style(style.Width(style.Fill), style.Height(shortcutHelpHeaderHeight), style.Padding(0, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).
+			Style(style.Width(style.Fill), style.Height(shortcutHelpHeaderHeight), style.Padding(0, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline, 0, 0, 0)).
 			Children(func() {
 				ui.Text(locale.T("sideScHelpCount", "count", len(shortcutDefaults()))).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				// 没有设置状态时（如精简窗口/测试未注入设置）不渲染按钮，避免点了没反应。
 				if getChatSettings(s) != nil {
 					ui.Box().Key("shortcut-help-footer-spacer").Style(style.Grow(1))
@@ -304,21 +304,24 @@ func renderShortcutHelp(s *chatState) {
 		modalResizeGrips(shortcutHelpKey, width, height)
 	}
 	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: openSig}, func() {
-		ui.Column().Style(style.Dynamic(func() style.Attr {
+		shortcutDim := func() (float32, float32) {
 			sz := winSize.Get()
-			width, height := modalResizeSheetContentSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, sz.Width, sz.Height)
-			return style.Of(style.Width(width), style.Height(height))
-		})).Children(renderBody)
+			return modalResizeSheetContentSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, sz.Width, sz.Height)
+		}
+		ui.Column().Style(
+			style.Width(func() float32 { w, _ := shortcutDim(); return w }),
+			style.Height(func() float32 { _, h := shortcutDim(); return h }),
+		).Children(renderBody)
 	})
 }
 
 // renderShortcutHelpGroup 渲染一组快捷键：组名在上，组内每行左侧标题、右侧键位。
 func renderShortcutHelpGroup(grp shortcutHelpGroup, conflicts map[string][]string) {
 	ui.Column().Key("shortcut-help-group-"+grp.name).
-		Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Gap(Space0), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Gap(Space0), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).
 		Children(func() {
 			ui.Text(grp.name).
-				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 			for _, sc := range grp.items {
 				renderShortcutHelpRow(sc, conflicts[sc.id])
 			}
@@ -331,14 +334,14 @@ func renderShortcutHelpRow(sc appShortcut, conflicts []string) {
 		Style(style.Width(style.Fill), style.Height(ControlMD), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(sc.title).
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 			if len(conflicts) > 0 {
 				ui.Row().Key("shortcut-help-conflict-"+sc.id).
-					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeDanger().Alpha(0.14))).
+					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(style.Palette.Danger.Alpha(0.14))).
 					Children(func() {
 						ui.Text(locale.T("sideScHelpConflict")).
-							Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()))
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.Danger))
 					})
 			}
 			if sc.keys != "" {

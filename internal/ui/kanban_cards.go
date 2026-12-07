@@ -212,7 +212,7 @@ func renderKanbanListViewReactive(s *chatState, tasksFn func() []KanbanTask) {
 							Children(func() {
 								ui.Text(func() string {
 									return fmt.Sprintf("%s · %d", meta.label, len(groupTasksMemo.Get()))
-								}).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
+								}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 
 								ui.For(groupTasksMemo, func(t KanbanTask) string { return t.ID }, func(task KanbanTask) {
 									renderKanbanListRow(s, task)
@@ -244,13 +244,18 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 				shiftPressed = ev.Mods&ui.Shift != 0
 			}
 		}).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Align(style.Center), style.Gap(Space3), motionListItem())
-			if selectedMemo.Get() {
-				st = style.Of(st, style.BorderWidth(kanbanDropBorder), style.BorderColor(ThemeAccent()))
-			}
-			return st
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.Padding(Space3, Space3),
+			style.Radius(RadiusMD),
+			style.Align(style.Center),
+			style.Gap(Space3),
+			motionListItem(),
+			style.When(selectedMemo.Get, style.Of(
+				style.BorderWidth(kanbanDropBorder),
+				style.BorderColor(style.Palette.Accent),
+			)),
+		).
 		OnClick(func() {
 			if shiftPressed {
 				kanbanKeyboardSelect(s, task.ID, "range")
@@ -261,21 +266,21 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 	kanbanKeyboardItem(s, row, task)
 	row.Children(func() {
 		ui.Show(selectedMemo.Get, func() {
-			ui.Icon(IconCheck()).Style(style.Width(kanbanBadgeIconSize), style.Height(kanbanBadgeIconSize), style.TextColor(ThemeAccent()))
+			ui.Icon(IconCheck()).Style(style.Width(kanbanBadgeIconSize), style.Height(kanbanBadgeIconSize), style.TextColor(style.Palette.Accent))
 		})
 		renderKanbanPriority(task)
 		ui.Text(task.Title).
-			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+			Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 
 		if isStewardTaskOrigin(task.Origin) {
 			renderStewardOriginBadge("kanban-list-origin-" + task.ID)
 		}
 		if signal != "" {
-			ui.Text(signal).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
+			ui.Text(signal).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
 		}
 		if mixed {
 			if name := projectNameFor(s, task.ProjectID); name != "" {
-				ui.Text(name).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+				ui.Text(name).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			}
 		}
 	})
@@ -448,9 +453,9 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 		}
 		ui.Row().Key("kanban-quick-add-row").
 			Label("kanban-quick-add-row").
-			Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeAccent().Alpha(0.60)), style.Align(style.Center), style.Gap(Space2)).
+			Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Accent.Alpha(0.60)), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				ui.Icon(IconPlus()).Style(style.Width(inlineIconSize), style.Height(inlineIconSize), style.TextColor(ThemeAccent()))
+				ui.Icon(IconPlus()).Style(style.Width(inlineIconSize), style.Height(inlineIconSize), style.TextColor(style.Palette.Accent))
 
 				in := ui.TextInput(quickAddSig).
 					Placeholder(locale.T("swmKanbanAddTaskPlaceholder")).
@@ -470,7 +475,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 					})
 				in.Key("kanban-quick-add-input").
 					Label("kanban-quick-add-input").
-					Style(style.FontSize(uiFont(TypeFootnote)), style.Background(style.Transparent), style.Padding(0), style.Grow(1)).
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.Background(style.Transparent), style.Padding(0), style.Grow(1)).
 					AutoFocus()
 
 				// Esc 登记为当前展开行内的快捷键：优先于根工作区的 Esc。
@@ -623,27 +628,29 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				shiftPressed = ev.Mods&ui.Shift != 0
 			}
 		}).
-		Style(style.Dynamic(func() style.Attr {
-			opened := openedMemo.Get()
-			selected := selectedMemo.Get()
-			cardStyle := style.Of(
-				style.Width(style.Fill), style.Padding(Space4, Space4), style.Radius(RadiusMD),
-				style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space2), motionListItem(),
-			)
-			if hoverSig.Get() {
-				cardStyle = style.Of(cardStyle, style.Background(ThemeHover()), style.BorderColor(ThemeAccent()))
-			}
-			if opened || selected {
-				cardStyle = style.Of(cardStyle, style.Background(ThemeSelected()))
-			}
-			if selected {
-				cardStyle = style.Of(cardStyle, style.BorderColor(ThemeAccent()))
-			}
-			if draggingSig.Get() {
-				cardStyle = style.Of(cardStyle, style.Opacity(KanbanDragSourceOpacity))
-			}
-			return cardStyle
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.Padding(Space4, Space4),
+			style.Radius(RadiusMD),
+			style.Background(func() style.Color {
+				if openedMemo.Get() || selectedMemo.Get() {
+					return ThemeSelected()
+				}
+				return ThemeSurfaceCard()
+			}),
+			style.BorderWidth(Hairline),
+			style.BorderColor(func() style.Color {
+				if selectedMemo.Get() {
+					return ThemeAccent()
+				}
+				return ThemeBorder()
+			}),
+			style.Gap(Space2),
+			motionListItem(),
+			style.When(func() bool { return !openedMemo.Get() && !selectedMemo.Get() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+			style.When(func() bool { return !selectedMemo.Get() }, style.Hover(style.BorderColor(style.Palette.Accent))),
+			style.When(draggingSig.Get, style.Opacity(KanbanDragSourceOpacity)),
+		).
 		OnClick(func() {
 			if shiftPressed {
 				kanbanKeyboardSelect(s, task.ID, "range")
@@ -718,14 +725,14 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 		})
 		ui.Show(func() bool { return card.Focused() }, func() {
 			ui.Box().Key("kanban-task-focus-"+task.ID).Label("kanban-task-focus-"+task.ID).
-				Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0), style.Radius(RadiusMD), style.BorderWidth(KanbanFocusRingWidth), style.BorderColor(ThemeAccent()))
+				Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0), style.Radius(RadiusMD), style.BorderWidth(KanbanFocusRingWidth), style.BorderColor(style.Palette.Accent))
 		})
 		ui.Row().Key("kanban-task-title-row-"+task.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 			ui.Show(selectedMemo.Get, func() {
-				ui.Icon(IconCircleCheck()).Label("kanban-task-selection-"+task.ID).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+				ui.Icon(IconCircleCheck()).Label("kanban-task-selection-"+task.ID).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Accent))
 			})
 			renderKanbanPriority(task)
-			ui.Text(task.Title).Label(task.Title).Tooltip(task.Title).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.MaxLines(2), style.TextColor(primaryText), style.Grow(1), style.MinWidth(0))
+			ui.Text(task.Title).Label(task.Title).Tooltip(task.Title).Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.MaxLines(2), style.TextColor(primaryText), style.Grow(1), style.MinWidth(0))
 			if isStewardTaskOrigin(task.Origin) {
 				renderStewardOriginBadge("kanban-task-origin-" + task.ID)
 			}
@@ -805,7 +812,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 							}, func() {
 								curActions := kanbanActions(task, kanbanTaskBusy(ks, task.ID))
 								ui.Row().Key("kanban-task-move-options-"+task.ID).
-									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
+									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(style.Palette.Text.Alpha(0.08)), style.Align(style.Center), style.Gap(Space1)).
 									Children(func() {
 										for _, opt := range curActions.menu {
 											optVal := opt
@@ -837,7 +844,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 								rescuable := task.Status == "in_progress" || len(task.AttentionFlags) > 0
 								ui.Row().Key("kanban-task-rescue-options-"+task.ID).
 									Label("kanban-task-rescue-options-"+task.ID).
-									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space1)).
+									Style(style.Width(style.Fill), style.Wrap(true), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(style.Palette.Text.Alpha(0.08)), style.Align(style.Center), style.Gap(Space1)).
 									Children(func() {
 										if (task.Status == "done" || task.Column == "done") && curActions.targets["todo"] != "" {
 											Button(ButtonOpts{
@@ -951,7 +958,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				signal += " · "
 			}
 			ui.Row().Key("kanban-task-signal-" + task.ID).Label("kanban-task-signal-" + task.ID).Children(func() {
-				ui.Text(signal+project).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
+				ui.Text(signal+project).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(kanbanSignalColor(tone)), style.SingleLine(true))
 			})
 		}
 
@@ -1189,22 +1196,21 @@ func renderKanbanColumnReactive(
 		rail = ui.Column().Key("kanban-col-done-rail").
 			Label("kanban-column-" + colKey).
 			Focusable().
-			Style(style.Dynamic(func() style.Attr {
-				base := style.Of(
-					style.Width(KanbanDoneRailWidth), style.MinWidth(KanbanDoneRailWidth),
-					style.Height(style.Fill), style.MinHeight(KanbanEmptyDropMinHeight),
-					style.Padding(Space2), style.Gap(Space2), style.Align(style.Center), motionCollapse(),
-				)
-				if railDragOver.Get() {
-					base = style.Of(base, style.BorderWidth(KanbanFocusRingWidth))
-					base = style.Of(base, style.BorderColor(ThemeAccent()))
-					base = style.Of(base, style.Background(ThemeSelected()))
-				} else if rail.Focused() {
-					base = style.Of(base, style.BorderWidth(KanbanFocusRingWidth))
-					base = style.Of(base, style.BorderColor(ThemeAccent()))
-				}
-				return base
-			})).
+			Style(
+				style.Width(KanbanDoneRailWidth),
+				style.MinWidth(KanbanDoneRailWidth),
+				style.Height(style.Fill),
+				style.MinHeight(KanbanEmptyDropMinHeight),
+				style.Padding(Space2),
+				style.Gap(Space2),
+				style.Align(style.Center),
+				motionCollapse(),
+				style.When(func() bool { return railDragOver.Get() || rail.Focused() },
+					style.BorderWidth(KanbanFocusRingWidth),
+					style.BorderColor(style.Palette.Accent),
+				),
+				style.When(railDragOver.Get, style.Background(style.Palette.Text.Alpha(0.12))),
+			).
 			OnKey(func(ev ui.KeyEvent) bool {
 				if ev.Key == ui.KeyEnter && ev.Mods == 0 {
 					kanbanMu.Lock()
@@ -1233,7 +1239,7 @@ func renderKanbanColumnReactive(
 			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(secondaryText))
 			ui.Column().Key("kanban-done-rail-title").Label(colTitle).Style(style.Align(style.Center)).Children(func() {
 				for _, char := range colTitle {
-					ui.Text(string(char)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(secondaryText))
+					ui.Text(string(char)).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(secondaryText))
 				}
 			})
 			ui.DynamicOn(countTextMemo.Get, func(text string) {
@@ -1246,23 +1252,24 @@ func renderKanbanColumnReactive(
 			columnKey += "-expanded"
 		}
 		colDragOver := ui.NewSignal(false)
+		colAttrs := []style.Attr{
+			style.Width(colWidthFn),
+			style.MinWidth(kanbanColumnMinWidth),
+			style.Height(style.Fill),
+			style.MinHeight(KanbanEmptyDropMinHeight),
+			style.Padding(Space3),
+			style.Gap(Space3),
+		}
+		if colKey == "done" {
+			colAttrs = append(colAttrs, motionCollapse())
+		}
+		colAttrs = append(colAttrs, style.When(colDragOver.Get,
+			style.BorderWidth(kanbanDropBorder),
+			style.BorderColor(style.Palette.Accent),
+		))
 		colBox := ui.Column().Key(columnKey).
 			Label("kanban-column-" + colKey).
-			Style(style.Dynamic(func() style.Attr {
-				base := style.Of(
-					style.Width(colWidthFn()), style.MinWidth(kanbanColumnMinWidth),
-					style.Height(style.Fill), style.MinHeight(KanbanEmptyDropMinHeight),
-					style.Padding(Space3), style.Gap(Space3),
-				)
-				if colKey == "done" {
-					base = style.Of(base, motionCollapse())
-				}
-				if colDragOver.Get() {
-					base = style.Of(base, style.BorderWidth(kanbanDropBorder))
-					base = style.Of(base, style.BorderColor(ThemeAccent()))
-				}
-				return base
-			}))
+			Style(colAttrs...)
 
 		// 原生拖拽投放响应 (Drop)
 		colBox.OnDrop(func(payload kanbanDragPayload, _ ui.Point) {
@@ -1284,7 +1291,7 @@ func renderKanbanColumnReactive(
 					ui.Icon(kanbanColumnIcon(colKey)).
 						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(colDef.color()), style.NoShrink(true))
 					ui.Text(colTitle).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1))
 
 					ui.DynamicOn(countTextMemo.Get, func(text string) {
 						Badge("kanban-col-count-"+colKey+"-badge", text, ToneNeutral).Label("kanban-col-count-" + colKey + "-" + text)
@@ -1331,7 +1338,7 @@ func renderKanbanColumnReactive(
 							ui.Show(func() bool { return len(colTasksMemo.Get()) == 0 && colKey != "todo" }, func() {
 								ui.Box().Key("kanban-col-empty-drop-"+colKey).
 									Label(locale.T("swmKanbanColEmpty", "col", colTitle)).
-									Style(style.Width(style.Fill), style.Height(KanbanEmptyDropMinHeight), style.Radius(RadiusMD), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.BorderStyle(style.Dashed))
+									Style(style.Width(style.Fill), style.Height(KanbanEmptyDropMinHeight), style.Radius(RadiusMD), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.BorderStyle(style.Dashed))
 							})
 							ui.For(colTasksMemo, func(t KanbanTask) string { return t.ID }, func(taskVal KanbanTask) {
 								renderTaskCard(s, ks, taskVal, st)

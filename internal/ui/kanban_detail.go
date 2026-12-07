@@ -455,7 +455,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								return ""
 							}
 							return task.Title
-						}).Key("kanban-detail-title").Style(style.Padding(0, Space5), style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText())).Focusable().OnClick(func() {
+						}).Key("kanban-detail-title").Style(style.Padding(0, Space5), style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text)).Focusable().OnClick(func() {
 							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 							if task == nil || !s.kanbanEditAvailable() {
 								return
@@ -576,7 +576,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									}})
 								}
 								if k.reviewStatus == "merge_failed" {
-									ui.Text(locale.T("swmMergeFailedErr", "err", k.failReason)).Style(style.TextColor(ThemeDanger()))
+									ui.Text(locale.T("swmMergeFailedErr", "err", k.failReason)).Style(style.TextColor(style.Palette.Danger))
 								}
 							})
 						}
@@ -600,21 +600,19 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					})
 
 					ui.ScrollView().Key("kanban-task-detail-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
-						ui.Column().Key("kanban-task-detail-body").Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), motionFeedback())
-						})).Children(func() {
+						ui.Column().Key("kanban-task-detail-body").Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), motionFeedback()).Children(func() {
 							ui.Show(func() bool {
 								kanbanStateSignal(s).Get()
 								_, _, _, _, _, _, _, _, _, _, _, conflict, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return conflict
 							}, func() {
-								ui.Text(locale.T("swmKanbanDetailConflict")).Style(style.TextColor(ThemeDanger()))
+								ui.Text(locale.T("swmKanbanDetailConflict")).Style(style.TextColor(style.Palette.Danger))
 								ui.Show(func() bool {
 									kanbanStateSignal(s).Get()
 									_, _, _, _, _, _, _, _, _, _, _, _, boardLoading, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 									return boardLoading
 								}, func() {
-									ui.Text(locale.T("swmKanbanRefreshing")).Style(style.TextColor(ThemeSecondaryText()))
+									ui.Text(locale.T("swmKanbanRefreshing")).Style(style.TextColor(style.Palette.TextMuted))
 								}, func() {
 									ui.Show(func() bool {
 										kanbanStateSignal(s).Get()
@@ -625,7 +623,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											kanbanStateSignal(s).Get()
 											_, _, _, _, _, _, _, _, _, _, _, _, _, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 											return locale.T("swmRefreshFailed", "err", boardErr)
-										}).Style(style.TextColor(ThemeDanger()))
+										}).Style(style.TextColor(style.Palette.Danger))
 										Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
 									})
 								})
@@ -744,7 +742,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									if k.loading {
 										LoadingIndicator(nil, locale.T("swmKanbanLoadingLogs"), IconSM)
 									} else if k.detailErr != "" {
-										ui.Text(locale.T("swmKanbanLogLoadErr", "err", k.detailErr)).Style(style.TextColor(ThemeDanger()))
+										ui.Text(locale.T("swmKanbanLogLoadErr", "err", k.detailErr)).Style(style.TextColor(style.Palette.Danger))
 										Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("swmKanbanRetryLogA11y"), OnClick: func() { s.loadTaskDetail(t, false) }})
 									} else {
 										type indexedSessionMsg struct {
@@ -762,7 +760,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										}, func(item indexedSessionMsg) int {
 											return item.index
 										}, func(item indexedSessionMsg) {
-											ui.Text(item.text).Key(fmt.Sprintf("kanban-detail-msg-%d", item.index)).Style(style.TextColor(ThemePrimaryText()))
+											ui.Text(item.text).Key(fmt.Sprintf("kanban-detail-msg-%d", item.index)).Style(style.TextColor(style.Palette.Text))
 										})
 									}
 								})
@@ -896,7 +894,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										{locale.T("swmKanbanSecWakeAt"), task.WakeAt},
 									} {
 										if section.text != "" {
-											ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(style.TextColor(ThemePrimaryText()))
+											ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(style.TextColor(style.Palette.Text))
 										}
 									}
 									for _, id := range task.DependsOn {
@@ -910,7 +908,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											}
 										}
 										if !found {
-											ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(style.TextColor(ThemeDanger()))
+											ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(style.TextColor(style.Palette.Danger))
 										}
 									}
 								})

@@ -265,12 +265,10 @@ func renderSwarmQuestionBanner(s *chatState) {
 		}
 
 		ui.Row().Key("swarm-question-banner-container").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Center),
-					style.Padding(0, Space6, Space2, Space6), motionCollapse(),
-				)
-			})).
+			Style(
+				style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Center),
+				style.Padding(0, Space6, Space2, Space6), motionCollapse(),
+			).
 			PassThrough(true).
 			Children(func() {
 				ui.Column().Key("swarm-question-banner-stack").Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(composerDockMaxWidth), style.Gap(Space2)).PassThrough(true).Children(func() {
@@ -284,9 +282,7 @@ func renderSwarmQuestionBanner(s *chatState) {
 					}
 					if snap.hidden > 0 {
 						ui.Text(locale.T("swmQuestionMoreBees", "count", snap.hidden)).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							})).
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted)).
 							Selectable()
 					}
 				})
@@ -432,22 +428,16 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 		}
 	}
 
-	ui.Column().Key(key).Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space2), motionListItem())
-	})).Children(func() {
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space2), motionListItem()).Children(func() {
 		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, locale.T("swmQuestionAsking", "name", name), swarmQuestionBannerFullSummary(h), forwarding, forwarded)
 		if hasAppr {
-			ui.Column().Key(key + "-inline-card").Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(style.Fill), style.MinWidth(0), motionCollapse())
-			})).Children(func() {
+			ui.Column().Key(key + "-inline-card").Style(style.Width(style.Fill), style.MinWidth(0), motionCollapse()).Children(func() {
 				renderQuestionCard(child, appr)
 			})
 		}
 		if errText != "" {
 			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(2))
-				}))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.MaxLines(2))
 		}
 	})
 }
@@ -466,15 +456,11 @@ func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accen
 	fullSummary := swarmQuestionBannerFullSummary(h)
 	summary := swarmQuestionSingleLine(fullSummary, swarmQuestionBannerMaxRunes)
 
-	ui.Column().Key(key).Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space1), motionListItem())
-	})).Children(func() {
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space1), motionListItem()).Children(func() {
 		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, summary, fullSummary, forwarding, forwarded)
 		if errText != "" {
 			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(2))
-				}))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.MaxLines(2))
 		}
 	})
 }
@@ -483,15 +469,14 @@ func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accen
 func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee, accent style.Color, key, summary, tooltip string, forwarding, forwarded bool) {
 	c := ui.Current()
 	ui.Row().Key(key + "-row").
-		Style(style.Dynamic(func() style.Attr {
-			a := ThemeWarning()
-			return style.Of(
-				style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Radius(RadiusXL),
-				style.Background(buttonOverlay(ThemeSurface(), a.Alpha(0.10))),
-				style.BorderWidth(1), style.BorderColor(a.Alpha(0.40)),
-				style.Padding(Space3, Space4, Space3, Space3), style.Gap(Space3), style.Align(style.Center),
-			)
-		})).
+		Style(
+			style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Radius(RadiusXL),
+			style.Background(func() style.Color {
+				return buttonOverlay(ThemeSurface(), ThemeWarning().Alpha(0.10))
+			}),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Warning.Alpha(0.40)),
+			style.Padding(Space3, Space4, Space3, Space3), style.Gap(Space3), style.Align(style.Center),
+		).
 		Children(func() {
 			ui.Row().Key(key+"-summary").
 				Style(style.Basis(240), style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).
@@ -500,9 +485,7 @@ func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee,
 						renderSwarmGlyph(key+"-avatar", h, 22)
 					})
 					ui.Text(summary).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Grow(1), style.MinWidth(0), style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(2), style.Ellipsis("…"))
-						})).
+						Style(style.Grow(1), style.MinWidth(0), style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.MaxLines(2), style.Ellipsis("…")).
 						Tooltip(tooltip)
 				})
 			ui.Row().Key(key+"-actions").
@@ -510,9 +493,7 @@ func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee,
 				Children(func() {
 					if forwarded {
 						ui.Text(locale.T("swmQuestionForwarded")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.MinWidth(0), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							})).
+							Style(style.MinWidth(0), style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted)).
 							Selectable()
 					} else {
 						nowSig := ui.NewSignal(c.Now())
@@ -538,9 +519,7 @@ func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee,
 						}, func() {
 							ui.Text(func() string {
 								return swarmQuestionAutoForwardHint(h.PendingQuestion, nowSig.Get())
-							}).Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
-							}))
+							}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
 						})
 						Button(ButtonOpts{
 							Key:     key + "-forward",

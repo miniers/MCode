@@ -125,30 +125,30 @@ func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDial
 	modalDragModal(toolOutputDialogKey, open, func() {
 		ui.Column().Key(toolOutputDialogKey + "-card").
 			Label(toolOutputDialogKey + "-card").
-			Style(style.Dynamic(func() style.Attr {
-				width, height := cardSize()
-				return style.Of(style.Width(width), style.Height(height), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space6), style.Gap(Space4))
-			})).
+			Style(
+				style.Width(func() float32 { w, _ := cardSize(); return w }),
+				style.Height(func() float32 { _, h := cardSize(); return h }),
+				style.Background(style.Palette.Surface),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(Hairline),
+				style.Radius(RadiusLG),
+				style.Padding(Space6),
+				style.Gap(Space4),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(toolOutputDialogKey, ui.Row().Key(toolOutputDialogKey+"-title-row").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 					ui.Text(dlg.title).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(scaledFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-						}))
+						Style(style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(scaledFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 
 					ui.Text(locale.T("miscToolOutputLines", "count", strings.Count(dlg.text, "\n")+1)).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				}))
 				ui.ScrollView().Key(toolOutputDialogKey+"-scroll").
 					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					Children(func() {
 						ui.Text(dlg.text).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.LineHeight(1.4), style.TextColor(ThemeSecondaryText()))
-							})).
+							Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).
 							Selectable()
 					})
 				ui.Row().Key(toolOutputDialogKey+"-actions").

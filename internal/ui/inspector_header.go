@@ -77,15 +77,7 @@ func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAl
 		return diffHeaderHeight
 	}
 	header := ui.Row().Key("inspector-header").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.NoShrink(true),
-				style.Width(style.Fill),
-				style.Height(height()),
-				style.Padding(0, Space3, 0, 0),
-				style.Align(style.Center),
-			)
-		}))
+		Style(style.NoShrink(true), style.Width(style.Fill), style.Height(func() float32 { return float32(height()) }), style.Padding(0, Space3, 0, 0), style.Align(style.Center))
 
 	selectedIdx := ui.NewSignal(initSnap.indexOf(initSnap.active))
 	ui.Watch(func() string {
@@ -160,7 +152,7 @@ func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAl
 								tab := tabs.Tab().
 									Label(paneTitle).
 									Style(
-										style.Dynamic(func() style.Attr { return style.Height(height()) }),
+										style.Height(func() float32 { return float32(height()) }),
 										style.Padding(0, Space4),
 										style.Gap(Space2),
 										style.Align(style.Center),
@@ -184,29 +176,12 @@ func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAl
 									})
 								focusRing(tab)
 								tab.Children(func() {
-									ui.Text(paneTitle).Style(style.FontSize(uiFont(TypeBody)), style.SingleLine(true), style.MinWidth(0))
+									ui.Text(paneTitle).Style(style.FontSize(uiFontBind(TypeBody)), style.SingleLine(true), style.MinWidth(0))
 									ui.Show(func() bool { return badgeCount() > 0 }, func() {
 										rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, id), badgeCount).
-											Style(style.Dynamic(func() style.Attr {
-												return style.Of(
-													style.Padding(0, Space1),
-													style.Radius(RadiusSM),
-													style.Background(ThemeAccentSubtle()),
-													style.TextColor(ThemeAccent()),
-													style.NoShrink(true),
-												)
-											}))
+											Style(style.Padding(0, Space1), style.Radius(RadiusSM), style.Background(style.Palette.Selection), style.TextColor(style.Palette.Accent), style.NoShrink(true))
 									})
-									ui.Box().Style(style.Dynamic(func() style.Attr {
-										return style.Of(
-											style.Position(style.Absolute),
-											style.Left(Space4),
-											style.Right(Space4),
-											style.Bottom(0),
-											style.Height(Space0),
-											style.Background(ThemeAccent().Alpha(ink.Get())),
-										)
-									}))
+									ui.Box().Style(style.Position(style.Absolute), style.Left(Space4), style.Right(Space4), style.Bottom(0), style.Height(Space0), style.Background(func() style.Color { return ThemeAccent().Alpha(ink.Get()) }))
 								})
 							}
 						})
@@ -219,8 +194,6 @@ func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAl
 			OnClick: func() { inspectorClose(s) },
 		}).Style(style.NoShrink(true))
 		ui.Box().Key("inspector-header-border").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(Hairline), style.Background(ThemeBorder()))
-			}))
+			Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(Hairline), style.Background(style.Palette.Border))
 	})
 }

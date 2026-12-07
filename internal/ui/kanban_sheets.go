@@ -78,7 +78,7 @@ func closeKanbanNewGoalSheet(s *chatState) {
 func kanbanSheetLabel(key, text string) {
 	ui.Text(text).
 		Label(key).
-		Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+		Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 }
 
 // kanbanModalPickOption 是弹窗内项目下拉的一行的展示信息。
@@ -178,30 +178,17 @@ func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSele
 	ui.Column().Key("kanban-sheet-project").Style(style.Gap(Space1)).Children(func() {
 		btn := ui.ButtonBase().Key("kanban-sheet-project-toggle").
 			Label(locale.T("swmProject")).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.Height(ControlMD),
-					style.Padding(0, Space3), style.Radius(RadiusSM),
-					style.Align(style.Center), style.Gap(Space2), style.Cursor(style.CursorPointer),
-					style.Background(ThemeOverlay(0.06)), composerPressStyle(true),
-				)
-			})).
+			Style(style.Width(style.Fill), style.Height(ControlMD), style.Padding(0, Space3), style.Radius(RadiusSM), style.Align(style.Center), style.Gap(Space2), style.Cursor(style.CursorPointer), style.Background(style.Palette.Text.Alpha(0.06)), composerPressStyle(true)).
 			// 点按钮只负责开合；关闭统一走下面的 anchoredMenu（点外部 / Esc 也会写回该状态）。
 			OnClick(func() {
 				next := togglePopoverOpen(openSig)
 				setKanbanPickerMenuOpen(s, next)
 			})
 		btn.Children(func() {
-			ui.Icon(IconFolder()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-			}))
+			ui.Icon(IconFolder()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 			ui.Text(selectedName).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
-				}))
-			ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(kanbanPickerChevronSize), style.Height(kanbanPickerChevronSize), style.TextColor(ThemeSecondaryText()))
-			}))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
+			ui.Icon(IconChevronDown()).Style(style.Width(kanbanPickerChevronSize), style.Height(kanbanPickerChevronSize), style.TextColor(style.Palette.TextMuted))
 		})
 
 		if len(opts) == 0 {
@@ -338,9 +325,7 @@ func renderKanbanNewTaskSheet(s *chatState) {
 				Style(style.Width(style.Fill), style.Align(style.Center), modalDragHandleStyle).
 				Children(func() {
 					ui.Text(locale.T("swmKanbanNewTask")).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1))
-						}))
+						Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Grow(1))
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
 						Label:   "kanban-new-task-cancel",
@@ -396,7 +381,7 @@ func renderKanbanNewTaskSheet(s *chatState) {
 				Style(style.Width(style.Fill), style.Align(style.Center)).
 				Children(func() {
 					ui.Show(func() bool { return errSig.Get() != "" }, func() {
-						ui.Text(errSig.Get).Style(style.Dynamic(func() style.Attr { return style.TextColor(ThemeDanger()) }))
+						ui.Text(errSig.Get).Style(style.TextColor(style.Palette.Danger))
 					})
 					ui.Box().Key("kanban-new-task-footer-spacer").Style(style.Grow(1))
 					saveTask := locale.T("swmKanbanSaveTask")
@@ -528,9 +513,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 				Children(func() {
 					ui.Column().Key("kanban-new-goal-header-text").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
 						ui.Text(locale.T("swmKanbanNewGoal")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypePageTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-							}))
+							Style(style.FontSize(uiFontBind(TypePageTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 					})
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
@@ -546,21 +529,17 @@ func renderKanbanNewGoalSheet(s *chatState) {
 				ui.Column().Key("kanban-new-goal-fields").Style(style.Width(style.Fill), style.Gap(Space5)).Children(func() {
 					// Prompt 输入卡：多行输入 + 底部工具栏（项目选择）
 					ui.Column().Key("kanban-new-goal-prompt-card").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(style.Fill), style.Radius(RadiusXL), style.Background(ThemeOverlay(0.04)), style.BorderWidth(1), style.BorderColor(ThemeOverlay(0.10)))
-						})).
+						Style(style.Width(style.Fill), style.Radius(RadiusXL), style.Background(style.Palette.Text.Alpha(0.04)), style.BorderWidth(1), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 						Children(func() {
 							promptLineH := uiFont(TypeProse) * 1.4
 							ui.TextArea(promptSig).
 								Placeholder(locale.T("swmGoalPromptPlaceholder")).
 								Key("kanban-new-goal-prompt").
 								Label("kanban-new-goal-prompt").
-								Style(style.FontSize(uiFont(TypeProse)), style.Width(style.Fill), style.MinHeight(promptLineH*5+Space4), style.MaxHeight(promptLineH*9+Space4)).
+								Style(style.FontSize(uiFontBind(TypeProse)), style.Width(style.Fill), style.MinHeight(promptLineH*5+Space4), style.MaxHeight(promptLineH*9+Space4)).
 								AutoFocus()
 							ui.Row().Key("kanban-new-goal-toolbar").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(style.Fill), style.Padding(Space3, Space3), style.BorderColor(ThemeOverlay(0.06)), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0))
-								})).
+								Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.BorderColor(style.Palette.Text.Alpha(0.06)), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0)).
 								Children(func() {
 									ui.Column().Key("kanban-new-goal-project").Style(style.Width(220)).Children(func() {
 										kanbanSheetProjectPicker(s, projectIDSig, func(id string) {
@@ -582,7 +561,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 				Style(style.Width(style.Fill), style.Align(style.Center)).
 				Children(func() {
 					ui.Show(func() bool { return errSig.Get() != "" }, func() {
-						ui.Text(errSig.Get).Style(style.Dynamic(func() style.Attr { return style.TextColor(ThemeDanger()) }))
+						ui.Text(errSig.Get).Style(style.TextColor(style.Palette.Danger))
 					})
 					ui.Box().Style(style.Grow(1))
 					planGoal := locale.T("swmGoalPlanAction")

@@ -379,21 +379,18 @@ func turnFileStatColumnWidth() float32 {
 // 右侧两列定宽的 +N / -N。statusShown 为真时每一行都给状态列留出同样宽度，
 // 状态未知的文件空着，保证图标与文件名上下对齐。
 func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEditedFile, key string, statusShown bool) {
-	rowHovered := ui.NewSignal(false)
 	row := ui.Row().Key("turn-file-" + key).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Width(style.Fill), style.Height(ControlSM),
-				style.Padding(0, Space2, 0, Space2), style.Gap(Space2),
-				style.Radius(RadiusSM), style.Align(style.Center), style.Cursor(style.CursorPointer),
-			)
-			if rowHovered.Get() {
-				st = style.Of(st, style.Background(ThemeHover().Alpha(0.5)))
-			}
-			return st
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.Height(ControlSM),
+			style.Padding(0, Space2, 0, Space2),
+			style.Gap(Space2),
+			style.Radius(RadiusSM),
+			style.Align(style.Center),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.04))),
+		).
 		Tooltip(f.abs).
-		OnHover(rowHovered.Set).
 		OnClick(func() {
 			if rel := turnFilePreviewPath(workDir, f); turnID != "" && rel != "" && !getChatHeaderState(s).isNotGitRepo(threadID) {
 				openReviewPath(s, turnID, rel)
@@ -407,19 +404,19 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 			if f.status != "" {
 				ink := turnFileStatusInk(f.status)
 				ui.Row().Key("turn-file-status-"+key).
-					Style(style.Width(16), style.Height(IconMD), style.Radius(RadiusXS), style.Align(style.Center), style.Background(ThemeSurface().Mix(ink, 0.08))).
+					Style(style.Width(16), style.Height(IconMD), style.Radius(RadiusXS), style.Align(style.Center), style.Background(func() style.Color { return ThemeSurface().Mix(ink, 0.08) })).
 					Children(func() {
 						ui.Text(f.status).
-							Style(style.Width(style.Fill), style.TextAlign(style.Center), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ink))
+							Style(style.Width(style.Fill), style.TextAlign(style.Center), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(ink))
 					})
 			} else {
 				// 未知状态也占同样的宽度，避免同一列里图标左右跳。
 				ui.Row().Key("turn-file-status-empty-" + key).Style(style.Width(16))
 			}
 		}
-		ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 		ui.Text(f.name).
-			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		ui.Spacer()
 		statWidth := turnFileStatColumnWidth()
 		adds, dels := "", ""
@@ -436,13 +433,13 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(adds).
-					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSuccess()))
+					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Success))
 			})
 		ui.Row().Key("turn-file-dels-"+key).
 			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(dels).
-					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
+					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 			})
 	})
 }
@@ -450,11 +447,11 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 // renderTurnFilesToggleCapsule 渲染卡片底部的「还有 N 个」/「收起」胶囊。
 func renderTurnFilesToggleCapsule(key, label string, onClick func()) {
 	ui.Row().Key(key).
-		Style(style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Cursor(style.CursorPointer)).
+		Style(style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Cursor(style.CursorPointer)).
 		OnClick(onClick).
 		Children(func() {
 			ui.Text(label).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 		})
 }
 
@@ -558,7 +555,7 @@ func renderTurnFilesCard(s *chatState, m Message) {
 		})
 
 		ui.Column().Key("turn-files-card-"+m.ID).
-			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
+			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 			Children(func() {
 				titleRow := ui.Row().Key("turn-files-card-title-"+m.ID).
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2))
@@ -567,17 +564,17 @@ func renderTurnFilesCard(s *chatState, m Message) {
 				}
 				titleRow.Children(func() {
 					ui.Text(title).
-						Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					// 每个文件都拿到统计时才给总计，避免小计被误读为全量。
 					if totalAdds > 0 || totalDels > 0 {
 						ui.Spacer()
 						if totalAdds > 0 {
 							ui.Textf("+%d", totalAdds).
-								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSuccess()))
+								Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Success))
 						}
 						if totalDels > 0 {
 							ui.Textf("-%d", totalDels).
-								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 						}
 					}
 				})

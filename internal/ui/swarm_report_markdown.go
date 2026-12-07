@@ -240,16 +240,9 @@ func renderDetailFold(key, label string, open bool, onToggle func(bool), body fu
 	openSig := ui.NewSignal(open)
 	ui.Row().Key(key + "-detail-toggle-row").
 		Children(func() {
-			btn := ui.ButtonBase().Key(key + "-detail-toggle").
+			btn := ui.ButtonBase().Key(key+"-detail-toggle").
 				Label(label).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG),
-						style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
-						style.Align(style.Center), style.Gap(Space1), style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(ThemeHover())),
-					)
-				}))
+				Style(style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Gap(Space1), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 			focusRing(btn)
 			btn.OnClick(func() {
 				next := !openSig.Peek()
@@ -260,18 +253,12 @@ func renderDetailFold(key, label string, open bool, onToggle func(bool), body fu
 			})
 			btn.Children(func() {
 				ui.Show(openSig, func() {
-					ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Icon(IconChevronDown()).Style(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(style.Palette.TextMuted))
 				}, func() {
-					ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Icon(IconChevronRight()).Style(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.Text(label).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-					}))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 

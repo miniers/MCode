@@ -75,21 +75,22 @@ func renderSwarmInterruptedBanner(s *chatState, leadThreadID string, interrupted
 	key := "swarm-interrupted-banner"
 
 	ui.Row().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			a := ThemeWarning()
-			return style.Of(
-				style.Width(style.Fill), style.Radius(RadiusLG),
-				style.Background(buttonOverlay(ThemeSurface(), a.Alpha(0.10))),
-				style.BorderWidth(1), style.BorderColor(a.Alpha(0.40)),
-				style.Padding(Space2, Space4, Space2, Space3), style.Gap(Space3), style.Align(style.Center),
-				style.Margin(0, 0, Space3, 0),
-			)
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.Radius(RadiusLG),
+			style.Background(func() style.Color {
+				return buttonOverlay(ThemeSurface(), ThemeWarning().Alpha(0.10))
+			}),
+			style.BorderWidth(1),
+			style.BorderColor(style.Palette.Warning.Alpha(0.40)),
+			style.Padding(Space2, Space4, Space2, Space3),
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Margin(0, 0, Space3, 0),
+		).
 		Children(func() {
 			ui.Text(title).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Grow(1), style.MinWidth(0), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(2))
-				}))
+				Style(style.Grow(1), style.MinWidth(0), style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.MaxLines(2))
 			ui.Row().Key(key+"-actions").Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
 				renderApprovalButton(key+"-resume", locale.T("swmResumeAction"), locale.T("swmResumeTip"), true, busy, func() {
 					resumeInterruptedSwarm(s, leadID)

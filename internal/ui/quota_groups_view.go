@@ -90,7 +90,7 @@ func renderQuotaPercent(winKey string, usedPercent float64, justify s.Alignment)
 	pct := int(math.Round(usedPercent))
 	ui.Row().Key(winKey+"-percent").
 		Label(fmt.Sprintf("%d%%", pct)).
-		Style(s.MinWidth(quotaPercentWidth()), s.NoShrink(true), s.Justify(justify), s.Align(s.Center), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(quotaPercentColor(usedPercent))).
+		Style(s.MinWidth(quotaPercentWidth()), s.NoShrink(true), s.Justify(justify), s.Align(s.Center), s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(quotaPercentColor(usedPercent))).
 		Children(func() {
 			rollingNumber(winKey+"-number", func() int { return pct })
 			ui.Text("%")
@@ -104,7 +104,7 @@ func renderQuotaGroupError(g trayQuotaGroupModel) {
 		errTooltip = g.ErrText
 	}
 	ui.Text(g.ErrText).
-		Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.SingleLine(true)).
+		Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
 		Tooltip(errTooltip)
 }
 
@@ -175,26 +175,24 @@ func quotaRowTooltipText(left, right, detail string) string {
 
 // renderQuotaRadioRing 渲染 14×14 单选圈，选中切换带 DurFast 过渡，尊重 ReduceMotion。
 func renderQuotaRadioRing(key string, selected, disabled bool, rowHovered func() bool) {
-	ring := ui.Box().Key(key).
-		Style(s.Dynamic(func() s.Attr {
-			borderColor := ThemeBorder()
-			bgColor := s.Transparent
-			switch {
-			case disabled:
-				borderColor = ThemeHairline()
-				bgColor = ThemeOverlayHover()
-			case selected:
-				borderColor = ThemeAccent()
-				bgColor = ThemeAccent()
-			case rowHovered():
-				borderColor = ThemeAccent()
+	ringAttrs := []s.Attr{
+		s.Width(IconSM), s.Height(IconSM), s.Radius(RadiusPill),
+		s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), motionFeedback(),
+	}
+	switch {
+	case disabled:
+		ringAttrs = append(ringAttrs, s.BorderColor(ThemeHairline), s.Background(ThemeOverlayHover))
+	case selected:
+		ringAttrs = append(ringAttrs, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent))
+	default:
+		ringAttrs = append(ringAttrs, s.Background(s.Transparent), s.BorderColor(func() s.Color {
+			if rowHovered() {
+				return ThemeAccent()
 			}
-			return s.Of(
-				s.Width(IconSM), s.Height(IconSM), s.Radius(RadiusPill),
-				s.BorderWidth(1.5), s.BorderColor(borderColor), s.Background(bgColor),
-				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), motionFeedback(),
-			)
+			return ThemeBorder()
 		}))
+	}
+	ring := ui.Box().Key(key).Style(ringAttrs...)
 
 	dotTarget := float32(0)
 	if selected {
@@ -204,14 +202,15 @@ func renderQuotaRadioRing(key string, selected, disabled bool, rowHovered func()
 	ring.Children(func() {
 		ui.Show(func() bool { return dotScale.Get() > 0 }, func() {
 			ui.Box().Key(key + "-dot").
-				Style(s.Dynamic(func() s.Attr {
-					sc := dotScale.Get()
-					return s.Of(
-						s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill),
-						s.Background(ThemeOnAccent()), s.Opacity(sc),
-						s.Scale(sc),
-					)
-				}))
+				Style(
+					s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill),
+					s.Background(s.Palette.AccentText),
+					ui.LiveOpacity(dotScale.Get),
+					ui.LivePose(func() s.Transform {
+						sc := dotScale.Get()
+						return s.Transform{Scale: sc}
+					}),
+				)
 		})
 	})
 }
@@ -219,12 +218,12 @@ func renderQuotaRadioRing(key string, selected, disabled bool, rowHovered func()
 // renderQuotaActiveBadge 渲染自动选号模式下当前在用账号的「在用」微标。
 func renderQuotaActiveBadge(key string) {
 	ui.Row().Key(key).
-		Style(s.Height(Space5), s.Padding(0, Space2), s.Radius(RadiusPill), s.Background(ThemeAccentSubtle()), s.Align(s.Center), s.Gap(3), s.NoShrink(true)).
+		Style(s.Height(Space5), s.Padding(0, Space2), s.Radius(RadiusPill), s.Background(s.Palette.Selection), s.Align(s.Center), s.Gap(3), s.NoShrink(true)).
 		Children(func() {
 			ui.Box().Key(key+"-dot").
-				Style(s.Width(Space1), s.Height(Space1), s.Radius(RadiusPill), s.Background(ThemeAccent()))
+				Style(s.Width(Space1), s.Height(Space1), s.Radius(RadiusPill), s.Background(s.Palette.Accent))
 			ui.Text(locale.T("miscQuotaActiveBadge")).
-				Style(s.FontSize(uiFont(TypeMicro)), s.FontWeight(500), s.TextColor(ThemeAccent()), s.SingleLine(true))
+				Style(s.FontSize(uiFontBind(TypeMicro)), s.FontWeight(500), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 		})
 }
 
@@ -266,7 +265,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 						Style(s.Width(s.Fill), s.Padding(0, Space4)).
 						Children(func() {
 							ui.Row().Key(groupKey+"-divider").
-								Style(s.Width(s.Fill), s.Height(Hairline), s.Background(ThemeDivider()))
+								Style(s.Width(s.Fill), s.Height(Hairline), s.Background(s.Palette.BorderStrong))
 						})
 				}
 
@@ -292,11 +291,11 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								})
 
 							ui.Text(g.Title).
-								Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Bold), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+								Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 
 							if !g.HasErr && g.Plan != "" {
 								ui.Text("· "+g.Plan).
-									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.NoShrink(true))
+									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
 							}
 
 							ui.Spacer()
@@ -310,7 +309,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								if summary := quotaGroupSummaryMaxText(g); summary != "" {
 									ui.Show(func() bool { return !groupExpanded.Get() }, func() {
 										ui.Text(summary).
-											Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
+											Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.NoShrink(true))
 									})
 								}
 								chevronAngle := motionAnimateTo(func() float32 {
@@ -319,34 +318,21 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									}
 									return 0
 								}, DurSnap, EaseSnap)
-								ui.Icon(IconChevronDown()).Key(groupKey + "-chevron").
-									Style(s.Dynamic(func() s.Attr {
-										return s.Of(
-											s.Width(IconSM), s.Height(IconSM),
-											s.TextColor(ThemeTertiaryText()), s.NoShrink(true),
-											s.Rotate(chevronAngle.Get()),
-										)
-									}))
+								ui.Icon(IconChevronDown()).Key(groupKey+"-chevron").
+									Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeTertiaryText), s.NoShrink(true), s.Rotate(func() float32 { return float32(chevronAngle.Get()) }))
 							}
 						}
 
 						if collapsibleGroup {
-							hdrHovered := ui.NewSignal(false)
 							hdrBtn := ui.ButtonBase().Key(groupKey + "-title-btn").
 								Label(g.Title).
-								Style(s.Dynamic(func() s.Attr {
-									st := s.Of(
-										s.Height(ControlSM), s.Margin(0, Space2),
-										s.Padding(0, Space2), s.Radius(RadiusSM),
-										s.Align(s.Center), s.Gap(Space2), motionFeedback(),
-									)
-									if hdrHovered.Get() {
-										st = s.Of(st, s.Background(ThemeOverlayHover()))
-									}
-									return st
-								})).
-								Expanded(groupExpanded.Get).
-								OnHover(hdrHovered.Set)
+								Style(
+									s.Height(ControlSM), s.Margin(0, Space2),
+									s.Padding(0, Space2), s.Radius(RadiusSM),
+									s.Align(s.Center), s.Gap(Space2), motionFeedback(),
+									s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+								).
+								Expanded(groupExpanded.Get)
 							focusRing(hdrBtn)
 							hdrBtn.OnClick(func() {
 								groupExpanded.Update(func(v bool) bool { return !v })
@@ -384,16 +370,12 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								if !win.hasElapsed {
 									ratioAnim := motionAnimateTo(func() float32 { return ratio }, DurBase, ui.EaseOut)
 									ui.Show(func() bool { return ratioAnim.Get() > 0 }, func() {
-										ui.Box().Key(winKey + "-fill").
-											Style(s.Dynamic(func() s.Attr {
-												return s.Of(s.Height(s.Fill), s.Width(0), s.Grow(ratioAnim.Get()), s.Radius(quotaBarRadius), s.Background(quotaLevelColor(win.UsedPercent)))
-											}))
+										ui.Box().Key(winKey+"-fill").
+											Style(s.Height(s.Fill), s.Width(0), s.Grow(func() float32 { return float32(ratioAnim.Get()) }), s.Radius(quotaBarRadius), s.Background(func() s.Color { return quotaLevelColor(win.UsedPercent) }))
 									})
 									ui.Show(func() bool { return ratioAnim.Get() < 1 }, func() {
-										ui.Box().Key(winKey + "-empty").
-											Style(s.Dynamic(func() s.Attr {
-												return s.Of(s.Width(0), s.Grow(1-ratioAnim.Get()))
-											}))
+										ui.Box().Key(winKey+"-empty").
+											Style(s.Width(0), s.Grow(func() float32 { return float32(1 - ratioAnim.Get()) }))
 									})
 									return
 								}
@@ -421,7 +403,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									if text == "" {
 										return
 									}
-									txtStyle := s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaStatusColor(tone)), s.SingleLine(true), s.Ellipsis("…"))
+									txtStyle := s.Of(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(quotaStatusColor(tone)), s.SingleLine(true), s.Ellipsis("…"))
 									if tone != quotaStatusNormal {
 										txtStyle = s.Of(txtStyle, s.FontWeight(500))
 									}
@@ -452,17 +434,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								rowFocused := ui.NewSignal(false)
 								rowActive := func() bool { return rowHovered.Get() || rowFocused.Get() }
 								row := ui.Row().Key(winKey).
-									Style(s.Dynamic(func() s.Attr {
-										st := s.Of(
-											s.Height(RowHeight), s.Margin(0, Space2),
-											s.Padding(0, Space2), s.Radius(RadiusSM),
-											s.Align(s.Center), s.Gap(Space3), motionFeedback(),
-										)
-										if rowActive() {
-											st = s.Of(st, s.Background(ThemeOverlayHover()))
-										}
-										return st
-									})).Focusable().
+									Style(
+										s.Height(RowHeight), s.Margin(0, Space2),
+										s.Padding(0, Space2), s.Radius(RadiusSM),
+										s.Align(s.Center), s.Gap(Space3), motionFeedback(),
+										s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+										s.Focused(s.Background(s.Palette.Text.Alpha(0.05))),
+									).Focusable().
 									OnHover(rowHovered.Set).
 									OnFocus(rowFocused.Set)
 								focusRing(row)
@@ -471,7 +449,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								}
 								row.Children(func() {
 									ui.Text(curWin.ShortLabel).
-										Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MinWidth(32*uiScaleFactor()), s.SingleLine(true), s.NoShrink(true))
+										Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.MinWidth(32*uiScaleFactor()), s.SingleLine(true), s.NoShrink(true))
 
 									if curWin.NoBar {
 										ui.Spacer()
@@ -486,7 +464,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 										}
 										if content != "" {
 											ui.Text(content).
-												Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+												Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 										}
 										if hasAnyStatus {
 											renderStatusText(winKey+"-status", curWin.CompactStatus, curWin.statusTone)
@@ -496,7 +474,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 
 									if curWin.Display != "" {
 										ui.Text(curWin.Display).
-											Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+											Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 									}
 									renderBar(curWin, winKey, rowActive, 0)
 									renderQuotaPercent(winKey, curWin.UsedPercent, s.End)
@@ -531,14 +509,14 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									Style(s.Width(s.Fill), s.Height(ControlKbd), s.Padding(0, Space4), s.Align(s.Center), s.Gap(colGap)).
 									Children(func() {
 										ui.Text(locale.T("miscQuotaColAccount")).
-											Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+											Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 
 										for ci, col := range cols {
 											ui.Row().Key(fmt.Sprintf("%s-col-%d", groupKey, ci)).
 												Style(s.Width(winColW), s.NoShrink(true), s.Align(s.Center)).
 												Children(func() {
 													ui.Text(col.ShortLabel).
-														Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()), s.SingleLine(true))
+														Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText), s.SingleLine(true))
 												})
 										}
 
@@ -547,7 +525,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 												Style(s.Width(statusColW), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).
 												Children(func() {
 													ui.Text(statusHead).
-														Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()), s.SingleLine(true))
+														Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText), s.SingleLine(true))
 												})
 										}
 									})
@@ -586,27 +564,36 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								var rowActive func() bool
 								if selectable {
 									rowActive = func() bool { return (!accDisabled && rowHovered.Get()) || rowFocused.Get() }
+									btnAttrs := []s.Attr{
+										s.Height(RowHeight), s.Margin(0, Space2),
+										s.Padding(0, Space2), s.Radius(RadiusSM),
+										s.Align(s.Center), s.Gap(colGap), motionFeedback(),
+									}
+									switch {
+									case accDisabled:
+										btnAttrs = append(btnAttrs, s.Opacity(0.55))
+									case accSelected:
+										btnAttrs = append(btnAttrs,
+											s.BorderWidth(Hairline),
+											s.BorderColor(func() s.Color { return ThemeAccent().Alpha(0.32) }),
+											s.Background(func() s.Color {
+												if rowActive() {
+													return ThemeAccentSubtle()
+												}
+												return ThemeAccentSubtle().Alpha(0.75)
+											}),
+										)
+									default:
+										btnAttrs = append(btnAttrs, s.Background(func() s.Color {
+											if rowActive() {
+												return ThemeOverlayHover()
+											}
+											return s.Transparent
+										}))
+									}
 									btn := ui.ButtonBase().Key(accKey + "-btn").
 										Label(curAcc.DisplayName).
-										Style(s.Dynamic(func() s.Attr {
-											st := s.Of(
-												s.Height(RowHeight), s.Margin(0, Space2),
-												s.Padding(0, Space2), s.Radius(RadiusSM),
-												s.Align(s.Center), s.Gap(colGap), motionFeedback(),
-											)
-											active := rowActive()
-											switch {
-											case accDisabled:
-												st = s.Of(st, s.Opacity(0.55))
-											case accSelected && active:
-												st = s.Of(st, s.Background(ThemeAccentSubtle()), s.BorderWidth(Hairline), s.BorderColor(ThemeAccent().Alpha(0.32)))
-											case accSelected:
-												st = s.Of(st, s.Background(ThemeAccentSubtle().Alpha(0.75)), s.BorderWidth(Hairline), s.BorderColor(ThemeAccent().Alpha(0.32)))
-											case active:
-												st = s.Of(st, s.Background(ThemeOverlayHover()))
-											}
-											return st
-										})).
+										Style(btnAttrs...).
 										Checked(accSelected).
 										Disabled(accDisabled).
 										OnHover(rowHovered.Set).
@@ -621,17 +608,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								} else {
 									rowActive = func() bool { return rowHovered.Get() || rowFocused.Get() }
 									row := ui.Row().Key(accKey + "-row").
-										Style(s.Dynamic(func() s.Attr {
-											st := s.Of(
-												s.Height(RowHeight), s.Margin(0, Space2),
-												s.Padding(0, Space2), s.Radius(RadiusSM),
-												s.Align(s.Center), s.Gap(colGap), motionFeedback(),
-											)
-											if rowActive() {
-												st = s.Of(st, s.Background(ThemeOverlayHover()))
-											}
-											return st
-										})).Focusable().
+										Style(
+											s.Height(RowHeight), s.Margin(0, Space2),
+											s.Padding(0, Space2), s.Radius(RadiusSM),
+											s.Align(s.Center), s.Gap(colGap), motionFeedback(),
+											s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+											s.Focused(s.Background(s.Palette.Text.Alpha(0.05))),
+										).Focusable().
 										OnHover(rowHovered.Set).
 										OnFocus(rowFocused.Set)
 									focusRing(row)
@@ -652,13 +635,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 											}
 
 											ui.Text(curAcc.DisplayName).
-												Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+												Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 
 											if selectable && opts.SelectedAccount == "" && curAcc.IsActive {
 												renderQuotaActiveBadge(accKey + "-active-badge")
 											} else if !selectable && g.MultiAccount && curAcc.Plan != "" {
 												ui.Text(curAcc.Plan).
-													Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
+													Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.NoShrink(true))
 											}
 										})
 
@@ -674,13 +657,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 														Style(s.Width(s.Fill), s.Justify(s.Center)).
 														Children(func() {
 															ui.Text("—").
-																Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true))
+																Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true))
 														})
 													return
 												}
 												if cell.inlineTag {
 													ui.Text(cell.win.ShortLabel).
-														Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
+														Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.NoShrink(true))
 												}
 												renderBar(*cell.win, cellKey, rowActive, barFallbackW)
 												renderQuotaPercent(cellKey, cell.win.UsedPercent, s.Start)
@@ -700,7 +683,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 										Children(func() {
 											if curEx.ShortLabel != "" {
 												ui.Text(curEx.ShortLabel).
-													Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
+													Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.NoShrink(true))
 											}
 											if curEx.NoBar {
 												ui.Spacer()
@@ -715,13 +698,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 												}
 												if content != "" {
 													ui.Text(content).
-														Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+														Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 												}
 												return
 											}
 											if curEx.Display != "" {
 												ui.Text(curEx.Display).
-													Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+													Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 											}
 											renderBar(curEx, exKey, rowActive, 0)
 											renderQuotaPercent(exKey, curEx.UsedPercent, s.Start)
@@ -735,18 +718,13 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							ui.Column().Key(groupKey+"-disclosure").
 								Style(s.Width(s.Fill), s.Padding(Space0, Space4, 0, Space4), s.Gap(Space1)).
 								Children(func() {
-									discHovered := ui.NewSignal(false)
 									discBtn := ui.ButtonBase().Key(groupKey + "-no-readings-btn").
 										Label(discLabel).
-										Style(s.Dynamic(func() s.Attr {
-											st := s.Of(s.AlignSelf(s.Start), s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Align(s.Center), s.Gap(Space1), motionFeedback())
-											if discHovered.Get() {
-												st = s.Of(st, s.Background(ThemeOverlayHover()))
-											}
-											return st
-										})).
-										Expanded(noReadingsOpen.Get).
-										OnHover(discHovered.Set)
+										Style(
+											s.AlignSelf(s.Start), s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Align(s.Center), s.Gap(Space1), motionFeedback(),
+											s.Hover(s.Background(s.Palette.Text.Alpha(0.05))),
+										).
+										Expanded(noReadingsOpen.Get)
 									focusRing(discBtn)
 									discBtn.OnClick(func() {
 										noReadingsOpen.Update(func(v bool) bool { return !v })
@@ -758,21 +736,15 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 											}
 											return 0
 										}, DurSnap, EaseSnap)
-										ui.Icon(IconChevronRight()).Key(groupKey + "-nr-arrow").
-											Style(s.Dynamic(func() s.Attr {
-												return s.Of(
-													s.Width(quotaRowActionIconSize), s.Height(quotaRowActionIconSize),
-													s.TextColor(ThemeTertiaryText()), s.NoShrink(true),
-													s.Rotate(arrowAngle.Get()),
-												)
-											}))
+										ui.Icon(IconChevronRight()).Key(groupKey+"-nr-arrow").
+											Style(s.Width(quotaRowActionIconSize), s.Height(quotaRowActionIconSize), s.TextColor(ThemeTertiaryText), s.NoShrink(true), s.Rotate(func() float32 { return float32(arrowAngle.Get()) }))
 										ui.Text(discLabel).
-											Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true))
+											Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true))
 									})
 
 									motionUnfoldBody(groupKey+"-no-readings-body", noReadingsOpen.Get, func() {
 										ui.Column().Key(groupKey+"-nr-list").
-											Style(s.Width(s.Fill), s.Padding(Space1, Space2), s.Radius(RadiusSM), s.Background(ThemeOverlayHover()), s.Gap(2)).
+											Style(s.Width(s.Fill), s.Padding(Space1, Space2), s.Radius(RadiusSM), s.Background(s.Palette.SurfaceHover), s.Gap(2)).
 											Children(func() {
 												for nrIdx, item := range g.NoReadings {
 													name := item.Label
@@ -787,11 +759,11 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 														Style(s.Width(s.Fill), s.Height(ControlXS), s.Align(s.Center), s.Gap(Space2)).
 														Children(func() {
 															ui.Text(name).
-																Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+																Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 
 															ui.Spacer()
 															ui.Text(item.Value).
-																Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true), s.NoShrink(true))
+																Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.NoShrink(true))
 														})
 												}
 											})

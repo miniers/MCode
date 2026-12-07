@@ -35,11 +35,11 @@ func splitDividerRow(key, id, text string, marginBottom float32) ui.Element {
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space3), s.Margin(0, 0, marginBottom, 0)).
 		Children(func() {
 			ui.Box().Key("split-divider-left-"+id).
-				Style(s.Height(Hairline), s.Grow(1), s.Background(ThemeDivider()))
+				Style(s.Height(Hairline), s.Grow(1), s.Background(s.Palette.BorderStrong))
 			ui.Text(text).
-				Style(s.FontSize(scaledFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+				Style(s.FontSize(scaledFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			ui.Box().Key("split-divider-right-"+id).
-				Style(s.Height(Hairline), s.Grow(1), s.Background(ThemeDivider()))
+				Style(s.Height(Hairline), s.Grow(1), s.Background(s.Palette.BorderStrong))
 		})
 }
 
@@ -57,6 +57,6 @@ func renderSplitDivider(m Message) ui.Element {
 		Children(func() {
 			splitDividerRow("split-divider-row-"+m.ID, m.ID, title, 0)
 			ui.Text(detail).
-				Style(s.FontSize(scaledFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+				Style(s.FontSize(scaledFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 }

@@ -500,7 +500,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 		ui.Dynamic(func() {
 			kanbanStateSignal(s).Get()
 			if msg := as.scheduleErrors[key]; msg != "" {
-				ui.Text(msg).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
+				ui.Text(msg).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeFootnote)))
 			}
 		})
 	}
@@ -591,22 +591,22 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 				})
 		})
 	ui.Row().Key("automation-timezone-row").Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
-		ui.Text(locale.T("swmAutoTimezone")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+		ui.Text(locale.T("swmAutoTimezone")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 		ui.TextInput(tzSig).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Style(style.Grow(1))
 	})
 	ui.Dynamic(func() {
 		kanbanStateSignal(s).Get()
 		if msg := as.scheduleErrors["timezone"]; msg != "" {
-			ui.Text(msg).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
+			ui.Text(msg).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeFootnote)))
 		}
 		as.updateSchedulePreview(s)
 		if as.previewErr != "" {
-			ui.Text(as.previewErr).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
+			ui.Text(as.previewErr).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeFootnote)))
 		}
 		if as.previewVisible {
 			fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, style.Opacity(0), style.Attr{})
 			ui.Column().Key("automation-preview").Style(style.Gap(Space1), fadeEnter).Children(func() {
-				ui.Text(locale.T("swmAutoNextRuns")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+				ui.Text(locale.T("swmAutoNextRuns")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				loc := time.Local
 				if as.timezone != "" {
 					if zone, err := cachedLoadLocation(as.timezone); err == nil {
@@ -617,10 +617,10 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 					if i >= 3 || (as.scheduleType == "once" && i >= 1) {
 						break
 					}
-					ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+					ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text))
 				}
 				if len(as.preview.Times) == 0 && as.preview.Exhausted {
-					ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				}
 			})
 		}

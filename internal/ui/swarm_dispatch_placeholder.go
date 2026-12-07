@@ -157,14 +157,7 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 	}
 	renderSwarmCapsuleFlow(key+"-row", func() {
 		pill := ui.Row().Key(key).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL),
-					style.Padding(Space1, Space3, Space1, Space3),
-					style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Background(ThemeSurface()),
-					style.Align(style.Center), style.Gap(Space2),
-				)
-			}))
+			Style(style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL), style.Padding(Space1, Space3, Space1, Space3), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface), style.Align(style.Center), style.Gap(Space2))
 		pill.Children(func() {
 			dot := ui.Box().Key(key+"-dot").
 				Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill))
@@ -182,9 +175,7 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 				p.Fill(r, ThemeAccent().Alpha(float32(pulse)), r.H/2)
 			})
 			ui.Text(view.Text).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-				}))
+				Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 	})
 }

@@ -81,15 +81,23 @@ func rollingDigitCell(key string, idx int, from, to byte, dir float32, num *moti
 		if !rolling {
 			return
 		}
-		in.Style(s.Dynamic(func() s.Attr {
-			inShift, _ := rollingShift(num.roll.Get(), dir, 100)
-			return s.Of(s.TranslatePercent(0, inShift), s.Opacity(num.fade.Get()))
-		}))
+		in.Style(
+			ui.LivePose(func() s.Transform {
+				inShift, _ := rollingShift(num.roll.Get(), dir, 100)
+				return s.Transform{YPercent: inShift}
+			}),
+			ui.LiveOpacity(num.fade.Get),
+		)
 		ui.Show(func() bool { return num.roll.Get() < 1 }, func() {
-			ui.Text(string(from)).Style(s.Dynamic(func() s.Attr {
-				_, outShift := rollingShift(num.roll.Get(), dir, 100)
-				return s.Of(s.Position(s.Absolute), s.Top(0), s.TranslatePercent(0, outShift), s.Opacity(1-num.fade.Get()))
-			}))
+			ui.Text(string(from)).Style(
+				s.Position(s.Absolute),
+				s.Top(0),
+				ui.LivePose(func() s.Transform {
+					_, outShift := rollingShift(num.roll.Get(), dir, 100)
+					return s.Transform{YPercent: outShift}
+				}),
+				ui.LiveOpacity(func() float32 { return 1 - num.fade.Get() }),
+			)
 		})
 	})
 }

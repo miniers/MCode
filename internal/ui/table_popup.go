@@ -247,21 +247,18 @@ func renderExpandableTable(s *chatState, o *markdown.Options, d *parser.Document
 // renderTableExpandButton 渲染表格右上角的「展开」按钮：绝对定位、不占表格布局，
 // 常驻但低对比度，悬停时才变亮，避免遮住表格内容。
 func renderTableExpandButton(s *chatState, key, src string, opts *markdown.Options, rows [][]string) {
-	pressed := motionPressScale(true)
 	btn := ui.ButtonBase().Key("md-table-expand-" + key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Position(style.Absolute), style.Right(4), style.Top(4), style.Width(tablePopupExpandSize), style.Height(tablePopupExpandSize),
-				style.Radius(RadiusXS), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
-				style.Background(ThemeWindowBg().Alpha(0.55)),
-				style.Hover(style.Background(ThemeHover())),
-				style.Pressed(pressed), motionPressScale(false),
-			)
-		})).
+		Style(
+			style.Position(style.Absolute), style.Right(4), style.Top(4), style.Width(tablePopupExpandSize), style.Height(tablePopupExpandSize),
+			style.Radius(RadiusXS), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+			style.Background(func() style.Color { return ThemeWindowBg().Alpha(0.55) }),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			composerPressStyle(true),
+		).
 		Label(locale.T("miscTableExpandLabel")).
 		Tooltip(locale.T("miscTableExpandTooltip"))
 	btn.Children(func() {
-		ui.Icon(IconSquareArrowOutUpRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconSquareArrowOutUpRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 	})
 	btn.OnClick(func() {
 		openTablePopup(s, key, src, opts, rows)
@@ -347,16 +344,19 @@ func renderTablePopupOverlay(s *chatState) {
 		defaultWInit, defaultHInit := defaultTablePopupSize(szInit.Width, szInit.Height)
 		minWInit := min(float32(tablePopupMinWidth), max(1, szInit.Width-2*tablePopupInset))
 		minHInit := min(float32(tablePopupMinHeight), max(1, szInit.Height-2*tablePopupInset))
+		tableDim := func() (float32, float32) {
+			win := winSize.Get()
+			winW, winH := win.Width, win.Height
+			defaultW, defaultH := defaultTablePopupSize(winW, winH)
+			minW := min(float32(tablePopupMinWidth), max(1, winW-2*tablePopupInset))
+			minH := min(float32(tablePopupMinHeight), max(1, winH-2*tablePopupInset))
+			return modalResizeSheetContentSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
+		}
 		ui.Column().
-			Style(style.Dynamic(func() style.Attr {
-				win := winSize.Get()
-				winW, winH := win.Width, win.Height
-				defaultW, defaultH := defaultTablePopupSize(winW, winH)
-				minW := min(float32(tablePopupMinWidth), max(1, winW-2*tablePopupInset))
-				minH := min(float32(tablePopupMinHeight), max(1, winH-2*tablePopupInset))
-				width, height := modalResizeSheetContentSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
-				return style.Of(style.Width(width), style.Height(height))
-			})).
+			Style(
+				style.Width(func() float32 { w, _ := tableDim(); return w }),
+				style.Height(func() float32 { _, h := tableDim(); return h }),
+			).
 			Children(func() {
 				renderTablePopupHeader(s, readPopup)
 				ui.ScrollView().Key("table-popup-body").
@@ -392,11 +392,11 @@ func renderTablePopupOverlay(s *chatState) {
 func renderTablePopupHeader(s *chatState, readPopup func() *tablePopupState) {
 	c := ui.Current()
 	header := ui.Row().Key("table-popup-header").
-		Style(style.Width(style.Fill), style.Height(tablePopupHeaderHeight), style.Padding(0, Space3), style.Align(style.Center), style.Gap(Space3), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0))
+		Style(style.Width(style.Fill), style.Height(tablePopupHeaderHeight), style.Padding(0, Space3), style.Align(style.Center), style.Gap(Space3), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, Hairline, 0))
 	header.Children(func() {
-		ui.Icon(IconSquareArrowOutUpRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconSquareArrowOutUpRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 		ui.Text(locale.T("miscTableTitle")).
-			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+			Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 		ui.Box().Style(style.Grow(1))
 		// 复制按钮：把重建好的 GFM 表格写进剪贴板，单元格里的竖线已转义。
 		copyMdLabel := locale.T("miscCopyAsMarkdown")

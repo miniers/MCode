@@ -1225,10 +1225,10 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 	})
 
 	ui.Row().Key("terminal-search-bar").
-		Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(0, Space4), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
+		Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(0, Space4), style.Gap(Space3), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0)).
 		Children(func() {
 			ui.Icon(IconSearch()).
-				Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+				Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 
 			in := ui.TextInput(textSig)
 			in.Placeholder(locale.T("sideTermSearchLabel")).
@@ -1251,14 +1251,14 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 			in.Key("terminal-search-input").
 				Label(locale.T("sideTermSearchLabel")).
 				Style(
-					style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()),
+					style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text),
 					style.Background(style.Transparent), style.BorderColor(style.Transparent),
 					style.Padding(0), style.Grow(1), style.MaxWidth(220), style.MinWidth(0),
 				)
 
 			ui.Show(func() bool { return readSearch().matchLabel() != "" }, func() {
 				ui.Text(func() string { return readSearch().matchLabel() }).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxWidth(72), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MaxWidth(72), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			})
 
 			Button(ButtonOpts{
@@ -1522,12 +1522,10 @@ func renderTerminalDock(s *chatState) {
 		}
 
 		ui.Column().Key("terminal-dock").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.Height(dockHeight()),
-					style.Background(ThemeWindowBg()), style.BorderColor(ThemeBorder()), style.BorderWidth(1, 0, 0, 0), motionCollapse(),
-				)
-			})).
+			Style(
+				style.Width(style.Fill), style.Height(dockHeight),
+				style.Background(style.Palette.Background), style.BorderColor(style.Palette.Border), style.BorderWidth(1, 0, 0, 0), motionCollapse(),
+			).
 			Children(func() {
 				renderTerminalDockResizer(s, st, func() float32 { return winSize.Get().Height })
 
@@ -1556,10 +1554,10 @@ func renderTerminalDock(s *chatState) {
 
 				// 顶栏
 				ui.Row().Key("terminal-dock-header").
-					Style(style.Width(style.Fill), style.Height(terminalHeaderHeight), style.Padding(0, Space4), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Gap(Space3), style.BorderWidth(0, 0, 1, 0)).
+					Style(style.Width(style.Fill), style.Height(terminalHeaderHeight), style.Padding(0, Space4), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Gap(Space3), style.BorderWidth(0, 0, 1, 0)).
 					Children(func() {
 						ui.Icon(IconTerminal()).
-							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 
 						// 标签栏水平滚动容器
 						ui.Row().Key("terminal-tabs-scroll").
@@ -1600,7 +1598,7 @@ func renderTerminalDock(s *chatState) {
 														Style(style.Gap(Space1), style.Align(style.Center)).
 														Children(func() {
 															ui.Text(label).
-																Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor))
+																Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(textColor))
 
 															IconButton(IconButtonProps{
 																Key:     fmt.Sprintf("terminal-tab-close-%d", tb.id),
@@ -1640,23 +1638,15 @@ func renderTerminalDock(s *chatState) {
 													}
 												})
 
-												triggerHovered := ui.NewSignal(false)
 												trigger := ui.ButtonBase().Key("terminal-tab-new").
 													Label(locale.T("sideTermNew")).
 													Tooltip(locale.T("sideTermNew")).
-													Style(style.Dynamic(func() style.Attr {
-														pressed := motionPressScale(true)
-														styleVal := style.Of(
-															style.Radius(RowCornerRadius),
-															style.Padding(Space1, Space1),
-															style.Pressed(pressed), motionPressScale(false),
-														)
-														if triggerHovered.Get() {
-															styleVal = style.Of(styleVal, style.Background(ThemeHover()))
-														}
-														return styleVal
-													})).
-													OnHover(triggerHovered.Set).
+													Style(
+														style.Radius(RowCornerRadius),
+														style.Padding(Space1, Space1),
+														style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+														composerPressStyle(true),
+													).
 													OnClick(func() {
 														terminalMu.Lock()
 														st.newTabOpen = !st.newTabOpen
@@ -1667,7 +1657,7 @@ func renderTerminalDock(s *chatState) {
 													})
 												trigger.Children(func() {
 													ui.Icon(IconPlus()).
-														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()))
+														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(style.Palette.TextMuted))
 												})
 
 												appPopover(trigger, newTabOpenSig, func() {
@@ -1708,18 +1698,14 @@ func renderTerminalDock(s *chatState) {
 														})
 												})
 											} else {
-												newHovered := ui.NewSignal(false)
 												newBtn := ui.ButtonBase().Key("terminal-tab-new").
 													Label(locale.T("sideTermNew")).
 													Tooltip(locale.T("sideTermNew")).
-													Style(style.Dynamic(func() style.Attr {
-														styleVal := style.Of(style.Radius(RowCornerRadius), style.Padding(Space1, Space1))
-														if newHovered.Get() {
-															styleVal = style.Of(styleVal, style.Background(ThemeHover()))
-														}
-														return styleVal
-													})).
-													OnHover(newHovered.Set).
+													Style(
+														style.Radius(RowCornerRadius),
+														style.Padding(Space1, Space1),
+														style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+													).
 													OnClick(func() {
 														targetDir := snap.dir.workDir
 														if targetDir == "" {
@@ -1730,7 +1716,7 @@ func renderTerminalDock(s *chatState) {
 													})
 												newBtn.Children(func() {
 													ui.Icon(IconPlus()).
-														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()))
+														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(style.Palette.TextMuted))
 												})
 											}
 										})
@@ -1776,7 +1762,7 @@ func renderTerminalDock(s *chatState) {
 				}, func() {
 					ui.Text(func() string {
 						return locale.T("sideTermNewFailedPrefix", "err", readSnap().errText)
-					}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Padding(Space1, Space4))
+					}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.Padding(Space1, Space4))
 				})
 
 				// 主体只随当前终端实例或占位状态切换。
@@ -1808,7 +1794,7 @@ func renderTerminalDock(s *chatState) {
 							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(snap.errText).
-									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+									Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 								Button(ButtonOpts{
 									Key:   "terminal-retry",
 									Text:  locale.T("commonRetry"),
@@ -1827,7 +1813,7 @@ func renderTerminalDock(s *chatState) {
 							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(snap.tabErr).
-									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+									Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 								ui.Row().Key("terminal-dock-tab-actions").
 									Style(style.Gap(Space3)).
 									Children(func() {
@@ -1877,7 +1863,7 @@ func renderTerminalDock(s *chatState) {
 							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(locale.T("sideTermNoWorkspaceDir")).
-									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 							})
 					}
 				})

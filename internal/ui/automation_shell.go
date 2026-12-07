@@ -28,15 +28,15 @@ func renderAutomationSidebarSection(s *chatState) {
 	}
 	as := getAutomationState(s)
 	sidebarRow := func(key, label, a11yLabel string, active func() bool, onSelect func()) {
-		row := ui.Row().Key(key).Style(style.Dynamic(func() style.Attr {
-			st := style.Of(style.Width(style.Fill), style.Height(RowHeight), style.Radius(RowCornerRadius), style.Padding(0, Space3), style.Align(style.Center))
-			if active() {
-				st = style.Of(st, style.Background(ThemeSelected()))
-			} else {
-				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-			}
-			return st
-		})).Focusable().Label(a11yLabel).
+		row := ui.Row().Key(key).Style(
+			style.Width(style.Fill),
+			style.Height(RowHeight),
+			style.Radius(RowCornerRadius),
+			style.Padding(0, Space3),
+			style.Align(style.Center),
+			style.When(active, style.Background(style.Palette.Text.Alpha(0.12))),
+			style.When(func() bool { return !active() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+		).Focusable().Label(a11yLabel).
 			OnClick(func() {
 				onSelect()
 				s.invalidateKanban()
@@ -49,7 +49,9 @@ func renderAutomationSidebarSection(s *chatState) {
 				}
 				return false
 			})
-		row.Children(func() { ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText())) })
+		row.Children(func() {
+			ui.Text(label).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
+		})
 	}
 	ui.Column().Key("automation-sidebar-section").Style(style.Width(style.Fill)).Children(func() {
 		automationMu.Lock()
@@ -363,7 +365,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 	}
 	initial := ui.Untrack(func() automationViewSnapshot { return snapshotAutomationView(as, searchText()) })
 	winSize := c.Size()
-	root := ui.Column().Key("automation-workspace-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSurface()))
+	root := ui.Column().Key("automation-workspace-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface))
 	type automationLayout struct {
 		availWidth float32
 		narrow     bool
@@ -530,7 +532,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					CloseTooltip: locale.T("commonClose"),
 				})
 				ui.Column().Key("automation-detail-body").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Padding(0, Space5, Space5, Space5), style.Gap(Space3)).Children(func() {
-					ui.Text(func() string { return automationScheduleText(readSnap().selected.Schedule) }).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(func() string { return automationScheduleText(readSnap().selected.Schedule) }).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 					Segmented("automation-detail-tabs", detailTabSig, []Segment{{Label: locale.T("swmAutoTabRuns")}, {Label: locale.T("swmAutoTabConfig")}}, func(i int) {
 						automationMu.Lock()
 						as.detailTab = i
@@ -612,10 +614,10 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		ui.Dynamic(func() {
 			snap := readSnap()
 			if hint := automationSchedulerHint(snap.schedulerStatus); hint != "" {
-				ui.Text(hint).Key("automation-scheduler-hint").Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()))
+				ui.Text(hint).Key("automation-scheduler-hint").Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning))
 			}
 			if snap.errMsg != "" && len(snap.autos) > 0 {
-				ui.Text(locale.T("swmRefreshFailed", "err", snap.errMsg)).Style(style.TextColor(ThemeDanger()))
+				ui.Text(locale.T("swmRefreshFailed", "err", snap.errMsg)).Style(style.TextColor(style.Palette.Danger))
 			}
 		})
 		ui.DynamicOn(bodyKeyMemo.Get, func(k automationBodyKey) {
@@ -624,7 +626,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 				ui.Column().Key("automation-loading-box").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { LoadingIndicator(nil, locale.T("swmAutoLoading"), IconMD) })
 			case bodyError:
 				ui.Column().Key("automation-error-box").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space2)).Children(func() {
-					ui.Text(k.errMsg).Style(style.TextColor(ThemeDanger()))
+					ui.Text(k.errMsg).Style(style.TextColor(style.Palette.Danger))
 					Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomations(p.ScopeID) }, Variant: ButtonSecondary})
 				})
 			case bodyEmpty:
@@ -793,10 +795,18 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 		})
 		modalDragModal("automation-editor-modal", editorOpenSig, func() {
-			ui.Column().Key("automation-editor-card").Style(style.Dynamic(func() style.Attr {
-				sz := winSize.Get()
-				return style.Of(style.MaxWidth(min(automationEditorMaxWidth, max(0, sz.Width-modalDragPanelInset))), style.MaxHeight(max(0, sz.Height-modalDragPanelInset)), style.Background(ThemeSurface()), style.Radius(RadiusLG), style.Padding(Space5, Space5), style.Gap(Space4))
-			})).Children(func() {
+			ui.Column().Key("automation-editor-card").Style(
+				style.MaxWidth(func() float32 {
+					return min(automationEditorMaxWidth, max(0, winSize.Get().Width-modalDragPanelInset))
+				}),
+				style.MaxHeight(func() float32 {
+					return max(0, winSize.Get().Height-modalDragPanelInset)
+				}),
+				style.Background(style.Palette.Surface),
+				style.Radius(RadiusLG),
+				style.Padding(Space5, Space5),
+				style.Gap(Space4),
+			).Children(func() {
 				renderAutomationEditor(s, as, snap.isNew, snap.selectedID, snap.formErr, snap.saving, snap.confirmDelete, snap.runningIDs, snap.busyIDs, 0, snap.includeArchived, snap.runsLoading, snap.runsErr, snap.runs, snap.runRead, snap.runArchived, snap.openRunID)
 			})
 		})

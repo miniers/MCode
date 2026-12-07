@@ -83,14 +83,23 @@ func renderSessionStatsButton(s *chatState, threadID, key string) {
 func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floating bool) {
 	c := ui.Current()
 	openSig := sessionStatsOpenSignal(s)
-	hoverSig := ui.NewSignal(false)
+	bgAttr := composerHoverBgBind(openSig.Get)
+	if floating {
+		bgAttr = style.Of(
+			style.Background(func() style.Color {
+				surf := ThemeSurface()
+				if openSig.Get() {
+					return buttonOverlay(surf, ThemeHover())
+				}
+				return surf
+			}),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+		)
+	}
 	btn := ui.ButtonBase().Key(key + "-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).
-		OnHover(func(in bool) { hoverSig.Set(in) }).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(Space0, Space3), composerPressStyle(true), composerFloatingTabBgStyle(hoverSig.Get() || openSig.Get(), floating))
-		})).
+		Style(style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(Space0, Space3), composerPressStyle(true), bgAttr).
 		OnClick(func() {
 			setSessionStatsOpen(s, !sessionStatsOpen(s))
 		})
@@ -98,9 +107,9 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 		ui.Row().Key(key+"-stats-btn-content").
 			Style(style.Gap(Space1), style.Align(style.Center)).
 			Children(func() {
-				ui.Icon(IconLayoutDashboard()).Style(style.Width(inlineIconSize), style.Height(inlineIconSize), style.TextColor(ThemeSecondaryText()))
+				ui.Icon(IconLayoutDashboard()).Style(style.Width(inlineIconSize), style.Height(inlineIconSize), style.TextColor(style.Palette.TextMuted))
 				ui.Text(locale.T("tlStatsTitle")).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			})
 	})
 
@@ -600,7 +609,7 @@ func renderSessionStatsCard(st sessionStatsSummary, key string, native bool) {
 	}
 	card.Children(func() {
 		ui.Text(locale.T("tlStatsTitle")).
-			Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(ThemePrimaryText()))
+			Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(style.Palette.Text))
 		sessionStatsGroup(key+"-token", "Token", tokenRows)
 		sessionStatsGroup(key+"-activity", locale.T("tlStatsGroupActivity"), activityRows)
 		sessionStatsGroup(key+"-tools", locale.T("tlStatsGroupTopTools"), toolRows)
@@ -621,7 +630,7 @@ func renderSessionStatsCard(st sessionStatsSummary, key string, native bool) {
 		}
 		if len(tokenRows)+len(activityRows)+len(toolRows)+len(timeRows)+len(changeRows)+len(beeRows) == 0 {
 			ui.Text(locale.T("tlStatsEmpty")).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
@@ -635,20 +644,20 @@ func sessionStatsGroup(key, title string, rows [][2]string) {
 	if title != "" {
 		ui.Row().Key(key+"-header").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 			ui.Text(title).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(ThemeSecondaryText()))
-			ui.Box().Key(key+"-header-line").Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
+				Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted))
+			ui.Box().Key(key+"-header-line").Style(style.Height(Hairline), style.Grow(1), style.Background(style.Palette.BorderStrong))
 		})
 	} else {
-		ui.Box().Key(key+"-divider").Style(style.Height(Hairline), style.Width(style.Fill), style.Background(ThemeDivider()))
+		ui.Box().Key(key+"-divider").Style(style.Height(Hairline), style.Width(style.Fill), style.Background(style.Palette.BorderStrong))
 	}
 	for i, r := range rows {
 		ui.Row().Key(fmt.Sprintf("%s-row-%d", key, i)).
 			Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(Space5)).
 			Children(func() {
 				ui.Text(r[0]).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				ui.Text(r[1]).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText())).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Text)).
 					Selectable()
 			})
 	}

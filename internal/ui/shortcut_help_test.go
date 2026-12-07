@@ -183,14 +183,16 @@ func TestInspectorDefaultShortcut(t *testing.T) {
 
 func TestShortcutHelpRowWithoutKey(t *testing.T) {
 	tt := ui.NewTester(func() {
+		applyAppTheme()
 		renderShortcutHelpRow(appShortcut{id: "unbound", title: "无绑定"}, nil)
 	}, 400, 50)
 	if _, ok := tt.Find("无绑定"); !ok {
 		t.Fatal("未渲染标题")
 	}
 	baseline := ui.NewTester(func() {
+		applyAppTheme()
 		ui.Row().Key("baseline").Style(s.Width(s.Fill), s.Height(ControlMD), s.Gap(Space3), s.Align(s.Center)).Children(func() {
-			ui.Text("无绑定").Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MaxLines(1))
+			ui.Text("无绑定").Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text), s.Grow(1), s.MaxLines(1))
 		})
 	}, 400, 50)
 	if !bytes.Equal(tt.Image().Pix, baseline.Image().Pix) {

@@ -456,38 +456,41 @@ func renderSwarmCapsuleFlow(key string, children func()) ui.Element {
 // open 由调用方持有并在浮窗开关时更新，body 在浮窗打开时渲染浮窗正文。
 func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, open *ui.Signal[bool], onDismiss func(), body func()) {
 	c := ui.Current()
+	isOpen := func() bool { return open != nil && open.Get() }
+	var bgAttr style.Attr
+	if view.Tint.A > 0 {
+		hoverTint := view.Tint
+		hoverTint.A = 255
+		hoverBg := hoverTint.Alpha(0.2)
+		bgAttr = style.Of(
+			style.Background(func() style.Color {
+				if isOpen() {
+					return hoverBg
+				}
+				return view.Tint
+			}),
+			style.When(func() bool { return !isOpen() }, style.Hover(style.Background(hoverBg))),
+		)
+	} else {
+		bgAttr = style.Of(
+			style.Background(func() style.Color {
+				if isOpen() {
+					return ThemeSelected()
+				}
+				return ThemeSurface()
+			}),
+			style.When(func() bool { return !isOpen() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+		)
+	}
 	btn := ui.ButtonBase().Key("swarm-capsule-" + key).
 		Label(view.Label).
-		Style(style.Dynamic(func() style.Attr {
-			isOpen := open != nil && open.Get()
-			st := style.Of(
-				style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL),
-				style.Padding(Space1, Space3, Space1, Space3),
-				style.BorderWidth(1), style.BorderColor(ThemeBorder()),
-			)
-			if view.Tint.A > 0 {
-				hoverTint := view.Tint
-				hoverTint.A = 255
-				hoverBg := hoverTint.Alpha(0.2)
-				if isOpen {
-					st = style.Of(st, style.Background(hoverBg))
-				} else {
-					st = style.Of(st, style.Background(view.Tint))
-					st = style.Of(st, style.Hover(style.Background(hoverBg)))
-				}
-			} else if isOpen {
-				st = style.Of(st, style.Background(ThemeSelected()))
-			} else {
-				st = style.Of(st, style.Background(ThemeSurface()))
-				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-			}
-			if !reduceMotion() {
-				st = style.Of(st, motionStyle(buttonMotionStyle))
-				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-			}
-			return st
-		})).
+		Style(
+			style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL),
+			style.Padding(Space1, Space3, Space1, Space3),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+			bgAttr,
+			composerPressStyle(true),
+		).
 		OnClick(func() {
 			togglePopoverOpen(open)
 		})
@@ -503,9 +506,7 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 				ui.Box().Key("swarm-capsule-dot-"+key).
 					Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(view.StatusColor), style.NoShrink(true))
 				ui.Text(view.Text).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					}))
+					Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
 				// 档位徽章紧跟主文案，和 web 端子代理胶囊的信息顺序一致。
 				if view.TierName != "" {
@@ -515,18 +516,12 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 				}
 				if view.ElapsedFunc != nil {
 					ui.Text(view.ElapsedFunc).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				} else if view.Elapsed != "" {
 					ui.Text(view.Elapsed).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				}
-				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(swarmCapsuleChevronSize), style.Height(swarmCapsuleChevronSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
-				}))
+				ui.Icon(IconChevronRight()).Style(style.Width(swarmCapsuleChevronSize), style.Height(swarmCapsuleChevronSize), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			})
 	})
 
@@ -740,9 +735,7 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 							report := swarmCapsuleReport(bodyBee)
 							if report == "" {
 								ui.Text(locale.T("swmNoReport")).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-									}))
+									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							} else {
 								ui.Column().Key("swarm-capsule-report-"+key).
 									Style(style.Width(style.Fill), style.Gap(Space2)).
@@ -758,9 +751,7 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 							}
 							if strings.TrimSpace(bodyBee.MergeError) != "" {
 								ui.Text(locale.T("swmMergeErrorLine", "err", bodyBee.MergeError)).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
-									}))
+									Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 							}
 						})
 				})

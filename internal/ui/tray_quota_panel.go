@@ -944,7 +944,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 func (p *TrayQuotaPanel) renderView() {
 	applyAppTheme()
 	c := ui.Current()
-	c.Root().Style(s.Dynamic(func() s.Attr { return s.Background(trayPanelRootBackground(runtime.GOOS)) }))
+	c.Root().Style(s.Background(func() s.Color { return trayPanelRootBackground(runtime.GOOS) }))
 	render := func() {
 		p.dataSignal.Get()
 		p.mu.Lock()
@@ -998,7 +998,7 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 				Style(s.Width(s.Fill), s.Padding(0, Space4), s.Align(s.Center), s.Gap(Space2)).
 				Children(func() {
 					ui.Text(locale.T("miscQuotaTitle")).
-						Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Bold), s.TextColor(ThemePrimaryText()))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
 
 					ui.Spacer()
 
@@ -1008,7 +1008,7 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 							textColor = ThemeWarning()
 						}
 						ui.Text(m.UpdatedText).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(textColor))
+							Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(textColor))
 					}
 
 					renderRefreshBtn := func(isLoading bool) {
@@ -1050,13 +1050,13 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 				Style(s.Width(s.Fill), s.Padding(0, Space4)).
 				Children(func() {
 					ui.Row().Key("tray-quota-header-divider").
-						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(ThemeDivider()))
+						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(s.Palette.BorderStrong))
 				})
 
 			// 上次刷新失败时保留旧数据，这里用次要文字提示数据不是最新的
 			if m.StaleNote != "" {
 				ui.Text(m.StaleNote).
-					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space4))
+					Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.Padding(0, Space4))
 			}
 
 			// 内容区域（超高滚动）
@@ -1069,7 +1069,7 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 							Children(func() {
 								ui.Spacer()
 								ui.Text(locale.T("miscQuotaEmpty")).
-									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 								ui.Spacer()
 							})
 						return
@@ -1083,7 +1083,7 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 				Style(s.Width(s.Fill), s.Padding(0, Space4)).
 				Children(func() {
 					ui.Row().Key("tray-quota-footer-divider").
-						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(ThemeDivider()))
+						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(s.Palette.BorderStrong))
 				})
 
 			// 底部操作按钮

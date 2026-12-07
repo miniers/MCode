@@ -460,17 +460,7 @@ func renderSwarmMentionInline(s *chatState, bee SwarmBee, label string) {
 		Tooltip(openFloatTip).
 		OnClick(open)
 	ui.Text(label).
-		Style(mygostyle.Dynamic(func() mygostyle.Attr {
-			return mygostyle.Of(
-				mygostyle.FontWeight(700),
-				mygostyle.TextColor(color),
-				mygostyle.Padding(0, Space0),
-				mygostyle.Radius(RadiusSM),
-				mygostyle.Background(color.Alpha(0.12)),
-				mygostyle.Cursor(mygostyle.CursorPointer),
-				mygostyle.Hover(mygostyle.Background(ThemeHover())),
-			)
-		})).
+		Style(mygostyle.FontWeight(700), mygostyle.TextColor(color), mygostyle.Padding(0, Space0), mygostyle.Radius(RadiusSM), mygostyle.Background(color.Alpha(0.12)), mygostyle.Cursor(mygostyle.CursorPointer), mygostyle.Hover(mygostyle.Background(mygostyle.Palette.Text.Alpha(0.08)))).
 		Tooltip(openFloatTip).
 		OnClick(open)
 }
@@ -824,10 +814,8 @@ func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow 
 
 	// 流式输出末尾光标
 	if isStreamingNow {
-		ui.Text(streamingCursor).Key("msg-cursor-" + m.ID).
-			Style(mygostyle.Dynamic(func() mygostyle.Attr {
-				return mygostyle.Of(mygostyle.FontSize(scaledFont(13)), mygostyle.TextColor(ThemePrimaryText()))
-			}))
+		ui.Text(streamingCursor).Key("msg-cursor-"+m.ID).
+			Style(mygostyle.FontSize(scaledFontBind(13)), mygostyle.TextColor(mygostyle.Palette.Text))
 	}
 	return revealed
 }
@@ -876,12 +864,7 @@ func renderMentionLine(s *chatState, lineKey, line string) {
 	row := ui.Row().Key(lineKey).Style(mygostyle.AlignSelf(mygostyle.Stretch), mygostyle.Gap(2))
 	row.Children(func() {
 		ui.Text("•").
-			Style(mygostyle.Dynamic(func() mygostyle.Attr {
-				return mygostyle.Of(
-					mygostyle.FontSize(baseSize), mygostyle.TextColor(ThemeSecondaryText()),
-					mygostyle.Width(baseSize*mentionListIndentEm), mygostyle.TextAlign(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start),
-				)
-			}))
+			Style(mygostyle.FontSize(baseSize), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Width(baseSize*mentionListIndentEm), mygostyle.TextAlign(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start))
 		renderMentionParagraphStyled(s, lineKey+"-text", pieces, size, weight, mygostyle.Grow(1))
 	})
 }
@@ -903,16 +886,14 @@ func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiec
 			}
 			bold = renderMentionTextRuns(piece.text, weight, bold)
 		}
-	}).Key(key).Style(mygostyle.Dynamic(func() mygostyle.Attr {
-		st := mygostyle.Of(
-			mygostyle.AlignSelf(mygostyle.Stretch),
-			mygostyle.FontSize(size),
-			mygostyle.LineHeight(1.45),
-			mygostyle.TextColor(ThemePrimaryText()),
-			mygostyle.FontWeight(mygostyle.Weight(weight)),
-		)
-		return mygostyle.Of(st, extra)
-	}))
+	}).Key(key).Style(
+		mygostyle.AlignSelf(mygostyle.Stretch),
+		mygostyle.FontSize(size),
+		mygostyle.LineHeight(1.45),
+		mygostyle.TextColor(mygostyle.Palette.Text),
+		mygostyle.FontWeight(mygostyle.Weight(weight)),
+		extra,
+	)
 }
 
 // renderMentionTextRuns 在段落内构造一段不含 bee 名字的文本元素：** 粗体标记被剥离并按加粗渲染。

@@ -186,10 +186,10 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 							return
 						}
 						if goal.PlanSummary != "" {
-							ui.Text(goal.PlanSummary).Style(style.TextColor(ThemePrimaryText()))
+							ui.Text(goal.PlanSummary).Style(style.TextColor(style.Palette.Text))
 						}
 						if goal.StatusReason != "" {
-							ui.Text(goal.StatusReason).Style(style.TextColor(ThemeSecondaryText()))
+							ui.Text(goal.StatusReason).Style(style.TextColor(style.Palette.TextMuted))
 						}
 						var tasks []KanbanTask
 						for _, task := range board.Tasks {
@@ -202,15 +202,15 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 							numbers[task.ID] = i + 1
 						}
 						for i, layer := range planLayers(tasks) {
-							ui.Text(locale.T("swmGoalLayer", "n", i+1)).Style(style.TextColor(ThemeSecondaryText()))
+							ui.Text(locale.T("swmGoalLayer", "n", i+1)).Style(style.TextColor(style.Palette.TextMuted))
 							for _, task := range layer {
 								renderPlanReviewTaskCard(s, task, numbers)
 								if task.AcceptanceCriteria != "" {
-									ui.Text(task.AcceptanceCriteria).Style(style.TextColor(ThemeSecondaryText()))
+									ui.Text(task.AcceptanceCriteria).Style(style.TextColor(style.Palette.TextMuted))
 								}
 							}
 						}
-						ui.Text(locale.T("swmGoalOutputs")).Style(style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						ui.Text(locale.T("swmGoalOutputs")).Style(style.FontWeight(600), style.TextColor(style.Palette.Text))
 						for _, output := range goalOutputs(board, goalID) {
 							renderGoalOutputRow(s, ks, output)
 						}
@@ -415,7 +415,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 	secondaryText := ThemeSecondaryText()
 
 	ui.Column().Key("goal-card-"+goal.ID).
-		Style(style.Grow(1), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
+		Style(style.Grow(1), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 		Children(func() {
 			// 标题与状态标签
 			ui.Row().Key("goal-header-"+goal.ID).
@@ -426,7 +426,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 						title = goal.Prompt
 					}
 					ui.Text(title).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1), style.SingleLine(true))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1), style.SingleLine(true))
 
 					// 状态标签：文案与颜色分开映射，未知状态也不会露出原始英文。
 					badgeColor := goalStatusBadgeColor(goal.Status)
@@ -435,7 +435,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 						Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(badgeColor.Alpha(0.12))).
 						Children(func() {
 							ui.Text(badgeText).
-								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(badgeColor))
+								Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(badgeColor))
 						})
 				})
 
@@ -452,11 +452,11 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 					Children(func() {
 						// 进度条轨道
 						ui.Row().Key("goal-progress-track-"+goal.ID).
-							Style(style.Grow(1), style.Height(Space1), style.Radius(RadiusXS), style.Background(ThemeHover())).
+							Style(style.Grow(1), style.Height(Space1), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).
 							Children(func() {
 								if ratio > 0 {
 									ui.Box().Key("goal-progress-fill-"+goal.ID).
-										Style(style.Height(style.Fill), style.Width(0), style.Grow(ratio), style.Radius(RadiusXS), style.Background(ThemeAccent()))
+										Style(style.Height(style.Fill), style.Width(0), style.Grow(ratio), style.Radius(RadiusXS), style.Background(style.Palette.Accent))
 								}
 								if ratio < 1 {
 									ui.Box().Key("goal-progress-remaining-"+goal.ID).
@@ -465,7 +465,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 							})
 
 						ui.Textf("%d/%d", goal.Done, goal.Total).
-							Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(secondaryText))
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(secondaryText))
 					})
 			}
 
@@ -479,7 +479,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 			}
 			if desc != "" {
 				ui.Text(desc).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(secondaryText), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(secondaryText), style.SingleLine(true))
 			}
 
 			cardDisabled := func() bool {
@@ -644,7 +644,7 @@ func renderPlanReviewTaskCard(s *chatState, task KanbanTask, numbers map[string]
 
 	card := ui.Column().Key("kanban-plan-review-task-"+task.ID).
 		Label(locale.T("swmGoalTaskCardA11y", "title", task.Title)).
-		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.20)), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space1)).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.20)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Gap(Space1)).
 		OnClick(func() {
 			s.openTaskDetailFromGoal(task, true)
 		})
@@ -654,21 +654,21 @@ func renderPlanReviewTaskCard(s *chatState, task KanbanTask, numbers map[string]
 			Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 			Children(func() {
 				ui.Row().Key("kanban-plan-review-task-number-"+task.ID).
-					Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusMD), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeAccent().Alpha(0.15))).
+					Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusMD), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent.Alpha(0.15))).
 					Children(func() {
 						ui.Textf("%d", numbers[task.ID]).
-							Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeAccent()))
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.Accent))
 					})
 
 				ui.Text(task.Title).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1))
 
 				if task.Status != "" && task.Status != "todo" {
 					ui.Row().Key("kanban-plan-review-task-status-"+task.ID).
-						Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover())).
+						Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).
 						Children(func() {
 							ui.Text(taskStatusLabel(task.Status)).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 						})
 				}
 			})
@@ -679,12 +679,12 @@ func renderPlanReviewTaskCard(s *chatState, task KanbanTask, numbers map[string]
 				labels = append(labels, fmt.Sprintf("#%d", n))
 			}
 			ui.Text(locale.T("swmGoalDependsOn", "deps", strings.Join(labels, locale.T("swmListSepEnum")))).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 		}
 
 		if task.Notes != "" {
 			ui.Text(task.Notes).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.80)), style.SingleLine(true))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.80)), style.SingleLine(true))
 		}
 	})
 }
@@ -752,19 +752,19 @@ func renderGoalOutputRow(s *chatState, ks *kanbanState, out goalOutputTask) {
 	task := out.Task
 
 	ui.Column().Key("kanban-goal-output-row-"+task.ID).
-		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.20)), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space1)).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.20)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Gap(Space1)).
 		Children(func() {
 			ui.Row().Key("kanban-goal-output-head-"+task.ID).
 				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Text(task.Title).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1))
 
 					ui.Row().Key("kanban-goal-output-status-"+task.ID).
-						Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover())).
+						Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).
 						Children(func() {
 							ui.Text(goalOutputStatusLabel(task.Status)).
-								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 						})
 
 					if out.HasDiff {
@@ -786,7 +786,7 @@ func renderGoalOutputRow(s *chatState, ks *kanbanState, out goalOutputTask) {
 
 			if out.Summary != "" {
 				ui.Text(out.Summary).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			}
 		})
 }

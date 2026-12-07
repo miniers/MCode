@@ -44,9 +44,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 		s.bindUIContext(c)
 	}
 	winSize := c.Size()
-	ui.Column().Key("tasks-sidebar").Label("tasks-sidebar").Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(TasksSidebarWidth), style.Height(style.Fill), style.Background(ThemeSidebarBg()), style.Padding(Space3), style.Gap(Space5))
-	})).Children(func() {
+	ui.Column().Key("tasks-sidebar").Label("tasks-sidebar").Style(style.Width(TasksSidebarWidth), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(Space3), style.Gap(Space5)).Children(func() {
 		ui.Box().Key("tasks-sidebar-titlebar").Style(style.Height(HeaderHeight), style.Width(style.Fill)).DragWindow()
 		ui.Column().Key("tasks-sidebar-destinations").Style(style.Width(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
@@ -64,9 +62,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 				tasksDestinationRow(s, destination, "automations", locale.T("sideFooterAutomations"), IconByName("automation"), unread)
 			})
 		})
-		ui.Column().Key("tasks-sidebar-projects").Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.MaxHeight(max(0, winSize.Get().Height/3)), style.Width(style.Fill))
-		})).Children(func() {
+		ui.Column().Key("tasks-sidebar-projects").Style(style.MaxHeight(func() float32 { return float32(max(0, winSize.Get().Height/3)) }), style.Width(style.Fill)).Children(func() {
 			ui.ScrollView().Key("tasks-sidebar-project-scroll").Children(func() {
 				ui.Dynamic(func() {
 					kanbanStateSignal(s).Get()
@@ -104,9 +100,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 					})
 					if len(p.board.Goals) > 0 {
 						ui.Column().Key("tasks-sidebar-goals").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space5, 0, 0, 0)).Children(func() {
-							ui.Text(locale.T("sideTasksSourceGoal")).Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-							}))
+							ui.Text(locale.T("sideTasksSourceGoal")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							ui.ScrollView().Key("tasks-sidebar-goals-scroll").Label("tasks-sidebar-goals-scroll").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
 								for _, goal := range p.board.Goals {
 									goal := goal
@@ -141,49 +135,39 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 
 func tasksDestinationRow(s *chatState, current, destination, title string, icon *ui.SVG, count int) {
 	selected := current == destination
-	row := ui.ButtonBase().Key("kanban-destination-" + destination).Label("kanban-destination-" + destination).Style(style.Dynamic(func() style.Attr {
-		st := style.Of(style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space3), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center))
-		if selected {
-			st = style.Of(st, style.Background(ThemeSelected()))
-		} else {
-			st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-		}
-		return st
-	})).OnClick(func() { s.setTasksWindowView(destination) })
+	rowAttrs := []style.Attr{style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space3), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center)}
+	if selected {
+		rowAttrs = append(rowAttrs, style.Background(ThemeSelected))
+	} else {
+		rowAttrs = append(rowAttrs, style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
+	}
+	row := ui.ButtonBase().Key("kanban-destination-" + destination).Label("kanban-destination-" + destination).Style(rowAttrs...).OnClick(func() { s.setTasksWindowView(destination) })
 	focusRing(row)
 	row.Children(func() {
-		ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(tasksSidebarIconColor(selected)))
-		}))
+		ui.Icon(icon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(func() style.Color { return tasksSidebarIconColor(selected) }))
 		tasksSidebarText(title, selected)
 		if count > 0 {
-			ui.Text(fmt.Sprint(count)).Key("kanban-destination-" + destination + "-count").Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), motionListItem())
-			}))
+			ui.Text(fmt.Sprint(count)).Key("kanban-destination-"+destination+"-count").Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), motionListItem())
 		}
 	})
 }
 
 func tasksSidebarRow(key, title string, count int, selected bool, confirm, click func()) {
 	if confirm != nil {
-		row := ui.Row().Key(key + "-row").Style(style.Dynamic(func() style.Attr {
-			st := style.Of(style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space1, 0, Space3), style.Radius(RowCornerRadius), style.Gap(Space2), style.Align(style.Center))
-			if selected {
-				st = style.Of(st, style.Background(ThemeSelected()))
-			} else {
-				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-			}
-			return st
-		}))
+		rowAttrs := []style.Attr{style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space1, 0, Space3), style.Radius(RowCornerRadius), style.Gap(Space2), style.Align(style.Center)}
+		if selected {
+			rowAttrs = append(rowAttrs, style.Background(ThemeSelected))
+		} else {
+			rowAttrs = append(rowAttrs, style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
+		}
+		row := ui.Row().Key(key + "-row").Style(rowAttrs...)
 		row.Children(func() {
 			btn := ui.ButtonBase().Key(key).Label(title).Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center)).OnClick(click)
 			focusRing(btn)
 			btn.Children(func() {
 				tasksSidebarText(title, selected)
 				if count > 0 {
-					ui.Text(fmt.Sprint(count)).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Text(fmt.Sprint(count)).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 				}
 			})
 			IconButton(IconButtonProps{
@@ -198,34 +182,28 @@ func tasksSidebarRow(key, title string, count int, selected bool, confirm, click
 		})
 		return
 	}
-	row := ui.ButtonBase().Key(key).Label(title).Style(style.Dynamic(func() style.Attr {
-		st := style.Of(style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space3), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center))
-		if selected {
-			st = style.Of(st, style.Background(ThemeSelected()))
-		} else {
-			st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-		}
-		return st
-	})).OnClick(click)
+	rowAttrs := []style.Attr{style.Width(style.Fill), style.Height(RowHeight), style.Padding(0, Space3), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center)}
+	if selected {
+		rowAttrs = append(rowAttrs, style.Background(ThemeSelected))
+	} else {
+		rowAttrs = append(rowAttrs, style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
+	}
+	row := ui.ButtonBase().Key(key).Label(title).Style(rowAttrs...).OnClick(click)
 	focusRing(row)
 	row.Children(func() {
 		tasksSidebarText(title, selected)
 		if count > 0 {
-			ui.Text(fmt.Sprint(count)).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
-			}))
+			ui.Text(fmt.Sprint(count)).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
 
 func tasksSidebarText(title string, selected bool) {
-	st := style.Of(style.SingleLine(true), style.Ellipsis("…"), style.FontSize(uiFont(TypeBody)), style.Grow(1), style.MinWidth(0))
+	st := style.Of(style.SingleLine(true), style.Ellipsis("…"), style.FontSize(uiFontBind(TypeBody)), style.Grow(1), style.MinWidth(0))
 	if selected {
 		st = style.Of(st, style.FontWeight(500))
 	}
-	ui.Text(title).Style(style.Dynamic(func() style.Attr {
-		return style.Of(st, style.TextColor(tasksSidebarTextColor(selected)))
-	})).TooltipTruncated()
+	ui.Text(title).Style(st, style.TextColor(func() style.Color { return tasksSidebarTextColor(selected) })).TooltipTruncated()
 }
 
 func tasksSidebarTextColor(selected bool) style.Color {

@@ -275,7 +275,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				snap := readHistory()
 				if snap.errText != "" {
 					ui.Row().Key("automation-runs-action-error").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
-						ui.Text(snap.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Grow(1))
+						ui.Text(snap.errText).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.Grow(1))
 						Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), OnClick: snap.retry, Variant: ButtonSecondary, Size: ControlXS})
 					})
 				}
@@ -306,11 +306,11 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					} else if run.Status != "running" {
 						end = "—"
 					}
-					ui.Text(run.StartedAt.Local().Format("2006-01-02 15:04:05")+" → "+end+" · "+automationRunDuration(run)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(run.StartedAt.Local().Format("2006-01-02 15:04:05")+" → "+end+" · "+automationRunDuration(run)).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					if badge := automationRunTriggerBadge(run); badge != "" {
-						ui.Text(badge).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(badge).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					} else if run.Trigger == "scheduled" {
-						ui.Text(locale.T("swmAutoSectionSchedule")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(locale.T("swmAutoSectionSchedule")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					}
 					for _, part := range []struct{ key, label, text string }{{"summary", locale.T("swmAutoRunSummary"), run.Summary}, {"error", locale.T("swmAutoRunError"), run.Error}} {
 						if part.text == "" {
@@ -320,12 +320,12 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						ui.Column().Key("run-detail-"+part.key).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
 							ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 								if part.key == "error" {
-									ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
+									ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger))
 								}
-								ui.Text(part.label).Style(style.Grow(1), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+								ui.Text(part.label).Style(style.Grow(1), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 								CopyButton(CopyButtonProps{Key: "run-copy-" + part.key, Label: locale.T("swmAutoCopyPartA11y", "part", part.label), Text: locale.T("commonCopy"), Value: func() string { return part.text }})
 							})
-							ui.Text(part.text).Style(style.Width(style.Fill), style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText())).Selectable()
+							ui.Text(part.text).Style(style.Width(style.Fill), style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text)).Selectable()
 						})
 					}
 				})
@@ -340,7 +340,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					return
 				}
 				ui.Row().Key("automation-runs-action-error").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
-					ui.Text(snap.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Grow(1))
+					ui.Text(snap.errText).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.Grow(1))
 					Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), OnClick: snap.retry, Variant: ButtonSecondary, Size: ControlXS})
 				})
 			})
@@ -359,7 +359,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							filterLabel += " •"
 						}
 						return filterLabel + " ▾"
-					}).Style(style.FontSize(uiFont(TypeCaption)))
+					}).Style(style.FontSize(uiFontBind(TypeCaption)))
 				})
 				appPopover(filter, filterOpenSig, nil, func() {
 					if automationRunHistoryPopoverBuildHook != nil {
@@ -387,7 +387,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							}
 						})
 						ui.Switch(includeArchivedSig, locale.T("swmAutoShowArchived")).Key("automation-runs-include-archived")
-						ui.Text(locale.T("swmAutoShowArchived")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(locale.T("swmAutoShowArchived")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 					})
 				})
 				ui.Box().Style(style.Grow(1))
@@ -420,12 +420,12 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					return
 				}
 				if snap.runsErr != "" {
-					ui.Text(locale.T("swmAutoLoadRunsFailed", "err", snap.runsErr)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+					ui.Text(locale.T("swmAutoLoadRunsFailed", "err", snap.runsErr)).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 					Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomationRuns(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
 					return
 				}
 				if len(snap.runs) == 0 {
-					ui.Text(locale.T("swmAutoNoRuns")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("swmAutoNoRuns")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					return
 				}
 				ordered := sortedAutomationRuns(selectedID, snap.runs)
@@ -443,7 +443,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						shown++
 						day := automationRunDate(run.StartedAt, time.Now())
 						if day != lastDay {
-							ui.Text(day).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.Margin(Space5, 0, Space2, 0))
+							ui.Text(day).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.TextMuted), style.Margin(Space5, 0, Space2, 0))
 							lastDay = day
 						}
 						open := func() {
@@ -458,7 +458,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						row := ui.Column().Key("run-item-"+run.ID).Focusable().Label(locale.T("swmAutoRunItemA11y", "id", run.ID)).
 							Style(
 								style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Gap(Space1),
-								style.Hover(style.Background(ThemeHover())), motionListItem(),
+								style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionListItem(),
 							)
 						row.OnClick(func() {
 							open()
@@ -477,7 +477,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							}
 							renderSummary := func() {
 								if summary != "" {
-									ui.Text(summary).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+									ui.Text(summary).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 								}
 							}
 							ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
@@ -502,17 +502,17 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 									if unread {
 										weight = weightFor(500)
 									}
-									ui.Text(status).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weight)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+									ui.Text(status).Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(weight)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 								})
 								ui.Row().Key("run-start-" + run.ID).Style(style.NoShrink(true)).Children(func() {
-									ui.Text(run.StartedAt.Local().Format("15:04")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+									ui.Text(run.StartedAt.Local().Format("15:04")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								})
 								duration := automationRunDuration(run)
 								if run.FinishedAt.IsZero() && run.Status == "running" {
 									duration = "—"
 								}
 								ui.Row().Key("run-duration-" + run.ID).Style(style.NoShrink(true)).Children(func() {
-									ui.Text(duration).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+									ui.Text(duration).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								})
 								ui.Show(func() bool { return isNarrow() || summary == "" }, func() {
 									ui.Box().Style(style.Grow(1))
@@ -536,10 +536,10 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						})
 					}
 					if shown == 0 {
-						ui.Text(locale.T("swmAutoNoMatchingRuns")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(locale.T("swmAutoNoMatchingRuns")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					}
 					if len(snap.runs) >= 100 {
-						ui.Text(locale.T("swmAutoRecentLimitHint")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(locale.T("swmAutoRecentLimitHint")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					}
 				})
 			})

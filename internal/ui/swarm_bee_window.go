@@ -217,26 +217,23 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 	}
 
 	render := func() {
-		ui.Column().Key("bee-window-root").Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Overflow(s.Clip))
-		})).Children(func() {
+		ui.Column().Key("bee-window-root").Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 			ui.Row().Key("bee-window-strip").
 				DragWindow().
-				Style(s.Dynamic(func() s.Attr {
-					stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
-					return s.Of(
-						s.Width(s.Fill), s.Height(beeWindowStripHeight), s.Align(s.Center),
-						s.Padding(0, stripTrailing, 0, stripLeading), s.Gap(Space3), s.BorderColor(ThemeBorder()),
-						s.BorderWidth(0, 0, 1, 0),
-					)
-				})).
+				Style(
+					s.Width(s.Fill), s.Height(beeWindowStripHeight), s.Align(s.Center),
+					s.Padding(func() s.Edges {
+						stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
+						return s.Pad(0, stripTrailing, 0, stripLeading)
+					}),
+					s.Gap(Space3), s.BorderColor(s.Palette.Border),
+					s.BorderWidth(0, 0, 1, 0),
+				).
 				Children(func() {
 					ui.Dynamic(func() {
 						bee, found, childRunning, background := beeSnap()
 						if !found {
-							ui.Text(locale.T("swmBee")).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
-							}))
+							ui.Text(locale.T("swmBee")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 							return
 						}
 						persona := findSwarmPersona(bee.Name)
@@ -247,16 +244,10 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 							statusColor = ThemeAccent()
 						}
 						renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
-						ui.Text(bee.Name).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.SingleLine(true))
-						}))
-						ui.Text(statusText).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
-						}))
+						ui.Text(bee.Name).Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.SingleLine(true))
+						ui.Text(statusText).Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
 						if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-							ui.Text(d).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText().Alpha(0.8)))
-							}))
+							ui.Text(d).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)))
 						}
 					})
 				})
@@ -268,9 +259,7 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 					ui.Column().Key("bee-window-empty").
 						Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center)).
 						Children(func() {
-							ui.Text(locale.T("swmBeeWindowMissing")).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-							}))
+							ui.Text(locale.T("swmBeeWindowMissing")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 						})
 				})
 			})
@@ -351,9 +340,7 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 		Label(locale.T("swmAcceptanceProgressA11y")).Tooltip(strings.Join(commands, "\n")).Children(func() {
 		renderShimmerTitle(key+"/shimmer", locale.T("swmAcceptanceShimmerA11y"), true, func() ui.Element {
 			return ui.Row().Key(key+"/line").Style(s.Width(s.Fill), s.Gap(Space2), s.Align(s.Center)).Children(func() {
-				ui.Icon(IconClock()).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Width(beeWindowAcceptanceIconSize), s.Height(beeWindowAcceptanceIconSize), s.TextColor(ThemeAccent()))
-				}))
+				ui.Icon(IconClock()).Style(s.Width(beeWindowAcceptanceIconSize), s.Height(beeWindowAcceptanceIconSize), s.TextColor(s.Palette.Accent))
 				ui.Text(func() string {
 					var cur time.Duration
 					if !b.AcceptanceStartedAt.IsZero() {
@@ -363,9 +350,7 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 					}
 					text, _ := acceptanceProgressText(b, cur)
 					return text
-				}).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(scaledFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
-				}))
+				}).Style(s.Grow(1), s.MinWidth(0), s.FontSize(scaledFontBind(TypeFootnote)), s.TextColor(ThemeSecondaryText), s.SingleLine(true))
 			})
 		}).Style(s.Grow(1), s.MinWidth(0))
 	})

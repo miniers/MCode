@@ -203,14 +203,10 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 		return snapMemo.Get().total > 0
 	}, func() {
 		ui.Column().Key("kanban-selection-wrap").Style(style.Width(style.Fill), style.Gap(Space2), motionDialog()).Children(func() {
-			ui.Row().Key("kanban-selection-bar").Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space3))
-			})).Children(func() {
+			ui.Row().Key("kanban-selection-bar").Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.Align(style.Center), style.Gap(Space3)).Children(func() {
 				ui.Text(func() string {
 					return locale.T("swmKanbanSelectedCount", "count", snapMemo.Get().total)
-				}).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.NoShrink(true))
-				}))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.NoShrink(true))
 				ui.DynamicOn(func() selectionButtonsKey {
 					snap := snapMemo.Get()
 					return selectionButtonsKey{
@@ -283,9 +279,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 				}, func(item indexedFailure) int {
 					return item.index
 				}, func(item indexedFailure) {
-					ui.Text(item.failure.Title + "：" + item.failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", item.index)).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Text(item.failure.Title+"："+item.failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", item.index)).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})

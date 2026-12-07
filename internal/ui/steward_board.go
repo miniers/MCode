@@ -248,9 +248,7 @@ func renderStewardBoard(s *chatState, groups stewardGroups) {
 			s.bindUIContext(c)
 		}
 	}
-	ui.Column().Key("steward-board").Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(stewardBoardWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 0, 1), motionSidePanel(false))
-	})).Children(func() {
+	ui.Column().Key("steward-board").Style(style.Width(stewardBoardWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 0, 1), motionSidePanel(false)).Children(func() {
 		renderStewardBoardList(s, groups)
 	})
 }
@@ -290,13 +288,7 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 					header := ui.Row().Key("steward-board-title-" + strconv.Itoa(group))
 					var chevron *ui.Animated
 					if group == 2 {
-						header.Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space2, Space2),
-								style.Radius(RadiusSM), style.Cursor(style.CursorPointer),
-								style.Hover(style.Background(ThemeHover())),
-							)
-						})).Focusable().Label(name).Expanded(doneOpenSig.Get)
+						header.Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space2, Space2), style.Radius(RadiusSM), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).Focusable().Label(name).Expanded(doneOpenSig.Get)
 						focusRing(header)
 						header.OnClick(func() {
 							next := !doneOpenSig.Peek()
@@ -321,25 +313,15 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 					}
 					header.Children(func() {
 						if group == 2 {
-							ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.Width(stewardBoardChevronSize), style.Height(stewardBoardChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(chevron.Get()))
-							}))
+							ui.Icon(IconChevronRight()).Style(style.Width(stewardBoardChevronSize), style.Height(stewardBoardChevronSize), style.TextColor(style.Palette.TextMuted), style.Rotate(func() float32 { return float32(chevron.Get()) }))
 						}
-						ui.Text(name).Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-						}))
+						ui.Text(name).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						rollingNumber("steward-board-count-"+strconv.Itoa(group), func() int { return len(tasks) })
 					})
 					renderTasks := func() {
 						for _, task := range tasks {
 							task := task
-							row := ui.Column().Key("steward-board-task-" + task.ID).Style(style.Dynamic(func() style.Attr {
-								return style.Of(
-									style.Width(style.Fill), style.MinWidth(0), style.Padding(Space2, Space2),
-									style.Gap(Space1), style.Radius(RadiusSM), style.Cursor(style.CursorPointer),
-									style.Hover(style.Background(ThemeHover())), motionListItem(),
-								)
-							})).Focusable().Label(task.Title)
+							row := ui.Column().Key("steward-board-task-"+task.ID).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(Space2, Space2), style.Gap(Space1), style.Radius(RadiusSM), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionListItem()).Focusable().Label(task.Title)
 							focusRing(row)
 							row.OnClick(func() {
 								stewardTaskOpen(s, task)
@@ -353,21 +335,13 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 							row.Children(func() {
 								ui.Row().Key("steward-board-task-title-"+task.ID).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 									ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
-										ui.Box().Key("steward-board-unread-" + task.ID).Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.NoShrink(true))
-										}))
+										ui.Box().Key("steward-board-unread-"+task.ID).Style(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.NoShrink(true))
 									})
-									ui.Box().Key("steward-board-dot-" + task.ID).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(kanbanStatusColor(kanbanDisplayColumn(task))), style.NoShrink(true))
-									}))
-									ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-									})).TooltipTruncated()
+									ui.Box().Key("steward-board-dot-"+task.ID).Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(func() style.Color { return kanbanStatusColor(kanbanDisplayColumn(task)) }), style.NoShrink(true))
+									ui.Text(task.Title).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 								})
 								if signal := stewardBoardSignal(task, group); signal != "" {
-									ui.Text(signal).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-									})).TooltipTruncated()
+									ui.Text(signal).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 								}
 							})
 						}
@@ -418,15 +392,12 @@ func renderStewardBoardBadge(s *chatState) {
 				}
 				return locale.T("tlStewardTasks")
 			}).
-			Style(style.Dynamic(func() style.Attr {
-				st := style.Of(style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Hover(style.Background(ThemeHover())))
-				if !reduceMotion() {
-					st = style.Of(st, motionStyle(buttonMotionStyle))
-					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-					st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-				}
-				return st
-			})).
+			Style(
+				style.Padding(Space1, Space2),
+				style.Radius(RadiusSM),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+				composerPressStyle(true),
+			).
 			OnClick(func() {
 				on := togglePopoverOpen(openSig)
 				s.mu.Lock()
@@ -439,9 +410,7 @@ func renderStewardBoardBadge(s *chatState) {
 			ui.Show(func() bool { return count() > 0 }, func() {
 				rollingNumber("steward-board-badge-count", count)
 			}, func() {
-				ui.Icon(IconCheck()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-				}))
+				ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 		appPopover(btn, openSig, func() {

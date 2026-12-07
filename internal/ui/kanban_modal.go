@@ -69,7 +69,7 @@ func renderKanbanWorkspace(s *chatState) {
 		)
 		ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(
 			style.Width(style.Fill), style.Height(style.Fill), style.Radius(kanbanModalRadius),
-			style.Background(ThemeWindowBg()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+			style.Background(style.Palette.Background), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border),
 			style.Overflow(style.Clip), elevationShadowAttr(ElevDialog), motionDialog(),
 		).Children(func() {
 			renderTasksShell(s)
@@ -329,7 +329,7 @@ func renderTasksShell(s *chatState) {
 		overview                                 bool
 		taskCount, goalCount, projectCount       int
 	}
-	ui.Row().Key("kanban-window-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()), style.Overflow(style.Clip)).Children(func() {
+	ui.Row().Key("kanban-window-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Overflow(style.Clip)).Children(func() {
 		ui.DynamicOn(func() tasksSidebarKey {
 			kanbanStateSignal(s).Get()
 			data := computeTasksShellViewData(s, ks, false)
@@ -592,19 +592,28 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 		}
 	}, nil)
 
-	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(style.Width(style.Fill), style.Height(TasksToolbarHeight), style.NoShrink(true), style.Align(style.Center), style.Gap(Space4), style.BorderWidth(0, 0, Hairline, 0), style.Dynamic(func() style.Attr {
-		trailingPad := Space5
-		if s.tasksWindowView != "" {
-			trailingPad += titleBarInsetsFor(c).Trailing
-		}
-		return style.Of(style.Padding(0, trailingPad, 0, Space5), style.BorderColor(ThemeBorder()))
-	})).Children(func() {
+	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(
+		style.Width(style.Fill),
+		style.Height(TasksToolbarHeight),
+		style.NoShrink(true),
+		style.Align(style.Center),
+		style.Gap(Space4),
+		style.BorderWidth(0, 0, Hairline, 0),
+		style.BorderColor(style.Palette.Border),
+		style.Padding(func() style.Edges {
+			trailingPad := Space5
+			if s.tasksWindowView != "" {
+				trailingPad += titleBarInsetsFor(c).Trailing
+			}
+			return style.Pad(0, trailingPad, 0, Space5)
+		}),
+	).Children(func() {
 		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			ui.Text(func() string {
 				kanbanStateSignal(s).Get()
 				data := computeTasksShellViewData(s, ks, false)
 				return tasksWindowToolbarTitle(s, ks, data.p)
-			}).Style(style.SingleLine(true), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+			}).Style(style.SingleLine(true), style.FontSize(uiFontBind(TypeProse)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
 		})
 		ui.Show(func() bool {
 			kanbanStateSignal(s).Get()
@@ -790,7 +799,7 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 				s.invalidateKanban()
 			})
 		btn.Children(func() {
-			ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+			ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 		})
 		anchoredMenu("kanban-create-picker", btn, newMenuOpenSig, func() {
 			kanbanMu.Lock()
@@ -836,7 +845,7 @@ func kanbanViewSwitch(viewIdx *ui.Signal[int]) ui.Element {
 func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 	var in *ui.TextInputElement
 	row := ui.Row().Key("kanban-search-row").
-		Style(style.Width(TasksSearchWidth), style.Height(ControlSM), style.Radius(RadiusSM), style.BorderWidth(Hairline), style.BorderColor(ThemeOverlay(0.10)), style.Background(ThemeHover()), style.Padding(0, Space3), style.Gap(Space2), style.Align(style.Center), style.MinWidth(TasksSearchMinWidth)).
+		Style(style.Width(TasksSearchWidth), style.Height(ControlSM), style.Radius(RadiusSM), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Background(style.Palette.Text.Alpha(0.08)), style.Padding(0, Space3), style.Gap(Space2), style.Align(style.Center), style.MinWidth(TasksSearchMinWidth)).
 		OnClick(func() {
 			if in != nil {
 				in.Focus()
@@ -844,12 +853,12 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 		})
 
 	row.Children(func() {
-		ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+		ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 
 		in = ui.TextInput(query).Placeholder(locale.T("swmKanbanFilterTasksPlaceholder"))
 		in.Key("kanban-search-input").
 			Label(locale.T("swmKanbanFilterTasksA11y")).
-			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Background(style.Transparent), style.Padding(0), style.Grow(1), style.MinWidth(0))
+			Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.Background(style.Transparent), style.Padding(0), style.Grow(1), style.MinWidth(0))
 
 		ui.Shortcut(ui.Cmd, ui.KeyF, func() { in.Focus() })
 		ui.Effect(func() {
@@ -866,8 +875,8 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 				Style(composerPressStyle(true),
 					style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusSM),
 					style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
-					style.Background(ThemeOverlay(0.10)),
-					style.Hover(style.Background(ThemeOverlay(0.20)))).
+					style.Background(style.Palette.Text.Alpha(0.10)),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.20)))).
 				Label(locale.T("swmClearSearch")).
 				Tooltip(locale.T("swmClearSearch")).
 				OnClick(func() {
@@ -884,7 +893,7 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 					s.invalidateKanban()
 				})
 			clear.Children(func() {
-				ui.Icon(IconX()).Style(style.Width(microIconSize), style.Height(microIconSize), style.TextColor(ThemeSecondaryText()))
+				ui.Icon(IconX()).Style(style.Width(microIconSize), style.Height(microIconSize), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 	})
@@ -904,12 +913,12 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			// 1. 版本冲突横幅
 			if p.conflict {
 				ui.Row().Key("kanban-conflict-banner").
-					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeWarning().Alpha(0.16)), style.Align(style.Center), style.Gap(Space4)).
+					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(style.Palette.Warning.Alpha(0.16)), style.Align(style.Center), style.Gap(Space4)).
 					Children(func() {
 						ui.Icon(IconOctagonAlert()).
-							Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()))
+							Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.Warning))
 						ui.Text(locale.T("swmAutoConflictModified")).
-							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.Grow(1))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Warning), style.Grow(1))
 						Button(ButtonOpts{
 							Text:  locale.T("swmRefresh"),
 							Label: "kanban-conflict-refresh",
@@ -945,7 +954,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 
 			if p.errMsg != "" && (len(p.board.Tasks) > 0 || len(p.board.Goals) > 0) {
 				ui.Row().Key("kanban-refresh-error").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
-					ui.Text(locale.T("swmRefreshFailedTitle")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+					ui.Text(locale.T("swmRefreshFailedTitle")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 					retryLabel := locale.T("commonRetry")
 					Button(ButtonOpts{Text: retryLabel, Label: retryLabel, Variant: ButtonGhost, OnClick: func() { s.loadKanban(p.scopeID) }})
 				})
@@ -973,8 +982,8 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						kanbanMu.Unlock()
 						s.invalidateKanban()
 					}).Children(func() {
-						ui.Icon(IconOctagonAlert()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()))
-						ui.Text(title).Style(style.SingleLine(true), style.TextColor(ThemePrimaryText()))
+						ui.Icon(IconOctagonAlert()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.Warning))
+						ui.Text(title).Style(style.SingleLine(true), style.TextColor(style.Palette.Text))
 					})
 				}
 			}
@@ -988,7 +997,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					title = goal.Prompt
 				}
 				ui.ButtonBase().Key("kanban-selected-goal-"+goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(style.Width(style.Fill), style.Height(ControlMD), style.NoShrink(true), style.Align(style.Center), motionCollapse()).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidateKanban() }).Children(func() {
-					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
 				})
 				break
 			}
@@ -1010,9 +1019,9 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Icon(IconOctagonAlert()).
-							Style(style.Width(ControlSM), style.Height(ControlSM), style.TextColor(ThemeDanger()))
+							Style(style.Width(ControlSM), style.Height(ControlSM), style.TextColor(style.Palette.Danger))
 						ui.Text(p.errMsg).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 						retryLabel := locale.T("commonRetry")
 						Button(ButtonOpts{
 							Text:  retryLabel,

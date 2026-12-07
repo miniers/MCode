@@ -193,9 +193,7 @@ func renderStewardFocusStrip(s *chatState, groups stewardGroups) {
 		return
 	}
 	ui.Row().Key("steward-focus-strip").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.AlignSelf(style.Center), style.Gap(Space2), style.Wrap(true), motionListItem())
-		})).
+		Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return float32(timelineContentMaxWidth(s)) }), style.AlignSelf(style.Center), style.Gap(Space2), style.Wrap(true), motionListItem()).
 		PassThrough(true).
 		Children(func() {
 			for _, task := range tasks {
@@ -205,20 +203,11 @@ func renderStewardFocusStrip(s *chatState, groups stewardGroups) {
 }
 
 func renderStewardTaskDot(key string, task KanbanTask) {
-	ui.Box().Key(key).Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(kanbanStatusColor(kanbanDisplayColumn(task))), style.NoShrink(true), motionFeedback())
-	}))
+	ui.Box().Key(key).Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(func() style.Color { return kanbanStatusColor(kanbanDisplayColumn(task)) }), style.NoShrink(true), motionFeedback())
 }
 
 func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
-	card := ui.Column().Key(key).Style(style.Dynamic(func() style.Attr {
-		return style.Of(
-			style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.AlignSelf(style.Center),
-			style.Padding(Space3, Space3), style.Gap(Space1), style.Radius(RadiusSM), style.BorderColor(ThemeBorder()), style.Cursor(style.CursorPointer),
-			style.Hover(style.Background(ThemeHover())),
-			style.BorderWidth(1, 1, 1, 1), motionListItem(),
-		)
-	})).Focusable().Label(task.Title)
+	card := ui.Column().Key(key).Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return float32(timelineContentMaxWidth(s)) }), style.AlignSelf(style.Center), style.Padding(Space3, Space3), style.Gap(Space1), style.Radius(RadiusSM), style.BorderColor(style.Palette.Border), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), style.BorderWidth(1, 1, 1, 1), motionListItem()).Focusable().Label(task.Title)
 	focusRing(card)
 	card.OnClick(func() {
 		stewardTaskOpen(s, task)
@@ -226,41 +215,30 @@ func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
 	card.Children(func() {
 		ui.Row().Key(key+"-title").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 			ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
-				ui.Box().Key(key + "-unread").Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.NoShrink(true))
-				}))
+				ui.Box().Key(key+"-unread").Style(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.NoShrink(true))
 			})
 			renderStewardTaskDot(key+"-dot", task)
-			ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-			})).TooltipTruncated()
+			ui.Text(task.Title).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 			status := kanbanStatusBadge(task)
 			if task.Status == "waiting" && task.WaitKind == "human" {
 				status = kanbanColumnLabel("needs_you")
 			}
-			ui.Text(status).Key(key + "-status-" + status).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true), motionListItem())
-			}))
+			ui.Text(status).Key(key+"-status-"+status).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), motionListItem())
 		})
 		if signal := stewardTaskSignal(task); signal != "" {
-			ui.Text(signal).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-			})).TooltipTruncated()
+			ui.Text(signal).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 		}
 	})
 }
 
 func renderStewardTaskChip(s *chatState, key string, task KanbanTask) {
-	chip := ui.Row().Key(key).Style(style.Dynamic(func() style.Attr {
-		surf := ThemeSurface()
-		return style.Of(
-			style.MaxWidth(240), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2),
-			style.Padding(Space1, Space3), style.Radius(RadiusPill), style.BorderColor(ThemeBorder()),
-			style.Background(surf), style.Cursor(style.CursorPointer),
-			style.Hover(style.Background(buttonOverlay(surf, ThemeHover()))),
-			style.BorderWidth(1, 1, 1, 1), motionListItem(),
-		)
-	})).Focusable().Label(task.Title)
+	chip := ui.Row().Key(key).Style(
+		style.MaxWidth(240), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2),
+		style.Padding(Space1, Space3), style.Radius(RadiusPill), style.BorderColor(style.Palette.Border),
+		style.Background(style.Palette.Surface), style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.BorderWidth(1, 1, 1, 1), motionListItem(),
+	).Focusable().Label(task.Title)
 	focusRing(chip)
 	chip.OnClick(func() {
 		if strings.HasPrefix(key, "steward-result-open-") {
@@ -272,14 +250,10 @@ func renderStewardTaskChip(s *chatState, key string, task KanbanTask) {
 	})
 	chip.Children(func() {
 		ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
-			ui.Box().Key(key + "-unread").Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.NoShrink(true))
-			}))
+			ui.Box().Key(key+"-unread").Style(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.NoShrink(true))
 		})
 		renderStewardTaskDot(key+"-dot", task)
-		ui.Text(task.Title).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-		})).TooltipTruncated()
+		ui.Text(task.Title).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).TooltipTruncated()
 	})
 }
 

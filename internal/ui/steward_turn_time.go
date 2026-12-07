@@ -106,6 +106,6 @@ func renderTurnTimeRow(s *chatState, item timelineItem) {
 		return
 	}
 	ui.Row().Key(item.id+"-label").Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-		ui.Text(label).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText())).Tooltip(turnTimeTooltip(item.stampAt))
+		ui.Text(label).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).Tooltip(turnTimeTooltip(item.stampAt))
 	})
 }

@@ -264,21 +264,12 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 			}
 			return false
 		}
-		band := ui.Row().Key("steward-task-band-" + snapshot.ID).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)),
-					style.AlignSelf(style.Center), style.Align(style.Center), style.Gap(Space3),
-					style.Padding(Space2, Space3), style.Radius(RadiusSM),
-					style.Background(ThemeHover()), style.Opacity(alpha.Get()),
-				)
-			}))
+		band := ui.Row().Key("steward-task-band-"+snapshot.ID).
+			Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return float32(timelineContentMaxWidth(s)) }), style.AlignSelf(style.Center), style.Align(style.Center), style.Gap(Space3), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(style.Palette.Text.Alpha(0.08)), style.Opacity(func() float32 { return float32(alpha.Get()) }))
 		band.Children(func() {
 			kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
 			if reason != "" {
-				ui.Text(reason).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
-				})).TooltipTruncated()
+				ui.Text(reason).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted)).TooltipTruncated()
 			} else if canCancel {
 				ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(style.Grow(1))
 			}

@@ -50,10 +50,14 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 	detailWidthSig := ui.NewSignal(detailWidth)
 
 	ui.Row().Key(splitKey).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Key(boardKey).Style(s.Dynamic(func() s.Attr {
-			_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
-			return s.Of(s.Width(bw), s.Height(s.Fill), s.NoShrink(true))
-		})).Children(func() {
+		ui.Column().Key(boardKey).Style(
+			s.Width(func() float32 {
+				_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
+				return bw
+			}),
+			s.Height(s.Fill),
+			s.NoShrink(true),
+		).Children(func() {
 			if opts.Board != nil {
 				ui.Dynamic(func() {
 					_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
@@ -61,10 +65,8 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 				})
 			}
 		})
-		handle := ui.Box().Key(handleKey).Label(locale.T("sideTaskResizeDetail")).Style(s.Width(sidePaneHandleWidth), s.Height(s.Fill), s.NoShrink(true), s.Cursor(s.CursorResizeEW)).Focusable().Role(ui.RoleSplitter)
-		hovered := ui.NewSignal(false)
+		handle := ui.Box().Key(handleKey).Group().Label(locale.T("sideTaskResizeDetail")).Style(s.Width(sidePaneHandleWidth), s.Height(s.Fill), s.NoShrink(true), s.Cursor(s.CursorResizeEW)).Focusable().Role(ui.RoleSplitter)
 		held := ui.NewSignal(false)
-		handle.OnHover(func(in bool) { hovered.Set(in) })
 		adjust := func(delta float32, commit bool) {
 			_, _, cur := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Peek())
 			_, _, width := kanbanDetailLayout(opts.AvailableWidth, max(KanbanDetailMinWidth, cur+delta))
@@ -114,18 +116,27 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 			return false
 		})
 		handle.Children(func() {
-			ui.Box().Key(handleKey + "-line").Style(s.Dynamic(func() s.Attr {
-				color := ThemeDivider()
-				if held.Get() || hovered.Get() {
-					color = ThemeAccent()
-				}
-				return s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left((sidePaneHandleWidth-Hairline)/2), s.Width(Hairline), s.Background(color))
-			}))
+			ui.Box().Key(handleKey + "-line").Style(
+				s.Position(s.Absolute),
+				s.Top(0),
+				s.Bottom(0),
+				s.Left((sidePaneHandleWidth-Hairline)/2),
+				s.Width(Hairline),
+				s.Background(ThemeDivider),
+				s.GroupHover(s.Background(s.Palette.Accent)),
+				s.When(held.Get, s.Background(s.Palette.Accent)),
+			)
 		})
-		ui.Column().Key(paneKey).Style(s.Dynamic(func() s.Attr {
-			_, _, dw := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
-			return s.Of(s.Width(dw), s.Height(s.Fill), s.NoShrink(true), s.Background(ThemeSurfaceRaised()), motionSidePanel(false))
-		})).Children(func() {
+		ui.Column().Key(paneKey).Style(
+			s.Width(func() float32 {
+				_, _, dw := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
+				return dw
+			}),
+			s.Height(s.Fill),
+			s.NoShrink(true),
+			s.Background(ThemeSurfaceRaised),
+			motionSidePanel(false),
+		).Children(func() {
 			if opts.Detail != nil {
 				opts.Detail()
 			}
@@ -158,25 +169,21 @@ func renderTaskDetailDrawerSheet(opts taskDetailDrawerSheetOpts) {
 		backdrop.Style(
 			s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, ScrimOpacity)),
 		)
-		panel.Style(s.Dynamic(func() s.Attr {
-			sz := winSize.Get()
-			return s.Of(
-				s.MaxWidth(max(0, sz.Width-Space8)),
-				s.MaxHeight(max(0, sz.Height-Space8)),
-				s.Padding(0),
-			)
-		}))
+		panel.Style(
+			s.MaxWidth(func() float32 { return max(0, winSize.Get().Width-Space8) }),
+			s.MaxHeight(func() float32 { return max(0, winSize.Get().Height-Space8) }),
+			s.Padding(0),
+		)
 		if opts.OnEscape != nil {
 			panel.OverlayShortcut(0, ui.KeyEscape, opts.OnEscape)
 		}
-		ui.Column().Key(sheetKey).Label(sheetKey).Style(s.Dynamic(func() s.Attr {
-			sz := winSize.Get()
-			sheetWidth, sheetHeight := min(settingsSheetWidth, sz.Width-Space8), sz.Height-Space8
-			return s.Of(
-				s.Width(sheetWidth), s.Height(sheetHeight),
-				s.Background(ThemeSurface()), s.Radius(RadiusLG), motionDialog(),
-			)
-		})).Children(func() {
+		ui.Column().Key(sheetKey).Label(sheetKey).Style(
+			s.Width(func() float32 { return min(settingsSheetWidth, winSize.Get().Width-Space8) }),
+			s.Height(func() float32 { return winSize.Get().Height - Space8 }),
+			s.Background(s.Palette.Surface),
+			s.Radius(RadiusLG),
+			motionDialog(),
+		).Children(func() {
 			if opts.Content != nil {
 				opts.Content()
 			}
@@ -227,16 +234,12 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 			kanbanToneBadge(key+"-status", cur.StatusLabel, cur.StatusColor)
 		}
 		if projectName != "" {
-			ui.Text(projectName).Key(key + "-project").
-				Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-				})).Tooltip(projectName)
+			ui.Text(projectName).Key(key+"-project").
+				Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(projectName)
 		}
 		if !hasMeta && displayTitle != "" {
-			ui.Text(displayTitle).Key(key + "-title").
-				Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-				})).Tooltip(displayTitle)
+			ui.Text(displayTitle).Key(key+"-title").
+				Style(s.FontSize(uiFontBind(TypeHeading)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(displayTitle)
 		}
 	}
 	renderOpenThread := func(cur taskDetailDrawerHeaderOpts) {
@@ -279,10 +282,8 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 	renderBottomTitle := func(cur taskDetailDrawerHeaderOpts) {
 		displayTitle, _, hasMeta := headerMeta(cur)
 		if hasMeta && displayTitle != "" {
-			ui.Text(displayTitle).Key(key + "-title").
-				Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0))
-				})).Tooltip(displayTitle)
+			ui.Text(displayTitle).Key(key+"-title").
+				Style(s.FontSize(uiFontBind(TypeTitle)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0)).Tooltip(displayTitle)
 		}
 	}
 

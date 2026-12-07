@@ -554,7 +554,7 @@ func renderArtifactsPane(s *chatState) {
 
 	root.Children(func() {
 		ui.Row().Key("artifacts-toolbar").
-			Style(style.Width(style.Fill), style.Height(fileManagerHeaderHeight), style.NoShrink(true), style.Padding(Space2, Space3), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Gap(Space1), style.BorderWidth(0, 0, Hairline, 0)).
+			Style(style.Width(style.Fill), style.Height(fileManagerHeaderHeight), style.NoShrink(true), style.Padding(Space2, Space3), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Gap(Space1), style.BorderWidth(0, 0, Hairline, 0)).
 			Children(func() {
 				SearchField(TextFieldProps{
 					Key: "artifacts-search", Value: querySig, Label: locale.T("miscArtifactSearchLabel"), Placeholder: locale.T("miscArtifactSearchPlaceholder"),
@@ -598,7 +598,7 @@ func renderArtifactsPane(s *chatState) {
 			case !loaded || (loading && len(items) == 0 && !loaded):
 				ui.Column().Key("artifacts-loading").Style(style.Margin(style.AutoMargin), style.Align(style.Center), style.Gap(Space3)).Children(func() {
 					renderRunningGlyph("artifacts-loading-glyph", IconMD, ThemeSecondaryText())
-					ui.Text(locale.T("miscArtifactLoading")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("miscArtifactLoading")).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 				})
 			case len(items) == 0:
 				EmptyState(EmptyStateProps{
@@ -643,9 +643,9 @@ func (a *artifactsPaneState) focusWithinSnapshot() bool {
 
 func renderArtifactsError(s *chatState, errMsg string) {
 	ui.Column().Key("artifacts-error").Style(style.Margin(style.AutoMargin), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).Children(func() {
-		ui.Icon(IconOctagonAlert()).Style(style.Width(fileManagerIconAlert), style.Height(fileManagerIconAlert), style.TextColor(ThemeDanger().Alpha(0.6)))
-		ui.Text(locale.T("miscArtifactLoadErr")).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
-		ui.Text(errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.MaxWidth(fileManagerErrorMaxWidth), style.TextAlign(style.Center), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconOctagonAlert()).Style(style.Width(fileManagerIconAlert), style.Height(fileManagerIconAlert), style.TextColor(style.Palette.Danger.Alpha(0.6)))
+		ui.Text(locale.T("miscArtifactLoadErr")).Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text))
+		ui.Text(errMsg).Style(style.FontSize(uiFontBind(TypeFootnote)), style.MaxWidth(fileManagerErrorMaxWidth), style.TextAlign(style.Center), style.TextColor(style.Palette.TextMuted))
 		Button(ButtonOpts{Key: "artifacts-error-retry", Text: locale.T("commonRetry"), Variant: ButtonSecondary, OnClick: s.artifactsRetry})
 	})
 }
@@ -680,17 +680,20 @@ func renderArtifactsList(s *chatState, p artifactsListProps) {
 }
 
 func renderArtifactsGroup(s *chatState, id, label string, items []openartifact.ArtifactSummary, collapsed bool, p artifactsListProps) {
-	headHovered := ui.NewSignal(false)
 	head := ui.Row().Key("artifacts-group-" + id).
 		Label(label).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(style.Width(style.Fill), style.Height(artifactsGroupHeight), style.NoShrink(true), style.Padding(0, Space2), style.Radius(RadiusXS), style.Gap(Space1), style.Align(style.Center), style.Cursor(style.CursorPointer), motionFeedback())
-			if headHovered.Get() {
-				st = style.Of(st, style.Background(ThemeHover()))
-			}
-			return st
-		})).
-		OnHover(headHovered.Set).
+		Style(
+			style.Width(style.Fill),
+			style.Height(artifactsGroupHeight),
+			style.NoShrink(true),
+			style.Padding(0, Space2),
+			style.Radius(RadiusXS),
+			style.Gap(Space1),
+			style.Align(style.Center),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			motionFeedback(),
+		).
 		OnClick(func() {
 			a := &s.artifacts
 			a.mu.Lock()
@@ -708,12 +711,10 @@ func renderArtifactsGroup(s *chatState, id, label string, items []openartifact.A
 			targetAngle = -90
 		}
 		angle := motionAnimateTo(func() float32 { return targetAngle }, DurSnap, EaseSnap)
-		ui.Icon(IconChevronDown()).Key("artifacts-group-chevron-" + id).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true), style.Rotate(angle.Get()))
-			}))
-		ui.Text(label).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
-		ui.Text(strconv.Itoa(len(items))).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+		ui.Icon(IconChevronDown()).Key("artifacts-group-chevron-"+id).
+			Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText), style.NoShrink(true), style.Rotate(func() float32 { return float32(angle.Get()) }))
+		ui.Text(label).Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
+		ui.Text(strconv.Itoa(len(items))).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
 	})
 	motionUnfoldBody("artifacts-group-body-"+id, !collapsed, func() {
 		ui.Column().Key("artifacts-group-rows-"+id).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
@@ -732,18 +733,25 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 	typeLabel := artifactTypeLabel(it.Type)
 
 	rowHovered := ui.NewSignal(false)
+	rowAttrs := []style.Attr{
+		style.Width(style.Fill),
+		style.Height(artifactsRowHeight),
+		style.NoShrink(true),
+		style.Padding(0, Space2),
+		style.Radius(RadiusSM),
+		style.Gap(Space2),
+		style.Align(style.Center),
+		style.Cursor(style.CursorPointer),
+		motionListItem(),
+	}
+	if isSelected {
+		rowAttrs = append(rowAttrs, style.Background(ThemeOverlaySelected))
+	} else {
+		rowAttrs = append(rowAttrs, style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
+	}
 	row := ui.Row().Key("artifacts-row-" + it.ID).
 		Label(title).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(style.Width(style.Fill), style.Height(artifactsRowHeight), style.NoShrink(true), style.Padding(0, Space2), style.Radius(RadiusSM), style.Gap(Space2), style.Align(style.Center), style.Cursor(style.CursorPointer), motionListItem())
-			switch {
-			case isSelected:
-				st = style.Of(st, style.Background(ThemeOverlaySelected()))
-			case rowHovered.Get():
-				st = style.Of(st, style.Background(ThemeHover()))
-			}
-			return st
-		})).
+		Style(rowAttrs...).
 		OnHover(rowHovered.Set).
 		OnClick(func() {
 			a := &s.artifacts
@@ -767,12 +775,12 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 			weight = 500
 		}
 		ui.Text(title).
-			Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(weight))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+			Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(weightFor(weight))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		if p.wide && typeLabel != "" {
 			ui.Row().Key("artifacts-type-"+it.ID).
-				Style(style.Height(ControlXS), style.Padding(0, Space2), style.Radius(RadiusXS), style.Align(style.Center), style.Background(ThemeHover()), style.NoShrink(true)).
+				Style(style.Height(ControlXS), style.Padding(0, Space2), style.Radius(RadiusXS), style.Align(style.Center), style.Background(style.Palette.Text.Alpha(0.08)), style.NoShrink(true)).
 				Children(func() {
-					ui.Text(typeLabel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+					ui.Text(typeLabel).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				})
 		}
 		ui.Row().Key("artifacts-tail-"+it.ID).Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).Children(func() {
@@ -791,7 +799,7 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 			})
 			if rel := formatRelativeTime(it.UpdatedAt); rel != "" {
 				ui.Show(func() bool { return !rowHovered.Get() }, func() {
-					ui.Text(rel).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+					ui.Text(rel).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
 				})
 			}
 		})
@@ -802,15 +810,15 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 func renderArtifactOpenDot(id string, active bool) {
 	if active {
 		activeTip := locale.T("miscArtifactDotActive")
-		ui.Box().Key("artifacts-dot-"+id).Style(style.Width(Space4), style.Height(Space4), style.Radius(RadiusPill), style.NoShrink(true), style.Background(ThemeAccentSubtle()), style.Align(style.Center), style.Justify(style.Center), motionFeedback()).Label(activeTip).Tooltip(activeTip).
+		ui.Box().Key("artifacts-dot-"+id).Style(style.Width(Space4), style.Height(Space4), style.Radius(RadiusPill), style.NoShrink(true), style.Background(style.Palette.Selection), style.Align(style.Center), style.Justify(style.Center), motionFeedback()).Label(activeTip).Tooltip(activeTip).
 			Children(func() {
-				ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeAccent()))
+				ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Accent))
 			})
 		return
 	}
 	bgTip := locale.T("miscArtifactDotBg")
 	ui.Box().Key("artifacts-dot-"+id).Style(style.Width(Space4), style.Height(Space4), style.Radius(RadiusPill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), motionFeedback()).Label(bgTip).Tooltip(bgTip).
 		Children(func() {
-			ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.BorderWidth(Hairline), style.BorderColor(ThemeAccent()))
+			ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Accent))
 		})
 }
