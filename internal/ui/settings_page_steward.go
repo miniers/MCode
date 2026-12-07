@@ -207,7 +207,7 @@ func renderStewardTaskModelControl(st *SettingsState) {
 						s.Padding(settingsBadgePadY, Space3),
 						s.Radius(RadiusSM),
 						s.Background(s.Transparent),
-						s.Hover(s.Background(ThemeHover())),
+						s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 						s.Pressed(s.Scale(buttonPressScale)),
 						s.Cursor(s.CursorPointer), motionPressScale(false),
 					)
@@ -222,7 +222,7 @@ func renderStewardTaskModelControl(st *SettingsState) {
 				})
 				btnClear.Children(func() {
 					ui.Text(locale.T("setPageAuto")).
-						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+						Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})
@@ -266,7 +266,7 @@ func renderStewardModelControl(st *SettingsState) {
 						s.Padding(settingsBadgePadY, Space3),
 						s.Radius(RadiusSM),
 						s.Background(s.Transparent),
-						s.Hover(s.Background(ThemeHover())),
+						s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 						s.Pressed(s.Scale(buttonPressScale)),
 						s.Cursor(s.CursorPointer), motionPressScale(false),
 					)
@@ -280,7 +280,7 @@ func renderStewardModelControl(st *SettingsState) {
 				})
 				btnClear.Children(func() {
 					ui.Text(locale.T("setPageAuto")).
-						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+						Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})
@@ -389,7 +389,7 @@ func renderStewardQuietRange(st *SettingsState) {
 			renderStewardQuietClock(st, "sel-steward-quiet-start", locale.T("setPageStewardQuietStart"), quietStart, quietEnd, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietStart = v
 			})
-			ui.Text(locale.T("setPageStewardQuietTo")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+			ui.Text(locale.T("setPageStewardQuietTo")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 			renderStewardQuietClock(st, "sel-steward-quiet-end", locale.T("setPageStewardQuietEnd"), quietEnd, quietStart, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietEnd = v
 			})

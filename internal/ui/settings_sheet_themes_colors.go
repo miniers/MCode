@@ -138,7 +138,7 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 			return locale.T("setCoreThemeColorSystemValue")
 		}
 		return formatThemeColor(cur)
-	}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+	}).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 	// 颜色地址必须跨帧保留，供拾色面板持续写入；开关地址同样取自参数求值，
 	// 不经过随后就地改写过的局部变量，面板才能跨帧保持打开。
 	valueKey := id + "/" + key
@@ -188,7 +188,7 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 			s.Height(Space6),
 			s.Radius(RadiusXS),
 			s.Cursor(s.CursorPointer),
-			s.Hover(s.Background(ThemeHover())),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 			s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
 		).
 		OnClick(func() {
@@ -200,12 +200,16 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		})
 	focusRing(trigger)
 	trigger.Children(func() {
-		ui.Box().Key("theme-color-swatch-" + key).Style(s.Dynamic(func() s.Attr {
-			st.domainSignal(settingsDomainPage).Get()
-			st.domainSignal(settingsDomainCfg).Get()
-			cur, _, _ := currentColor()
-			return s.Of(s.Width(Space6), s.Height(Space6), s.Radius(RadiusXS), s.Background(cur), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()))
-		}))
+		ui.Box().Key("theme-color-swatch-" + key).Style(
+			s.Width(Space6), s.Height(Space6), s.Radius(RadiusXS),
+			s.Background(func() s.Color {
+				st.domainSignal(settingsDomainPage).Get()
+				st.domainSignal(settingsDomainCfg).Get()
+				cur, _, _ := currentColor()
+				return cur
+			}),
+			s.BorderWidth(Hairline), s.BorderColor(s.Palette.Border),
+		)
 	})
 	PopoverCard(trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: openSig}, func() {
 		mountedColor := false

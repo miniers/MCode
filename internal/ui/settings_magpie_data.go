@@ -176,13 +176,8 @@ func magpieOpenGatewayDraft(st *SettingsState, gatewayID string) bool {
 }
 
 func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen func()) {
-	row := ui.ButtonBase().Key("row-magpie-gateway-" + gw.ID).Label(locale.T("setExtOpenItem", "name", gw.Name)).
-		Style(s.Dynamic(func() s.Attr {
-			return s.Of(
-				s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight),
-				s.Hover(s.Background(ThemeHover())),
-			)
-		}))
+	row := ui.ButtonBase().Key("row-magpie-gateway-"+gw.ID).Label(locale.T("setExtOpenItem", "name", gw.Name)).
+		Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Hover(s.Background(s.Palette.Text.Alpha(0.08))))
 	if onOpen != nil {
 		row.OnClick(onOpen)
 	}
@@ -202,23 +197,17 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 		ui.Column().Key("content-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Gap(Space1)).Children(func() {
 			ui.Row().Key("head-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space4)).Children(func() {
 				ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(s.Grow(1)).Children(func() {
-					ui.Text(gw.Name).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
-					}))
+					ui.Text(gw.Name).Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text), s.SingleLine(true))
 				})
 				ui.Row().Key("actions-magpie-gateway-"+gw.ID).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space4)).Children(func() {
 					ui.DynamicOn(pillMemo.Get, func(pill magpieGatewayStatus) {
 						renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
 					})
-					ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-"+gw.ID).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 			ui.Show(func() bool { return statusMemo.Get().Kind == magpieGatewayStatusDanger }, func() {
-				ui.Text(func() string { return statusMemo.Get().Text }).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
-				}))
+				ui.Text(func() string { return statusMemo.Get().Text }).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 			})
 		})
 	})

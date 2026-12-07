@@ -101,7 +101,7 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 				Style(s.Width(s.Fill), s.Align(s.Center)).
 				Children(func() {
 					ui.Text(headerText).
-						Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 
 					if refreshing {
 						ui.Box().Key(key + "-header-spacer").Style(s.Grow(1))
@@ -124,23 +124,23 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 							Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space3)).
 							Children(func() {
 								ui.Text(limit.Label).
-									Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
+									Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text))
 
 								ui.Box().Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx)).Style(s.Grow(1))
 
 								resetStr := formatLimitReset(now, limit.ResetsAt)
 								if resetStr != "" {
 									ui.Text(resetStr).
-										Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+										Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 								}
 
 								percentStr := fmt.Sprintf("%d%%", int(math.Round(limit.UsedPercent)))
 								ui.Text(percentStr).
-									Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(limit.UsedPercent)))
+									Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(quotaPercentColor(limit.UsedPercent)))
 
 								if usageStatusForData("", true, limit.RefreshedAt, now).Stale() {
 									ui.Text(usageStaleSuffix()).
-										Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+										Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 								}
 							})
 
@@ -173,9 +173,9 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 					Style(s.Align(s.Center), s.Gap(Space2)).
 					Children(func() {
 						ui.Text(locale.T("setExtPlanBankedResets")).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
+							Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text))
 						ui.Textf("%d", bankedResets).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
+							Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 					})
 			}
 		})

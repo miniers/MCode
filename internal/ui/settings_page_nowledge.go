@@ -401,21 +401,16 @@ func renderNowledgeSpaceList(st *SettingsState) {
 				autoTitle := locale.T("setExtMemoryAutoCount", "count", len(auto))
 				autoSig := ui.NewSignal(ps.autoExpanded)
 				header := ui.ButtonBase().Key("row-memory-space-auto-toggle").
-					Style(style.Dynamic(func() style.Attr {
-						st := style.Of(
-							style.Width(style.Fill),
-							style.MinHeight(settingsRowMinHeight),
-							style.Padding(settingsRowPadY, settingsRowPadX),
-							style.Align(style.Center),
-							style.Gap(Space4),
-							style.Cursor(style.CursorPointer),
-							style.Hover(style.Background(ThemeHover())),
-						)
-						if len(manual) == 0 && !autoSig.Get() {
-							st = style.Of(st, style.Radius(RadiusLG))
-						}
-						return st
-					})).Label(autoTitle).
+					Style(
+						style.Width(style.Fill),
+						style.MinHeight(settingsRowMinHeight),
+						style.Padding(settingsRowPadY, settingsRowPadX),
+						style.Align(style.Center),
+						style.Gap(Space4),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+						style.When(func() bool { return len(manual) == 0 && !autoSig.Get() }, style.Radius(RadiusLG)),
+					).Label(autoTitle).
 					Expanded(autoSig.Get)
 
 				focusRing(header)
@@ -432,17 +427,15 @@ func renderNowledgeSpaceList(st *SettingsState) {
 				}, DurFast, EaseSnap)
 				header.Children(func() {
 					ui.Text(autoTitle).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(400), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 					ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Width(IconSM),
-								style.Height(IconSM),
-								style.TextColor(ThemeSecondaryText()),
-								style.NoShrink(true),
-								style.Rotate(arrowAngle.Get()),
-							)
-						}))
+						Style(
+							style.Width(IconSM),
+							style.Height(IconSM),
+							style.TextColor(style.Palette.TextMuted),
+							style.NoShrink(true),
+							style.Rotate(arrowAngle.Get),
+						)
 				})
 				motionUnfoldBody("row-memory-space-auto-body", autoSig.Get, func() {
 					ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
@@ -495,10 +488,10 @@ func renderNowledgeSpaceRow(st *SettingsState, ps *nowledgeSpacePageState, index
 				Style(style.Grow(1), style.MinWidth(0), style.Gap(settingsBadgePadY)).
 				Children(func() {
 					ui.Text(p.Name).
-						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…")).
+						Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…")).
 						Tooltip(settingHint("row-nowledge-project-spaces"))
 					ui.Text(subtitle).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			ui.Row().Key(key+"-right").
 				Style(style.MinWidth(0), style.Align(style.Center)).

@@ -60,7 +60,7 @@ var pageMagpie = settingsPage{
 						Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.Align(s.Center), s.Gap(Space3)).
 						Children(func() {
 							ui.Text(func() string { return locale.T("setExtLoadFailed", "err", errMsg.Get()) }).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Grow(1))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger), s.Grow(1))
 							retryLabel := locale.T("commonRetry")
 							Button(ButtonOpts{
 								Key:     "btn-magpie-gateways-retry",
@@ -93,22 +93,14 @@ var pageMagpie = settingsPage{
 				})
 				addGatewayLabel := locale.T("setExtMagpieAddGateway")
 				button := ui.ButtonBase().Key("row-magpie-gateway-add").Label(addGatewayLabel).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(
-							s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX),
-							s.MinHeight(settingsRowMinHeight), s.Cursor(s.CursorPointer),
-							s.Hover(s.Background(ThemeHover())),
-						)
-					}))
+					Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Text.Alpha(0.08))))
 				focusRing(button)
 				button.OnClick(func() {
 					openMagpieGatewaySheet(st, "")
 				})
 				button.Children(func() {
 					ui.Row().Key("row-magpie-gateway-add-content").Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-						ui.Text(addGatewayLabel).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeAccent()))
-						}))
+						ui.Text(addGatewayLabel).Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Accent))
 						ui.Box().Key("row-magpie-gateway-add-spacer").Style(s.Grow(1))
 					})
 				})

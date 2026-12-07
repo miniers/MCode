@@ -35,14 +35,14 @@ func renderAgyChannelRow(st *SettingsState, locked bool) {
 		acpSupported := agy.ACPSupported(version)
 		renderSettingRow("row-agy-channel", locale.T("setExtAgyConnectionMethod"), func() {
 			if acpSupported {
-				ui.Text("ACP").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+				ui.Text("ACP").Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 				return
 			}
 			if setting.AgyPrintModeConfirmed {
 				ui.Row().Key("agy-channel-confirmed").
 					Style(style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
-						ui.Text(locale.T("setExtAgyPrintMode")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+						ui.Text(locale.T("setExtAgyPrintMode")).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 						Button(ButtonOpts{
 							Key:      "btn-agy-printmode-revoke",
 							Text:     locale.T("setExtRevoke"),
@@ -74,17 +74,19 @@ func renderAgyChannelRow(st *SettingsState, locked bool) {
 			renderSettingRow("row-agy-channel-update", locale.T("setExtAgyRequiresVersion"), func() {
 				_, available := providerTerminalCommand(st, "agy", "update")
 				updateLabel := locale.T("setExtUpdate")
-				btn := ui.ButtonBase().Key("btn-agy-channel-update").Label(updateLabel).Disabled(!available).Style(style.Radius(RadiusSM), style.Padding(settingsPillPadX, Space4), style.Background(ThemeHover()))
+				btn := ui.ButtonBase().Key("btn-agy-channel-update").Label(updateLabel).Disabled(!available).Style(style.Radius(RadiusSM), style.Padding(settingsPillPadX, Space4), style.Background(style.Palette.Text.Alpha(0.08)))
 				if available {
 					btn.OnClick(func() {
 						launchProviderTerminalAction(st, "agy", "update")
 					})
 				}
-				btn.Children(func() { ui.Text(updateLabel).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent())) })
+				btn.Children(func() {
+					ui.Text(updateLabel).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
+				})
 			})
 		}
 		if saveErr != "" {
-			ui.Text(saveErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+			ui.Text(saveErr).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 		}
 	})
 }

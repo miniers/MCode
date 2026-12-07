@@ -124,20 +124,18 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 			resetText := locale.T("setCoreResetPageButton")
 			btn := ui.ButtonBase().Key("btn-settings-reset-" + page).
 				Label(resetText).
-				Style(style.Dynamic(func() style.Attr {
-					bg := ThemeSurfaceMain()
-					return style.Of(
-						style.Height(ControlMD),
-						style.Padding(Space0, Space4, Space0, Space4),
-						style.Radius(RadiusSM),
-						style.BorderWidth(Hairline),
-						style.BorderColor(ThemeBorder()),
-						style.Cursor(style.CursorPointer),
-						style.Background(bg),
-						style.Hover(style.Background(buttonOverlay(bg, ThemeOverlayHover()))),
-						style.Pressed(style.Background(buttonOverlay(bg, ThemeOverlayPressed())), style.Scale(buttonPressScale)), motionPressScale(false),
-					)
-				}))
+				Style(
+					style.Height(ControlMD),
+					style.Padding(Space0, Space4, Space0, Space4),
+					style.Radius(RadiusSM),
+					style.BorderWidth(Hairline),
+					style.BorderColor(style.Palette.Border),
+					style.Cursor(style.CursorPointer),
+					style.Background(ThemeSurfaceMain),
+					style.Hover(style.Background(style.Palette.SurfaceHover)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed)),
+					composerPressStyle(true),
+				)
 			focusRing(btn)
 			btn.OnClick(func() {
 				st.resetPendingPage = page
@@ -145,9 +143,7 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 			})
 			btn.Children(func() {
 				ui.Text(resetText).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
-					}))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 			})
 		})
 

@@ -452,7 +452,7 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 			switch {
 			case v.clientNil:
 				ui.Text(locale.T("setExtWorktreeClientUnavailable")).
-					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Padding(settingsCompactPadX, Space5))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted), s.Padding(settingsCompactPadX, Space5))
 			case v.scanning:
 				ui.Row().Key("archive-wt-scanning").
 					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space2), s.Align(s.Center)).
@@ -464,7 +464,7 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space3), s.Align(s.Center)).
 					Children(func() {
 						ui.Text(locale.T("setExtWorktreeScanFailed", "err", v.scanErr)).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeDanger()), s.Grow(1))
+							Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Danger), s.Grow(1))
 						Button(ButtonOpts{
 							Key:     "btn-archive-wt-retry",
 							Text:    locale.T("commonRetry"),
@@ -475,7 +475,7 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 					})
 			case len(v.items) == 0:
 				ui.Text(locale.T("setExtWorktreeEmpty")).
-					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Padding(settingsCompactPadX, Space5))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted), s.Padding(settingsCompactPadX, Space5))
 			default:
 				ui.Column().Key("archive-wt-list").Style(s.Gap(Space0), s.Padding(0, 0, Space2, 0)).Children(func() {
 					rendered := make(map[string]bool, len(v.items))
@@ -528,10 +528,10 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 						color = ThemeWarning()
 					}
 					ui.Text(v.resultText).
-						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
 					for _, line := range v.resultFailed {
 						ui.Text(line).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()))
+							Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.Danger))
 					}
 				})
 		})
@@ -572,17 +572,17 @@ func renderArchiveWorktreeRow(st *SettingsState, it archiveWorktreeItem, checked
 
 			ui.Column().Key(key+"-info").Style(s.Grow(1), s.Gap(Space0)).Children(func() {
 				ui.Text(it.Path).
-					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text), s.SingleLine(true))
 				branch := it.Branch
 				if branch == "" {
 					branch = locale.T("setExtWorktreeNoBranch")
 				}
 				ui.Text(branch).
-					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+					Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 
 			ui.Text(formatFileSize(it.SizeBytes)).
-				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+				Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 
 			if it.InUse {
 				renderWorktreeTag(key+"-tag-inuse", locale.T("setExtWorktreeInUse"), ThemeDanger())
@@ -646,13 +646,13 @@ func renderArchiveWorktreeConfirmModal(st *SettingsState, targets []archiveWorkt
 				return
 			}
 			ui.Column().Key("modal-archive-wt-dirty").
-				Style(s.Width(s.Fill), s.Padding(settingsCompactPadX, Space4), s.Radius(RadiusMD), s.Gap(Space2), s.Background(ThemeDanger().Alpha(0.12))).
+				Style(s.Width(s.Fill), s.Padding(settingsCompactPadX, Space4), s.Radius(RadiusMD), s.Gap(Space2), s.Background(s.Palette.Danger.Alpha(0.12))).
 				Children(func() {
 					ui.Text(locale.T("setExtWorktreeDirtyCount", "count", len(dirtyItems))).
-						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeDanger()))
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(s.Palette.Danger))
 					for _, it := range dirtyItems {
 						ui.Text(it.Path).
-							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.SingleLine(true))
+							Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 					}
 					ui.Row().Key("modal-archive-wt-dirty-confirm-row").
 						Style(s.Gap(Space2), s.Align(s.Center)).

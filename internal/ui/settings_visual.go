@@ -47,70 +47,79 @@ func renderVisualPicker(key string, selected *string, options []visualPickerOpti
 					Style(s.Gap(Space2), s.Align(s.Center)).
 					Children(func() {
 						// 上方约 64x44 的圆角方块，内含图标
-						tile := ui.Box().Key(key + "-box-" + optVal.value).
-							Style(s.Dynamic(func() s.Attr {
-								st := s.Of(
-									s.Width(settingsPreviewTileW),
-									s.Height(settingsPreviewTileH),
-									s.Radius(RadiusMD),
-									s.Align(s.Center),
-									s.Justify(s.Center),
-								)
-								switch {
-								case disabled:
-									st = s.Of(st, s.Background(ThemeOverlay(0.03)))
-									st = s.Of(st, s.BorderWidth(Hairline))
-									st = s.Of(st, s.BorderColor(ThemeBorder().Alpha(0.5)))
-								case isSelected():
-									st = s.Of(st, s.Background(ThemeAccent().Alpha(0.12)))
-									st = s.Of(st, s.BorderWidth(settingsSelectedBorder))
-									st = s.Of(st, s.BorderColor(ThemeAccent()))
-								default:
-									st = s.Of(st, s.Background(ThemeOverlay(0.05)))
-									st = s.Of(st, s.BorderWidth(Hairline))
-									st = s.Of(st, s.BorderColor(ThemeBorder()))
-									st = s.Of(st, s.Hover(
-										s.Background(ThemeHover()),
-										s.BorderWidth(Hairline),
-										s.BorderColor(ThemeBorder()),
-									))
-								}
-								return st
-							}))
+						tileAttrs := []s.Attr{
+							s.Width(settingsPreviewTileW),
+							s.Height(settingsPreviewTileH),
+							s.Radius(RadiusMD),
+							s.Align(s.Center),
+							s.Justify(s.Center),
+						}
+						if disabled {
+							tileAttrs = append(tileAttrs,
+								s.Background(func() s.Color { return ThemeOverlay(0.03) }),
+								s.BorderWidth(Hairline),
+								s.BorderColor(func() s.Color { return ThemeBorder().Alpha(0.5) }),
+							)
+						} else {
+							tileAttrs = append(tileAttrs,
+								s.Background(func() s.Color {
+									if isSelected() {
+										return ThemeAccent().Alpha(0.12)
+									}
+									return ThemeOverlay(0.05)
+								}),
+								s.BorderWidth(func() float32 {
+									if isSelected() {
+										return settingsSelectedBorder
+									}
+									return Hairline
+								}),
+								s.BorderColor(func() s.Color {
+									if isSelected() {
+										return ThemeAccent()
+									}
+									return ThemeBorder()
+								}),
+								s.When(func() bool { return !isSelected() }, s.Hover(
+									s.Background(s.Palette.Text.Alpha(0.08)),
+									s.BorderWidth(Hairline),
+									s.BorderColor(s.Palette.Border),
+								)),
+							)
+						}
+						tile := ui.Box().Key(key + "-box-" + optVal.value).Style(tileAttrs...)
 
 						tile.Children(func() {
 							if optVal.icon != nil {
-								ui.Icon(optVal.icon).Style(s.Dynamic(func() s.Attr {
-									iconColor := ThemeSecondaryText()
-									switch {
-									case disabled:
-										iconColor = iconColor.Alpha(0.35)
-									case isSelected():
-										iconColor = ThemeAccent()
-									}
-									return s.Of(
-										s.Width(settingsSwatchIcon),
-										s.Height(settingsSwatchIcon),
-										s.TextColor(iconColor),
-									)
-								}))
+								iconAttrs := []s.Attr{
+									s.Width(settingsSwatchIcon),
+									s.Height(settingsSwatchIcon),
+								}
+								if disabled {
+									iconAttrs = append(iconAttrs, s.TextColor(func() s.Color { return ThemeSecondaryText().Alpha(0.35) }))
+								} else {
+									iconAttrs = append(iconAttrs, s.TextColor(func() s.Color {
+										if isSelected() {
+											return ThemeAccent()
+										}
+										return ThemeSecondaryText()
+									}))
+								}
+								ui.Icon(optVal.icon).Style(iconAttrs...)
 							}
 						})
 
 						// 下方文字：单行居中，选中时主色加粗
-						ui.Text(optVal.label).Style(s.Dynamic(func() s.Attr {
-							st := s.Of(s.FontSize(uiFont(TypeFootnote)), s.SingleLine(true))
-							switch {
-							case isSelected():
-								st = s.Of(st, s.TextColor(ThemePrimaryText()))
-								st = s.Of(st, s.FontWeight(600))
-							case disabled:
-								st = s.Of(st, s.TextColor(ThemeSecondaryText().Alpha(0.40)))
-							default:
-								st = s.Of(st, s.TextColor(ThemeSecondaryText()))
-							}
-							return st
-						}))
+						labelAttrs := []s.Attr{s.FontSize(uiFontBind(TypeFootnote)), s.SingleLine(true)}
+						if disabled {
+							labelAttrs = append(labelAttrs, s.TextColor(func() s.Color { return ThemeSecondaryText().Alpha(0.40) }))
+						} else {
+							labelAttrs = append(labelAttrs,
+								s.TextColor(s.Palette.TextMuted),
+								s.When(isSelected, s.Of(s.TextColor(s.Palette.Text), s.FontWeight(600))),
+							)
+						}
+						ui.Text(optVal.label).Style(labelAttrs...)
 					})
 			})
 		}

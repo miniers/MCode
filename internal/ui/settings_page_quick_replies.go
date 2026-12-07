@@ -284,7 +284,7 @@ func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, 
 	idx := i + 1
 	ui.Column().Key("quick-replies-row-"+strconv.Itoa(i)).Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(Space3)).Children(func() {
 		ui.Column().Key("quick-reply-label-field-" + strconv.Itoa(i)).Style(s.Gap(Space1)).Children(func() {
-			ui.Text(locale.T("setExtQuickReplyLabelField")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+			ui.Text(locale.T("setExtQuickReplyLabelField")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 			textFunc(
 				func(*SettingsState) (string, bool) { return row.Label, false },
 				func(st *SettingsState, v string) {
@@ -296,7 +296,7 @@ func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, 
 		})
 
 		ui.Column().Key("quick-reply-message-field-" + strconv.Itoa(i)).Style(s.Gap(Space1)).Children(func() {
-			ui.Text(locale.T("setExtQuickReplyMessageField")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+			ui.Text(locale.T("setExtQuickReplyMessageField")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 			msgSig := ui.NewSignal(row.Message)
 			TextField(TextFieldProps{
 				Key:         "quick-reply-message-" + strconv.Itoa(i) + "-input",
@@ -316,7 +316,7 @@ func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, 
 		})
 
 		if errText != "" {
-			ui.Text(errText).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
+			ui.Text(errText).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 		}
 
 		ui.Row().Key("quick-replies-row-actions-"+strconv.Itoa(i)).Style(s.Gap(Space1), s.Align(s.Center)).Children(func() {
@@ -346,8 +346,8 @@ func renderQuickRepliesSheetFooter(st *SettingsState) {
 			s.Padding(settingsBadgePadY, settingsCompactPadX),
 			s.Radius(RadiusSM),
 			s.BorderWidth(Hairline),
-			s.BorderColor(ThemeBorder()),
-			s.Hover(s.Background(ThemeHover())),
+			s.BorderColor(s.Palette.Border),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 			s.Pressed(s.Scale(buttonPressScale)),
 			s.Cursor(s.CursorPointer), motionPressScale(false),
 		)
@@ -357,8 +357,8 @@ func renderQuickRepliesSheetFooter(st *SettingsState) {
 	})
 	addBtn.Children(func() {
 		ui.Row().Key("btn-quick-reply-add-row").Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
-			ui.Icon(IconPlus()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemePrimaryText()))
-			ui.Text(addLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
+			ui.Icon(IconPlus()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.Text))
+			ui.Text(addLabel).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text))
 		})
 	})
 

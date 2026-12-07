@@ -293,12 +293,17 @@ func renderBackupControl(st *SettingsState) {
 				_, _, msg, _, _, _, _ := backupStateSnapshot()
 				return msg
 			}
-			ui.Text(msgFn).Style(style.Dynamic(func() style.Attr {
-				st.domainSignal(settingsDomainPage).Get()
-				_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
-				isErr := msgErr || msg != locale.T("setExtBackupSaved")
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(backupResultColor(isErr)), style.SingleLine(true), style.MinWidth(0))
-			})).Tooltip(msgFn)
+			ui.Text(msgFn).Style(
+				style.FontSize(uiFontBind(TypeFootnote)),
+				style.TextColor(func() style.Color {
+					st.domainSignal(settingsDomainPage).Get()
+					_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
+					isErr := msgErr || msg != locale.T("setExtBackupSaved")
+					return backupResultColor(isErr)
+				}),
+				style.SingleLine(true),
+				style.MinWidth(0),
+			).Tooltip(msgFn)
 		})
 		isWorking := func() bool {
 			st.domainSignal(settingsDomainPage).Get()
@@ -352,9 +357,7 @@ func renderRestoreControl(st *SettingsState) {
 				st.domainSignal(settingsDomainPage).Get()
 				_, _, _, _, msg, _, _ := backupStateSnapshot()
 				return msg
-			}).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-			}))
+			}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 		})
 		isWorking := func() bool {
 			st.domainSignal(settingsDomainPage).Get()
@@ -471,18 +474,14 @@ func renderBackupPasswordDialog(st *SettingsState) {
 	}
 
 	modalDragModal("backup-password", openSig, func() {
-		ui.Column().Key("backup-password-card").Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(400), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(1), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4))
-		})).Children(func() {
+		ui.Column().Key("backup-password-card").Style(style.Width(400), style.Background(style.Palette.Surface), style.BorderColor(style.Palette.Border), style.BorderWidth(1), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4)).Children(func() {
 			modalDragHandle("backup-password", ui.Row().Key("backup-password-title").Style(style.Width(style.Fill), modalDragHandleStyle).Children(func() {
 				ui.Text(func() string {
 					if modeSig.Get() == "restore" {
 						return locale.T("setExtBackupEnterPasswordTitle")
 					}
 					return locale.T("setExtBackupSetPasswordTitle")
-				}).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-				}))
+				}).Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 			}))
 			TextField(TextFieldProps{
 				Key: "backup-password-input", Value: pwSig, Placeholder: locale.T("setExtPasswordPlaceholder"), Password: true, FillWidth: true, AutoFocus: true,
@@ -497,15 +496,11 @@ func renderBackupPasswordDialog(st *SettingsState) {
 						OnSubmit: func(string) { submit() },
 					})
 					ui.Show(func() bool { return repSig.Get() != "" && pwSig.Get() != repSig.Get() }, func() {
-						ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-						}))
+						ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 					})
 					includeHistoryLabel := locale.T("setExtBackupIncludeHistory")
 					ui.Row().Key("backup-history-row").Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
-						ui.Text(includeHistoryLabel).Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Grow(1), style.TextColor(ThemePrimaryText()))
-						})).Tooltip(settingHint("backup-include-history"))
+						ui.Text(includeHistoryLabel).Style(style.Grow(1), style.TextColor(style.Palette.Text)).Tooltip(settingHint("backup-include-history"))
 						Switch("backup-history", histSig, includeHistoryLabel, func(on bool) {
 							backupPasswordDraft.history = on
 						})

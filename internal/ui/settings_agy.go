@@ -414,13 +414,11 @@ func renderAgyRefreshQuota(st *SettingsState) {
 			refreshQuotaBtn := ui.ButtonBase().Key("agy-top-refresh-quota-btn").
 				Label(btnText).
 				Disabled(isBusy).
-				Style(style.Dynamic(func() style.Attr {
-					st := style.Of(style.Radius(RadiusSM), style.Padding(Space1, Space4))
-					if !isBusy() {
-						st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-					}
-					return st
-				}))
+				Style(
+					style.Radius(RadiusSM),
+					style.Padding(Space1, Space4),
+					style.When(func() bool { return !isBusy() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+				)
 			refreshQuotaBtn.OnClick(func() {
 				if !isBusy() {
 					st.refreshAgyQuota(true)
@@ -428,16 +426,14 @@ func renderAgyRefreshQuota(st *SettingsState) {
 			})
 			refreshQuotaBtn.Children(func() {
 				ui.Text(btnText).
-					Style(style.Dynamic(func() style.Attr { return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent())) }))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
 			})
 		})
 
 	ui.Show(func() bool { return errFn() != "" }, func() {
 		ui.Text(func() string {
 			return locale.T("setExtAgyRefreshQuotaErr", "err", errFn())
-		}).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(0, 0, Space1, 0))
-		}))
+		}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.Margin(0, 0, Space1, 0))
 	})
 }
 
@@ -485,7 +481,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 					Style(style.Padding(settingsRowPadY, settingsRowPadX)).
 					Children(func() {
 						ui.Text(locale.T("setExtAgyLoadingAccounts")).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 					})
 				return
 			}
@@ -495,18 +491,18 @@ func renderAgyAccountsSection(st *SettingsState) {
 					Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space3)).
 					Children(func() {
 						ui.Text(errMsg).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 
 						retryLabel := locale.T("commonRetry")
 						retryBtn := ui.ButtonBase().Key("agy-retry-btn").
 							Label(retryLabel).
-							Style(style.Radius(RadiusSM), style.Padding(Space1, Space4), style.Hover(style.Background(ThemeHover())))
+							Style(style.Radius(RadiusSM), style.Padding(Space1, Space4), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 						retryBtn.OnClick(func() {
 							st.loadAgy(true)
 						})
 						retryBtn.Children(func() {
 							ui.Text(retryLabel).
-								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
+								Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
 						})
 					})
 				if len(accs) == 0 {
@@ -562,11 +558,11 @@ func renderAgyAccountsSection(st *SettingsState) {
 							Style(style.Align(style.Center), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(displayName).
-									Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+									Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 
 								if accVal.Label != "" && accVal.Email != "" && accVal.Label != accVal.Email {
 									ui.Text("("+accVal.Email+")").
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 								}
 
 								if isSystem {
@@ -640,16 +636,16 @@ func renderAgyAccountsSection(st *SettingsState) {
 
 						if isSystem && !localLogin {
 							ui.Text(locale.T("setExtAgyNoLocalCreds")).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning))
 						}
 
 						if accVal.StatusReason != "" {
 							ui.Text(accVal.StatusReason).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						}
 						if accVal.CoolingUntil.After(now) {
 							ui.Text(locale.T("setExtAgyRoutingCoolingUntil", "time", accVal.CoolingUntil.Local().Format("15:04:05"))).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 						}
 
 						// 额度展示区
@@ -666,15 +662,15 @@ func renderAgyAccountsSection(st *SettingsState) {
 									refreshText = locale.T("setExtAgyQuotaRefreshFailed")
 								}
 								if refreshText != "" {
-									ui.Text(refreshText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+									ui.Text(refreshText).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								}
 								if accVal.QuotaReadAt == "" {
 									ui.Text(locale.T("setExtAgyQuotaNotFetched")).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								} else {
 									if accVal.QuotaStale {
 										ui.Text(locale.T("setExtAgyQuotaStale")).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 									}
 
 									quotaKeys := []struct {
@@ -714,20 +710,20 @@ func renderAgyAccountsSection(st *SettingsState) {
 											Style(style.Gap(Space3), style.Align(style.Center)).
 											Children(func() {
 												ui.Text(qk.label+":").
-													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+													Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 
 												usedText := locale.T("setExtUsedPct", "pct", fmt.Sprintf("%.0f", qg.UsedPercent))
 												ui.Text(usedText).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+													Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 
 												if resetStr != "" {
 													ui.Text(locale.T("setExtAgyResetTimeParen", "time", resetStr)).
-														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+														Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 												}
 
 												if isCooling {
 													ui.Text(locale.T("setExtCoolingUntil", "time", coolingUntilStr)).
-														Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
+														Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Danger))
 												}
 											})
 									}
@@ -742,7 +738,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 									setDefaultLabel := locale.T("setExtSetDefault")
 									defBtn := ui.ButtonBase().Key(accKey+"-btn-setdefault").
 										Label(setDefaultLabel).
-										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(ThemeHover())))
+										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 									defBtn.OnClick(func() {
 										if client == nil {
 											return
@@ -765,22 +761,20 @@ func renderAgyAccountsSection(st *SettingsState) {
 									})
 									defBtn.Children(func() {
 										ui.Text(setDefaultLabel).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 									})
 								}
 
 								if !isSystem {
 									reSignInLabel := locale.T("setExtReSignIn")
+									reloginAttrs := []style.Attr{style.Radius(RadiusSM), style.Padding(Space1, Space3)}
+									if !loginBrowserBusy {
+										reloginAttrs = append(reloginAttrs, style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
+									}
 									reloginBtn := ui.ButtonBase().Key(accKey + "-btn-relogin").
 										Label(reSignInLabel).
 										Disabled(loginBrowserBusy).
-										Style(style.Dynamic(func() style.Attr {
-											s := style.Of(style.Radius(RadiusSM), style.Padding(Space1, Space3))
-											if !loginBrowserBusy {
-												s = style.Of(s, style.Hover(style.Background(ThemeHover())))
-											}
-											return s
-										}))
+										Style(reloginAttrs...)
 									reloginBtn.OnClick(func() {
 										if !loginBrowserBusy && client != nil {
 											st.mu.Lock()
@@ -791,7 +785,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 									})
 									reloginBtn.Children(func() {
 										ui.Text(reSignInLabel).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 									})
 								}
 
@@ -805,7 +799,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 										Disabled(true)
 									delBtn.Children(func() {
 										ui.Text(sysDelLabel).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText().Alpha(0.6)))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted.Alpha(0.6)))
 									})
 								} else if deleteConfirmID == accVal.ID {
 									confirmPrompt := locale.T("setExtAgyDeleteConfirm")
@@ -814,15 +808,15 @@ func renderAgyAccountsSection(st *SettingsState) {
 									}
 
 									ui.Text(confirmPrompt).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 
 									confirmDelLabel := locale.T("setExtConfirmDelete")
 									confirmBtn := ui.ButtonBase().Key("btn-del-confirm-"+accVal.ID).
 										Label(confirmDelLabel).
 										Style(
 											style.Radius(RadiusSM), style.Padding(Space1, Space3),
-											style.Background(ThemeDanger().Alpha(0.15)),
-											style.Hover(style.Background(ThemeDanger().Alpha(0.25))),
+											style.Background(style.Palette.Danger.Alpha(0.15)),
+											style.Hover(style.Background(style.Palette.Danger.Alpha(0.25))),
 										)
 									confirmBtn.OnClick(func() {
 										if client == nil {
@@ -860,13 +854,13 @@ func renderAgyAccountsSection(st *SettingsState) {
 									})
 									confirmBtn.Children(func() {
 										ui.Text(confirmDelLabel).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 									})
 
 									cancelLabel := locale.T("commonCancel")
 									cancelBtn := ui.ButtonBase().Key(accKey+"-btn-del-cancel").
 										Label(cancelLabel).
-										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(ThemeHover())))
+										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 									cancelBtn.OnClick(func() {
 										st.mu.Lock()
 										st.agy.deleteConfirmID = ""
@@ -876,15 +870,15 @@ func renderAgyAccountsSection(st *SettingsState) {
 									})
 									cancelBtn.Children(func() {
 										ui.Text(cancelLabel).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 									})
 								} else if deleteBusyID == accVal.ID {
 									ui.Text(locale.T("setExtDeleting")).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								} else {
 									delBtn := ui.ButtonBase().Key("btn-del-"+accVal.ID).
 										Label(locale.T("setExtAgyDeleteAccountA11y", "name", displayName)).
-										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(ThemeHover())))
+										Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 									delBtn.OnClick(func() {
 										if client == nil {
 											return
@@ -906,18 +900,18 @@ func renderAgyAccountsSection(st *SettingsState) {
 									})
 									delBtn.Children(func() {
 										ui.Text(locale.T("commonDelete")).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 									})
 								}
 							})
 
 						if errStr, ok := deleteErr[accVal.ID]; ok && errStr != "" {
 							ui.Text(locale.T("setExtDeleteFailedColon", "err", errStr)).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 						}
 						if errStr, ok := rowErr[accVal.ID]; ok && errStr != "" {
 							ui.Text(errStr).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 						}
 					})
 			}
@@ -973,13 +967,12 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 					startBtn := ui.ButtonBase().Key("agy-btn-browser-start").
 						Label(browserLoginLabel).
 						Disabled(isBusy).
-						Style(style.Dynamic(func() style.Attr {
-							s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeAccent().Alpha(0.12)))
-							if !isBusy() {
-								s = style.Of(s, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
-							}
-							return s
-						}))
+						Style(
+							style.Radius(RadiusSM),
+							style.Padding(Space2, Space4),
+							style.Background(style.Palette.Accent.Alpha(0.12)),
+							style.When(func() bool { return !isBusy() }, style.Hover(style.Background(style.Palette.Accent.Alpha(0.20)))),
+						)
 					startBtn.OnClick(func() {
 						if !isBusy() && client != nil {
 							st.startBrowserLogin("")
@@ -987,16 +980,14 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 					})
 					startBtn.Children(func() {
 						ui.Text(btnText).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeAccent()))
-							}))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Accent))
 					})
 
 					ui.Show(isBusy, func() {
 						cancelLabel := locale.T("commonCancel")
 						cancelBtn := ui.ButtonBase().Key("agy-btn-browser-cancel").
 							Label(cancelLabel).
-							Style(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Hover(style.Background(ThemeHover())))
+							Style(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))))
 						cancelBtn.OnClick(func() {
 							st.mu.Lock()
 							cancel := st.agy.loginCancel
@@ -1011,16 +1002,14 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 						})
 						cancelBtn.Children(func() {
 							ui.Text(cancelLabel).
-								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				})
 
 			ui.Show(func() bool { return errFn() != "" }, func() {
 				ui.Text(errFn).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-					}))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 			})
 		})
 }
@@ -1397,16 +1386,16 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 		Style(style.Gap(Space3), style.Width(style.Fill)).
 		Children(func() {
 			termLoginLabel := locale.T("setExtAgyTerminalLogin")
+			notTermBusy := func() bool { return !termBusyMemo.Get() }
 			startTermBtn := ui.ButtonBase().Key("agy-btn-terminal-start").
 				Label(termLoginLabel).
 				Disabled(termBusyMemo.Get).
-				Style(style.Dynamic(func() style.Attr {
-					s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeHover()))
-					if !termBusyMemo.Get() {
-						s = style.Of(s, style.Hover(style.Background(ThemeOverlay(0.12))))
-					}
-					return s
-				}))
+				Style(
+					style.Radius(RadiusSM),
+					style.Padding(Space2, Space4),
+					style.Background(ThemeHover),
+					style.When(notTermBusy, style.Hover(style.Background(style.Palette.Text.Alpha(0.12)))),
+				)
 			startTermBtn.OnClick(func() {
 				if client == nil {
 					return
@@ -1426,7 +1415,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 			})
 			startTermBtn.Children(func() {
 				ui.Text(termLoginLabel).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
 			})
 
 			ui.DynamicOn(termLoginIDMemo.Get, func(terminalLoginID string) {
@@ -1447,7 +1436,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 					Style(style.Gap(Space2)).
 					Children(func() {
 						ui.Text(fullCmd).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 
 						ui.Row().Key("row-agy-terminal-adopt").
 							Style(style.Align(style.Center), style.Gap(Space3)).
@@ -1458,13 +1447,12 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 								adoptBtn := ui.ButtonBase().Key("agy-btn-terminal-adopt").
 									Label(completeLoginLabel).
 									Disabled(termBusyMemo.Get).
-									Style(style.Dynamic(func() style.Attr {
-										s := style.Of(style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Background(ThemeAccent().Alpha(0.12)))
-										if !termBusyMemo.Get() {
-											s = style.Of(s, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
-										}
-										return s
-									}))
+									Style(
+										style.Radius(RadiusSM),
+										style.Padding(Space2, Space4),
+										style.Background(style.Palette.Accent.Alpha(0.12)),
+										style.When(notTermBusy, style.Hover(style.Background(style.Palette.Accent.Alpha(0.20)))),
+									)
 								adoptBtn.OnClick(func() {
 									if termBusyMemo.Peek() || client == nil {
 										return
@@ -1499,12 +1487,12 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 								})
 								adoptBtn.Children(func() {
 									ui.Text(completeLoginLabel).
-										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
+										Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
 								})
 
 								ui.Show(termBusyMemo.Get, func() {
 									ui.Text(locale.T("setExtAgyVerifyingLogin")).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								})
 							})
 					})
@@ -1512,7 +1500,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 
 			ui.Show(func() bool { return termErrMemo.Get() != "" }, func() {
 				ui.Text(termErrMemo.Get).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 			})
 		})
 }

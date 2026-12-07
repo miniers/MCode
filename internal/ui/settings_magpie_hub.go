@@ -174,9 +174,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			Style(s.Padding(Space4, Space5, Space1, Space5)).
 			Children(func() {
 				ui.Text(title).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeProse)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-					}))
+					Style(s.FontSize(uiFontBind(TypeProse)), s.FontWeight(600), s.TextColor(s.Palette.Text))
 			})
 	}
 	renderFields := func() {
@@ -260,9 +258,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					Style(s.Padding(Space4, Space5, Space4, Space5), s.Gap(Space1)).
 					Children(func() {
 						ui.Text(locale.T("setExtMagpiePersonaSourceOptional")).
-							Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeProse)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-							}))
+							Style(s.FontSize(uiFontBind(TypeProse)), s.FontWeight(600), s.TextColor(s.Palette.Text))
 					})
 			}
 			renderSettingRow("row-magpie-persona-weburl", locale.T("setExtMagpiePersonaWebURL"), func() {
@@ -286,7 +282,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					Tooltip(locale.T("setExtMagpieHTTPWarningTooltip")).
 					Children(func() {
 						ui.Text(locale.T("setExtMagpieHTTPWarning")).
-							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeWarning())) }))
+							Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Warning))
 					})
 			})
 
@@ -359,18 +355,17 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 						}
 						return locale.T("setExtTestAndRefresh")
 					}
-					pressed := motionPressScale(true)
+					personaTestEnabled := func() bool { return !isBusy() }
 					personaTestBtn := ui.ButtonBase().Key("btn-hub-persona-test").
 						Label(testLabel).
-						Style(s.Dynamic(func() s.Attr {
-							off := isBusy()
-							st := s.Of(s.Radius(RadiusSM), s.Padding(Space1, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-							if !off {
-								st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-								st = s.Of(st, s.Pressed(pressed))
-							}
-							return s.Of(st, motionPressScale(false))
-						})).Disabled(isBusy)
+						Style(
+							s.Radius(RadiusSM),
+							s.Padding(Space1, Space4),
+							s.Background(ThemeHover),
+							s.Cursor(s.CursorPointer),
+							s.When(personaTestEnabled, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+							composerPressStyleBind(personaTestEnabled),
+						).Disabled(isBusy)
 
 					focusRing(personaTestBtn)
 					personaTestBtn.OnClick(func() {
@@ -380,7 +375,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					})
 					personaTestBtn.Children(func() {
 						ui.Text(testLabel).
-							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent())) }))
+							Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Accent))
 					})
 				})
 			}
@@ -403,7 +398,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					Style(s.Padding(Space1, Space5)).
 					Children(func() {
 						ui.Text(func() string { return personaTestMemo.Get().err }).
-							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+							Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 					})
 			})
 			ui.Show(func() bool {
@@ -419,9 +414,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 								return locale.T("setExtMagpiePersonaTestOK")
 							}
 							return text
-						}).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-						}))
+						}).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 					})
 			})
 		}
@@ -434,13 +427,13 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				refreshBtn := ui.ButtonBase().Key("btn-hub-quota-refresh").
 					Label(refreshProvidersLabel).
 					Disabled(isBusy).
-					Style(s.Dynamic(func() s.Attr {
-						st := s.Of(s.Radius(RadiusSM), s.Padding(Space1, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-						if !isBusy() {
-							st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-						}
-						return st
-					}))
+					Style(
+						s.Radius(RadiusSM),
+						s.Padding(Space1, Space4),
+						s.Background(ThemeHover),
+						s.Cursor(s.CursorPointer),
+						s.When(func() bool { return !isBusy() }, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+					)
 				focusRing(refreshBtn)
 				refreshBtn.OnClick(func() {
 					if !isBusy() {
@@ -449,7 +442,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 				refreshBtn.Children(func() {
 					ui.Text(refreshProvidersLabel).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 
@@ -485,25 +478,21 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
 							ui.Text(locale.T("setExtLoadingGatewayProviders")).
-								Style(s.Dynamic(func() s.Attr {
-									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-								}))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 						})
 				case "err":
 					ui.Row().Key("row-hub-quota-err").
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
 							ui.Text(func() string { return locale.T("setExtLoadQuotaProvidersErr", "err", quotaErrMemo.Get()) }).
-								Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 						})
 				case "empty":
 					ui.Row().Key("row-hub-quota-empty").
 						Style(s.Padding(Space2, Space5, Space4, Space5)).
 						Children(func() {
 							ui.Text(locale.T("setExtMagpieNoQuotaCards")).
-								Style(s.Dynamic(func() s.Attr {
-									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-								}))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 						})
 				case "list":
 					ui.Column().Key("col-hub-quota-list").
@@ -592,7 +581,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			Style(s.Padding(Space3, Space5)).
 			Children(func() {
 				ui.Text(func() string { return formTestMemo.Get().text }).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 			})
 	})
 	ui.Show(func() bool { return formTestMemo.Get().kind == "res" }, func() {
@@ -603,9 +592,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			Style(s.Padding(Space3, Space5)).
 			Children(func() {
 				ui.Text(func() string { return formTestMemo.Get().text }).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-					}))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 			})
 	})
 	ui.Show(func() bool { return editErrMemo.Get() != "" }, func() {
@@ -616,7 +603,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			Style(s.Padding(Space3, Space5)).
 			Children(func() {
 				ui.Text(editErrMemo.Get).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 			})
 	})
 
@@ -635,7 +622,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 	}
 	ui.Row().Key("row-hub-form-buttons").Style(buttonsStyle).
 		Children(func() {
-			pressed := motionPressScale(true)
+			notBusy := func() bool { return !isBusy() }
 			if mode == "hub" {
 				testLabel := func() string {
 					st.domainSignal(settingsDomainProviders).Get()
@@ -650,14 +637,14 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				}
 				testBtn := ui.ButtonBase().Key("btn-hub-test").
 					Label(testLabel).
-					Style(s.Dynamic(func() s.Attr {
-						st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-						if !isBusy() {
-							st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-							st = s.Of(st, s.Pressed(pressed))
-						}
-						return s.Of(st, motionPressScale(false))
-					})).Disabled(isBusy)
+					Style(
+						s.Radius(RadiusSM),
+						s.Padding(Space2, Space4),
+						s.Background(ThemeHover),
+						s.Cursor(s.CursorPointer),
+						s.When(notBusy, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+						composerPressStyleBind(notBusy),
+					).Disabled(isBusy)
 
 				focusRing(testBtn)
 				testBtn.OnClick(func() {
@@ -667,7 +654,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 				testBtn.Children(func() {
 					ui.Text(testLabel).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText())) }))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 				})
 			}
 			saveLabel := func() string {
@@ -686,14 +673,14 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			}
 			saveBtn := ui.ButtonBase().Key("btn-hub-save").
 				Label(saveLabel).
-				Style(s.Dynamic(func() s.Attr {
-					st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeAccent()), s.Cursor(s.CursorPointer))
-					if !isBusy() {
-						st = s.Of(st, s.Hover(s.Background(ThemeAccent().Alpha(0.85))))
-						st = s.Of(st, s.Pressed(pressed))
-					}
-					return s.Of(st, motionPressScale(false))
-				})).Disabled(isBusy)
+				Style(
+					s.Radius(RadiusSM),
+					s.Padding(Space2, Space4),
+					s.Background(s.Palette.Accent),
+					s.Cursor(s.CursorPointer),
+					s.When(notBusy, s.Hover(s.Background(s.Palette.Accent.Alpha(0.85)))),
+					composerPressStyleBind(notBusy),
+				).Disabled(isBusy)
 
 			focusRing(saveBtn)
 			saveBtn.OnClick(func() {
@@ -703,21 +690,21 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			})
 			saveBtn.Children(func() {
 				ui.Text(saveLabel).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeOnAccent())) }))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.AccentText))
 			})
 
 			if mode != "connect" {
 				cancelLabel := locale.T("commonCancel")
 				cancelBtn := ui.ButtonBase().Key("btn-hub-cancel").
 					Label(cancelLabel).
-					Style(s.Dynamic(func() s.Attr {
-						st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-						if !isBusy() {
-							st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-							st = s.Of(st, s.Pressed(pressed))
-						}
-						return s.Of(st, motionPressScale(false))
-					})).Disabled(isBusy)
+					Style(
+						s.Radius(RadiusSM),
+						s.Padding(Space2, Space4),
+						s.Background(ThemeHover),
+						s.Cursor(s.CursorPointer),
+						s.When(notBusy, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+						composerPressStyleBind(notBusy),
+					).Disabled(isBusy)
 
 				focusRing(cancelBtn)
 				cancelBtn.OnClick(func() {
@@ -730,24 +717,24 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 				cancelBtn.Children(func() {
 					ui.Text(cancelLabel).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText())) }))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 				})
 			}
 		})
 }
 
 func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func() string, isBusy func() bool, isSaving func() bool, onTest, onSave func()) {
-	pressed := motionPressScale(true)
+	notBusy := func() bool { return !isBusy() }
 	testBtn := ui.ButtonBase().Key(testKey).
 		Label(testLabel).
-		Style(s.Dynamic(func() s.Attr {
-			st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-			if !isBusy() {
-				st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-				st = s.Of(st, s.Pressed(pressed))
-			}
-			return s.Of(st, motionPressScale(false))
-		})).Disabled(isBusy)
+		Style(
+			s.Radius(RadiusSM),
+			s.Padding(Space2, Space4),
+			s.Background(ThemeHover),
+			s.Cursor(s.CursorPointer),
+			s.When(notBusy, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+			composerPressStyleBind(notBusy),
+		).Disabled(isBusy)
 
 	focusRing(testBtn)
 	testBtn.OnClick(func() {
@@ -757,7 +744,7 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 	})
 	testBtn.Children(func() {
 		ui.Text(testLabel).
-			Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText())) }))
+			Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 	})
 
 	ui.Spacer()
@@ -765,14 +752,14 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 	cancelLabel := locale.T("commonCancel")
 	cancelBtn := ui.ButtonBase().Key("btn-hub-cancel").
 		Label(cancelLabel).
-		Style(s.Dynamic(func() s.Attr {
-			st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeHover()), s.Cursor(s.CursorPointer))
-			if !isBusy() {
-				st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.15))))
-				st = s.Of(st, s.Pressed(pressed))
-			}
-			return s.Of(st, motionPressScale(false))
-		})).Disabled(isBusy)
+		Style(
+			s.Radius(RadiusSM),
+			s.Padding(Space2, Space4),
+			s.Background(ThemeHover),
+			s.Cursor(s.CursorPointer),
+			s.When(notBusy, s.Hover(s.Background(s.Palette.Text.Alpha(0.15)))),
+			composerPressStyleBind(notBusy),
+		).Disabled(isBusy)
 
 	focusRing(cancelBtn)
 	cancelBtn.OnClick(func() {
@@ -786,7 +773,7 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 	})
 	cancelBtn.Children(func() {
 		ui.Text(cancelLabel).
-			Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText())) }))
+			Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 	})
 
 	saveLabel := func() string {
@@ -797,14 +784,14 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 	}
 	saveBtn := ui.ButtonBase().Key("btn-hub-save").
 		Label(saveLabel).
-		Style(s.Dynamic(func() s.Attr {
-			st := s.Of(s.Radius(RadiusSM), s.Padding(Space2, Space4), s.Background(ThemeAccent()), s.Cursor(s.CursorPointer))
-			if !isBusy() {
-				st = s.Of(st, s.Hover(s.Background(ThemeAccent().Alpha(0.85))))
-				st = s.Of(st, s.Pressed(pressed))
-			}
-			return s.Of(st, motionPressScale(false))
-		})).Disabled(isBusy)
+		Style(
+			s.Radius(RadiusSM),
+			s.Padding(Space2, Space4),
+			s.Background(s.Palette.Accent),
+			s.Cursor(s.CursorPointer),
+			s.When(notBusy, s.Hover(s.Background(s.Palette.Accent.Alpha(0.85)))),
+			composerPressStyleBind(notBusy),
+		).Disabled(isBusy)
 
 	focusRing(saveBtn)
 	saveBtn.OnClick(func() {
@@ -814,7 +801,7 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 	})
 	saveBtn.Children(func() {
 		ui.Text(saveLabel).
-			Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeOnAccent())) }))
+			Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.AccentText))
 	})
 }
 

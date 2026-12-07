@@ -275,10 +275,8 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 		})
 	}
 
-	card := ui.Column().Key("swarm-tier-editor-card-" + popKey).
-		Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Width(s.Fill), s.Padding(Space4, Space5), s.Gap(Space4), s.Background(ThemeSurface()), s.Radius(RadiusMD))
-		}))
+	card := ui.Column().Key("swarm-tier-editor-card-"+popKey).
+		Style(s.Width(s.Fill), s.Padding(Space4, Space5), s.Gap(Space4), s.Background(s.Palette.Surface), s.Radius(RadiusMD))
 	card.Children(func() {
 		formTitle := locale.T("setPageTierEditTitle")
 		if uiSt.isNew {
@@ -290,9 +288,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Align(s.Start)).
 			Children(func() {
 				ui.Text(formTitle).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeProse)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-					}))
+					Style(s.FontSize(uiFontBind(TypeProse)), s.FontWeight(600), s.TextColor(s.Palette.Text))
 			})
 
 		// 1. ID 字段（新建时可编辑，仅支持小写字母与数字）
@@ -300,7 +296,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Gap(Space1)).
 			Children(func() {
 				ui.Text(locale.T("setPageTierID")).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 				TextField(TextFieldProps{
 					Key: "swarm-tier-id-" + popKey + "-input", Value: idSig,
 					Label: locale.T("setPageTierEditID"), Placeholder: locale.T("setPageTierIDPlaceholder"),
@@ -314,7 +310,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Gap(Space1)).
 			Children(func() {
 				ui.Text(locale.T("setPageTierName")).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 				TextField(TextFieldProps{
 					Key: "swarm-tier-name-" + popKey + "-input", Value: nameSig,
 					Label: locale.T("setPageTierEditName"), Placeholder: locale.T("setPageTierNamePlaceholder"), FillWidth: true,
@@ -327,7 +323,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Gap(Space1)).
 			Children(func() {
 				ui.Text(locale.T("setPageTierPurpose")).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) })).
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted)).
 					Tooltip(settingHint("swarm-tier-purpose"))
 				TextField(TextFieldProps{
 					Key:         "area-swarm-tier-desc-" + popKey,
@@ -348,9 +344,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Children(func() {
 				readOnlyTitle := locale.T("setPageTierReadOnly")
 				ui.Text(readOnlyTitle).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()))
-					})).
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(500), s.TextColor(s.Palette.Text)).
 					Tooltip(locale.T("setPageTierReadOnlyTip"))
 				Switch("swarm-tier-readonly-"+popKey+"-switch", readOnlySig, locale.T("setCoreToggleLabel", "title", readOnlyTitle), func(on bool) {
 					uiSt.draft.ReadOnly = on
@@ -364,9 +358,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				Children(func() {
 					sharedTitle := locale.T("setPageTierSharedWorkspace")
 					ui.Text(sharedTitle).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()))
-						})).
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(500), s.TextColor(s.Palette.Text)).
 						Tooltip(locale.T("setPageTierSharedWorkspaceTip"))
 					Switch("swarm-tier-shared-workspace-"+popKey+"-switch", sharedSig, locale.T("setCoreToggleLabel", "title", sharedTitle), func(on bool) {
 						uiSt.draft.SharedWorkspace = on
@@ -378,9 +370,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				Children(func() {
 					interactiveTitle := locale.T("setPageTierInteractive")
 					ui.Text(interactiveTitle).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()))
-						})).
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(500), s.TextColor(s.Palette.Text)).
 						Tooltip(locale.T("setPageTierInteractiveTip"))
 					Switch("swarm-tier-interactive-"+popKey+"-switch", interactiveSig, locale.T("setCoreToggleLabel", "title", interactiveTitle), func(on bool) {
 						uiSt.draft.Interactive = on
@@ -392,9 +382,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				Children(func() {
 					writePathsTitle := locale.T("setPageTierWritePaths")
 					ui.Text(writePathsTitle).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()))
-						})).
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(500), s.TextColor(s.Palette.Text)).
 						Tooltip(settingHint("swarm-tier-write-allow"))
 					TextField(TextFieldProps{
 						Key:         "area-swarm-tier-writepaths-" + popKey,
@@ -416,9 +404,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Gap(Space2)).
 			Children(func() {
 				ui.Text(locale.T("setPageTierModelConfig")).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-					})).
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(s.Palette.Text)).
 					Tooltip(settingHint("swarm-tier-model"))
 
 				ui.Row().Key("row-tier-capsule-"+popKey).
@@ -458,16 +444,13 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							followChat := locale.T("setPageTierFollowChat")
 							btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
 								Label(followChat).
-								Style(s.Dynamic(func() s.Attr {
-									st := s.Of(
-										s.Padding(Space1, Space4),
-										s.Radius(RadiusSM),
-										s.Background(s.Transparent),
-										s.Hover(s.Background(ThemeHover())),
-										s.Pressed(s.Scale(buttonPressScale)),
-									)
-									return s.Of(st, motionPressScale(false))
-								}))
+								Style(
+									s.Padding(Space1, Space4),
+									s.Radius(RadiusSM),
+									s.Background(s.Transparent),
+									s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
+									composerPressStyle(true),
+								)
 							btnClear.OnClick(func() {
 								uiSt.draft.Provider = ""
 								uiSt.draft.Model = ""
@@ -477,7 +460,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							})
 							btnClear.Children(func() {
 								ui.Text(followChat).
-									Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) }))
+									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 							})
 						})
 					})
@@ -488,7 +471,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			Style(s.Gap(Space1)).
 			Children(func() {
 				ui.Text(locale.T("setPageTierRequirementsOpt")).
-					Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())) })).
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted)).
 					Tooltip(settingHint("swarm-tier-requirements"))
 				TextField(TextFieldProps{
 					Key:         "area-swarm-tier-prompt-" + popKey,
@@ -512,14 +495,12 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				Style(s.Gap(Space1), s.Align(s.Center)).
 				Children(func() {
 					ui.Icon(IconOctagonAlert()).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.Width(Space4), s.Height(Space4), s.TextColor(ThemeDanger()))
-						}))
+						Style(s.Width(Space4), s.Height(Space4), s.TextColor(s.Palette.Danger))
 					ui.Text(func() string {
 						st.domainSignal(settingsDomainSwarm).Get()
 						return uiSt.saveError
 					}).
-						Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.Grow(1)) }))
+						Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.Danger), s.Grow(1))
 				})
 		})
 
@@ -538,26 +519,22 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							return tip
 						}
 
+						deleteEnabled := func() bool {
+							st.domainSignal(settingsDomainSwarm).Get()
+							st.domainSignal(settingsDomainCfg).Get()
+							return !isDeleteDisabled()
+						}
 						btnDelete := ui.ButtonBase().Key("btn-tier-delete-" + popKey).
 							Label(locale.T("commonDelete")).
 							Tooltip(deleteTooltip).
 							Disabled(isDeleteDisabled).
-							Style(s.Dynamic(func() s.Attr {
-								st.domainSignal(settingsDomainSwarm).Get()
-								st.domainSignal(settingsDomainCfg).Get()
-								off := isDeleteDisabled()
-								st := s.Of(
-									s.Padding(Space1, Space4),
-									s.Radius(RadiusSM),
-									s.Background(s.Transparent),
-								)
-								if !off {
-									st = s.Of(st, s.Hover(s.Background(ThemeDanger().Alpha(0.12))))
-									st = s.Of(st, s.Pressed(s.Scale(buttonPressScale)))
-									st = s.Of(st, motionPressScale(false))
-								}
-								return st
-							}))
+							Style(
+								s.Padding(Space1, Space4),
+								s.Radius(RadiusSM),
+								s.Background(s.Transparent),
+								s.When(deleteEnabled, s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)))),
+								composerPressStyleBind(deleteEnabled),
+							)
 						btnDelete.OnClick(func() {
 							if !isDeleteDisabled() {
 								uiSt.deleteConfirmID = uiSt.draft.ID
@@ -565,15 +542,15 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							}
 						})
 						btnDelete.Children(func() {
-							ui.Text(locale.T("commonDelete")).Style(s.Dynamic(func() s.Attr {
-								st.domainSignal(settingsDomainSwarm).Get()
-								st.domainSignal(settingsDomainCfg).Get()
-								textColor := ThemeDanger()
-								if isDeleteDisabled() {
-									textColor = ThemeSecondaryText().Alpha(0.5)
-								}
-								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(textColor))
-							}))
+							ui.Text(locale.T("commonDelete")).Style(
+								s.FontSize(uiFontBind(TypeFootnote)),
+								s.TextColor(func() s.Color {
+									if !deleteEnabled() {
+										return ThemeSecondaryText().Alpha(0.5)
+									}
+									return ThemeDanger()
+								}),
+							)
 						})
 
 						if defaultTier, ok := defaultSwarmTier(uiSt.draft.ID); ok {
@@ -588,26 +565,22 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 								draft.Interactive = interactiveSig.Get()
 								return swarmTierDraftIsDefault(draft, writePathsSig.Get())
 							}
+							resetEnabled := func() bool {
+								st.domainSignal(settingsDomainSwarm).Get()
+								st.domainSignal(settingsDomainCfg).Get()
+								return !isResetDisabled()
+							}
 							btnReset := ui.ButtonBase().Key("btn-tier-reset-" + popKey).
 								Label(locale.T("setPageReset")).
 								Tooltip(locale.T("setPageTierRestoreDefaultTip")).
 								Disabled(isResetDisabled).
-								Style(s.Dynamic(func() s.Attr {
-									st.domainSignal(settingsDomainSwarm).Get()
-									st.domainSignal(settingsDomainCfg).Get()
-									off := isResetDisabled()
-									st := s.Of(
-										s.Padding(Space1, Space4),
-										s.Radius(RadiusSM),
-										s.Background(s.Transparent),
-									)
-									if !off {
-										st = s.Of(st, s.Hover(s.Background(ThemeHover())))
-										st = s.Of(st, s.Pressed(s.Scale(buttonPressScale)))
-										st = s.Of(st, motionPressScale(false))
-									}
-									return st
-								}))
+								Style(
+									s.Padding(Space1, Space4),
+									s.Radius(RadiusSM),
+									s.Background(s.Transparent),
+									s.When(resetEnabled, s.Hover(s.Background(s.Palette.Text.Alpha(0.08)))),
+									composerPressStyleBind(resetEnabled),
+								)
 							btnReset.OnClick(func() {
 								if !isResetDisabled() {
 									uiSt.draft = defaultTier
@@ -618,15 +591,15 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 								}
 							})
 							btnReset.Children(func() {
-								ui.Text(locale.T("setPageReset")).Style(s.Dynamic(func() s.Attr {
-									st.domainSignal(settingsDomainSwarm).Get()
-									st.domainSignal(settingsDomainCfg).Get()
-									textColor := ThemeSecondaryText()
-									if isResetDisabled() {
-										textColor = textColor.Alpha(0.5)
-									}
-									return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(textColor))
-								}))
+								ui.Text(locale.T("setPageReset")).Style(
+									s.FontSize(uiFontBind(TypeFootnote)),
+									s.TextColor(func() s.Color {
+										if !resetEnabled() {
+											return ThemeSecondaryText().Alpha(0.5)
+										}
+										return ThemeSecondaryText()
+									}),
+								)
 							})
 						}
 					})
@@ -639,34 +612,28 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 					Children(func() {
 						btnCancel := ui.ButtonBase().Key("btn-tier-cancel-" + popKey).
 							Label(locale.T("commonCancel")).
-							Style(s.Dynamic(func() s.Attr {
-								return s.Of(
-									s.Padding(Space1, Space4),
-									s.Radius(RadiusSM),
-									s.Background(ThemeHover()),
-									s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
-								)
-							}))
+							Style(
+								s.Padding(Space1, Space4),
+								s.Radius(RadiusSM),
+								s.Background(ThemeHover),
+								composerPressStyle(true),
+							)
 						btnCancel.OnClick(func() {
 							disposeSwarmTierEditor(st)
 							st.publish(settingsDomainSwarm)
 						})
 						btnCancel.Children(func() {
-							ui.Text(locale.T("commonCancel")).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-							}))
+							ui.Text(locale.T("commonCancel")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 						})
 
 						btnSave := ui.ButtonBase().Key("btn-tier-save-" + popKey).
 							Label(locale.T("commonSave")).
-							Style(s.Dynamic(func() s.Attr {
-								return s.Of(
-									s.Padding(Space1, Space4),
-									s.Radius(RadiusSM),
-									s.Background(ThemeAccent()),
-									s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
-								)
-							}))
+							Style(
+								s.Padding(Space1, Space4),
+								s.Radius(RadiusSM),
+								s.Background(s.Palette.Accent),
+								composerPressStyle(true),
+							)
 						btnSave.OnClick(func() {
 							uiSt.draft.ID = strings.ToLower(strings.TrimSpace(idSig.Peek()))
 							uiSt.draft.Name = nameSig.Peek()
@@ -689,9 +656,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							st.publish(settingsDomainSwarm)
 						})
 						btnSave.Children(func() {
-							ui.Text(locale.T("commonSave")).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeOnAccent()))
-							}))
+							ui.Text(locale.T("commonSave")).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.AccentText))
 						})
 					})
 			})
@@ -745,17 +710,9 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 func renderSwarmTierRow(st *SettingsState, uiSt *swarmTiersUIState, tier config.SwarmTier, providers []ProviderInfo) {
 	st.bindUI(ui.Current())
 	popKey := "edit-" + tier.ID
-	rowBtn := ui.ButtonBase().Key("row-swarm-tier-" + tier.ID).
+	rowBtn := ui.ButtonBase().Key("row-swarm-tier-"+tier.ID).
 		Label(tier.Name).
-		Style(s.Dynamic(func() s.Attr {
-			return s.Of(
-				s.Padding(settingsRowPadY, settingsRowPadX),
-				s.Radius(RadiusSM),
-				s.Grow(1),
-				s.Background(s.Transparent),
-				s.Hover(s.Background(ThemeHover())),
-			)
-		}))
+		Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Radius(RadiusSM), s.Grow(1), s.Background(s.Transparent), s.Hover(s.Background(s.Palette.Text.Alpha(0.08))))
 	rowBtn.OnClick(func() {
 		openSwarmTierEditor(st, uiSt, rowBtn, popKey, tier)
 	})
@@ -776,39 +733,39 @@ func renderSwarmTierRow(st *SettingsState, uiSt *swarmTiersUIState, tier config.
 							Children(func() {
 								renderSwarmTierChip("chip-"+tier.ID, tier.Name, tier.ID, tier.ReadOnly)
 								ui.Text(tier.ID).
-									Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+									Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 								if config.BuiltinTierCustomized(tier) {
 									cust := locale.T("setPageTierCustomized")
 									ui.Box().Key("tier-customized-"+tier.ID).
-										Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(ThemeAccent()), s.NoShrink(true)).Label(cust).Tooltip(cust)
+										Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(s.Palette.Accent), s.NoShrink(true)).Label(cust).Tooltip(cust)
 								}
 								if tier.ReadOnly {
 									ui.Text(locale.T("setPageTierReadOnlyBadge")).
-										Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.Padding(Hairline, Space1), s.Radius(RadiusXS), s.Background(ThemeOverlay(0.08)))
+										Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.Padding(Hairline, Space1), s.Radius(RadiusXS), s.Background(s.Palette.Text.Alpha(0.08)))
 								}
 							})
 						if tier.Description != "" {
 							ui.Text(tier.Description).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 						}
 					})
 
 				// 右侧列：模型胶囊
 				if tier.Provider == "" && tier.Model == "" {
 					ui.Row().Key("tier-capsule-"+tier.ID).
-						Style(s.Padding(Space1, Space3), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder().Alpha(0.4)), s.Align(s.Center), s.NoShrink(true)).
+						Style(s.Padding(Space1, Space3), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Border.Alpha(0.4)), s.Align(s.Center), s.NoShrink(true)).
 						Children(func() {
 							ui.Text(locale.T("setPageTierFollowChatBee")).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.Italic(true), s.TextColor(ThemeSecondaryText()))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.Italic(true), s.TextColor(s.Palette.TextMuted))
 						})
 				} else {
 					ui.Row().Key("tier-capsule-"+tier.ID).
-						Style(s.Padding(Space1, Space3), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Gap(Space2), s.NoShrink(true)).
+						Style(s.Padding(Space1, Space3), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Gap(Space2), s.NoShrink(true)).
 						Children(func() {
 							renderProviderIcon(tier.Provider, 14)
 							txt := swarmModelCapsuleText(providers, tier.Provider, tier.Model, tier.Effort, tier.FastMode)
 							ui.Text(txt).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text))
 						})
 				}
 			})

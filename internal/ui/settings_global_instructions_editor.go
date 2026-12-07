@@ -229,9 +229,9 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 
 		displayPath := formatDisplayPathHome(path)
 		cardMotion := settingsSheetTransition()
-		card := ui.Column().Key("global-instructions-editor-card").Label(locale.T("setExtGlobalInstrEditor")).Style(s.Dynamic(func() s.Attr {
+		editorDim := func() (float32, float32) {
 			sz := winSize.Get()
-			w, h := modalResizeSize(
+			return modalResizeSize(
 				modalDragGlobalInstructionsEditor,
 				globalInstructionsEditorMaxW,
 				globalInstructionsEditorMaxH,
@@ -240,20 +240,19 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				sz.Width,
 				sz.Height,
 			)
-			return s.Of(
-				s.Width(w), s.Height(h),
-				s.Radius(RadiusLG), s.Background(ThemeWindowBg()), s.BorderWidth(Hairline), s.BorderColor(ThemeHairline()), s.Overflow(s.Clip),
-				elevationShadowAttr(ElevDialog), cardMotion,
-			)
-		}))
+		}
+		card := ui.Column().Key("global-instructions-editor-card").Label(locale.T("setExtGlobalInstrEditor")).Style(
+			s.Width(func() float32 { w, _ := editorDim(); return w }),
+			s.Height(func() float32 { _, h := editorDim(); return h }),
+			s.Radius(RadiusLG), s.Background(s.Palette.Background), s.BorderWidth(Hairline), s.BorderColor(ThemeHairline), s.Overflow(s.Clip),
+			elevationShadowAttr(ElevDialog), cardMotion,
+		)
 
 		card.Children(func() {
 			modalDragHandle(modalDragGlobalInstructionsEditor, ui.Row().Key("global-instructions-editor-head").
 				Style(s.Padding(Space4, Space5), s.Align(s.Center), s.Gap(Space3), s.NoShrink(true), modalDragHandleStyle)).Children(func() {
 				ui.Text("AGENTS.md").
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
-					}))
+					Style(s.FontSize(uiFontBind(TypeTitle)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
 				ui.Show(func() bool {
 					st.domainSignal(settingsDomainPage).Get()
 					_, _, curEd, base, _, inlineDirty := snapshot()
@@ -295,7 +294,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 			})
 
 			ui.Box().Key("global-instructions-editor-head-rule").
-				Style(s.Dynamic(func() s.Attr { return s.Of(s.Height(Hairline), s.Background(ThemeHairline()), s.NoShrink(true)) }))
+				Style(s.Height(Hairline), s.Background(s.Palette.Text.Alpha(0.10)), s.NoShrink(true))
 
 			errMsgFn := func() string {
 				st.domainSignal(settingsDomainPage).Get()
@@ -306,19 +305,15 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 			}
 			ui.Show(func() bool { return errMsgFn() != "" }, func() {
 				ui.Row().Key("global-instructions-editor-error").
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.Width(s.Fill), s.Padding(Space2, Space5), s.Background(ThemeDanger().Alpha(0.15)), s.NoShrink(true))
-					})).
+					Style(s.Width(s.Fill), s.Padding(Space2, Space5), s.Background(s.Palette.Danger.Alpha(0.15)), s.NoShrink(true)).
 					Children(func() {
 						ui.Text(errMsgFn).
-							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
+							Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 					})
 			})
 
 			ui.Column().Key("global-instructions-editor-body").
-				Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(ThemeSurfaceCanvas()), s.Overflow(s.Clip))
-				})).
+				Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(s.Palette.Background), s.Overflow(s.Clip)).
 				Children(func() {
 					editor.View(ed).Key("global-instructions-editor-view").
 						Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
@@ -343,7 +338,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				})
 
 			ui.Box().Key("global-instructions-editor-foot-rule").
-				Style(s.Dynamic(func() s.Attr { return s.Of(s.Height(Hairline), s.Background(ThemeHairline()), s.NoShrink(true)) }))
+				Style(s.Height(Hairline), s.Background(s.Palette.Text.Alpha(0.10)), s.NoShrink(true))
 
 			ui.Row().Key("global-instructions-editor-footer").
 				Style(s.Width(s.Fill), s.Padding(Space3, Space5), s.Align(s.Center), s.Gap(Space3), s.NoShrink(true)).

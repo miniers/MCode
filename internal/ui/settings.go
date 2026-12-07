@@ -1627,7 +1627,7 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 	for _, hit := range shown {
 		hitRow := ui.ButtonBase().Key("settings-nav-hit-"+hit.Item.ID).
 			Style(style.Height(ControlSM), style.Padding(Space0, Space2, Space0, Space7), style.Radius(RowCornerRadius), style.Gap(Space2), style.Align(style.Center), style.Cursor(style.CursorPointer),
-				style.Hover(style.Background(ThemeHover())), motionFeedback()).
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionFeedback()).
 			Label(hit.Item.Title)
 
 		focusRing(hitRow)
@@ -1637,16 +1637,16 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 
 		hitRow.Children(func() {
 			ui.Text(hit.Item.Title).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.SingleLine(true), style.TextColor(style.Palette.TextMuted), style.Grow(1))
 			if hit.Item.Section != "" {
 				ui.Text(hit.Item.Section).
-					Style(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.TextColor(ThemeTertiaryText()))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.SingleLine(true), style.TextColor(ThemeTertiaryText))
 			}
 		})
 	}
 	if more := len(hits) - len(shown); more > 0 {
 		ui.Text(locale.T("setCoreNavMoreHits", "count", more)).
-			Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Padding(Space0, Space3, Space2, Space7))
+			Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.Padding(Space0, Space3, Space2, Space7))
 	}
 }
 
@@ -1752,9 +1752,7 @@ func renderSettingsNav(st *SettingsState) {
 	})
 	ui.Column().Key("settings-nav-col").Style(
 		style.Width(style.Fill), style.Height(style.Fill), style.BorderWidth(0, Hairline, 0, 0),
-		style.Dynamic(func() style.Attr {
-			return style.Of(style.Background(ThemeSidebarBg()), style.BorderColor(ThemeHairline()))
-		}),
+		style.Background(style.Palette.Background), style.BorderColor(style.Palette.Text.Alpha(0.10)),
 	).Children(func() {
 		// 按页面名和设置项过滤导航。
 		ui.Row().Key("settings-nav-search-wrap").
@@ -1771,7 +1769,7 @@ func renderSettingsNav(st *SettingsState) {
 					OnChange: func(string) {
 						st.invalidate()
 					},
-				}).Label(locale.T("setCoreSearchSettingsBox")).Style(style.Radius(RadiusSM), style.Background(ThemeSurfaceCard()))
+				}).Label(locale.T("setCoreSearchSettingsBox")).Style(style.Radius(RadiusSM), style.Background(style.Palette.Surface))
 			})
 
 		type navKeyData struct {
@@ -1821,7 +1819,7 @@ func renderSettingsNav(st *SettingsState) {
 					renderSettingsNavItem(st, item, hitsByPage[item.id])
 				}
 				if len(visible) == 0 {
-					ui.Text(locale.T("setCoreNoMatchingResults")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space4, Space3))
+					ui.Text(locale.T("setCoreNoMatchingResults")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space4, Space3))
 				}
 			})
 		})
@@ -1833,7 +1831,7 @@ func renderSettingsNav(st *SettingsState) {
 					continue
 				}
 				ui.Column().Key("settings-nav-footer").
-					Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space2, ListInset, Space2, ListInset), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).
+					Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space2, ListInset, Space2, ListInset), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(Hairline, 0, 0, 0)).
 					Children(func() {
 						renderSettingsNavItem(st, item, hitsByPage[item.id])
 					})
@@ -1861,12 +1859,11 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 	}
 	// 行高 RowHeight 加上下各 1 的外边距：10 项加三处组间空隙约 400pt，700 高的窗口里最后一项仍完整可见可点。
 	row := ui.ButtonBase().Key("settings-nav-item-"+item.id).
-		Style(style.Height(RowHeight), style.Padding(Space0, Space3), style.Margin(Hairline, Space0, Hairline, Space0), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), motionFeedback(), style.Dynamic(func() style.Attr {
-			if isSelected() {
-				return style.Background(ThemeSelected())
-			}
-			return style.Hover(style.Background(ThemeHover()))
-		})).
+		Style(
+			style.Height(RowHeight), style.Padding(Space0, Space3), style.Margin(Hairline, Space0, Hairline, Space0), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), motionFeedback(),
+			style.When(isSelected, style.Background(style.Palette.Text.Alpha(0.12))),
+			style.When(func() bool { return !isSelected() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+		).
 		Label(item.displayTitle())
 	focusRing(row)
 
@@ -1875,20 +1872,21 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 	})
 
 	row.Children(func() {
-		ui.Icon(item.icon).Style(style.Width(IconMD), style.Height(IconMD), style.Dynamic(func() style.Attr {
+		ui.Icon(item.icon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(func() style.Color {
 			if isSelected() {
-				return style.TextColor(ThemeAccent())
+				return ThemeAccent()
 			}
-			return style.TextColor(ThemeTertiaryText())
+			return ThemeTertiaryText()
 		}))
 
 		title := item.displayTitle()
-		ui.Text(title).Style(style.FontSize(uiFont(settingsNavTitleFontSize)), style.SingleLine(true), style.Grow(1), style.Dynamic(func() style.Attr {
-			if isSelected() {
-				return style.Of(style.FontWeight(500), style.TextColor(ThemePrimaryText()))
-			}
-			return style.TextColor(ThemeSecondaryText())
-		}))
+		ui.Text(title).Style(
+			style.FontSize(uiFontBind(settingsNavTitleFontSize)),
+			style.SingleLine(true),
+			style.Grow(1),
+			style.TextColor(ThemeSecondaryText),
+			style.When(isSelected, style.Of(style.FontWeight(500), style.TextColor(style.Palette.Text))),
+		)
 		if item.id == "magpie" {
 			ui.Show(func() bool {
 				st.domainSignal(settingsDomainProviders).Get()
@@ -1901,7 +1899,7 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 				_, connected := magpieNavStatus(st)
 				return connected
 			}, func() {
-				ui.Box().Key("settings-nav-magpie-dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeSuccess()), style.NoShrink(true)).Label(locale.T("setCoreConnected"))
+				ui.Box().Key("settings-nav-magpie-dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Success), style.NoShrink(true)).Label(locale.T("setCoreConnected"))
 			})
 		}
 		if item.id == "about" {
@@ -1979,7 +1977,7 @@ func renderSettingsDetail(st *SettingsState) {
 			ui.Row().Key("settings-error-outer").Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(Space5, Space7, settingsVerticalPadding, Space7)).Children(func() {
 				ui.Row().Key("settings-error-banner").
 					Label(locale.T("setCoreSettingsErrorLabel")).
-					Style(style.MaxWidth(settingsContentMaxWidth), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeDanger().Alpha(0.15))).
+					Style(style.MaxWidth(settingsContentMaxWidth), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(style.Palette.Danger.Alpha(0.15))).
 					Children(func() {
 						ui.Text(func() string {
 							st.domainSignal(settingsDomainSave).Get()
@@ -1987,11 +1985,11 @@ func renderSettingsDetail(st *SettingsState) {
 							msg := st.errorMessage
 							st.cfgMu.Unlock()
 							return msg
-						}).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeBody)))
+						}).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeBody)))
 					})
 			})
 		})
-		detailScroll := ui.ScrollView().Key("settings-detail-scroll").TrackScroll(scrollState).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Background(ThemeWindowBg()))
+		detailScroll := ui.ScrollView().Key("settings-detail-scroll").TrackScroll(scrollState).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Background(style.Palette.Background))
 		detailScroll.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 			setSwarmTierEditorViewport(st, r)
 		})
@@ -2015,7 +2013,7 @@ func renderSettingsDetail(st *SettingsState) {
 										}
 									}
 									return title
-								}).Style(style.FontSize(uiFont(TypePageTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1))
+								}).Style(style.FontSize(uiFontBind(TypePageTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Grow(1))
 
 								ui.Show(func() bool {
 									st.domainSignal(settingsDomainShell).Get()
@@ -2035,22 +2033,17 @@ func renderSettingsDetail(st *SettingsState) {
 										}
 										return locale.T("setCoreRefresh")
 									}
+									refreshNotBusy := func() bool { return !isRefreshing() }
 									refreshBtn := ui.ButtonBase().Key("settings-refresh-btn").
 										Label(refreshLabel).
 										Disabled(isRefreshing).
 										Style(
 											style.Height(ControlMD), style.Align(style.Center), style.Radius(RadiusSM), style.Padding(0, Space4),
-											style.Dynamic(func() style.Attr {
-												if isRefreshing() {
-													return style.Of()
-												}
-												return style.Of(
-													style.Cursor(style.CursorPointer),
-													style.Hover(style.Background(ThemeAccentSubtle())),
-													style.Pressed(style.Scale(0.975)),
-													motionPressScale(false),
-												)
-											}),
+											style.When(refreshNotBusy,
+												style.Cursor(style.CursorPointer),
+												style.Hover(style.Background(style.Palette.Accent.Alpha(0.12))),
+											),
+											composerPressStyleBind(refreshNotBusy),
 										)
 									focusRing(refreshBtn)
 									refreshBtn.OnClick(func() {
@@ -2067,9 +2060,9 @@ func renderSettingsDetail(st *SettingsState) {
 									})
 									refreshBtn.Children(func() {
 										ui.Text(refreshLabel).Style(
-											style.FontSize(uiFont(TypeFootnote)),
+											style.FontSize(uiFontBind(TypeFootnote)),
 											style.FontWeight(500),
-											style.TextColor(ThemeAccent()),
+											style.TextColor(style.Palette.Accent),
 											style.Opacity(func() float32 {
 												if isRefreshing() {
 													return settingsRowDisabledOpacity
@@ -2084,10 +2077,10 @@ func renderSettingsDetail(st *SettingsState) {
 						// 非法值已被重置，不是错误：只在错误条下面补一条黄色提示，保存照常进行（E-07）。
 						ui.Show(func() bool { st.domainSignal(settingsDomainCfg).Get(); return st.configWarning != "" }, func() {
 							ui.Row().Key("settings-warning-banner").
-								Style(style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeWarning().Alpha(0.15))).
+								Style(style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(style.Palette.Warning.Alpha(0.15))).
 								Children(func() {
 									ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return st.configWarning }).
-										Style(style.TextColor(ThemeWarning()), style.FontSize(uiFont(TypeBody)))
+										Style(style.TextColor(style.Palette.Warning), style.FontSize(uiFontBind(TypeBody)))
 								})
 						})
 
@@ -2150,7 +2143,7 @@ func renderSettingsWindowContent(st *SettingsState, chat *chatState) {
 	savedMotion := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Opacity: true, ExitDuration: DurSnap,
 	}, savedFade, savedFade)
-	ui.Column().Key("settings-window-root").Label(locale.T("commonSettings")).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg())).Children(func() {
+	ui.Column().Key("settings-window-root").Label(locale.T("commonSettings")).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
 		titleInset := max(titleBarLeadingInset(), titleBarTrailingInset())
 		ui.Row().Key("settings-window-titlebar").Style(style.Width(style.Fill), style.Height(HeaderHeight), style.Align(style.Center), style.Padding(settingsVerticalPadding, titleInset, settingsVerticalPadding, titleInset)).DragWindow().
 			Children(func() {

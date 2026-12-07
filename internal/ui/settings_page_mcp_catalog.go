@@ -116,7 +116,7 @@ func renderMCPCatalogBody(st *SettingsState) {
 				Style(style.Padding(Space1, Space5)).
 				Children(func() {
 					ui.Text(group.category).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				})
 
 			for i, row := range group.rows {
@@ -133,7 +133,7 @@ func renderMCPCatalogBody(st *SettingsState) {
 				Style(style.Padding(Space5, Space5)).
 				Children(func() {
 					ui.Text(locale.T("setExtMcpNoMatchingPresets")).
-						Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 				})
 		}
 	})
@@ -179,7 +179,6 @@ func renderMCPCatalogCard(
 		statusLabel, statusColor, probeErr, canReprobe = resolveMCPCatalogStatus(st, uiSt, saved, client)
 	}
 
-	pressed := motionPressScale(true)
 	ui.Column().Key(key).
 		Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space1)).
 		Children(func() {
@@ -187,7 +186,7 @@ func renderMCPCatalogCard(
 				Style(style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Text(entryVal.Name).
-						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+						Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
 
 					renderBadge(key+"-badge-vendor", entryVal.Vendor)
 
@@ -198,13 +197,12 @@ func renderMCPCatalogCard(
 
 						if canReprobe {
 							reprobeBtn := ui.ButtonBase().Key(key + "-btn-reprobe").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.Radius(RadiusSM), style.Padding(Space0, Space3),
-										style.Hover(style.Background(ThemeHover())),
-										style.Pressed(pressed), motionPressScale(false),
-									)
-								}))
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(Space0, Space3),
+									style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+									composerPressStyle(true),
+								)
 							reprobeBtn.OnClick(func() {
 								resetMCPToolProbe(uiSt, mcp.EndpointKey(saved.Agent, saved.Scope, saved.Name))
 								startMCPToolProbe(st, uiSt, saved)
@@ -212,21 +210,20 @@ func renderMCPCatalogCard(
 							})
 							reprobeBtn.Children(func() {
 								ui.Text(locale.T("setExtMcpReprobe")).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 							})
 						}
 						return
 					}
 
 					addBtn := ui.ButtonBase().Key(key + "-btn-add").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Radius(RadiusSM), style.Padding(settingsBadgePadY, settingsCompactPadX),
-								style.Background(ThemeOverlay(0.06)),
-								style.Hover(style.Background(ThemeHover())),
-								style.Pressed(pressed), motionPressScale(false),
-							)
-						}))
+						Style(
+							style.Radius(RadiusSM),
+							style.Padding(settingsBadgePadY, settingsCompactPadX),
+							style.Background(func() style.Color { return ThemeOverlay(0.06) }),
+							style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+							composerPressStyle(true),
+						)
 					addBtn.OnClick(func() {
 						if len(entryVal.Fields) == 0 {
 							addMCPCatalogEntry(st, catSt, entryVal, client)
@@ -248,22 +245,22 @@ func renderMCPCatalogCard(
 								return locale.T("setExtCollapse")
 							}
 							return locale.T("commonAdd")
-						}).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeAccent()))
+						}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Accent))
 					})
 				})
 
 			ui.Text(entryVal.Summary).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(2))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MaxLines(2))
 
 			// 探测失败时在卡片内补充一行错误详情，过长截断
 			if installed && probeErr != "" {
 				ui.Text(probeErr).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.SingleLine(true))
 			}
 
 			if len(entryVal.SampleTools) > 0 {
 				ui.Text(locale.T("setExtMcpSampleTools", "tools", strings.Join(entryVal.SampleTools, locale.T("setExtListSep")))).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.8)), style.SingleLine(true))
 			}
 
 			if entryVal.DocsURL != "" || entryVal.KeysURL != "" {
@@ -272,36 +269,34 @@ func renderMCPCatalogCard(
 					Children(func() {
 						if entryVal.DocsURL != "" {
 							docsBtn := ui.ButtonBase().Key(key + "-btn-docs").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.Radius(RadiusSM), style.Padding(Space0, Space2),
-										style.Hover(style.Background(ThemeHover())),
-										style.Pressed(pressed), motionPressScale(false),
-									)
-								}))
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(Space0, Space2),
+									style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+									composerPressStyle(true),
+								)
 							docsBtn.OnClick(func() {
 								c.OpenURL(entryVal.DocsURL)
 							})
 							docsBtn.Children(func() {
 								ui.Text(locale.T("setExtDocs")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							})
 						}
 						if entryVal.KeysURL != "" {
 							keysBtn := ui.ButtonBase().Key(key + "-btn-keys").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.Radius(RadiusSM), style.Padding(Space0, Space2),
-										style.Hover(style.Background(ThemeHover())),
-										style.Pressed(pressed), motionPressScale(false),
-									)
-								}))
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(Space0, Space2),
+									style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+									composerPressStyle(true),
+								)
 							keysBtn.OnClick(func() {
 								c.OpenURL(entryVal.KeysURL)
 							})
 							keysBtn.Children(func() {
 								ui.Text(locale.T("setExtGetKey")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+									Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 							})
 						}
 					})
@@ -311,7 +306,7 @@ func renderMCPCatalogCard(
 				return isOpenFn() && len(entryVal.Fields) > 0
 			}, func() {
 				ui.Column().Key(key+"-form").
-					Style(style.Padding(settingsCompactPadX, Space4), style.Margin(Space1, 0, 0, 0), style.Radius(RadiusSM), style.Gap(Space3), style.Background(ThemeOverlay(0.04))).
+					Style(style.Padding(settingsCompactPadX, Space4), style.Margin(Space1, 0, 0, 0), style.Radius(RadiusSM), style.Gap(Space3), style.Background(style.Palette.Text.Alpha(0.04))).
 					Children(func() {
 						for _, field := range entryVal.Fields {
 							fieldVal := field
@@ -339,42 +334,40 @@ func renderMCPCatalogCard(
 
 							if fieldVal.Help != "" {
 								ui.Text(fieldVal.Help).
-									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)))
+									Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.8)))
 							}
 						}
 
 						ui.Show(func() bool { return errMsgFn() != "" }, func() {
 							ui.Text(errMsgFn).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 						})
 
 						ui.Row().Key(key+"-actions").
 							Style(style.Align(style.Center), style.Gap(settingsCompactPadX), style.Margin(Space0, 0, 0, 0)).
 							Children(func() {
 								saveBtn := ui.ButtonBase().Key(key + "-btn-save").
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(
-											style.Radius(RadiusSM), style.Padding(Space1, Space4),
-											style.Background(ThemeAccent()),
-											style.Pressed(pressed), motionPressScale(false),
-										)
-									}))
+									Style(
+										style.Radius(RadiusSM),
+										style.Padding(Space1, Space4),
+										style.Background(style.Palette.Accent),
+										composerPressStyle(true),
+									)
 								saveBtn.OnClick(func() {
 									addMCPCatalogEntry(st, catSt, entryVal, client)
 								})
 								saveBtn.Children(func() {
 									ui.Text(locale.T("commonSave")).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeOnAccent()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.AccentText))
 								})
 
 								cancelBtn := ui.ButtonBase().Key(key + "-btn-cancel").
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(
-											style.Radius(RadiusSM), style.Padding(Space1, Space4),
-											style.Background(ThemeOverlay(0.06)),
-											style.Pressed(pressed), motionPressScale(false),
-										)
-									}))
+									Style(
+										style.Radius(RadiusSM),
+										style.Padding(Space1, Space4),
+										style.Background(func() style.Color { return ThemeOverlay(0.06) }),
+										composerPressStyle(true),
+									)
 								cancelBtn.OnClick(func() {
 									catSt.mu.Lock()
 									catSt.openEntry = ""
@@ -388,7 +381,7 @@ func renderMCPCatalogCard(
 								})
 								cancelBtn.Children(func() {
 									ui.Text(locale.T("commonCancel")).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								})
 							})
 					})
@@ -462,7 +455,7 @@ func renderMCPCatalogStatusBadge(key, text string, color style.Color) {
 		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(color.Alpha(0.15))).
 		Children(func() {
 			ui.Text(text).
-				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(color))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(color))
 		})
 }
 

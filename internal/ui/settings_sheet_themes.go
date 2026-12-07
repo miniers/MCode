@@ -241,7 +241,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 			Style(
 				s.Radius(RadiusMD),
 				s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(ThemeHover())),
+				s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 				s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
 			).
 			OnClick(func() {
@@ -252,7 +252,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 			})
 		focusRing(trigger)
 		trigger.Children(func() {
-			ui.Box().Style(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("+").Style(s.FontSize(uiFont(TypeHeading)), s.TextColor(ThemeSecondaryText())) })
+			ui.Box().Style(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Border), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("+").Style(s.FontSize(uiFontBind(TypeHeading)), s.TextColor(s.Palette.TextMuted)) })
 		})
 		PopoverCard(trigger, PopoverProps{Key: "theme-add-popover", Open: page.menuOpenSig}, func() {
 			Button(ButtonOpts{Key: "theme-add", Text: locale.T("setCoreThemeAddNew"), Variant: ButtonGhost, OnClick: func() {
@@ -414,16 +414,16 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 		Style(
 			s.Radius(RadiusMD),
 			s.Cursor(s.CursorPointer),
-			s.Hover(s.Background(ThemeHover())), motionFeedback(),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.08))), motionFeedback(),
 		).
 		OnClick(func() { page.editingID = id; st.publish(settingsDomainPage) })
 	focusRing(button)
 	button.Children(func() {
 		ui.Column().Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
-			tileStyle := s.Of(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.Background(palette.Canvas), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Padding(Space2))
+			tileStyle := s.Of(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.Background(palette.Canvas), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Border), s.Padding(Space2))
 			if selected {
 				tileStyle = s.Of(tileStyle, s.BorderWidth(settingsSelectedBorder))
-				tileStyle = s.Of(tileStyle, s.BorderColor(ThemeAccent()))
+				tileStyle = s.Of(tileStyle, s.BorderColor(s.Palette.Accent))
 			}
 			tile := ui.Box().Key("theme-preview-" + id).Style(tileStyle)
 			tile.Children(func() {
@@ -435,7 +435,7 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 					ui.Box().Style(s.Width(Space8), s.Height(Space0), s.Background(palette.TextSecondary))
 				})
 			})
-			ui.Text(name).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+			ui.Text(name).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 	})
 }
@@ -518,7 +518,7 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 			return fmt.Sprintf("%d%%", v)
 		}
 		return fmt.Sprintf("%d pt", v)
-	}).Style(s.MinWidth(settingsPreviewTileW), s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+	}).Style(s.MinWidth(settingsPreviewTileW), s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 }
 
 func renderThemeReset(key, title string, changed func() bool, reset func()) {
@@ -551,7 +551,7 @@ func renderThemeActions(st *SettingsState, page *themesSheetState) {
 			ui.Text(func() string {
 				st.domainSignal(settingsDomainPage).Get()
 				return page.message
-			}).Key("theme-import-error").Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), themeFeedbackFade())
+			}).Key("theme-import-error").Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger), themeFeedbackFade())
 		})
 		ui.Show(showDelete, func() {
 			Button(ButtonOpts{Key: "theme-delete", Text: locale.T("setCoreThemeDelete"), Variant: ButtonDanger, OnClick: func() {

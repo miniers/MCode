@@ -377,11 +377,11 @@ func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled boo
 				},
 			})
 			if n.unit != "" {
-				ui.Text(n.unit).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+				ui.Text(n.unit).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 		ui.Show(func() bool { return errSig.Get() != "" }, func() {
-			ui.Text(errSig).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+			ui.Text(errSig).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 		})
 	})
 }
@@ -849,15 +849,15 @@ func link(value func(st *SettingsState) string, sheet string) linkControl {
 
 func (l linkControl) render(st *SettingsState, s setting) {
 	ui.Row().Key(s.ID+"-link-body").Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
-		ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return l.value(st) }).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
-		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return l.value(st) }).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 func (l linkControl) renderValue(s setting, val func() string) {
 	ui.Row().Key(s.ID+"-link-body").Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
-		ui.Text(val).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Text(val).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

@@ -9,7 +9,7 @@ import (
 func settingStatus(key string, value string) {
 	ui.Row().Key(key).Children(func() {
 		ui.Text(value).
-			Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+			Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 }
 

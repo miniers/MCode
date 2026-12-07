@@ -49,17 +49,17 @@ func renderUpdateDot(key string, appearing bool) ui.Element {
 	}
 	anim := motionKeyframes([]ui.Keyframe{{Value: 0}, {At: DurFast, Value: 1, Ease: motionEaseStandard}})
 	return ui.Box().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			p := anim.Get()
-			return style.Of(
-				style.Width(Space2),
-				style.Height(Space2),
-				style.Radius(RadiusXS),
-				style.Background(ThemeAccent()),
-				style.Opacity(p),
-				style.Scale(p),
-			)
-		})).
+		Style(
+			style.Width(Space2),
+			style.Height(Space2),
+			style.Radius(RadiusXS),
+			style.Background(style.Palette.Accent),
+			ui.LiveOpacity(anim.Get),
+			ui.LivePose(func() style.Transform {
+				p := anim.Get()
+				return style.Transform{Scale: p}
+			}),
+		).
 		Label(locale.T("setExtUpdateAvailableLabel"))
 }
 
@@ -277,7 +277,7 @@ func renderAboutChangelog(st *SettingsState) {
 					style.Padding(settingsRowPadY, settingsRowPadX),
 					style.Radius(RadiusLG),
 					style.Background(style.Transparent),
-					style.Hover(style.Background(ThemeHover())),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
 				)
 			focusRing(header)
 			header.OnClick(func() {
@@ -289,11 +289,11 @@ func renderAboutChangelog(st *SettingsState) {
 				ui.Row().Key("about-changelog-row-"+ver.Version).
 					Style(style.Grow(1), style.Align(style.Center), style.Justify(style.SpaceBetween)).
 					Children(func() {
-						ui.Text(ver.Version).Style(style.FontSize(uiFont(TypeProse)), style.TextColor(ThemePrimaryText()))
+						ui.Text(ver.Version).Style(style.FontSize(uiFontBind(TypeProse)), style.TextColor(style.Palette.Text))
 						ui.Show(expSig, func() {
-							ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+							ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 						}, func() {
-							ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+							ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 			})
@@ -384,7 +384,7 @@ func renderAboutVersionValue(st *SettingsState) {
 	ui.Text(func() string {
 		st.domainSignal(settingsDomainPage).Get()
 		return aboutVersion(st)
-	}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+	}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 }
 
 func renderAboutDataDirValue(st *SettingsState) {
@@ -395,17 +395,17 @@ func renderAboutDataDirValue(st *SettingsState) {
 			return datadir.MigrationError() != nil
 		}, func() {
 			ui.Column().Key("about-data-dir-path").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
-				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+				ui.Text(st.dataDir).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				ui.Text(func() string {
 					st.domainSignal(settingsDomainPage).Get()
 					if err := datadir.MigrationError(); err != nil {
 						return locale.T("setExtMigrationFailed", "err", err.Error())
 					}
 					return ""
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.Width(style.Fill))
 			})
 		}, func() {
-			ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
+			ui.Text(st.dataDir).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
 		})
 		ui.Show(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
@@ -451,7 +451,7 @@ func renderAboutDataDirValue(st *SettingsState) {
 			ConfirmLabel: locale.T("setExtSheetDataDirMoveBtn"),
 			Footer: func() {
 				if k.errMsg != "" {
-					ui.Text(k.errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+					ui.Text(k.errMsg).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 				}
 			},
 			OnCancel: func() {
@@ -567,17 +567,20 @@ func renderAboutUpdateControls(st *SettingsState) {
 				ui.Text(func() string {
 					msg, _ := updateStatusText()
 					return msg
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
-					_, tone := updateStatusText()
-					switch tone {
-					case 1:
-						return style.TextColor(ThemeDanger())
-					case 2:
-						return style.TextColor(ThemePrimaryText())
-					default:
-						return style.TextColor(ThemeSecondaryText())
-					}
-				}))
+				}).Style(
+					style.FontSize(uiFontBind(TypeFootnote)),
+					style.TextColor(func() style.Color {
+						_, tone := updateStatusText()
+						switch tone {
+						case 1:
+							return ThemeDanger()
+						case 2:
+							return ThemePrimaryText()
+						default:
+							return ThemeSecondaryText()
+						}
+					}),
+				)
 			})
 
 			ui.Show(func() bool {
@@ -669,19 +672,24 @@ func renderAboutDiagnosticsControls(st *SettingsState) {
 				msg, _, _ := diagText()
 				return msg != ""
 			}, func() {
+				diagSingle := func() bool {
+					_, isErr, single := diagText()
+					return !isErr && single
+				}
 				ui.Text(func() string {
 					msg, _, _ := diagText()
 					return msg
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
-					_, isErr, single := diagText()
-					if isErr {
-						return style.TextColor(ThemeDanger())
-					}
-					if single {
-						return style.Of(style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0))
-					}
-					return style.TextColor(ThemeSecondaryText())
-				})).Tooltip(func() string {
+				}).Style(
+					style.FontSize(uiFontBind(TypeFootnote)),
+					style.TextColor(func() style.Color {
+						_, isErr, _ := diagText()
+						if isErr {
+							return ThemeDanger()
+						}
+						return ThemeSecondaryText()
+					}),
+					style.When(diagSingle, style.Of(style.SingleLine(true), style.MinWidth(0))),
+				).Tooltip(func() string {
 					msg, isErr, single := diagText()
 					if single && !isErr {
 						return msg
@@ -802,16 +810,24 @@ func renderAboutCLIControls(st *SettingsState) {
 				msg, _ := cliText()
 				return msg != ""
 			}, func() {
+				cliOK := func() bool {
+					_, isErr := cliText()
+					return !isErr
+				}
 				ui.Text(func() string {
 					msg, _ := cliText()
 					return msg
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.Dynamic(func() style.Attr {
-					_, isErr := cliText()
-					if isErr {
-						return style.TextColor(ThemeDanger())
-					}
-					return style.Of(style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0))
-				})).Tooltip(func() string {
+				}).Style(
+					style.FontSize(uiFontBind(TypeFootnote)),
+					style.TextColor(func() style.Color {
+						_, isErr := cliText()
+						if isErr {
+							return ThemeDanger()
+						}
+						return ThemeSecondaryText()
+					}),
+					style.When(cliOK, style.Of(style.SingleLine(true), style.MinWidth(0))),
+				).Tooltip(func() string {
 					msg, isErr := cliText()
 					if !isErr {
 						return msg

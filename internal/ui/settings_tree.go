@@ -483,7 +483,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 						sh.Header(st)
 					} else {
 						ui.Text(shTitle).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+							Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 					}
 					IconButton(IconButtonProps{
 						Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
@@ -498,7 +498,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 					}
 				})
 				ui.Box().Key("settings-sheet-head-rule-"+sh.ID).
-					Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+					Style(style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
 				ui.Column().Key("settings-sheet-body-"+sh.ID).
 					Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).
 					Children(func() {
@@ -540,7 +540,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 					}
 					ui.Show(showFooter, func() {
 						ui.Box().Key("settings-sheet-footer-rule-"+sh.ID).
-							Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+							Style(style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
 						footer := ui.Row().Key("settings-sheet-footer-"+sh.ID).
 							Label(locale.T("setCoreSheetFooterLabel", "title", shTitle)).
 							Style(style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space4), style.NoShrink(true))
@@ -565,10 +565,10 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 				modalResizeGripsMin(key, dims[0], dims[1], minWidth, 240)
 			})
 		})
-		card.Style(style.Dynamic(func() style.Attr {
-			w, h := resolveDims()
-			return style.Of(style.Width(w), style.Height(h))
-		}))
+		card.Style(
+			style.Width(func() float32 { w, _ := resolveDims(); return w }),
+			style.Height(func() float32 { _, h := resolveDims(); return h }),
+		)
 	})
 	renderSettingsSheetDiscardConfirm(st)
 }
@@ -581,7 +581,7 @@ func renderSettingsSection(key string, title string, content func()) {
 }
 
 func renderSettingsSectionHeading[V ui.StringValue](key any, title V) {
-	el := ui.Text(title).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Margin(Space0, Space0, Space0, Space3))
+	el := ui.Text(title).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Margin(Space0, Space0, Space0, Space3))
 	if key != nil {
 		el.Key(key)
 	}
@@ -612,7 +612,7 @@ func renderSettingsSectionWithAction(key, title string, titleFunc func() string,
 // renderSettingsDivider 渲染卡片内行之间的细线分隔。
 func renderSettingsDivider(key string) {
 	ui.Box().Key(key).
-		Style(style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(0, settingsDividerInset, 0, settingsDividerInset))
+		Style(style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.Margin(0, settingsDividerInset, 0, settingsDividerInset))
 }
 
 // settingsRowFocus 保存当前帧的行定位与高亮信息：jumpID 是要滚动到可视区的那一行，
@@ -849,21 +849,16 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 	ui.Column().Key(section.ID).Style(style.Width(style.Fill)).Children(func() {
 		SectionCard(section.ID+"-card", "", func() {
 			header := ui.ButtonBase().Key(section.ID + "-collapse-toggle").
-				Style(style.Dynamic(func() style.Attr {
-					st := style.Of(
-						style.Width(style.Fill),
-						style.MinHeight(settingsRowMinHeight),
-						style.Padding(settingsRowPadY, settingsRowPadX),
-						style.Align(style.Center),
-						style.Gap(Space4),
-						style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(ThemeHover())),
-					)
-					if !expanded.Get() {
-						st = style.Of(st, style.Radius(RadiusLG))
-					}
-					return st
-				})).Label(title).
+				Style(
+					style.Width(style.Fill),
+					style.MinHeight(settingsRowMinHeight),
+					style.Padding(settingsRowPadY, settingsRowPadX),
+					style.Align(style.Center),
+					style.Gap(Space4),
+					style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+					style.When(func() bool { return !expanded.Get() }, style.Radius(RadiusLG)),
+				).Label(title).
 				Expanded(expanded)
 
 			focusRing(header)
@@ -887,28 +882,20 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 			})
 			header.Children(func() {
 				ui.Text(title).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(400), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				angle := motionAnimateTo(func() float32 {
 					if expanded.Get() {
 						return 90
 					}
 					return 0
 				}, DurFast, EaseSnap)
-				ui.Icon(IconChevronRight()).Key(section.ID + "-chevron").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(IconSM),
-							style.Height(IconSM),
-							style.TextColor(ThemeSecondaryText()),
-							style.NoShrink(true),
-							style.Rotate(angle.Get()),
-						)
-					}))
+				ui.Icon(IconChevronRight()).Key(section.ID+"-chevron").
+					Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.Rotate(func() float32 { return float32(angle.Get()) }))
 			})
 
 			ui.Show(expanded, func() {
 				ui.Column().Key(section.ID+"-collapse-body").
-					Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0), motionCollapse()).
+					Style(style.Width(style.Fill), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(Hairline, 0, 0, 0), motionCollapse()).
 					Children(func() {
 						for i, s := range rows {
 							if i > 0 {
@@ -1035,24 +1022,27 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 				}
 			})
 		}
+		rowEnabled := func() bool {
+			st.domainSignal(settingsDomainPage).Get()
+			return !isDisabled()
+		}
 		button := ui.ButtonBase().Key(s.ID + "-link").Label(func() string {
 			return s.Title + " " + linkValMemo.Get()
-		}).Style(style.Dynamic(func() style.Attr {
-			st.domainSignal(settingsDomainPage).Get()
-			off := isDisabled()
-			btnStyle := style.Of(
-				style.Width(style.Fill),
-				style.Padding(settingsRowPadY, settingsRowPadX),
-				style.MinHeight(settingsRowMinHeight),
-			)
-			if off {
-				btnStyle = style.Of(btnStyle, style.Opacity(settingsRowDisabledOpacity))
-			} else {
-				btnStyle = style.Of(btnStyle, style.Cursor(style.CursorPointer))
-				btnStyle = style.Of(btnStyle, style.Hover(style.Background(ThemeHover())))
-			}
-			return btnStyle
-		})).Disabled(func() bool {
+		}).Style(
+			style.Width(style.Fill),
+			style.Padding(settingsRowPadY, settingsRowPadX),
+			style.MinHeight(settingsRowMinHeight),
+			style.Opacity(func() float32 {
+				if !rowEnabled() {
+					return settingsRowDisabledOpacity
+				}
+				return 1
+			}),
+			style.When(rowEnabled,
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			),
+		).Disabled(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
 			return isDisabled()
 		})
@@ -1114,7 +1104,7 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 			ui.Text(func() string {
 				st.domainSignal(settingsDomainPage).Get()
 				return s.Status(st, locked)
-			}).Key(s.ID+"-status-text").Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			}).Key(s.ID+"-status-text").Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
 		})
 	})
 }

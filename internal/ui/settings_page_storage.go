@@ -242,7 +242,7 @@ func renderStorageCleanupSection(st *SettingsState) {
 				Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(Space3), s.Align(s.Center)).
 				Children(func() {
 					ui.Text(snap.scanErr).
-						Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeDanger()), s.Grow(1))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Danger), s.Grow(1))
 					Button(ButtonOpts{
 						Key:     "btn-storage-retry",
 						Text:    locale.T("commonRetry"),
@@ -257,7 +257,7 @@ func renderStorageCleanupSection(st *SettingsState) {
 			switch {
 			case client == nil:
 				ui.Text(locale.T("setExtClientUnavailable")).
-					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Padding(settingsRowPadY, settingsRowPadX))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted), s.Padding(settingsRowPadY, settingsRowPadX))
 			case snap.scanning && !snap.loaded:
 				ui.Row().Key("storage-scanning-row").
 					Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Align(s.Center)).
@@ -286,9 +286,9 @@ func renderStorageCleanupSection(st *SettingsState) {
 							Style(s.Align(s.Baseline), s.Gap(Space3), s.Grow(1)).
 							Children(func() {
 								ui.Text(formatFileSize(selectedBytes)).
-									Style(s.FontSize(uiFont(settingsStorageHeadlineFont)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
+									Style(s.FontSize(uiFont(settingsStorageHeadlineFont)), s.FontWeight(600), s.TextColor(s.Palette.Text), s.SingleLine(true))
 								ui.Text(locale.T("setExtStorageTotalUsed", "size", formatFileSize(snap.report.TotalBytes))).
-									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 							})
 						if snap.scanning {
 							LoadingIndicator("storage-rescanning-indicator", locale.T("setExtScanning"), IconSM)
@@ -308,7 +308,7 @@ func renderStorageCleanupSection(st *SettingsState) {
 						Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 						Children(func() {
 							ui.Text(snap.cleanErr).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Danger))
 						})
 				}
 
@@ -412,7 +412,7 @@ func renderStorageGroup(st *SettingsState, g storageGroupView, checked, expanded
 						s.Grow(1),
 						s.Padding(Space1, Space2),
 						s.Radius(RadiusSM),
-						s.Hover(s.Background(ThemeHover())),
+						s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 					).Expanded(expanded).
 					Label(locale.T("setExtExpandItem", "name", catTitle))
 				btn.OnClick(func() {
@@ -423,14 +423,14 @@ func renderStorageGroup(st *SettingsState, g storageGroupView, checked, expanded
 						Style(s.Width(s.Fill), s.Gap(Space3), s.Align(s.Center)).
 						Children(func() {
 							ui.Text(catTitle).
-								Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(500), s.TextColor(ThemePrimaryText()), s.Grow(1), s.SingleLine(true))
+								Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(500), s.TextColor(s.Palette.Text), s.Grow(1), s.SingleLine(true))
 							ui.Text(locale.T("setExtStorageGroupSummary", "count", len(g.items), "size", formatFileSize(g.bytes))).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 							chevron := IconChevronRight()
 							if expanded {
 								chevron = IconChevronDown()
 							}
-							ui.Icon(chevron).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
+							ui.Icon(chevron).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.TextMuted))
 						})
 				})
 			})
@@ -448,9 +448,9 @@ func renderStorageGroup(st *SettingsState, g storageGroupView, checked, expanded
 							Style(s.Width(s.Fill), s.Gap(Space3), s.Align(s.Center)).
 							Children(func() {
 								ui.Text(it.ID).
-									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Grow(1), s.SingleLine(true))
+									Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
 								ui.Text(formatFileSize(it.Bytes)).
-									Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.SingleLine(true))
+									Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true))
 							})
 					}
 				})

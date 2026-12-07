@@ -71,9 +71,7 @@ var stewardAdvancedSection = settingsSection{
 				ui.Text(func() string {
 					st.domainSignal(settingsDomainCfg).Get()
 					return st.cfg.Orchestration.Steward.ResolvedHomeDir(st.dataDir)
-				}).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
-				}))
+				}).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 			}),
 		},
 	},

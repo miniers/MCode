@@ -1065,7 +1065,7 @@ func (remoteStatusControl) render(st *SettingsState, s setting) {
 				listen := st.cfg.Remote.Listen
 				st.mu.Unlock()
 				return remoteExposureLabel(listen)
-			}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+			}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 			renderRemoteRestartButton(st)
 		case "error":
 			renderRemoteRetryButton(st)
@@ -1084,23 +1084,18 @@ func remoteBusy(st *SettingsState) bool {
 // renderRemoteRestartButton 渲染「重启服务」按钮：端口与访问域名改完都要重启才生效。
 func renderRemoteRestartButton(st *SettingsState) {
 	busy := func() bool { return remoteBusy(st) }
+	notBusy := func() bool { return !busy() }
 	btn := ui.ButtonBase().Key("btn-remote-restart").
 		Label(locale.T("setPageRemoteRestart")).
 		Tooltip(locale.T("setPageRemoteRestartTip")).
 		Disabled(busy).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Radius(RadiusSM),
-				style.Padding(Space1, Space4),
-				style.Background(ThemeHover()),
-			)
-			if !busy() {
-				st = style.Of(st, style.Hover(style.Background(ThemeOverlay(0.15))))
-				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-				st = style.Of(st, motionPressScale(false))
-			}
-			return st
-		}))
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(Space1, Space4),
+			style.Background(ThemeHover),
+			style.When(notBusy, style.Hover(style.Background(style.Palette.Text.Alpha(0.15)))),
+			composerPressStyleBind(notBusy),
+		)
 	btn.OnClick(func() {
 		if !ui.Untrack(busy) {
 			restartRemote(st)
@@ -1112,30 +1107,25 @@ func renderRemoteRestartButton(st *SettingsState) {
 				return locale.T("setPageRemoteRestarting")
 			}
 			return locale.T("setPageRemoteRestart")
-		}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+		}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 	})
 }
 
 // renderRemoteRetryButton 渲染「重试」按钮：启动失败后再试一次。
 func renderRemoteRetryButton(st *SettingsState) {
 	busy := func() bool { return remoteBusy(st) }
+	notBusy := func() bool { return !busy() }
 	btn := ui.ButtonBase().Key("btn-remote-retry").
 		Label(locale.T("commonRetry")).
 		Tooltip(locale.T("setPageRemoteRetryTip")).
 		Disabled(busy).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Radius(RadiusSM),
-				style.Padding(Space1, Space4),
-				style.Background(ThemeAccent().Alpha(0.12)),
-			)
-			if !busy() {
-				st = style.Of(st, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
-				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-				st = style.Of(st, motionPressScale(false))
-			}
-			return st
-		}))
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(Space1, Space4),
+			style.Background(style.Palette.Accent.Alpha(0.12)),
+			style.When(notBusy, style.Hover(style.Background(style.Palette.Accent.Alpha(0.20)))),
+			composerPressStyleBind(notBusy),
+		)
 	btn.OnClick(func() {
 		if !ui.Untrack(busy) {
 			restartRemote(st)
@@ -1147,7 +1137,7 @@ func renderRemoteRetryButton(st *SettingsState) {
 				return locale.T("setPageRemoteRetrying")
 			}
 			return locale.T("commonRetry")
-		}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+		}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 	})
 }
 
@@ -1178,14 +1168,23 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 			st.domainSignal(settingsDomainRemote).Get()
 			return isDisabled()
 		}).
-		Style(style.Dynamic(func() style.Attr {
-			st.domainSignal(settingsDomainRemote).Get()
-			return remotePairingBtnStyle(style.Of(
-				style.Radius(RadiusSM),
-				style.Padding(Space2, Space4),
-				style.Background(ThemeAccent().Alpha(0.12)),
-			), isDisabled())
-		}))
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(Space2, Space4),
+			style.Background(style.Palette.Accent.Alpha(0.12)),
+			style.When(func() bool {
+				st.domainSignal(settingsDomainRemote).Get()
+				return !isDisabled()
+			},
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(style.Palette.Accent.Alpha(0.14))),
+				style.Pressed(style.Background(style.Palette.Accent.Alpha(0.24))),
+			),
+			composerPressStyleBind(func() bool {
+				st.domainSignal(settingsDomainRemote).Get()
+				return !isDisabled()
+			}),
+		)
 	btn.OnClick(func() {
 		if !isDisabled() {
 			loadRemotePairing(st, false, false)
@@ -1198,7 +1197,7 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 				return locale.T("setPageRemotePairingBusy")
 			}
 			return locale.T("setPageRemotePairNew")
-		}).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
+		}).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
 	})
 
 	// 刷新按钮在配对卡里，确认框由常驻的本行渲染，卡片收起时也不会丢。
@@ -1271,7 +1270,7 @@ func (remoteEntryControl) render(st *SettingsState, s setting) {
 		Style(style.Gap(Space4), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(func() string { return snap.Get().entryURL }).
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 			ui.Show(func() bool { return snap.Get().showCopy }, func() {
 				copyEntry := locale.T("setPageRemoteCopyEntry")
 				CopyButton(CopyButtonProps{Key: "btn-copy-entry", Label: copyEntry, Tooltip: copyEntry, Text: locale.T("commonCopy"), Mode: CopyText, Value: func() string { return snap.Peek().entryURL }})
@@ -1358,7 +1357,7 @@ func (remotePortControl) renderDisabled(st *SettingsState, s setting, disabled b
 				ui.Text(func() string {
 					st.domainSignal(settingsDomainRemote).Get()
 					return remotePortErrorText(portSig.Get(), true)
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 			})
 		})
 		renderRemoteRestartButton(st)
@@ -1531,10 +1530,10 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							ui.Box().Key(devKey+"-online").
 								Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusXS), style.Background(dotColor))
 							ui.Text(name).
-								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+								Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
 						})
 					ui.Text(desc).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 
 			ui.Row().Key(devKey+"-actions").
@@ -1580,19 +1579,15 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 						saveBtn := ui.ButtonBase().Key("btn-rename-save-" + devVal.ID).
 							Label(locale.T("commonSave")).
 							Disabled(renameBusy).
-							Style(style.Dynamic(func() style.Attr {
-								st.domainSignal(settingsDomainRemote).Get()
-								st := style.Of(
-									style.Radius(RadiusSM),
-									style.Padding(Space1, Space4),
-									style.Background(ThemeAccent().Alpha(0.12)),
-								)
-								if !renameBusy() {
-									st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-									st = style.Of(st, motionPressScale(false))
-								}
-								return st
-							}))
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space1, Space4),
+								style.Background(style.Palette.Accent.Alpha(0.12)),
+								composerPressStyleBind(func() bool {
+									st.domainSignal(settingsDomainRemote).Get()
+									return !renameBusy()
+								}),
+							)
 						saveBtn.OnClick(func() {
 							if !renameBusy() {
 								renameRemoteDevice(st, devVal.ID, draftSig.Peek())
@@ -1604,7 +1599,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 									return locale.T("setPageRemoteSaving")
 								}
 								return locale.T("commonSave")
-							}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+							}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 						})
 
 						cancelBtn := ui.ButtonBase().Key("btn-rename-cancel-"+devVal.ID).
@@ -1612,7 +1607,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							Style(
 								style.Radius(RadiusSM),
 								style.Padding(Space1, Space4),
-								style.Background(ThemeHover()),
+								style.Background(style.Palette.Text.Alpha(0.08)),
 								style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
 							)
 						cancelBtn.OnClick(func() {
@@ -1623,7 +1618,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							st.publish(settingsDomainRemote)
 						})
 						cancelBtn.Children(func() {
-							ui.Text(locale.T("commonCancel")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+							ui.Text(locale.T("commonCancel")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 					}, func() {
 						renameBtn := ui.ButtonBase().Key("btn-rename-"+devVal.ID).
@@ -1632,8 +1627,8 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							Style(
 								style.Radius(RadiusSM),
 								style.Padding(Space1, Space4),
-								style.Background(ThemeHover()),
-								style.Hover(style.Background(ThemeOverlay(0.15))),
+								style.Background(style.Palette.Text.Alpha(0.08)),
+								style.Hover(style.Background(style.Palette.Text.Alpha(0.15))),
 								style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
 							)
 						renameBtn.OnClick(func() {
@@ -1645,7 +1640,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							st.publish(settingsDomainRemote)
 						})
 						renameBtn.Children(func() {
-							ui.Text(locale.T("commonRename")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+							ui.Text(locale.T("commonRename")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Accent))
 						})
 
 						revokeState := func() (bool, bool) {
@@ -1657,6 +1652,14 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							return cID == devVal.ID, bID == devVal.ID
 						}
 
+						isConfirmFn := func() bool {
+							isConfirm, _ := revokeState()
+							return isConfirm
+						}
+						notRevokeBusyFn := func() bool {
+							_, isBusy := revokeState()
+							return !isBusy
+						}
 						delBtn := ui.ButtonBase().Key("btn-revoke-" + devVal.ID).
 							Label(locale.T("setPageRemoteRevokeDevice", "name", name)).
 							Tooltip(func() string {
@@ -1670,22 +1673,19 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 								_, isBusy := revokeState()
 								return isBusy
 							}).
-							Style(style.Dynamic(func() style.Attr {
-								isConfirm, isBusy := revokeState()
-								st := style.Of(style.Radius(RadiusSM), style.Padding(Space1, Space4))
-								if isConfirm {
-									st = style.Of(st, style.Background(ThemeDanger().Alpha(0.12)))
-									st = style.Of(st, style.Hover(style.Background(ThemeDanger().Alpha(0.2))))
-								} else {
-									st = style.Of(st, style.Background(ThemeHover()))
-									st = style.Of(st, style.Hover(style.Background(ThemeOverlay(0.15))))
-								}
-								if !isBusy {
-									st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-									st = style.Of(st, motionPressScale(false))
-								}
-								return st
-							}))
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space1, Space4),
+								style.Background(func() style.Color {
+									if isConfirmFn() {
+										return ThemeDanger().Alpha(0.12)
+									}
+									return ThemeHover()
+								}),
+								style.When(isConfirmFn, style.Hover(style.Background(style.Palette.Danger.Alpha(0.2)))),
+								style.When(func() bool { return !isConfirmFn() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.15)))),
+								composerPressStyleBind(notRevokeBusyFn),
+							)
 						delBtn.OnClick(func() {
 							isConfirm, isBusy := revokeState()
 							if isBusy {
@@ -1710,14 +1710,16 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 									return locale.T("setPageRemoteConfirmRevoke")
 								}
 								return locale.T("setPageRemoteRevoke")
-							}).Style(style.Dynamic(func() style.Attr {
-								isConfirm, _ := revokeState()
-								textColor := ThemeSecondaryText()
-								if isConfirm {
-									textColor = ThemeDanger()
-								}
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor))
-							}))
+							}).Style(
+								style.FontSize(uiFontBind(TypeFootnote)),
+								style.TextColor(func() style.Color {
+									isConfirm, _ := revokeState()
+									if isConfirm {
+										return ThemeDanger()
+									}
+									return ThemeSecondaryText()
+								}),
+							)
 						})
 
 						ui.Show(func() bool {
@@ -1729,8 +1731,8 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 								Style(
 									style.Radius(RadiusSM),
 									style.Padding(Space1, Space4),
-									style.Background(ThemeHover()),
-									style.Hover(style.Background(ThemeOverlay(0.15))),
+									style.Background(style.Palette.Text.Alpha(0.08)),
+									style.Hover(style.Background(style.Palette.Text.Alpha(0.15))),
 									style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
 								)
 							cancelBtn.OnClick(func() {
@@ -1740,7 +1742,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 								st.publish(settingsDomainRemote)
 							})
 							cancelBtn.Children(func() {
-								ui.Text(locale.T("commonCancel")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								ui.Text(locale.T("commonCancel")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							})
 						})
 					})
@@ -1755,8 +1757,8 @@ func remotePairingBtnStyle(base style.Attr, disabled bool) style.Attr {
 		return base
 	}
 	base = style.Of(base, style.Cursor(style.CursorPointer))
-	base = style.Of(base, style.Hover(style.Background(ThemeAccent().Alpha(0.14))))
-	base = style.Of(base, style.Pressed(style.Background(ThemeAccent().Alpha(0.24)), style.Scale(buttonPressScale)))
+	base = style.Of(base, style.Hover(style.Background(style.Palette.Accent.Alpha(0.14))))
+	base = style.Of(base, style.Pressed(style.Background(style.Palette.Accent.Alpha(0.24)), style.Scale(buttonPressScale)))
 	return style.Of(base, motionPressScale(false))
 }
 
@@ -1794,18 +1796,18 @@ func renderPairingNotice(title string, pairButton func(), pairingErr string, suc
 		Children(func() {
 			if success {
 				ui.Row().Key("row-remote-pairing-success-mark").
-					Style(style.Width(ControlMD), style.Height(ControlMD), style.Radius(RadiusXL), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeSuccess().Alpha(0.16))).
+					Style(style.Width(ControlMD), style.Height(ControlMD), style.Radius(RadiusXL), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Success.Alpha(0.16))).
 					Children(func() {
 						ui.Text("✓").
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemeSuccess()))
+							Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Success))
 					})
 			}
 			ui.Text(title).
-				Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+				Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 			pairButton()
 			if pairingErr != "" {
 				ui.Text(pairingErr).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 			}
 		})
 }
@@ -1862,22 +1864,17 @@ func renderPushTestButton(st *SettingsState) {
 		running, busy := readState()
 		return !running || busy
 	}
+	notDisabled := func() bool { return !disabled() }
 	btn := ui.ButtonBase().Key("btn-remote-push-test").
 		Label(locale.T("setPageRemoteSendTestPush")).
 		Disabled(disabled).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Radius(RadiusSM),
-				style.Padding(Space2, Space4),
-				style.Background(ThemeAccent().Alpha(0.12)),
-			)
-			if !disabled() {
-				st = style.Of(st, style.Hover(style.Background(ThemeAccent().Alpha(0.20))))
-				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-				st = style.Of(st, motionPressScale(false))
-			}
-			return st
-		}))
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(Space2, Space4),
+			style.Background(style.Palette.Accent.Alpha(0.12)),
+			style.When(notDisabled, style.Hover(style.Background(style.Palette.Accent.Alpha(0.20)))),
+			composerPressStyleBind(notDisabled),
+		)
 	btn.OnClick(func() {
 		if !ui.Untrack(disabled) {
 			sendRemoteTestPush(st)
@@ -1890,7 +1887,7 @@ func renderPushTestButton(st *SettingsState) {
 				return locale.T("setPageRemoteSending")
 			}
 			return locale.T("setPageRemoteSendTestPush")
-		}).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
+		}).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Accent))
 	})
 }
 

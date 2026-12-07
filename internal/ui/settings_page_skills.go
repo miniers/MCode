@@ -530,11 +530,11 @@ func renderSkillsContent(st *SettingsState) {
 			}
 			if snap.errMsg != "" {
 				ui.Text(snap.errMsg).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 			}
 			if snap.writeErr != "" {
 				ui.Text(snap.writeErr).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 			}
 
 			isFiltered := searchQuery != ""
@@ -594,7 +594,7 @@ func renderSkillsContent(st *SettingsState) {
 							}
 							if psVal.errMsg != "" {
 								ui.Text(psVal.errMsg).
-									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(settingsRowPadY, settingsRowPadX))
+									Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger), style.Margin(settingsRowPadY, settingsRowPadX))
 								return
 							}
 							if len(filteredProj) == 0 {
@@ -645,11 +645,11 @@ func renderProjectSkillsBody(st *SettingsState) {
 		}
 		if errMsg != "" {
 			ui.Text(errMsg).
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if snap.writeErr != "" {
 			ui.Text(snap.writeErr).
-				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Danger), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if staleProject {
 			return
@@ -860,8 +860,8 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 			style.Align(style.Center),
 			style.Cursor(style.CursorPointer),
 			style.Background(baseBg),
-			style.Hover(style.Background(ThemeOverlayHover())),
-			style.Pressed(style.Background(ThemeOverlayPressed()), style.Scale(buttonPressScale)), motionFeedback(), motionPressScale(false),
+			style.Hover(style.Background(style.Palette.SurfaceHover)),
+			style.Pressed(style.Background(style.Palette.SurfacePressed), style.Scale(buttonPressScale)), motionFeedback(), motionPressScale(false),
 		).
 		Label(locale.T("setExtSkillsAgentMenuA11y", "name", entryVal.Name)).
 		Tooltip(locale.T("setExtSkillsAgentMenuTip"))
@@ -881,9 +881,9 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 	})
 	btn.Children(func() {
 		ui.Text(btnText).
-			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+			Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		ui.Icon(IconChevronDown()).
-			Style(style.Width(skillAgentChevronSize), style.Height(skillAgentChevronSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+			Style(style.Width(skillAgentChevronSize), style.Height(skillAgentChevronSize), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 	})
 	if page.agentMenuKey != skillKey {
 		return
@@ -921,7 +921,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 							style.Align(style.Center),
 							style.Gap(Space3),
 							style.Cursor(style.CursorPointer),
-							style.Hover(style.Background(ThemeHover())), motionFeedback(),
+							style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionFeedback(),
 						)
 					focusRing(optBtn)
 					optBtn.OnClick(func() {
@@ -929,7 +929,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 					})
 					optBtn.Children(func() {
 						ui.Text(agentText).
-							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 						Badge(optKey+"-state", stateText, tone)
 					})
@@ -987,11 +987,11 @@ func renderSkillList(st *SettingsState, page *skillsPageState, groupKey, project
 					Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 					Children(func() {
 						ui.Text(entryVal.Name).
-							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).
+							Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).
 							Tooltip(entryVal.Name)
 						if subText != "" {
 							ui.Text(subText).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 						}
 					})
 
@@ -1084,23 +1084,23 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 													}
 													if m.Plugin != "" {
 														ui.Text(m.Plugin).
-															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+															Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 													}
 												})
 										}
 										if m.Path != "" {
 											ui.Text(m.Path).
-												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Width(style.Fill))
+												Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.Width(style.Fill))
 										}
 										if hasLink {
 											ui.Text(locale.T("setExtSkillsRealDir", "dir", page.rowMenuLinks[j].realDir)).
-												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Width(style.Fill))
+												Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.Width(style.Fill))
 										}
 									})
 							}
 						})
 					ui.Box().Key(skillKey+"-menu-div").
-						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(Space1, Space0))
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.Margin(Space1, Space0))
 				}
 
 				for j, m := range entryVal.Members {

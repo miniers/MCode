@@ -632,15 +632,21 @@ func renderHighlightableSectionCard(key, label string, highlightActive bool, seq
 		}
 	}
 	ui.Column().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			borderColor := ThemeHairline()
-			if progress != nil {
-				if p := progress.Get(); p > 0 {
-					borderColor = borderColor.Mix(ThemeAccent(), p)
+		Style(
+			style.Width(style.Fill),
+			style.Radius(RadiusLG),
+			style.Background(style.Palette.Surface),
+			style.BorderWidth(Hairline),
+			style.BorderColor(func() style.Color {
+				borderColor := ThemeHairline()
+				if progress != nil {
+					if p := progress.Get(); p > 0 {
+						borderColor = borderColor.Mix(ThemeAccent(), p)
+					}
 				}
-			}
-			return style.Of(style.Width(style.Fill), style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(borderColor))
-		})).
+				return borderColor
+			}),
+		).
 		Label(locale.T("setCoreSectionCard", "key", label)).
 		Children(func() {
 			if body != nil {
@@ -695,10 +701,10 @@ func (s *SettingsState) setAgentConfWriteErr(msg string) {
 // renderBadge 渲染小号圆角浅底标签
 func renderBadge(key string, text string) {
 	ui.Box().Key(key).
-		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlay(0.08))).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).
 		Children(func() {
 			ui.Text(text).
-				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 		})
 }
 
@@ -810,17 +816,14 @@ func renderShortcutGroup(st *SettingsState, grp string, items []appShortcut, con
 // renderShortcutResetAll 渲染「全部恢复默认」按钮。
 func renderShortcutResetAll(st *SettingsState) {
 	resetAllLabel := locale.T("setExtShortcutsResetAll")
-	pressed := motionPressScale(true)
 	resetAll := ui.ButtonBase().Key("btn-reset-all-shortcuts").
 		Label(resetAllLabel).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Radius(RadiusSM), style.Padding(settingsPillPadX, Space4),
-				style.Background(ThemeHover()), style.Cursor(style.CursorPointer),
-				style.Hover(style.Background(ThemeOverlay(0.15))),
-				style.Pressed(pressed), motionPressScale(false),
-			)
-		}))
+		Style(
+			style.Radius(RadiusSM), style.Padding(settingsPillPadX, Space4),
+			style.Background(ThemeHover), style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.15))),
+			composerPressStyle(true),
+		)
 	focusRing(resetAll)
 	resetAll.OnClick(func() {
 		st.mu.Lock()
@@ -830,7 +833,7 @@ func renderShortcutResetAll(st *SettingsState) {
 	})
 	resetAll.Children(func() {
 		ui.Text(resetAllLabel).
-			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+			Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 	})
 }
 
@@ -846,7 +849,7 @@ func renderShortcutTable(st *SettingsState, hint string) {
 			Style(style.Justify(style.SpaceBetween), style.Align(style.Center), style.Margin(Space4, 0, Space1, 0)).
 			Children(func() {
 				ui.Text(hint).
-					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), style.Grow(1))
 			})
 	}
 
@@ -897,10 +900,10 @@ func renderShortcutKeysBadge(sc appShortcut) {
 
 func renderShortcutKeysBadgeText(id string, keys func() string) {
 	ui.Box().Key("badge-shortcut-"+id).
-		Style(style.Padding(settingsBadgePadY, Space3), style.Radius(RadiusSM), style.Background(ThemeHover())).
+		Style(style.Padding(settingsBadgePadY, Space3), style.Radius(RadiusSM), style.Background(style.Palette.Text.Alpha(0.08))).
 		Children(func() {
 			ui.Text(keys).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 		})
 }
 
@@ -976,24 +979,21 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 						st.cfgMu.Unlock()
 						return hasOverride
 					}, func() {
-						pressed := motionPressScale(true)
 						reset := ui.ButtonBase().Key("btn-reset-shortcut-" + sc.id).
 							Label(locale.T("setExtResetItem", "title", sc.title)).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(
-									style.Radius(RadiusSM), style.Padding(settingsBadgePadY, settingsCompactPadX),
-									style.Background(ThemeOverlay(0.06)), style.Cursor(style.CursorPointer),
-									style.Hover(style.Background(ThemeHover())),
-									style.Pressed(pressed), motionPressScale(false),
-								)
-							}))
+							Style(
+								style.Radius(RadiusSM), style.Padding(settingsBadgePadY, settingsCompactPadX),
+								style.Background(func() style.Color { return ThemeOverlay(0.06) }), style.Cursor(style.CursorPointer),
+								style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+								composerPressStyle(true),
+							)
 						focusRing(reset)
 						reset.OnClick(func() {
 							st.applyShortcutOverride(sc.id, "")
 						})
 						reset.Children(func() {
 							ui.Text(locale.T("setExtReset")).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				})
@@ -1018,13 +1018,16 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 				ui.Text(func() string {
 					msg, _ := shortcutNotice()
 					return msg
-				}).Style(style.FontSize(uiFont(TypeCaption)), style.Dynamic(func() style.Attr {
-					_, isErr := shortcutNotice()
-					if isErr {
-						return style.TextColor(ThemeDanger())
-					}
-					return style.TextColor(ThemeWarning())
-				}))
+				}).Style(
+					style.FontSize(uiFontBind(TypeCaption)),
+					style.TextColor(func() style.Color {
+						_, isErr := shortcutNotice()
+						if isErr {
+							return ThemeDanger()
+						}
+						return ThemeWarning()
+					}),
+				)
 			})
 		})
 }
