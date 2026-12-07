@@ -76,4 +76,7 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
+// shortcut: 本地补丁修 ui/layout.go 遍历浮层时 popLayer 导致的 nil 崩溃；升级 mygo 或上游修复后删除本 replace 和 third_party/mygo
+replace github.com/egoist/mygo => ./third_party/mygo
+
 tool github.com/egoist/mygo/cmd/mygo
