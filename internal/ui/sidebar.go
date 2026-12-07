@@ -1065,22 +1065,20 @@ func currentSidebarMetrics(s *chatState) sidebarMetrics {
 var sidebarSnapshotBuilds atomic.Uint64
 
 type sidebarSnapshotKey struct {
-	catalogSeq    uint64
-	layoutSeq     uint64
-	extraSeq      uint64
-	beesSeq       uint64
-	filter        sidebarThreadFilter
-	projectOrder  []string
-	stewardThread string
-	chatsProjID   string
-	today         time.Time
-	nowMinute     time.Time
+	catalogSeq      uint64
+	collapsedDigest uint64
+	beesSeq         uint64
+	filter          sidebarThreadFilter
+	projectOrder    []string
+	stewardThread   string
+	chatsProjID     string
+	today           time.Time
+	nowMinute       time.Time
 }
 
 func (k sidebarSnapshotKey) equal(other sidebarSnapshotKey) bool {
 	return k.catalogSeq == other.catalogSeq &&
-		k.layoutSeq == other.layoutSeq &&
-		k.extraSeq == other.extraSeq &&
+		k.collapsedDigest == other.collapsedDigest &&
 		k.beesSeq == other.beesSeq &&
 		k.filter == other.filter &&
 		k.stewardThread == other.stewardThread &&
@@ -1223,32 +1221,32 @@ func (s *chatState) currentSidebarSnapshotKey(now time.Time) sidebarSnapshotKey 
 	s.mu.Lock()
 	filter := s.sidebarFilter
 	catalogSeq := s.catalogPub.seq
-	layoutSeq := s.sidebarLayoutPub.seq
+	collapsedDigest := hashBoolMap(s.collapsedProj)
 	s.mu.Unlock()
 
-	sidebarMu.Lock()
-	var extraSeq, beesSeq uint64
-	if st := sidebarSearch[s]; st != nil {
-		extraSeq = st.extraRevPub.seq
-		beesSeq = st.beesRevPub.seq
+	var beesSeq uint64
+	if filter != sidebarFilterAll {
+		sidebarMu.Lock()
+		if st := sidebarSearch[s]; st != nil {
+			beesSeq = st.beesRevPub.seq
+		}
+		sidebarMu.Unlock()
 	}
-	sidebarMu.Unlock()
 
 	var nowMinute time.Time
 	if sidebarFilterActiveWindow(filter) > 0 {
 		nowMinute = now.Truncate(time.Minute)
 	}
 	return sidebarSnapshotKey{
-		catalogSeq:    catalogSeq,
-		layoutSeq:     layoutSeq,
-		extraSeq:      extraSeq,
-		beesSeq:       beesSeq,
-		filter:        filter,
-		projectOrder:  sidebarProjectOrder(s),
-		stewardThread: s.stewardThreadID(),
-		chatsProjID:   s.chatsProjectID(),
-		today:         startOfLocalDay(now),
-		nowMinute:     nowMinute,
+		catalogSeq:      catalogSeq,
+		collapsedDigest: collapsedDigest,
+		beesSeq:         beesSeq,
+		filter:          filter,
+		projectOrder:    sidebarProjectOrder(s),
+		stewardThread:   s.stewardThreadID(),
+		chatsProjID:     s.chatsProjectID(),
+		today:           startOfLocalDay(now),
+		nowMinute:       nowMinute,
 	}
 }
 

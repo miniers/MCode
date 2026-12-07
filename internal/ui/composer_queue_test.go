@@ -431,6 +431,7 @@ func TestComposer_ContinueFailureCanRetry(t *testing.T) {
 	s.mu.Lock()
 	s.interrupted["t1"] = true
 	s.mu.Unlock()
+	s.publishTimeline()
 	waitFor(t, tt, func() bool { return visibleContinueCapsuleText(tt) != "" })
 	if err := tt.Click(visibleContinueCapsuleText(tt)); err != nil {
 		t.Fatal(err)

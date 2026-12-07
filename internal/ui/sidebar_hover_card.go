@@ -416,6 +416,9 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 		return text
 	}
 
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, clip)
+	})
 	clip.Draw(func(p *ui.Painter, r ui.Rect) {
 		avail := r.W
 		active := hovered && !(reduceMotionPeek() || p.ReduceMotion()) && sidebarMarqueeActive(natural, avail, reserved, hovered)
@@ -436,10 +439,12 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 		p.Clip(r, 0, func() {
 			p.Text(layout, r.X-over*k, r.Y+(r.H-textH)/2, color)
 		})
-		p.AnimationFrameRate(30)
+		requestMotionRepaint(c, clip, 30)
 	})
 	ui.Effect(func() {
-		_ = reduceMotion()
+		if reduceMotion() {
+			cancelMotionRepaint(c, clip)
+		}
 		clip.Repaint()
 	})
 	return text

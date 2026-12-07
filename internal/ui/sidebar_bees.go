@@ -651,15 +651,19 @@ func resetBeeThreadsRefresh(s *chatState) {
 // renderRunningGlyph 渲染「进行中」动态图标：3×3 点阵，亮度沿对角线循环扫过（约 1.2s 一圈）。
 // 只重绘该图形，不触发整个视图重建。
 func renderRunningGlyph(key string, size float32, color style.Color) {
+	c := ui.Current()
 	box := ui.Box().Key(key).
 		Style(style.Width(size), style.Height(size), style.NoShrink(true))
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, box)
+	})
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		// 步长 200ms（5fps，6 帧一圈 1.2s）：只重绘该图形，比 ui.Spinner 省很多。
 		const grid, period = 3, 1200
 		reduced := reduceMotionPeek() || p.ReduceMotion()
 		ms := 0
 		if !reduced {
-			p.AnimationFrameRate(5)
+			requestMotionRepaint(c, box, 5)
 			ms = int(p.Now().UnixMilli() % period)
 		}
 		cell := r.W / grid
@@ -684,7 +688,9 @@ func renderRunningGlyph(key string, size float32, color style.Color) {
 		}
 	})
 	ui.Effect(func() {
-		_ = reduceMotion()
+		if reduceMotion() {
+			cancelMotionRepaint(c, box)
+		}
 		box.Repaint()
 	})
 }

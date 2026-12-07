@@ -19,10 +19,17 @@ func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 }
 
 func drawSkeletonLine(line ui.Element) {
+	c := ui.Current()
 	color := ThemeHover().Alpha(timelineSkeletonFillAlpha)
 	var reduced bool
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, line)
+	})
 	ui.Effect(func() {
 		reduced = reduceMotion()
+		if reduced {
+			cancelMotionRepaint(c, line)
+		}
 		line.Repaint()
 	})
 	line.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -33,7 +40,9 @@ func drawSkeletonLine(line ui.Element) {
 				phase = 2 - phase
 			}
 			alpha = 0.55 + 0.45*motionEaseStandard(phase)
-			p.AnimationFrameRate(30)
+			if !p.ReduceMotion() {
+				requestMotionRepaint(c, line, 30)
+			}
 		}
 		p.Fill(r, color.Alpha(alpha), timelineSkeletonRadius)
 	})

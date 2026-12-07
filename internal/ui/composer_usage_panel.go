@@ -3120,12 +3120,14 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 		}, func(spinning bool) {
 			if spinning {
 				// 仅重绘图标本身，不重建组件树；静止或减少动效时退回静态图标。
+				c := ui.Current()
 				var secondaryColor, primaryColor style.Color
 				ui.Effect(func() {
 					secondaryColor = ThemeSecondaryText()
 					primaryColor = ThemePrimaryText()
 				})
-				ui.Box().Key("composer-quota-refresh-spin").
+				var spin ui.Element
+				spin = ui.Box().Key("composer-quota-refresh-spin").
 					Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true)).
 					Draw(func(p *ui.Painter, r ui.Rect) {
 						color := secondaryColor
@@ -3138,12 +3140,15 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 						}
 						const periodMs = 900
 						ms := int(p.Now().UnixMilli() % periodMs)
-						p.AnimationFrameRate(30)
+						requestMotionRepaint(c, spin, 30)
 						angle := float32(ms) / float32(periodMs) * 360
 						p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 							p.Icon(IconRefreshCw(), r, color)
 						})
 					})
+				ui.OnCleanup(func() {
+					cancelMotionRepaint(c, spin)
+				})
 				return
 			}
 			ui.Icon(IconRefreshCw()).Style(

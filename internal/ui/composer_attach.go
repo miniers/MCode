@@ -1347,10 +1347,14 @@ func classifyAttachment(name, mime string) (attCategory, string) {
 // renderAttachmentSpinner 在 Draw 回调里按 p.Now() 计算相位绘制轻量转圈，
 // 仅在上传中挂载；减少动效开启时不调度下一帧。
 func renderAttachmentSpinner(key string, size float32, color style.Color, label string) ui.Element {
+	c := ui.Current()
 	box := ui.Box().Key(key).Style(style.Width(size), style.Height(size), style.NoShrink(true))
 	if label != "" {
 		box.Label(label)
 	}
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, box)
+	})
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		const periodMs = 750
 		strokeW := float32(1.75)
@@ -1364,7 +1368,7 @@ func renderAttachmentSpinner(key string, size float32, color style.Color, label 
 		var angle float32
 		if !reduceMotionPeek() && !p.ReduceMotion() {
 			ms := int(p.Now().UnixMilli() % periodMs)
-			p.AnimationFrameRate(30)
+			requestMotionRepaint(c, box, 30)
 			angle = float32(ms) / float32(periodMs) * 360
 		}
 		arc := (&ui.Path{}).Circle(cx, cy, radius).Trim(0, 0.32).Cap(ui.RoundCap)

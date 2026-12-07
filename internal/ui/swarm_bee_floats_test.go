@@ -1951,3 +1951,49 @@ func TestSwarmFloatFrameIgnoresFlyoutContext(t *testing.T) {
 		t.Fatalf("浮层上下文改变了聊天列让出宽度: got=%+v want=%+v", flyoutFrame.scene.reserve, baseFrame.scene.reserve)
 	}
 }
+
+func TestSwarmFloatIgnoresNonLayoutSwarmUpdates(t *testing.T) {
+	s := newFloatTestState(t)
+	hp := getSwarmPanelState(s)
+	swarmPanelMu.Lock()
+	st := hp.state
+	st.Bees = []SwarmBee{
+		{ThreadID: "h-birch", Name: "Birch", Task: "实现浮窗卡片", Status: "running", Activity: "编写代码中", ToolCalls: 1},
+	}
+	hp.setStateLocked(st)
+	swarmPanelMu.Unlock()
+
+	var rowRenders int
+	prevHook := timelineRowRenderHook
+	timelineRowRenderHook = func(timelineItem) { rowRenders++ }
+	t.Cleanup(func() { timelineRowRenderHook = prevHook })
+
+	tt := ui.NewTesterWith(func() {
+		renderSwarmBeeFloats(s)
+	}, 1400, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	tt.Frame()
+	tt.Frame()
+	if !hasText(tt, "Birch") {
+		t.Fatalf("浮窗未显示 Birch: %v", tt.Texts())
+	}
+
+	rendersBefore := rowRenders
+	for i := 2; i <= 5; i++ {
+		swarmPanelMu.Lock()
+		next := hp.state
+		next.Bees = append([]SwarmBee(nil), next.Bees...)
+		next.Bees[0].ToolCalls = i
+		next.Bees[0].Tokens = i * 300
+		next.Bees[0].Activity = "工具运行中"
+		hp.setStateLocked(next)
+		swarmPanelMu.Unlock()
+
+		invalidateSwarmState(s)
+		tt.Frame()
+		tt.Frame()
+	}
+
+	if rowRenders != rendersBefore {
+		t.Fatalf("无关 swarm 轮询（ToolCalls/Activity）不应重建浮窗时间线行: before=%d after=%d", rendersBefore, rowRenders)
+	}
+}

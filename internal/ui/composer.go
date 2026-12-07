@@ -1016,18 +1016,72 @@ type composerSnapKey struct {
 
 type composerSnapCache struct {
 	s           *chatState
+	catDigest   *ui.Memo[uint64]
 	initialized bool
 	lastKey     composerSnapKey
 	snap        composerRenderSnap
+}
+
+func newComposerCatalogDigestMemo(s *chatState) *ui.Memo[uint64] {
+	var (
+		initialized   bool
+		digest        uint64
+		lastSel       string
+		lastNewProv   string
+		lastIsSteward bool
+		lastHasTh     bool
+		lastTh        Thread
+		lastProvs     []ProviderInfo
+	)
+	return ui.NewMemo(func() uint64 {
+		if s == nil {
+			return 0
+		}
+		sel := s.selectionSignal().Get()
+		cat := s.catalogSignal().Get()
+		isSteward := sel != "" && sel == s.stewardThreadID()
+		var curTh Thread
+		var hasTh bool
+		for i := range cat.threads {
+			if cat.threads[i].ID == sel {
+				curTh = cat.threads[i]
+				hasTh = true
+				break
+			}
+		}
+		if !initialized ||
+			sel != lastSel ||
+			cat.newThreadProvider != lastNewProv ||
+			isSteward != lastIsSteward ||
+			hasTh != lastHasTh ||
+			(hasTh && !reflect.DeepEqual(curTh, lastTh)) ||
+			!reflect.DeepEqual(cat.providers, lastProvs) {
+			initialized = true
+			lastSel = sel
+			lastNewProv = cat.newThreadProvider
+			lastIsSteward = isSteward
+			lastHasTh = hasTh
+			lastTh = curTh
+			lastProvs = cat.providers
+			digest++
+		}
+		return digest
+	})
 }
 
 func (c *composerSnapCache) Get() composerRenderSnap {
 	if c.s == nil {
 		return composerRenderSnap{}
 	}
+	catKey := uint64(0)
+	if c.catDigest != nil {
+		catKey = c.catDigest.Get()
+	} else {
+		catKey = c.s.catalogSignal().Get().rev
+	}
 	key := composerSnapKey{
 		sel:   c.s.selectionSignal().Get(),
-		cat:   c.s.catalogSignal().Get().rev,
+		cat:   catKey,
 		tl:    c.s.timelineSignal().Get().rev,
 		input: c.s.composerInputSignal().Get().rev,
 		ext:   c.s.composerExternalSignal().Get(),
@@ -1180,6 +1234,8 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 		return wantFocus, wantCaret, caretTarget
 	}
 
+	catDigest := newComposerCatalogDigestMemo(s)
+
 	type composerSyncKey struct {
 		sel   string
 		cat   uint64
@@ -1194,7 +1250,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 		}
 		return composerSyncKey{
 			sel:   s.selectionSignal().Get(),
-			cat:   s.catalogSignal().Get().rev,
+			cat:   catDigest.Get(),
 			tl:    s.timelineSignal().Get().rev,
 			input: s.composerInputSignal().Get().rev,
 			ext:   s.composerExternalSignal().Get(),
@@ -1242,7 +1298,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 		s.invalidate()
 	})
 
-	snapMemo := &composerSnapCache{s: s}
+	snapMemo := &composerSnapCache{s: s, catDigest: catDigest}
 
 	// 窗口级快捷键只交给一个 composer：嵌入的子代理输入框聚焦时归它，否则归主 composer。
 	ui.Shortcut(ui.Cmd, ui.KeyPeriod, func() {

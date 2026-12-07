@@ -564,3 +564,87 @@ func TestSwarmCapsulePopoverFollowsTimelineScrollAndAutoDismisses(t *testing.T) 
 
 	assertReactiveClean(t, tt, "swarm_timeline_capsule.go", "chat.go")
 }
+
+func TestSwarmCapsulePopoverDoesNotReshapeMarkdownOnToolCallsUpdate(t *testing.T) {
+	const leadID = "reshape-lead"
+	const beeID = "reshape-bee"
+	key := leadID + "|" + beeID
+	t.Cleanup(func() {
+		swarmFloatMu.Lock()
+		delete(swarmCapsuleOpen, key)
+		swarmFloatMu.Unlock()
+	})
+
+	started := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	reportMD := "## 结论\n\n已完成第一阶段分析。\n\n- 检查 `swarm.go`\n- 检查 `swarm_timeline_capsule.go`"
+	initialBee := SwarmBee{
+		ThreadID:  beeID,
+		Name:      "Cora",
+		Task:      "排查 Markdown 重复排版",
+		Status:    "running",
+		Summary:   reportMD,
+		ToolCalls: 3,
+		Tokens:    200,
+		StartedAt: started,
+	}
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	s.selectedThreadID = leadID
+	hp := getSwarmPanelState(s)
+	swarmPanelMu.Lock()
+	hp.loadedFor = leadID
+	hp.setStateLocked(SwarmState{
+		Available:    true,
+		Enabled:      true,
+		LeadThreadID: leadID,
+		Bees:         []SwarmBee{initialBee},
+	})
+	swarmPanelMu.Unlock()
+
+	var bodyRenders int
+	prevBodyHook := swarmCapsuleBodyRenderHook
+	swarmCapsuleBodyRenderHook = func() { bodyRenders++ }
+	t.Cleanup(func() { swarmCapsuleBodyRenderHook = prevBodyHook })
+
+	host := ui.NewTesterWith(func() {
+		renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{initialBee})
+	}, 900, 700, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	if err := host.Click("子线程 Cora 运行中"); err != nil {
+		t.Fatal(err)
+	}
+	host.Frame()
+	host.Frame()
+	if !hasText(host, "已完成第一阶段分析。") {
+		t.Fatalf("浮窗 Markdown 汇报正文未显示: %v", host.Texts())
+	}
+
+	bodyRendersBefore := bodyRenders
+	shapedBefore := host.Stats().Shaped
+	for _, tc := range []int{4, 5, 6} {
+		swarmPanelMu.Lock()
+		nextState := hp.state
+		nextState.Bees = append([]SwarmBee(nil), nextState.Bees...)
+		nextState.Bees[0].ToolCalls = tc
+		nextState.Bees[0].Tokens = tc * 100
+		hp.setStateLocked(nextState)
+		swarmPanelMu.Unlock()
+
+		invalidateSwarmState(s)
+		host.Frame()
+		host.Frame()
+	}
+
+	if !hasText(host, "6 次工具调用") {
+		t.Fatalf("浮窗顶栏工具调用次数未刷新: %v", host.Texts())
+	}
+	if bodyRenders != bodyRendersBefore {
+		t.Fatalf("仅更新工具计数不应重建胶囊汇报正文 Markdown: before=%d after=%d", bodyRendersBefore, bodyRenders)
+	}
+	// 仅更新工具数时顶栏会重排计数（每轮约 6 次 shape），绝不应触发整段 Markdown 重排。
+	shapedDelta := host.Stats().Shaped - shapedBefore
+	if shapedDelta > 24 {
+		t.Fatalf("胶囊工具计数轮询触发了过多文本整形（疑似 Markdown 重建）: delta=%d", shapedDelta)
+	}
+
+	assertReactiveClean(t, host, "swarm_timeline_capsule.go")
+}

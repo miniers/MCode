@@ -418,6 +418,9 @@ func TestComposerPlanBarAboveCard(t *testing.T) {
 	s.messagesRev++
 	seedCapsuleThread(s, false, "")
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { _, ok := tt.Find("待办进度 1/3"); return ok })

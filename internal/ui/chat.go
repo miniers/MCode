@@ -792,17 +792,49 @@ func renderChatActive(s *chatState) {
 		s.loadForwardedContext(k.sel)
 	})
 
+	type chatSelectedCatalogState struct {
+		found         bool
+		isRunning     bool
+		swarmBusy     bool
+		isSteward     bool
+		stewardCatRev uint64
+		projectID     string
+	}
+	selectedCatalogMemo := ui.NewMemo(func() chatSelectedCatalogState {
+		if s == nil {
+			return chatSelectedCatalogState{}
+		}
+		sid := selSig.Get()
+		cat := catSig.Get()
+		st := chatSelectedCatalogState{
+			isSteward: stewardSelected(s, sid),
+		}
+		if st.isSteward {
+			st.stewardCatRev = cat.rev
+		}
+		for i := range cat.threads {
+			if cat.threads[i].ID == sid {
+				st.found = true
+				st.isRunning = cat.threads[i].IsRunning
+				st.swarmBusy = cat.threads[i].SwarmBusy
+				st.projectID = cat.threads[i].ProjectID
+				break
+			}
+		}
+		return st
+	})
+
 	type chatWatchKey struct {
-		sel       string
-		catRev    uint64
-		tlRev     uint64
-		sending   bool
-		dockPromo bool
-		sbW       float32
-		sbClosed  bool
-		inspOpen  bool
-		inspW     float32
-		w, h      float32
+		sel         string
+		selectedCat chatSelectedCatalogState
+		tlRev       uint64
+		sending     bool
+		dockPromo   bool
+		sbW         float32
+		sbClosed    bool
+		inspOpen    bool
+		inspW       float32
+		w, h        float32
 	}
 	var sizeReader ui.Reader[ui.Size]
 	if c != nil {
@@ -812,7 +844,7 @@ func renderChatActive(s *chatState) {
 		var key chatWatchKey
 		if s != nil {
 			key.sel = selSig.Get()
-			key.catRev = catSig.Get().rev
+			key.selectedCat = selectedCatalogMemo.Get()
 			key.tlRev = tlSig.Get().rev
 			key.sending = compSig.Get().sending
 			key.dockPromo = s.composerDockPromoArmed(key.sel)

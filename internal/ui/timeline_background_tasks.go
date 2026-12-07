@@ -716,7 +716,9 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 	row.Children(func() {
 		fn()
 		ui.Show(func() bool { return !reduceMotion() }, func() {
-			ui.Box().Key(key+"/shimmer-band").
+			c := ui.Current()
+			var band ui.Element
+			band = ui.Box().Key(key+"/shimmer-band").
 				Label(bandLabel).
 				Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
@@ -730,8 +732,13 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 							{Color: tint.Alpha(0), At: 1},
 						}}, 0)
 					})
-					p.AnimationFrameRate(30)
+					if !p.ReduceMotion() {
+						requestMotionRepaint(c, band, 30)
+					}
 				})
+			ui.OnCleanup(func() {
+				cancelMotionRepaint(c, band)
+			})
 		})
 	})
 	return row

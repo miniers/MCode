@@ -166,6 +166,9 @@ func TestComposerCapsulesShareOneRow(t *testing.T) {
 	// 上一轮中断 → 继续胶囊；有后台任务在跑 → 后台任务胶囊。
 	seedCapsuleThread(s, false, "interrupted")
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { _, ok := tt.Find("后台任务 · 1 个运行中"); return ok })
@@ -213,6 +216,9 @@ func TestComposerCapsuleRowHiddenWhenEmpty(t *testing.T) {
 	s.messagesRev++
 	seedCapsuleThread(s, false, "")
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { return hasText(tt, "普通回复") })
@@ -303,6 +309,9 @@ func TestComposerBackgroundTasksCapsuleOpensPanel(t *testing.T) {
 	s.messagesRev++
 	seedCapsuleThread(s, false, "")
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { _, ok := tt.Find("后台任务 · 1 个运行中"); return ok })

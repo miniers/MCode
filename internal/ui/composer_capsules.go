@@ -192,10 +192,16 @@ func renderComposerCapsuleStore(s *chatState, capsule *ui.Store[composerCapsule]
 
 // renderComposerCapsuleLiveDotByKey 以派发占位胶囊的三角波重绘圆点，不重建视图。
 func renderComposerCapsuleLiveDotByKey(key string) {
+	c := ui.Current()
 	dot := ui.Box().Key(key+"-live-dot").
 		Style(style.Width(composerCapsuleLiveDotSize), style.Height(composerCapsuleLiveDotSize), style.Radius(RadiusPill))
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, dot)
+	})
 	ui.Effect(func() {
-		reduceMotion()
+		if reduceMotion() {
+			cancelMotionRepaint(c, dot)
+		}
 		ThemeAccent()
 		dot.Repaint()
 	})
@@ -204,7 +210,7 @@ func renderComposerCapsuleLiveDotByKey(key string) {
 		pulse := 1.0
 		if !reduceMotionPeek() && !p.ReduceMotion() {
 			pulse = swarmDispatchPulseAlpha(p.Now())
-			p.AnimationFrameRate(float32(swarmDispatchPulseSteps) / float32(swarmDispatchPulsePeriod.Seconds()))
+			requestMotionRepaint(c, dot, float32(swarmDispatchPulseSteps)/float32(swarmDispatchPulsePeriod.Seconds()))
 		}
 		p.Fill(r, color.Alpha(float32(pulse)), r.H/2)
 	})

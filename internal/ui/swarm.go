@@ -3982,6 +3982,7 @@ type swarmReportPopoverHeaderProps struct {
 	Status       string
 	StatusColor  style.Color
 	Duration     string
+	DurationFunc func() string
 	ToolCalls    int
 	FileCount    int
 	LinesAdded   int
@@ -4017,7 +4018,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 						})
 				})
 
-			if p.Status != "" || p.Duration != "" || p.ToolCalls > 0 || p.FileCount > 0 || p.LinesAdded+p.LinesDeleted > 0 {
+			if p.Status != "" || p.Duration != "" || p.DurationFunc != nil || p.ToolCalls > 0 || p.FileCount > 0 || p.LinesAdded+p.LinesDeleted > 0 {
 				ui.Row().Key(p.KeyPrefix+"-caption").
 					Style(style.Width(style.Fill), style.Padding(0, 0, 0, swarmReportPopoverHeaderIndent), style.Wrap(true), style.Align(style.Center), style.GapY(Space1)).
 					Children(func() {
@@ -4043,7 +4044,12 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 									Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(p.StatusColor), style.SingleLine(true), style.NoShrink(true))
 							})
 						}
-						if p.Duration != "" {
+						if p.DurationFunc != nil {
+							renderSeg("dur", func() {
+								ui.Text(p.DurationFunc).
+									Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.SingleLine(true), style.NoShrink(true))
+							})
+						} else if p.Duration != "" {
 							renderSeg("dur", func() {
 								captionText(p.Duration, ThemeSecondaryText())
 							})

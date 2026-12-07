@@ -25,6 +25,9 @@ const swarmCapsuleRowID = "swarm-timeline-capsules"
 
 const swarmCapsuleChevronSize float32 = 9
 
+// swarmCapsuleBodyRenderHook 在胶囊汇报浮窗重建正文 Markdown 时供测试统计重建次数，正式运行始终为 nil。
+var swarmCapsuleBodyRenderHook func()
+
 // swarmCapsuleTurnSpan 描述一条胶囊行负责哪些子线程：StartedAt 落在 [From, Until) 内的子线程归这一行。
 // From 为零值表示不设下界（第一段行用它兜住更早启动的子线程）；Latest 为 true 的行代表最后一段，
 // 不设上界，并兜住 StartedAt 为零值、无法按时间归入任何段的子线程。
@@ -629,6 +632,33 @@ type swarmCapsuleAppearanceKey struct {
 	finishedNano int64
 }
 
+// swarmCapsuleHeaderKey 记录胶囊浮窗顶栏的构建依赖，仅在元信息变动时重建顶栏。
+type swarmCapsuleHeaderKey struct {
+	name              string
+	tier              string
+	readOnly          bool
+	beeStatus         string
+	provider          string
+	model             string
+	directModel       bool
+	readOnlyViolation bool
+	toolCalls         int
+	fileCount         int
+	startedZero       bool
+	startedNano       int64
+	finishedNil       bool
+	finishedZero      bool
+	finishedNano      int64
+}
+
+// swarmCapsuleBodyKey 记录胶囊浮窗正文（任务引用、汇报 Markdown、合并错误）的构建依赖，
+// 隔绝工具计数、耗时的波动，避免正文中 Markdown 随轮询反复重建与重排版。
+type swarmCapsuleBodyKey struct {
+	task       string
+	report     string
+	mergeError string
+}
+
 // renderSwarmCapsule 渲染单枚子线程胶囊及其汇报浮窗：外观与已完成的汇报胶囊完全一致，
 // 只有状态点颜色、主文案与浮窗正文不同。
 func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
@@ -725,15 +755,57 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		}, openSig, nil, func() {
 			bodyKey := "swarm-capsule-popover-body-" + key
 			renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {
-				ui.Dynamic(func() {
-					bodyBee := latestBee()
-					renderSwarmCapsuleHeader(s, bodyBee, key)
+				headerKeyMemo := ui.NewMemo(func() swarmCapsuleHeaderKey {
+					cur := latestBee()
+					var startedNano int64
+					if !cur.StartedAt.IsZero() {
+						startedNano = cur.StartedAt.UnixNano()
+					}
+					finishedNil := cur.FinishedAt == nil
+					finishedZero := finishedNil || cur.FinishedAt.IsZero()
+					var finishedNano int64
+					if !finishedZero {
+						finishedNano = cur.FinishedAt.UnixNano()
+					}
+					return swarmCapsuleHeaderKey{
+						name:              swarmCapsuleName(cur),
+						tier:              cur.Tier,
+						readOnly:          cur.ReadOnly,
+						beeStatus:         MapSwarmBeeStatus(cur),
+						provider:          strings.TrimSpace(cur.Provider),
+						model:             strings.TrimSpace(cur.Model),
+						directModel:       cur.DirectModel,
+						readOnlyViolation: cur.ReadOnlyViolation,
+						toolCalls:         cur.ToolCalls,
+						fileCount:         len(cur.ChangedFiles),
+						startedZero:       cur.StartedAt.IsZero(),
+						startedNano:       startedNano,
+						finishedNil:       finishedNil,
+						finishedZero:      finishedZero,
+						finishedNano:      finishedNano,
+					}
+				})
+				bodyKeyMemo := ui.NewMemo(func() swarmCapsuleBodyKey {
+					cur := latestBee()
+					return swarmCapsuleBodyKey{
+						task:       cur.Task,
+						report:     swarmCapsuleReport(cur),
+						mergeError: strings.TrimSpace(cur.MergeError),
+					}
+				})
+				ui.DynamicOn(headerKeyMemo.Get, func(_ swarmCapsuleHeaderKey) {
+					headerBee := ui.Untrack(latestBee)
+					renderSwarmCapsuleHeaderWithTick(s, headerBee, key, c)
+				})
+				ui.DynamicOn(bodyKeyMemo.Get, func(bk swarmCapsuleBodyKey) {
+					if swarmCapsuleBodyRenderHook != nil {
+						swarmCapsuleBodyRenderHook()
+					}
 					ui.Column().Key(bodyKey+"-content").
 						Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space5, Space5), style.Gap(Space3)).
 						Children(func() {
-							renderSwarmReportTaskQuote("swarm-capsule-task-"+key, bodyBee.Task)
-							report := swarmCapsuleReport(bodyBee)
-							if report == "" {
+							renderSwarmReportTaskQuote("swarm-capsule-task-"+key, bk.task)
+							if bk.report == "" {
 								ui.Text(locale.T("swmNoReport")).
 									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							} else {
@@ -742,15 +814,15 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 									Children(func() {
 										// 汇报正文按 Markdown 渲染（粗体、列表、表格、行内代码都还原）：
 										// 静态整段呈现，字号与原来的正文一致，Markdown 视图自带选区复制。
-										renderSwarmReportSplitMarkdown("capsule|"+key, report, func(text string) {
+										renderSwarmReportSplitMarkdown("capsule|"+key, bk.report, func(text string) {
 											themedMarkdownBlock(func() {
 												markdown.View(text, swarmReportMarkdownOptions(s, TypeFootnote))
 											})
 										})
 									})
 							}
-							if strings.TrimSpace(bodyBee.MergeError) != "" {
-								ui.Text(locale.T("swmMergeErrorLine", "err", bodyBee.MergeError)).
+							if bk.mergeError != "" {
+								ui.Text(locale.T("swmMergeErrorLine", "err", bk.mergeError)).
 									Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 							}
 						})
@@ -774,6 +846,10 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 
 // renderSwarmCapsuleHeader 渲染浮窗头部：头像、名字与档位徽章、状态统计行与模型标签，全宽展示不截断。
 func renderSwarmCapsuleHeader(s *chatState, h SwarmBee, key string) {
+	renderSwarmCapsuleHeaderWithTick(s, h, key, nil)
+}
+
+func renderSwarmCapsuleHeaderWithTick(s *chatState, h SwarmBee, key string, hostCtx *ui.Context) {
 	beeStatus := MapSwarmBeeStatus(h)
 	tierName := ""
 	if h.Tier != "" {
@@ -791,6 +867,17 @@ func renderSwarmCapsuleHeader(s *chatState, h SwarmBee, key string) {
 	if h.ReadOnlyViolation {
 		violation = locale.T("swmReadOnlyViolationTip")
 	}
+	var dur string
+	var durFunc func() string
+	if !h.StartedAt.IsZero() && (h.FinishedAt == nil || h.FinishedAt.IsZero()) && hostCtx != nil {
+		tick := timelineSecond(hostCtx)
+		started := h.StartedAt
+		durFunc = func() string {
+			return formatSwarmDurationAt(started, nil, tick.Get())
+		}
+	} else {
+		dur = formatSwarmDuration(h.StartedAt, h.FinishedAt)
+	}
 	renderSwarmReportPopoverHeader(swarmReportPopoverHeaderProps{
 		KeyPrefix: "swarm-capsule-header-" + key,
 		Name:      swarmCapsuleName(h),
@@ -802,7 +889,8 @@ func renderSwarmCapsuleHeader(s *chatState, h SwarmBee, key string) {
 		TierReadOnly: h.ReadOnly,
 		Status:       swarmStatusLabel(beeStatus),
 		StatusColor:  swarmStatusColor(beeStatus),
-		Duration:     formatSwarmDuration(h.StartedAt, h.FinishedAt),
+		Duration:     dur,
+		DurationFunc: durFunc,
 		ToolCalls:    h.ToolCalls,
 		FileCount:    len(h.ChangedFiles),
 		Model:        model,

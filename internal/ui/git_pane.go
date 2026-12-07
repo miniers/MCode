@@ -1685,13 +1685,20 @@ func renderGitSyncSpin() {
 		ui.Icon(IconRefreshCw()).Style(style.Width(IconSM), style.Height(IconSM))
 		return
 	}
+	c := ui.Current()
 	color := style.Palette.Text
-	ui.Box().Style(style.Width(IconSM), style.Height(IconSM)).Draw(func(p *ui.Painter, r ui.Rect) {
+	var box ui.Element
+	box = ui.Box().Style(style.Width(IconSM), style.Height(IconSM)).Draw(func(p *ui.Painter, r ui.Rect) {
 		angle := float32(p.Now().UnixNano()%int64(4*DurBase)) / float32(4*DurBase) * 360
 		p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 			p.Icon(IconRefreshCw(), r, color)
 		})
-		p.AnimationFrameRate(30)
+		if !p.ReduceMotion() {
+			requestMotionRepaint(c, box, 30)
+		}
+	})
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, box)
 	})
 }
 

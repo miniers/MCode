@@ -158,8 +158,8 @@ func swarmPulseGlowAlpha(t float32) float32 {
 }
 
 // paintSwarmPulseGlow 在卡片外边框画一圈人设色光环；进度按 p.Now() 计算，
-// 到点后标记完成且不再调用 AnimationFrameRate，保证真机与无头测试都能在约 1.5s 后停止重绘。
-func paintSwarmPulseGlow(p *ui.Painter, r ui.Rect, pulseKey, beeName string, seq uint64, pulseSince time.Time) {
+// 到点后标记完成且不再调度重绘，保证真机与无头测试都能在约 1.5s 后停止重绘。
+func paintSwarmPulseGlow(c *ui.Context, el ui.Element, p *ui.Painter, r ui.Rect, pulseKey, beeName string, seq uint64, pulseSince time.Time) {
 	if reduceMotionPeek() || p.ReduceMotion() {
 		return
 	}
@@ -218,7 +218,7 @@ func paintSwarmPulseGlow(p *ui.Painter, r ui.Rect, pulseKey, beeName string, seq
 	}
 
 	fps := max(1, int(time.Second/swarmPulseFrameInterval))
-	p.AnimationFrameRate(float32(fps))
+	requestMotionRepaint(c, el, float32(fps))
 }
 
 // swarmMenuFlag 返回某个面板子代理菜单的开合信号。
@@ -1144,6 +1144,58 @@ func swarmFloatReserveSignal(s *chatState) *ui.Signal[panelReserve] {
 	return sig
 }
 
+func swarmTimePtrEqual(a, b *time.Time) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Equal(*b)
+}
+
+func swarmBeeFloatEqual(a, b SwarmBee) bool {
+	return a.ThreadID == b.ThreadID &&
+		a.Name == b.Name &&
+		a.Status == b.Status &&
+		a.Tier == b.Tier &&
+		a.ReadOnly == b.ReadOnly &&
+		a.PendingMerge == b.PendingMerge &&
+		a.ReviewState == b.ReviewState &&
+		a.AwaitingFinalize == b.AwaitingFinalize &&
+		a.FinalizeRequested == b.FinalizeRequested &&
+		a.AcceptanceStep == b.AcceptanceStep &&
+		a.AcceptanceStartedAt.Equal(b.AcceptanceStartedAt) &&
+		slices.Equal(a.Acceptance, b.Acceptance) &&
+		a.StartedAt.Equal(b.StartedAt) &&
+		swarmTimePtrEqual(a.FinishedAt, b.FinishedAt) &&
+		a.Provider == b.Provider &&
+		a.Model == b.Model &&
+		a.DirectModel == b.DirectModel &&
+		a.ReadOnlyViolation == b.ReadOnlyViolation
+}
+
+func swarmFloatFrameEqual(a, b swarmFloatFrame) bool {
+	if a.leadID != b.leadID ||
+		a.pending != b.pending ||
+		a.mainLeft != b.mainLeft ||
+		a.scene.showsTeam != b.scene.showsTeam ||
+		a.scene.layout != b.scene.layout ||
+		a.scene.reserve != b.scene.reserve ||
+		a.scene.docks != b.scene.docks ||
+		a.scene.isMeasured != b.scene.isMeasured {
+		return false
+	}
+	if !maps.Equal(a.scene.slots, b.scene.slots) ||
+		!maps.Equal(a.scene.slotsOnSide, b.scene.slotsOnSide) ||
+		!slices.Equal(a.stackOrder, b.stackOrder) {
+		return false
+	}
+	return slices.EqualFunc(a.bees, b.bees, swarmBeeFloatEqual) &&
+		slices.EqualFunc(a.scene.teamBees, b.scene.teamBees, swarmBeeFloatEqual) &&
+		slices.EqualFunc(a.scene.autoBees, b.scene.autoBees, swarmBeeFloatEqual)
+}
+
 // renderSwarmBeeFloats 渲染子代理面板：团队面板与（开启自动弹出时）各子代理自己的面板。
 func renderSwarmBeeFloats(s *chatState) {
 	if s != nil {
@@ -1179,7 +1231,7 @@ func renderSwarmBeeFloats(s *chatState) {
 		f := swarmFloatFrameFor(s)
 		sweepEmbeddedBees(s)
 		return f
-	}, nil)
+	}, swarmFloatFrameEqual)
 	ui.Watch(func() panelReserve {
 		return frameMemo.Get().scene.reserve
 	}, func(r, _ panelReserve) {
@@ -1278,14 +1330,13 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 	xAnim := ui.NewAnimated(initFrame.mainLeft+initPos.x, restAnim)
 	yAnim := ui.NewAnimated(initPos.y, restAnim)
 
-	type panelMotion struct {
-		frame   swarmFloatFrame
-		reduced bool
+	type panelTargetPos struct {
+		x, y     float32
+		dragging bool
+		reduced  bool
 	}
-	ui.WatchFunc(func() panelMotion {
-		return panelMotion{frameMemo.Get(), reduceMotion()}
-	}, func(m, _ panelMotion) {
-		f := m.frame
+	ui.Watch(func() panelTargetPos {
+		f := frameMemo.Get()
 		rest, _ := f.scene.restOrigin(id)
 		key := f.leadID + "|" + string(id)
 		swarmFloatMu.Lock()
@@ -1295,14 +1346,25 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		if dragging {
 			pos = dragAt
 		}
-		if dragging || m.reduced {
-			xAnim.Jump(f.mainLeft + pos.x)
-			yAnim.Jump(pos.y)
-		} else {
-			xAnim.Animate(f.mainLeft+pos.x, restAnim)
-			yAnim.Animate(pos.y, restAnim)
+		return panelTargetPos{
+			x:        f.mainLeft + pos.x,
+			y:        pos.y,
+			dragging: dragging,
+			reduced:  reduceMotion(),
 		}
-	}, nil)
+	}, func(m, _ panelTargetPos) {
+		if m.dragging || m.reduced {
+			xAnim.Jump(m.x)
+			yAnim.Jump(m.y)
+		} else {
+			xAnim.Animate(m.x, restAnim)
+			yAnim.Animate(m.y, restAnim)
+		}
+	})
+
+	panelBoxMemo := ui.NewMemo(func() panelSize {
+		return frameMemo.Get().scene.layout.size()
+	})
 
 	cardBorderColor := func() style.Color {
 		f := frameMemo.Get()
@@ -1331,13 +1393,14 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		return borderColor
 	}
 
+	c := ui.Current()
 	card := ui.Column().Key("swarm-panel-"+string(id)).
 		Style(
 			style.Position(style.Absolute),
 			style.Left(xAnim.Get),
 			style.Top(yAnim.Get),
-			style.Width(func() float32 { return frameMemo.Get().scene.layout.size().w }),
-			style.Height(func() float32 { return frameMemo.Get().scene.layout.size().h }),
+			style.Width(func() float32 { return panelBoxMemo.Get().w }),
+			style.Height(func() float32 { return panelBoxMemo.Get().h }),
 			style.Radius(RadiusLG),
 			style.Background(style.Palette.Surface),
 			style.BorderWidth(Hairline),
@@ -1345,6 +1408,9 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 			elevationShadowAttr(ElevFloat),
 			swarmPanelExitStyle(),
 		)
+	ui.OnCleanup(func() {
+		cancelMotionRepaint(c, card)
+	})
 
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if reduceMotionPeek() || p.ReduceMotion() {
@@ -1358,7 +1424,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		}
 		pulsing, pulseSeq, pulseSince := swarmBeePulseInfo(s, f.leadID, cur.ThreadID)
 		if pulsing {
-			paintSwarmPulseGlow(p, r, f.leadID+"|"+cur.ThreadID, cur.Name, pulseSeq, pulseSince)
+			paintSwarmPulseGlow(c, card, p, r, f.leadID+"|"+cur.ThreadID, cur.Name, pulseSeq, pulseSince)
 		}
 	})
 
@@ -1467,31 +1533,77 @@ func renderSwarmEmptyTeamPanel(s *chatState, frameMemo *ui.Memo[swarmFloatFrame]
 
 // renderSwarmPanelStrip 渲染面板顶栏：合并后的当前子代理切换器（团队面板）、空白拖拽句柄区、弹出与关闭。
 func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelID, initCur SwarmBee, child *chatState) {
+	c := ui.Current()
 	isTeam := id == teamPanelID
 	persona := findSwarmPersona(initCur.Name)
 
+	type stripIdentityKey struct {
+		threadID     string
+		name         string
+		status       string
+		statusText   string
+		waitingBg    bool
+		liveDuration bool
+		staticDur    string
+		startedNano  int64
+	}
+	identityMemo := ui.NewMemo(func() stripIdentityKey {
+		f := frameMemo.Get()
+		if child != nil {
+			_ = child.timelineSignal().Get().rev
+			_ = swarmStateSignal(child).Get()
+		}
+		bees := swarmPanelBees(f, id)
+		cur := swarmPanelCurBee(f, id, bees)
+		if cur == nil {
+			cur = &initCur
+		}
+		childRunning := beeWindowChildRunning(child, cur.ThreadID)
+		background := beeBackgroundTaskCount(child, cur.ThreadID)
+		liveDur := !cur.StartedAt.IsZero() && (cur.FinishedAt == nil || cur.FinishedAt.IsZero())
+		staticDur := ""
+		if !liveDur {
+			staticDur = formatSwarmDuration(cur.StartedAt, cur.FinishedAt)
+		}
+		return stripIdentityKey{
+			threadID:     cur.ThreadID,
+			name:         cur.Name,
+			status:       cur.Status,
+			statusText:   beeStatusText(*cur, childRunning, background),
+			waitingBg:    beeWaitingBackground(cur.Status, childRunning, background),
+			liveDuration: liveDur,
+			staticDur:    staticDur,
+			startedNano:  cur.StartedAt.UnixNano(),
+		}
+	})
+
 	renderIdentity := func() {
-		ui.Dynamic(func() {
-			f := frameMemo.Get()
+		ui.DynamicOn(identityMemo.Get, func(ik stripIdentityKey) {
+			f := ui.Untrack(frameMemo.Get)
 			bees := swarmPanelBees(f, id)
 			cur := swarmPanelCurBee(f, id, bees)
 			if cur == nil {
 				cur = &initCur
 			}
-			childRunning := beeWindowChildRunning(child, cur.ThreadID)
-			background := beeBackgroundTaskCount(child, cur.ThreadID)
-			statusText := beeStatusText(*cur, childRunning, background)
-			statusColor := swarmStatusColor(MapSwarmBeeStatus(*cur))
-			if beeWaitingBackground(cur.Status, childRunning, background) {
-				statusColor = ThemeAccent()
-			}
-			renderSwarmGlyph("strip-"+cur.ThreadID, *cur, 18)
-			ui.Text(cur.Name).
+			curVal := *cur
+			renderSwarmGlyph("strip-"+curVal.ThreadID, curVal, 18)
+			ui.Text(curVal.Name).
 				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(persona.Color), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-			ui.Text(statusText).
-				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(statusColor), style.SingleLine(true), style.NoShrink(true))
-			if d := formatSwarmDuration(cur.StartedAt, cur.FinishedAt); d != "" {
-				ui.Text(d).
+			ui.Text(ik.statusText).
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(func() style.Color {
+					if ik.waitingBg {
+						return ThemeAccent()
+					}
+					return swarmStatusColor(MapSwarmBeeStatus(curVal))
+				}), style.SingleLine(true), style.NoShrink(true))
+			if ik.liveDuration && c != nil {
+				tick := timelineSecond(c)
+				started := cur.StartedAt
+				ui.Text(func() string {
+					return formatSwarmDurationAt(started, nil, tick.Get())
+				}).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.8)), style.SingleLine(true), style.NoShrink(true))
+			} else if ik.staticDur != "" {
+				ui.Text(ik.staticDur).
 					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.8)), style.SingleLine(true), style.NoShrink(true))
 			}
 		})
@@ -1713,12 +1825,22 @@ func trackSwarmPanelDrag(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id p
 // renderSwarmGrips 渲染缩放抓手：面向聊天列的侧边、面向窗口中线的上/下边，以及它们相交的角。
 // 面板的停靠位置由新尺寸重算，所以只要改尺寸，它就从所在的角向外长。
 func renderSwarmGrips(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelID) {
-	gripMetrics := func() (sideX, vertY, cornerX, cornerY, w, h, signW, signH float32, diagonal style.CursorShape) {
+	type gripLayoutKey struct {
+		corner panelCorner
+		size   panelSize
+	}
+	gripLayoutMemo := ui.NewMemo(func() gripLayoutKey {
 		f := frameMemo.Get()
-		slot := f.scene.slots[id]
-		size := f.scene.layout.size()
-		trailing := slot.corner.side() == panelSideTrailing
-		bottom := !slot.corner.isTop()
+		return gripLayoutKey{
+			corner: f.scene.slots[id].corner,
+			size:   f.scene.layout.size(),
+		}
+	})
+	gripMetrics := func() (sideX, vertY, cornerX, cornerY, w, h, signW, signH float32, diagonal style.CursorShape) {
+		gl := gripLayoutMemo.Get()
+		size := gl.size
+		trailing := gl.corner.side() == panelSideTrailing
+		bottom := !gl.corner.isTop()
 		signW, signH = 1, 1
 		if trailing {
 			signW = -1
@@ -2231,9 +2353,26 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 	latestRows := initSnap.rows
 	rowSigs := make(map[string]*ui.Signal[timelineRowData])
 
-	type beeTimelineRevision struct{ timeline, swarm uint64 }
+	beeRunning := func() bool {
+		if s == nil {
+			return bee.Status == "running"
+		}
+		_ = swarmStateSignal(s).Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, thread := range s.threads {
+			if thread.ID == bee.ThreadID {
+				return thread.IsRunning || thread.SwarmBusy
+			}
+		}
+		return bee.Status == "running"
+	}
+	type beeTimelineRevision struct {
+		timeline uint64
+		running  bool
+	}
 	ui.Watch(func() beeTimelineRevision {
-		return beeTimelineRevision{s.timelineSignal().Get().rev, swarmStateSignal(s).Get()}
+		return beeTimelineRevision{s.timelineSignal().Get().rev, beeRunning()}
 	}, func(_, _ beeTimelineRevision) {
 		snap := compute()
 		latestRows = snap.rows
@@ -2389,10 +2528,15 @@ func safePersonaIcon(name string) *ui.SVG {
 
 // formatSwarmDuration 格式化耗时（如“7分钟46秒”）。
 func formatSwarmDuration(started time.Time, finished *time.Time) string {
+	return formatSwarmDurationAt(started, finished, time.Now())
+}
+
+// formatSwarmDurationAt 按指定当前时刻格式化耗时。
+func formatSwarmDurationAt(started time.Time, finished *time.Time, now time.Time) string {
 	if started.IsZero() {
 		return ""
 	}
-	end := time.Now()
+	end := now
 	if finished != nil && !finished.IsZero() {
 		end = *finished
 	}
