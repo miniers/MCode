@@ -289,3 +289,61 @@ func TestTimelineIncremental_TurnWorkFoldKeepsPrefixReuse(t *testing.T) {
 		t.Fatalf("两个回合应各自折叠，got %d 项折叠", folds)
 	}
 }
+
+func TestRebuildTimelineIncremental_RunningTurnTransitionMatchesFull(t *testing.T) {
+	const threadID = "thread-running-transition"
+	s := &chatState{
+		selectedThreadID: threadID,
+		threads:          []Thread{{ID: threadID, IsRunning: false}},
+	}
+	msgs := []Message{
+		{ID: "u1", Role: "user", Text: "第一轮提问", TurnIndex: 1},
+		{ID: "r1", Role: "assistant", Kind: "reasoning", IsFinal: true, Text: "第一轮思考", TurnIndex: 1},
+		{ID: "t1", Role: "tool", Kind: "tool", ToolName: "bash", ToolStatus: "completed", IsFinal: true, Text: "ok", TurnIndex: 1},
+		{ID: "a1", Role: "assistant", Kind: "text", IsFinal: true, Text: "第一轮答复", TurnIndex: 1},
+		{ID: "u2", Role: "user", Text: "第二轮提问", TurnIndex: 2},
+		{ID: "r2", Role: "assistant", Kind: "reasoning", IsFinal: true, Text: "第二轮思考", TurnIndex: 2},
+		{ID: "t2", Role: "tool", Kind: "tool", ToolName: "read_file", ToolStatus: "completed", IsFinal: true, Text: "content", TurnIndex: 2},
+	}
+
+	// 1. 空闲态初建
+	helperBuildAndAssertIncremental(t, s, threadID, msgs, nil, "空闲态初建")
+	if len(s.timelineCacheItems) < 2 || s.timelineCacheItems[0].id != "u1" || s.timelineCacheItems[1].kind != timelineItemTurnWork {
+		t.Fatalf("第一轮应被折叠并作为前缀缓存，got %+v", s.timelineCacheItems)
+	}
+	prefixFoldID := s.timelineCacheItems[1].id
+
+	// 2. 末尾回合进入运行中（runningTurn: -1 -> 2）并追加流式助手消息，前缀第一轮应保持复用
+	s.threads[0].IsRunning = true
+	msgs = append(msgs, Message{
+		ID:        "a2",
+		Role:      "assistant",
+		Kind:      "text",
+		IsFinal:   false,
+		Text:      "第二轮流式输出中...",
+		TurnIndex: 2,
+	})
+	s.timelineCacheItems[1].id = "sentinel-" + prefixFoldID
+	prevRunningTurn := s.timelineSnapshotRunningTurn
+	gotRunning, _ := s.rebuildTimelineIncremental(threadID, msgs, nil, liveToolGroupID(msgs, true))
+	if len(gotRunning) <= 1 || gotRunning[1].id != "sentinel-"+prefixFoldID {
+		t.Fatalf("空闲→运行中切换不应破坏第一轮前缀复用: %+v", gotRunning)
+	}
+	s.timelineCacheItems[1].id = prefixFoldID
+	s.timelineSnapshotRunningTurn = prevRunningTurn
+	helperBuildAndAssertIncremental(t, s, threadID, msgs, nil, "空闲态切到运行中并追加流式消息")
+
+	// 3. 末尾回合运行结束（runningTurn: 2 -> -1）并定稿，前缀第一轮仍应保持复用
+	s.threads[0].IsRunning = false
+	msgs[len(msgs)-1].IsFinal = true
+	msgs[len(msgs)-1].Text = "第二轮最终答复"
+	s.timelineCacheItems[1].id = "sentinel-" + prefixFoldID
+	prevRunningTurn = s.timelineSnapshotRunningTurn
+	gotFinished, _ := s.rebuildTimelineIncremental(threadID, msgs, nil)
+	if len(gotFinished) <= 1 || gotFinished[1].id != "sentinel-"+prefixFoldID {
+		t.Fatalf("运行中→结束切换不应破坏第一轮前缀复用: %+v", gotFinished)
+	}
+	s.timelineCacheItems[1].id = prefixFoldID
+	s.timelineSnapshotRunningTurn = prevRunningTurn
+	helperBuildAndAssertIncremental(t, s, threadID, msgs, nil, "运行中切回结束并定稿")
+}

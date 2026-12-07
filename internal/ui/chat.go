@@ -235,18 +235,50 @@ var newThreadPromptRenderHook func()
 var chatWatchApplyHook func()
 
 type chatRenderSnap struct {
-	selectedID          string
-	rev                 uint64
-	expandedRev         uint64
-	messages            []Message
-	timelineItems       []timelineItem
-	rowIDs              []string
-	rows                map[string]timelineRowData
-	isRunning           bool
-	hasForwardedContext bool
-	dockDec             composerDockDecision
-	boardGroups         stewardGroups
-	showBoard           bool
+	selectedID           string
+	rev                  uint64
+	expandedRev          uint64
+	messages             []Message
+	timelineItems        []timelineItem
+	rowIDs               []string
+	rowIndex             map[string]int
+	liveID               string
+	lastLiveID           string
+	curUsage             ThreadUsage
+	turnRunning          bool
+	latestTurn           int
+	lastAssistantPerTurn map[int]string
+	listGap              float32
+	isRunning            bool
+	hasForwardedContext  bool
+	dockDec              composerDockDecision
+	boardGroups          stewardGroups
+	showBoard            bool
+}
+
+func (snap *chatRenderSnap) rowData(id string) (timelineRowData, bool) {
+	if snap == nil {
+		return timelineRowData{}, false
+	}
+	i, ok := snap.rowIndex[id]
+	if !ok || i < 0 || i >= len(snap.timelineItems) {
+		return timelineRowData{}, false
+	}
+	item := snap.timelineItems[i]
+	turnUsage, hasUsage := snap.curUsage.Turns[item.turnIndex]
+	isLastAssistant := itemHoldsTurnEnd(item, snap.lastAssistantPerTurn) &&
+		!turnRunSuppressesEnd(snap.turnRunning, snap.latestTurn, item.turnIndex)
+	// 只把命中的 liveID/lastLiveID 写入对应行，避免 liveID 变化让无关时间线行重建。
+	rowLiveID, rowLastLiveID := rowLiveIDsForItem(item, snap.liveID, snap.lastLiveID)
+	return timelineRowData{
+		item:            item,
+		liveID:          rowLiveID,
+		lastLiveID:      rowLastLiveID,
+		isLastAssistant: isLastAssistant,
+		hasUsage:        hasUsage,
+		turnUsage:       turnUsage,
+		topGap:          timelineItemTopGap(snap.timelineItems, i, snap.listGap),
+	}, true
 }
 
 type chatScrollAction uint8
@@ -452,23 +484,10 @@ func buildChatRenderSnap(s *chatState) chatRenderSnap {
 	listGap := currentDensity(s).Gap
 
 	rowIDs := make([]string, len(timelineItems))
-	rows := make(map[string]timelineRowData, len(timelineItems))
+	rowIndex := make(map[string]int, len(timelineItems))
 	for i, item := range timelineItems {
 		rowIDs[i] = item.id
-		turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
-		isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
-			!turnRunSuppressesEnd(turnRunning, latestTurn, item.turnIndex)
-		// 只把命中的 liveID/lastLiveID 写入对应行，避免 liveID 变化让无关时间线行重建。
-		rowLiveID, rowLastLiveID := rowLiveIDsForItem(item, liveID, lastLiveID)
-		rows[item.id] = timelineRowData{
-			item:            item,
-			liveID:          rowLiveID,
-			lastLiveID:      rowLastLiveID,
-			isLastAssistant: isLastAssistant,
-			hasUsage:        hasUsage,
-			turnUsage:       turnUsage,
-			topGap:          timelineItemTopGap(timelineItems, i, listGap),
-		}
+		rowIndex[item.id] = i
 	}
 
 	fc, fcLoaded := s.loadedForwardedContext(selectedID)
@@ -477,18 +496,25 @@ func buildChatRenderSnap(s *chatState) chatRenderSnap {
 	dockDec := s.composerDockDecisionFor(hero, selectedID)
 
 	return chatRenderSnap{
-		selectedID:          selectedID,
-		rev:                 rev,
-		expandedRev:         expandedRev,
-		messages:            messages,
-		timelineItems:       timelineItems,
-		rowIDs:              rowIDs,
-		rows:                rows,
-		isRunning:           isRunning,
-		hasForwardedContext: hasForwardedContext,
-		dockDec:             dockDec,
-		boardGroups:         boardGroups,
-		showBoard:           showBoard,
+		selectedID:           selectedID,
+		rev:                  rev,
+		expandedRev:          expandedRev,
+		messages:             messages,
+		timelineItems:        timelineItems,
+		rowIDs:               rowIDs,
+		rowIndex:             rowIndex,
+		liveID:               liveID,
+		lastLiveID:           lastLiveID,
+		curUsage:             curUsage,
+		turnRunning:          turnRunning,
+		latestTurn:           latestTurn,
+		lastAssistantPerTurn: lastAssistantPerTurn,
+		listGap:              listGap,
+		isRunning:            isRunning,
+		hasForwardedContext:  hasForwardedContext,
+		dockDec:              dockDec,
+		boardGroups:          boardGroups,
+		showBoard:            showBoard,
 	}
 }
 
@@ -817,7 +843,7 @@ func renderChatActive(s *chatState) {
 		dockPromoteSig.Set(snap.dockDec.Promote)
 		showBoardSig.Set(snap.showBoard)
 		for id, sig := range rowSigs {
-			if data, ok := snap.rows[id]; ok {
+			if data, ok := snap.rowData(id); ok {
 				sig.Set(data)
 			}
 		}
@@ -1123,7 +1149,7 @@ func renderChatActive(s *chatState) {
 
 						timeline.Children(func() {
 							listEl = ui.List(rowIDsSig, func(id string) string { return id }, func(id string, r ui.ListRow) {
-								initial, ok := latestSnap.rows[id]
+								initial, ok := latestSnap.rowData(id)
 								if !ok {
 									return
 								}

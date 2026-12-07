@@ -226,10 +226,12 @@ type appFlyoutPopoverKey struct {
 
 type appFlyoutPopoverEntry struct {
 	appFlyout
-	parent *mygo.Window
-	view   func()
-	props  appFlyoutProps
-	render func()
+	parent    *mygo.Window
+	open      *ui.Signal[bool]
+	onDismiss func()
+	view      func()
+	props     appFlyoutProps
+	render    func()
 }
 
 var appFlyoutPopoverMu sync.Mutex
@@ -332,14 +334,48 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 			closeAppFlyoutPopover(c, key)
 			return
 		}
+		type siblingDismiss struct {
+			open      *ui.Signal[bool]
+			onDismiss func()
+		}
+		var siblingActions []func()
+		var siblingDismisses []siblingDismiss
 		appFlyoutPopoverMu.Lock()
+		for ok, oe := range appFlyoutPopovers {
+			if ok.host != c || ok.key == key || oe.parent != parent {
+				continue
+			}
+			if oe.window != nil {
+				siblingActions = append(siblingActions, disposeFlyoutChildrenLocked(oe.window)...)
+			}
+			delete(appFlyoutPopovers, ok)
+			if dispose := oe.destroyLocked(); dispose != nil {
+				siblingActions = append(siblingActions, dispose)
+			}
+			// 同一宿主组件切换 key 时会复用同一个 open 信号：旧 key 卸载前不要把它写回 false。
+			if oe.open != open {
+				siblingDismisses = append(siblingDismisses, siblingDismiss{open: oe.open, onDismiss: oe.onDismiss})
+			}
+		}
 		entry := appFlyoutPopovers[k]
 		if entry == nil {
 			entry = &appFlyoutPopoverEntry{parent: parent}
 			appFlyoutPopovers[k] = entry
 		}
+		entry.open, entry.onDismiss = open, onDismiss
 		entry.view, entry.props = fn, props
 		appFlyoutPopoverMu.Unlock()
+		for _, action := range siblingActions {
+			action()
+		}
+		for _, d := range siblingDismisses {
+			if d.open != nil && d.open.Peek() {
+				d.open.Set(false)
+			}
+			if d.onDismiss != nil {
+				d.onDismiss()
+			}
+		}
 		syncAnchor()
 	})
 	// 锚点尚未布局或之后移动时，重绘后的位置在这里同步到原生浮窗。

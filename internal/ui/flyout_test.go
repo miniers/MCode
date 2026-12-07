@@ -825,3 +825,61 @@ func TestAppFlyoutReopensAtLastFitHeight(t *testing.T) {
 		t.Fatalf("再次打开应沿用上次实测高度 189，实际: %d", capture.options[1].Height)
 	}
 }
+
+func TestFlyoutSiblingMutualExclusion(t *testing.T) {
+	entry, capture := setupPopoverFlyoutTest(t)
+	openA := ui.NewSignal(false)
+	openB := ui.NewSignal(false)
+	dismissA := 0
+	host := ui.NewTester(func() {
+		entry.ctx = ui.Current()
+		anchorA := ui.ButtonBase().Key("anchor-a").Style(style.Width(100), style.Height(30))
+		appFlyoutPopover("model-popover", anchorA, openA, func() { dismissA++ }, appFlyoutProps{Width: 120}, func() {
+			ui.Text("A")
+		})
+		anchorB := ui.ButtonBase().Key("anchor-b").Style(style.Width(100), style.Height(30))
+		appFlyoutPopover("stats-popover", anchorB, openB, nil, appFlyoutProps{Width: 120}, func() {
+			ui.Text("B")
+		})
+	}, 400, 300)
+	host.Frame()
+
+	openA.Set(true)
+	host.Frame()
+	if len(capture.options) != 1 {
+		t.Fatalf("打开第一个浮窗后应创建 1 个窗口，实际: %d", len(capture.options))
+	}
+	appFlyoutPopoverMu.Lock()
+	winA := appFlyoutPopovers[appFlyoutPopoverKey{entry.ctx, "model-popover"}].window
+	appFlyoutPopoverMu.Unlock()
+	if winA == nil {
+		t.Fatal("第一个浮窗窗口句柄为空")
+	}
+
+	openB.Set(true)
+	host.Frame()
+	host.Frame()
+	if len(capture.options) != 2 {
+		t.Fatalf("打开第二个浮窗后应共创建 2 个窗口，实际: %d", len(capture.options))
+	}
+	if len(capture.destroyedWindows) != 1 || capture.destroyedWindows[0] != winA {
+		t.Fatalf("打开同级新浮窗应销毁旧浮窗: got %v, want [%v]", capture.destroyedWindows, winA)
+	}
+	if openA.Peek() {
+		t.Fatal("打开同级新浮窗后旧浮窗 open 信号应复位为 false")
+	}
+	if dismissA != 1 {
+		t.Fatalf("旧浮窗 onDismiss 应触发 1 次，实际: %d", dismissA)
+	}
+	if !openB.Peek() {
+		t.Fatal("新浮窗 open 信号应保持为 true")
+	}
+	appFlyoutPopoverMu.Lock()
+	_, hasA := appFlyoutPopovers[appFlyoutPopoverKey{entry.ctx, "model-popover"}]
+	entryB := appFlyoutPopovers[appFlyoutPopoverKey{entry.ctx, "stats-popover"}]
+	appFlyoutPopoverMu.Unlock()
+	if hasA || entryB == nil || entryB.window == nil {
+		t.Fatalf("appFlyoutPopovers 应仅保留第二个浮窗: hasA=%v entryB=%+v", hasA, entryB)
+	}
+	assertReactiveClean(t, host, "flyout")
+}

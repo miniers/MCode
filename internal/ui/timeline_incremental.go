@@ -123,15 +123,19 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 	groupsOpen := !isAutoCollapseReasoningEnabled(s)
 	newFps := computeMessageFingerprints(messages)
 
+	oldRunningTurn := s.timelineSnapshotRunningTurn
+	hasTaskTiming := len(taskTimingIndexFor(s)) > 0
+
 	// 失效退回全量重建条件：
 	// 1. 快照不可用（历史 items 为空、历史指纹为空，或历史消息多于当前消息）；
 	// 2. 线程发生切换；
 	// 3. 工具组展开/折叠状态发生变化；
-	// 4. 工具组的默认展开值发生变化（切换「自动折叠思考内容」后首帧必须全量重建）。
+	// 4. 工具组的默认展开值发生变化（切换「自动折叠思考内容」后首帧必须全量重建）；
+	// 5. 存在报告续跑接管旧回合（taskTiming）且运行回合发生变化。
 	if len(s.timelineCacheItems) == 0 ||
 		len(s.timelineSnapshotMsgs) == 0 ||
 		s.timelineSnapshotThreadID != threadID ||
-		s.timelineSnapshotRunningTurn != runningTurn ||
+		(oldRunningTurn != runningTurn && hasTaskTiming) ||
 		len(s.timelineSnapshotMsgs) > len(messages) ||
 		s.timelineSnapshotGroupsOpen != groupsOpen ||
 		hasExpandedChanged(s.timelineSnapshotExpanded, expanded) {
@@ -149,6 +153,19 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 		if s.timelineSnapshotMsgs[i] != newFps[i] {
 			diffMsgIdx = i
 			break
+		}
+	}
+
+	// 运行回合切换（空闲↔运行中或换回合）时，把受影响的旧/新运行回合纳入后缀重建，避免前缀 200+ 条退回全量。
+	if oldRunningTurn != runningTurn {
+		for i, m := range messages {
+			if (oldRunningTurn >= 0 && m.TurnIndex == oldRunningTurn) ||
+				(runningTurn >= 0 && m.TurnIndex == runningTurn) {
+				if diffMsgIdx == -1 || i < diffMsgIdx {
+					diffMsgIdx = i
+				}
+				break
+			}
 		}
 	}
 
@@ -199,6 +216,26 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 		itemCutIdx, safeMsgStart = nextCut, nextStart
 	}
 
+	canFoldSuffixOnly := !hasTaskTiming && len(s.turnWorkFoldSkipIDs(threadID)) == 0
+	if canFoldSuffixOnly && oldRunningTurn != runningTurn {
+		for safeMsgStart < len(messages) && itemCutIdx > 0 {
+			prevTurn := prevItems[itemCutIdx-1].turnIndex
+			if prevTurn != messages[safeMsgStart].TurnIndex {
+				break
+			}
+			turnStart := safeMsgStart
+			for turnStart > 0 && messages[turnStart-1].TurnIndex == prevTurn {
+				turnStart--
+			}
+			nextCut, nextStart := cutTimelineAt(prevItems, stepBackHiddenMessages(messages, turnStart))
+			nextStart = stepBackHiddenMessages(messages, nextStart)
+			if nextCut >= itemCutIdx && nextStart >= safeMsgStart {
+				break
+			}
+			itemCutIdx, safeMsgStart = nextCut, nextStart
+		}
+	}
+
 	// 复制复用前半部分 items
 	reusedItems := make([]timelineItem, itemCutIdx)
 	copy(reusedItems, prevItems[:itemCutIdx])
@@ -210,9 +247,15 @@ func (s *chatState) rebuildTimelineIncremental(threadID string, messages []Messa
 		suffixItems[i].msgIndex += safeMsgStart
 	}
 
-	result := append(reusedItems, suffixItems...)
 	s.timelineSnapshotGroupsOpen = groupsOpen
-	result = applyTurnWorkFold(s, threadID, result)
+	var result []timelineItem
+	if canFoldSuffixOnly && (itemCutIdx == 0 || len(suffixItems) == 0 || prevItems[itemCutIdx-1].turnIndex != suffixItems[0].turnIndex) {
+		foldedSuffix := applyTurnWorkFold(s, threadID, suffixItems)
+		result = append(reusedItems, foldedSuffix...)
+	} else {
+		result = append(reusedItems, suffixItems...)
+		result = applyTurnWorkFold(s, threadID, result)
+	}
 	s.timelineSnapshotRunningTurn = runningTurn
 	return result, newFps
 }
