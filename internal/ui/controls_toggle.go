@@ -55,40 +55,42 @@ func segmentedControl(key any, selected *ui.Signal[int], segments []Segment, onC
 		selected = ui.NewSignal(0)
 	}
 	parts := ui.SegmentedBase(selected)
-	track := parts.Group.Style(s.Dynamic(func() s.Attr {
-		return s.Of(s.Direction(s.Horizontal), s.Radius(RadiusSM), s.Background(ThemeOverlayHover()))
-	}))
+	track := parts.Group.Style(s.Direction(s.Horizontal), s.Radius(RadiusSM), s.Background(s.Palette.SurfaceHover))
 	if key != nil {
 		track.Key(key)
 	}
 	track.Children(func() {
 		for _, segment := range segments {
 			item := parts.Segment().Label(segment.Label).Disabled(segment.Disabled)
-			item.Style(s.Dynamic(func() s.Attr {
-				st := s.Of(s.Height(ControlSM), s.Padding(0, settingsCompactPadX), s.Radius(RadiusXS), s.TextColor(ThemeSecondaryText()), s.Justify(s.Center), s.Align(s.Center))
-				if fill {
-					st = s.Of(st, s.Grow(1))
-				}
-				checked := s.Of(s.Background(segmentSelectedBackground()), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.08)}))
-				if segment.Disabled {
-					st = s.Of(st, s.TextColor(ThemeTertiaryText()))
-				} else {
-					st = s.Of(st, s.Hover(s.Background(ThemeOverlay(OverlayFaint)), s.TextColor(ThemePrimaryText())))
-					checked = s.Of(checked, s.TextColor(ThemePrimaryText()))
-				}
-				checked = s.Of(checked, s.FontWeight(500))
-				st = s.Of(st, s.Checked(checked))
-				return s.Of(st, motionFeedback())
-			}))
+			base := s.Of(s.Height(ControlSM), s.Padding(0, settingsCompactPadX), s.Radius(RadiusXS), s.Justify(s.Center), s.Align(s.Center))
+			if fill {
+				base = s.Of(base, s.Grow(1))
+			}
+			checkedBase := s.Of(s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.08)}), s.FontWeight(500))
+			if segment.Disabled {
+				item.Style(
+					base,
+					s.TextColor(ThemeTertiaryText),
+					s.Checked(checkedBase),
+				)
+			} else {
+				item.Style(
+					base,
+					s.TextColor(s.Palette.TextMuted),
+					s.Hover(s.Background(s.Palette.Text.Alpha(OverlayFaint)), s.TextColor(s.Palette.Text)),
+					s.Checked(checkedBase, s.TextColor(s.Palette.Text)),
+				)
+			}
+			item.Style(
+				s.When(func() bool { return !isDark() }, s.Checked(s.Background(s.Palette.Surface))),
+				s.When(isDark, s.Checked(s.Background(s.Palette.Text.Alpha(0.10)))),
+				s.When(func() bool { return !reduceMotion() }, motionFeedbackStyle),
+			)
 			focusRing(item)
 			item.Children(func() {
-				ui.Text(segment.Label).Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.SingleLine(true))
-				}))
+				ui.Text(segment.Label).Style(s.FontSize(uiFontBind(TypeFootnote)), s.SingleLine(true))
 				if segment.Count > 0 {
-					ui.Text(strconv.Itoa(segment.Count)).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeCaption)), s.SingleLine(true), motionFeedback())
-					}))
+					ui.Text(strconv.Itoa(segment.Count)).Style(s.FontSize(uiFontBind(TypeCaption)), s.SingleLine(true), s.When(func() bool { return !reduceMotion() }, motionFeedbackStyle))
 				}
 			})
 		}

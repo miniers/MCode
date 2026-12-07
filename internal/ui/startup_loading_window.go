@@ -164,13 +164,13 @@ func renderStartupLoading(done, total int64) {
 	}
 
 	ui.Column().Key("startup-loading-root").
-		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Padding(Space6, startupCardPaddingX), s.Justify(s.Center)).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(Space6, startupCardPaddingX), s.Justify(s.Center)).
 		Children(func() {
 			ui.Column().Key("startup-loading-text").
 				Style(s.Width(s.Fill), s.Gap(Space1)).
 				Children(func() {
-					ui.Text(locale.T("miscStartupCompactingDB")).Style(s.FontSize(uiFont(TypeProse)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-					ui.Text(locale.T("miscStartupUpgradeHint")).Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("miscStartupCompactingDB")).Style(s.FontSize(uiFontBind(TypeProse)), s.FontWeight(600), s.TextColor(s.Palette.Text))
+					ui.Text(locale.T("miscStartupUpgradeHint")).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 				})
 
 			// 进度条：高 6、圆角 3，轨道是低透明度主文本色，填充用强调色。
@@ -179,6 +179,6 @@ func renderStartupLoading(done, total int64) {
 				Track: ThemeOverlay(0.1), Fill: ThemeAccent(),
 			}).Style(s.Margin(12, 0, 12, 0), s.Overflow(s.Clip))
 
-			ui.Text(startupProgressLabel(done, total)).Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+			ui.Text(startupProgressLabel(done, total)).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 		})
 }

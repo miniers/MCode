@@ -26,26 +26,27 @@ type CopyButtonProps struct {
 func CopyButton(p CopyButtonProps) ui.Element {
 	c := ui.Current()
 	disabled := func() bool { return isOn(p.Disabled) }
-	button := ui.ButtonBase().Label(p.Label).Tooltip(p.Tooltip).Disabled(disabled).Style(s.Dynamic(func() s.Attr {
-		color := ThemeSecondaryText()
-		if p.Mode == CopyText && !disabled() {
-			color = ThemeAccent()
-		}
+	colorFn := func() s.Color {
 		if isOn(p.Copied) {
-			color = ThemeSuccess()
+			return ThemeSuccess()
 		}
-		st := s.Of(
-			s.Height(uiSize(ControlXS)), s.Padding(Space0, Space2), s.Radius(RadiusSM), s.Gap(Space1), s.Align(s.Center),
-			s.TextColor(color),
-		)
-		if p.Mode == CopyIcon {
-			st = s.Of(st, s.Width(ControlXS), s.Justify(s.Center))
+		if p.Mode == CopyText && !disabled() {
+			return ThemeAccent()
 		}
-		if !disabled() {
-			st = s.Of(st, s.Hover(s.Background(ThemeHover())))
-		}
-		return s.Of(st, motionFeedback())
-	}))
+		return ThemeSecondaryText()
+	}
+	base := s.Of(
+		s.Height(uiSizeBind(ControlXS)), s.Padding(Space0, Space2), s.Radius(RadiusSM), s.Gap(Space1), s.Align(s.Center),
+		s.TextColor(colorFn),
+	)
+	if p.Mode == CopyIcon {
+		base = s.Of(base, s.Width(ControlXS), s.Justify(s.Center))
+	}
+	button := ui.ButtonBase().Label(p.Label).Tooltip(p.Tooltip).Disabled(disabled).Style(
+		base,
+		s.When(func() bool { return !disabled() }, s.Hover(s.Background(s.Palette.Text.Alpha(0.08)))),
+		s.When(func() bool { return !reduceMotion() }, motionFeedbackStyle),
+	)
 	if p.Key != nil {
 		button.Key(p.Key)
 	}
@@ -75,9 +76,7 @@ func CopyButton(p CopyButtonProps) ui.Element {
 			}
 		}
 		if p.Mode != CopyIcon && p.Text != "" {
-			ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
-				return s.Of(s.FontSize(uiFont(TypeCaption)), motionFeedback())
-			}))
+			ui.Text(p.Text).Style(s.FontSize(uiFontBind(TypeCaption)), s.When(func() bool { return !reduceMotion() }, motionFeedbackStyle))
 		}
 	})
 }

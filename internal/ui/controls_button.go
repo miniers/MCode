@@ -203,42 +203,62 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 	// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
 	build := func() ui.Element {
 		winActive := ui.Current().WindowActive()
-		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(style.Dynamic(func() style.Attr {
-			off := disabled()
+		bgFn := func() style.Color {
 			colors := buttonColors{
 				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			}
-			on, win := isOn(active), winActive.Get()
-			st := style.Of(
-				style.Height(size), style.Radius(radius), style.Gap(Space2), style.TextColor(fg()),
-				style.Background(buttonBackground(p.Variant, on, win, 0, 0, colors)),
-			)
-			if iconOnly {
-				st = style.Of(st, style.Width(size))
+			return buttonBackground(p.Variant, isOn(active), winActive.Get(), 0, 0, colors)
+		}
+		base := style.Of(
+			style.Height(size), style.Radius(radius), style.Gap(Space2),
+			style.TextColor(fg), style.Background(bgFn),
+		)
+		if iconOnly {
+			base = style.Of(base, style.Width(size))
+		} else {
+			base = style.Of(base, style.Padding(0, pad))
+		}
+		if p.Variant == ButtonSecondary {
+			base = style.Of(base, style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+		}
+		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(
+			base,
+			style.When(func() bool { return !reduceMotion() }, buttonMotionStyle, style.Pose(style.Transform{Scale: 1})),
+		)
+		enabledFn := func() bool { return !disabled() }
+		switch p.Variant {
+		case ButtonPrimary:
+			b.Style(style.When(func() bool { return !disabled() && winActive.Get() },
+				style.Hover(style.Background(style.Palette.AccentHover)),
+				style.Pressed(style.Background(style.Palette.AccentPressed)),
+			))
+		case ButtonDanger:
+			b.Style(style.When(enabledFn,
+				style.Hover(style.Background(style.Palette.Danger.Alpha(dangerHoverAlpha))),
+				style.Pressed(style.Background(style.Palette.Danger.Alpha(dangerPressAlpha))),
+			))
+		default:
+			if active == nil {
+				b.Style(style.When(enabledFn,
+					style.Hover(style.Background(style.Palette.SurfaceHover)),
+					style.Pressed(style.Background(style.Palette.SurfacePressed)),
+				))
 			} else {
-				st = style.Of(st, style.Padding(0, pad))
+				b.Style(
+					style.When(func() bool { return !disabled() && !isOn(active) },
+						style.Hover(style.Background(style.Palette.SurfaceHover)),
+						style.Pressed(style.Background(style.Palette.SurfacePressed)),
+					),
+					style.When(func() bool { return !disabled() && isOn(active) },
+						style.Hover(style.Background(style.Palette.Text.Alpha(0.145))),
+						style.Pressed(style.Background(style.Palette.Text.Alpha(0.226))),
+					),
+				)
 			}
-			if p.Variant == ButtonSecondary {
-				st = style.Of(st, style.BorderWidth(1), style.BorderColor(ThemeBorder()))
-			}
-			still := reduceMotion()
-			if !still {
-				st = style.Of(st, motionStyle(buttonMotionStyle))
-				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-			}
-			if !off {
-				pressedBg := style.Background(buttonBackground(p.Variant, on, win, 1, 1, colors))
-				st = style.Of(st, style.Hover(style.Background(buttonBackground(p.Variant, on, win, 1, 0, colors))))
-				if !still {
-					st = style.Of(st, style.Pressed(pressedBg, style.Scale(buttonPressScale)))
-				} else {
-					st = style.Of(st, style.Pressed(pressedBg))
-				}
-			}
-			return st
-		}))
+		}
+		b.Style(style.When(func() bool { return !disabled() && !reduceMotion() }, style.Pressed(style.Scale(buttonPressScale))))
 		switch {
 		case wrapTooltip:
 			b.Description(func() string {
@@ -295,5 +315,5 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 
 // focusRing 让元素的键盘焦点环用强调色；环本身由引擎在键盘聚焦时绘制。
 func focusRing(e ui.Element) {
-	ui.Effect(func() { e.FocusRingColor(ThemeAccent()) })
+	e.FocusRingColor(style.Palette.Accent)
 }

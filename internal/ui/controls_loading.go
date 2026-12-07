@@ -37,19 +37,13 @@ func LoadingIndicator(key any, text string, size float32, colors ...s.Color) ui.
 				dot.Label(locale.T("miscLoadingLabel"))
 			}
 			dot.Children(func() {
-				ui.Box().Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Width(size/3), s.Height(size/3), s.Radius(size/6), s.Background(staticColor()))
-				}))
+				ui.Box().Style(s.Width(size/3), s.Height(size/3), s.Radius(size/6), s.Background(staticColor))
 			})
 		}, func() {
-			ui.Spinner().Style(s.Dynamic(func() s.Attr {
-				return s.Of(s.Width(size), s.Height(size), s.TextColor(color()))
-			})).Label(locale.T("miscLoadingLabel"))
+			ui.Spinner().Style(s.Width(size), s.Height(size), s.TextColor(color)).Label(locale.T("miscLoadingLabel"))
 		})
 		if text != "" {
-			ui.Text(text).Style(s.Dynamic(func() s.Attr {
-				return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
-			}))
+			ui.Text(text).Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 	return row

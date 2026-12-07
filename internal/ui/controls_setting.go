@@ -54,7 +54,7 @@ func settingRowPartsOf(rowKey, controlKey, title string, stacked bool, decorate 
 			return
 		}
 		ui.Column().Key(controlKey + "-header").Style(s.Gap(Space1)).Children(func() {
-			titleEl := ui.Text(title).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
+			titleEl := ui.Text(title).Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(400), s.TextColor(s.Palette.Text), s.SingleLine(true))
 			if h := settingHint(controlKey); h != "" {
 				titleEl.Tooltip(h)
 			}
@@ -74,9 +74,7 @@ func settingRowContentOf(key, title string, tall bool, control func()) {
 		leftStyle = s.Of(leftStyle, s.Justify(s.Center))
 	}
 	ui.Column().Key(key + "-left").Style(leftStyle).Children(func() {
-		titleEl := ui.Text(title).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()))
-		}))
+		titleEl := ui.Text(title).Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(400), s.TextColor(s.Palette.Text))
 		if h := settingHint(key); h != "" {
 			titleEl.Tooltip(h)
 		}

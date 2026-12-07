@@ -109,13 +109,10 @@ var motionUnfoldStyle = s.Of(
 // （省掉布局与测量，也让已经收起的文字搜不到）。open 是 bool 信号、Memo 或函数。
 func motionUnfoldBody[V ui.BoolValue](key string, open V, fn func()) {
 	ui.Show(open, func() {
-		base := s.Of(s.Width(s.Fill), s.NoShrink(true))
-		ui.Column().Key(key).Style(s.Dynamic(func() s.Attr {
-			if reduceMotion() {
-				return base
-			}
-			return s.Of(base, motionUnfoldStyle)
-		})).Children(fn)
+		ui.Column().Key(key).Style(
+			s.Width(s.Fill), s.NoShrink(true),
+			s.When(func() bool { return !reduceMotion() }, motionUnfoldStyle),
+		).Children(fn)
 	})
 }
 
@@ -131,14 +128,8 @@ func motionUnfoldNewRow(row ui.Element) s.Attr {
 		open.Set(true)
 		return false
 	})
-	return s.Dynamic(func() s.Attr {
-		if reduceMotion() {
-			return s.Attr{}
-		}
-		st := ui.Animate(&unfoldTransition)
-		if !open.Get() {
-			return s.Of(st, motionCollapsed)
-		}
-		return st
-	})
+	return s.Of(
+		s.When(func() bool { return !reduceMotion() }, ui.Animate(&unfoldTransition)),
+		s.When(func() bool { return !reduceMotion() && !open.Get() }, motionCollapsed),
+	)
 }

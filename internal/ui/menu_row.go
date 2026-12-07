@@ -36,15 +36,11 @@ func menuRow(p menuRowProps) ui.Element {
 	btn := ui.ButtonBase().Key(p.Key).
 		Label(label).
 		Disabled(p.Disabled).
-		Style(s.Dynamic(func() s.Attr {
-			st := s.Of(s.Padding(Space2, Space3), s.Radius(RadiusSM), s.Width(s.Fill), s.Justify(s.Start))
-			if p.Highlighted != nil && p.Highlighted() {
-				st = s.Of(st, s.Background(ThemeHover()))
-			} else if !p.Disabled {
-				st = s.Of(st, s.Hover(s.Background(ThemeHover())))
-			}
-			return st
-		}))
+		Style(
+			s.Padding(Space2, Space3), s.Radius(RadiusSM), s.Width(s.Fill), s.Justify(s.Start),
+			s.When(func() bool { return p.Highlighted != nil && p.Highlighted() }, s.Background(s.Palette.Text.Alpha(0.08))),
+			s.When(func() bool { return (p.Highlighted == nil || !p.Highlighted()) && !p.Disabled }, s.Hover(s.Background(s.Palette.Text.Alpha(0.08)))),
+		)
 	if !p.Disabled {
 		focusRing(btn)
 	}
@@ -52,10 +48,10 @@ func menuRow(p menuRowProps) ui.Element {
 		btn.OnClick(p.OnClick)
 	}
 
-	tint := ThemeSecondaryText
-	titleTint := ThemePrimaryText
+	tint := s.Palette.TextMuted
+	titleTint := s.Palette.Text
 	if p.Danger {
-		tint, titleTint = ThemeDanger, ThemeDanger
+		tint, titleTint = s.Palette.Danger, s.Palette.Danger
 	}
 
 	btn.Children(func() {
@@ -63,21 +59,17 @@ func menuRow(p menuRowProps) ui.Element {
 			Style(s.Gap(Space2), s.Align(s.Center), s.Grow(1)).
 			Children(func() {
 				if p.Icon != nil {
-					ui.Icon(p.Icon).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(tint())) }))
+					ui.Icon(p.Icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(tint))
 				}
 				ui.Text(p.Title).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(titleTint()), s.Grow(1), s.MinWidth(menuRowTitleMinWidth), s.SingleLine(true), s.Ellipsis("…"))
-					}))
+					Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(titleTint), s.Grow(1), s.MinWidth(menuRowTitleMinWidth), s.SingleLine(true), s.Ellipsis("…"))
 
 				if p.Trailing != "" {
 					ui.Text(p.Trailing).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxWidth(menuRowTrailingMaxWidth), s.SingleLine(true), s.Ellipsis("…"))
-						}))
+						Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted), s.MaxWidth(menuRowTrailingMaxWidth), s.SingleLine(true), s.Ellipsis("…"))
 				}
 				if p.Checked {
-					ui.Icon(IconCheck()).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeAccent())) }))
+					ui.Icon(IconCheck()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.Accent))
 				}
 			})
 	})

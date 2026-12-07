@@ -20,10 +20,11 @@ const (
 // onboardingEntryStyle 把交错淡入和升起动画合入基础样式。
 func onboardingEntryStyle(base s.Attr, index int) s.Attr {
 	k := motionEnter(index)
-	return s.Of(base, s.Dynamic(func() s.Attr {
-		v := k.Get()
-		return s.Of(s.Y((1-v)*motionRiseOffset), s.Opacity(v))
-	}))
+	return s.Of(
+		base,
+		s.Y(func() float32 { return (1 - k.Get()) * motionRiseOffset }),
+		ui.LiveOpacity(k),
+	)
 }
 
 // onboardingPulsePhase 按绘制时间计算循环动效相位：单向在 [0, 1) 内按 motionSweep 线性前进，
@@ -53,17 +54,15 @@ func onboardingPulsePhase(now time.Time, alternate bool) float32 {
 
 // renderOnboardingHero 展示引导首页的两个连接节点。
 func renderOnboardingHero() {
-	accent := ThemeAccent()
-	border := ThemeBorder()
-	reduced := reduceMotion()
 	ui.Row().Key("onboarding-illustration").Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 		for i, label := range []string{"mcode", "Magpie"} {
 			if i > 0 {
 				ui.Box().Key("onboarding-link-"+label).Style(s.Grow(1), s.Height(Space2)).Draw(func(p *ui.Painter, r ui.Rect) {
+					t := p.Theme()
 					lineRect := ui.Rect{X: r.X, Y: r.Y + (r.H-onboardingLinkHeight)/2, W: r.W, H: onboardingLinkHeight}
-					p.Fill(lineRect, border, 0)
+					p.Fill(lineRect, t.Resolve(s.Palette.Border), 0)
 					k := float32(0)
-					if !reduced && !p.ReduceMotion() {
+					if !reduceMotionPeek() && !p.ReduceMotion() {
 						k = onboardingPulsePhase(p.Now(), false)
 						p.AnimationFrameRate(30)
 					}
@@ -73,14 +72,15 @@ func renderOnboardingHero() {
 						W: Space2,
 						H: Space2,
 					}
-					p.Fill(dotRect, accent, Space2/2)
+					p.Fill(dotRect, t.Resolve(s.Palette.Accent), Space2/2)
 				})
 			}
 			ui.Column().Key("onboarding-node-"+label).Style(s.Align(s.Center), s.Gap(Space2)).Children(func() {
 				node := ui.Row().Key("onboarding-node-icon-"+label).Style(s.Width(onboardingNodeSize), s.Height(onboardingNodeSize), s.Radius(RadiusPill), s.Align(s.Center), s.Justify(s.Center))
 				node.Draw(func(p *ui.Painter, r ui.Rect) {
+					accent := p.Theme().Resolve(s.Palette.Accent)
 					glow := float32(0)
-					if !reduced && !p.ReduceMotion() {
+					if !reduceMotionPeek() && !p.ReduceMotion() {
 						glow = onboardingPulsePhase(p.Now(), true)
 						p.AnimationFrameRate(30)
 					}
@@ -91,12 +91,12 @@ func renderOnboardingHero() {
 					if label == "mcode" {
 						renderProviderRowIcon("mcode", IconMD)
 					} else if label == "Magpie" {
-						ui.Icon(IconNetwork()).Style(s.Width(IconMD), s.Height(IconMD), s.TextColor(accent))
+						ui.Icon(IconNetwork()).Style(s.Width(IconMD), s.Height(IconMD), s.TextColor(s.Palette.Accent))
 					} else {
-						ui.Icon(IconSparkles()).Style(s.Width(IconMD), s.Height(IconMD), s.TextColor(accent))
+						ui.Icon(IconSparkles()).Style(s.Width(IconMD), s.Height(IconMD), s.TextColor(s.Palette.Accent))
 					}
 				})
-				ui.Text(label).Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
+				ui.Text(label).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))
 			})
 		}
 	})
@@ -107,23 +107,19 @@ func onboardingBadge(key, text string, tone Tone) {
 	var row ui.Element
 	if !reduceMotionPeek() {
 		k := motionKeyframes([]ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
-		row = ui.Row().Key(key + "-" + text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Gap(Space1), s.Align(s.Center), s.Opacity(k.Get()))
-		}))
+		row = ui.Row().Key(key+"-"+text).Style(s.Gap(Space1), s.Align(s.Center), ui.LiveOpacity(k))
 	} else {
 		row = ui.Row().Key(key+"-"+text).Style(s.Gap(Space1), s.Align(s.Center))
 	}
 	row.Children(func() {
 		if text == locale.T("miscOnboardingChecking") || text == locale.T("setExtChecking") {
-			accent := ThemeAccent()
-			reduced := reduceMotionPeek()
 			ui.Box().Key(key+"-checking").Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill)).Draw(func(p *ui.Painter, r ui.Rect) {
 				glow := float32(0)
-				if !reduced && !p.ReduceMotion() {
+				if !reduceMotionPeek() && !p.ReduceMotion() {
 					glow = onboardingPulsePhase(p.Now(), true)
 					p.AnimationFrameRate(30)
 				}
-				p.Fill(r, accent.Alpha(0.4+0.6*glow), r.H/2)
+				p.Fill(r, p.Theme().Resolve(s.Palette.Accent).Alpha(0.4+0.6*glow), r.H/2)
 			})
 		}
 		Badge(nil, text, tone)

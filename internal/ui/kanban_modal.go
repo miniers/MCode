@@ -62,10 +62,11 @@ func renderKanbanWorkspace(s *chatState) {
 			open.Set(false)
 		})
 		panel.Key("kanban-modal-panel").Label("kanban-modal-panel")
-		modalDragPanel(modalDragKanbanWorkspace, panel, func() style.Attr {
-			width, height := panelSize(winSize.Get())
-			return style.Of(style.Width(width), style.Height(height), style.Padding(0))
-		})
+		modalDragPanel(modalDragKanbanWorkspace, panel,
+			style.Width(func() float32 { w, _ := panelSize(winSize.Get()); return w }),
+			style.Height(func() float32 { _, h := panelSize(winSize.Get()); return h }),
+			style.Padding(0),
+		)
 		ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(
 			style.Width(style.Fill), style.Height(style.Fill), style.Radius(kanbanModalRadius),
 			style.Background(ThemeWindowBg()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),

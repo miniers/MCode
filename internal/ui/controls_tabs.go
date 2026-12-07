@@ -23,15 +23,14 @@ var tabButtonMotionStyle = s.Of(
 )
 
 func TabButton(p TabButtonProps, body func()) ui.Element {
-	btn := ui.ButtonBase().Label(p.Label).Style(motionStyle(tabButtonMotionStyle), s.Dynamic(func() s.Attr {
-		st := s.Of(s.Radius(RadiusSM), s.Padding(Space1, Space2), s.NoShrink(true))
-		if isOn(p.Active) {
-			st = s.Of(st, s.Background(ThemeSelected()))
-		} else {
-			st = s.Of(st, s.Hover(s.Background(ThemeHover())))
-		}
-		return st
-	}))
+	activeFn := func() bool { return isOn(p.Active) }
+	inactiveFn := func() bool { return !isOn(p.Active) }
+	btn := ui.ButtonBase().Label(p.Label).Style(
+		s.When(func() bool { return !reduceMotion() }, tabButtonMotionStyle),
+		s.Radius(RadiusSM), s.Padding(Space1, Space2), s.NoShrink(true),
+		s.When(activeFn, s.Background(s.Palette.Text.Alpha(0.12))),
+		s.When(inactiveFn, s.Hover(s.Background(s.Palette.Text.Alpha(0.08)))),
+	)
 	if p.Key != nil {
 		btn.Key(p.Key)
 	}
@@ -43,9 +42,7 @@ func TabButton(p TabButtonProps, body func()) ui.Element {
 			body()
 			return
 		}
-		ui.Text(p.Label).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.SingleLine(true))
-		}))
+		ui.Text(p.Label).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text), s.SingleLine(true))
 	})
 	return btn
 }

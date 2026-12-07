@@ -129,9 +129,7 @@ func searchList(p searchListProps) {
 			ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 				ui.Row().Key(p.Key+"-empty").Style(s.Width(s.Fill), s.Padding(Space2, Space3)).Children(func() {
 					ui.Text(p.Empty).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
-						}))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				})
 			})
 			ui.For(filtered, func(entry searchListItem) string { return entry.ID }, func(entry searchListItem) {

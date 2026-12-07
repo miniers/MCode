@@ -7,13 +7,9 @@ import (
 
 // SectionCard 渲染设置分组及其内容。
 func SectionCard(key any, title string, body func()) ui.Element {
-	col := ui.Column().Style(s.Dynamic(func() s.Attr {
-		return s.Of(s.Width(s.Fill), s.Radius(RadiusLG), s.Background(ThemeSurfaceCard()), s.BorderWidth(Hairline), s.BorderColor(ThemeHairline()))
-	})).Children(func() {
+	col := ui.Column().Style(s.Width(s.Fill), s.Radius(RadiusLG), s.Background(s.Palette.Surface), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Text.Alpha(0.10))).Children(func() {
 		if title != "" {
-			ui.Text(title).Style(s.Dynamic(func() s.Attr {
-				return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.Margin(Space4, Space4, 0, Space4))
-			}))
+			ui.Text(title).Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Margin(Space4, Space4, 0, Space4))
 		}
 		if body != nil {
 			body()
@@ -51,23 +47,18 @@ func bannerToneColor(tone Tone, colors bannerPalette) s.Color {
 
 // Banner 渲染语义提示及其可选操作。
 func Banner(p BannerProps) ui.Element {
-	color := func() s.Color {
-		return bannerToneColor(p.Tone, bannerPalette{ThemeAccent(), ThemeWarning(), ThemeDanger(), ThemeSuccess()})
-	}
+	palette := bannerPalette{s.Palette.Accent, s.Palette.Warning, s.Palette.Danger, s.Palette.Success}
+	c := bannerToneColor(p.Tone, palette)
 	icon := IconInfo()
 	if p.Tone == ToneSuccess {
 		icon = IconCheck()
 	}
-	row := ui.Row().Style(s.Dynamic(func() s.Attr {
-		c := color()
-		return s.Of(s.Width(s.Fill), s.Radius(RadiusMD), s.Padding(Space3, Space4), s.Gap(Space3), s.Align(s.Center), s.Background(c.Alpha(0.1)), s.BorderWidth(Space1/4), s.BorderColor(c.Alpha(0.2)))
-	})).Children(func() {
-		ui.Icon(icon).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(color()))
-		}))
-		ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Grow(1), s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
-		}))
+	row := ui.Row().Style(
+		s.Width(s.Fill), s.Radius(RadiusMD), s.Padding(Space3, Space4), s.Gap(Space3), s.Align(s.Center),
+		s.Background(c.Alpha(0.1)), s.BorderWidth(Space1/4), s.BorderColor(c.Alpha(0.2)),
+	).Children(func() {
+		ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(c))
+		ui.Text(p.Text).Style(s.Grow(1), s.FontSize(uiFontBind(TypeBody)), s.TextColor(s.Palette.Text))
 		if p.Action != "" {
 			Button(ButtonOpts{Text: p.Action, Variant: ButtonGhost, Size: ControlSM, OnClick: p.OnAction})
 		}

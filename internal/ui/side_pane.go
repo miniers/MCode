@@ -354,9 +354,11 @@ func renderSidePaneHandle(s *chatState, splitKey string, preferredWidth, actualW
 	var dragWidth float32
 	var resized bool
 	handle := ui.Box().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(sidePaneHandleWidth), style.NoShrink(true), style.Margin(inspectorTopInset(), 0, 0, 0), style.Cursor(style.CursorResizeEW))
-		})).Focusable().
+		Style(
+			style.Width(sidePaneHandleWidth), style.NoShrink(true),
+			style.MarginTop(inspectorTopInset),
+			style.Cursor(style.CursorResizeEW),
+		).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("miscSidePaneHandleLabel"))
 	handle.OnHover(hovered.Set)
@@ -464,18 +466,20 @@ func renderSplitterHandleLines(handle ui.Element, key string, hovered, held *ui.
 	handle.Children(func() {
 		// 常驻 1 DIP 分割线，垂直居中。
 		ui.Box().Key(key+"/line").
-			Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left((sidePaneHandleWidth-1)/2), style.Width(1), style.Background(ThemeBorder()))
+			Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left((sidePaneHandleWidth-1)/2), style.Width(1), style.Background(style.Palette.Border))
 		// 右栏让出标题栏时，顶部横线从竖线接到面板，与面板的顶部分割线连成一体。
 		if topInset > 0 {
 			ui.Box().Key(key+"/top").
-				Style(style.Position(style.Absolute), style.Top(0), style.Left((sidePaneHandleWidth-1)/2), style.Right(0), style.Height(Hairline), style.Background(ThemeBorder()))
+				Style(style.Position(style.Absolute), style.Top(0), style.Left((sidePaneHandleWidth-1)/2), style.Right(0), style.Height(Hairline), style.Background(style.Palette.Border))
 		}
 		// 高亮竖线：2 DIP，透明度由动画值驱动，淡到 0 后不再建节点。
 		ui.Show(func() bool { return ink.Get() > 0 }, func() {
 			inkBox := ui.Box().Key(key + "/ink").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left((sidePaneHandleWidth-motionHandleLine)/2), style.Width(motionHandleLine), style.Background(ThemeAccent().Alpha(ink.Get())))
-				}))
+				Style(
+					style.Position(style.Absolute), style.Top(0), style.Bottom(0),
+					style.Left((sidePaneHandleWidth-motionHandleLine)/2), style.Width(motionHandleLine),
+					style.Background(func() style.Color { return ThemeAccent().Alpha(ink.Get()) }),
+				)
 			if highlightLabel != "" {
 				inkBox.Label(highlightLabel)
 			}
@@ -622,23 +626,25 @@ func renderSidePaneSplitInArea(s *chatState, renderChat func(), available func()
 					return max(0, available()-inspectorChatMinWidth-sidePaneHandleWidth)
 				})
 				ui.Column().Key("inspector-shell").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(actualWidth()), style.NoShrink(true), style.Overflow(style.Clip), style.Margin(inspectorTopInset(), 0, 0, 0), motionSidePanel(false))
-					})).
+					Style(
+						style.Width(actualWidth), style.NoShrink(true), style.Overflow(style.Clip),
+						style.MarginTop(inspectorTopInset),
+						style.When(func() bool { return !reduceMotion() }, motionSidePanelStyles[0]),
+					).
 					Children(func() {
 						renderInspectorBodyAligned(s, actualWidth, func() bool { return inspectorTopInset() == 0 })
 					})
 				ui.Show(func() bool { return inspectorTopInset() > 0 }, func() {
 					ui.Box().Key("inspector-top-drag").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Position(style.Absolute), style.Top(0), style.Right(0), style.Width(sidePaneHandleWidth+actualWidth()), style.Height(HeaderHeight))
-						})).
+						Style(
+							style.Position(style.Absolute), style.Top(0), style.Right(0),
+							style.Width(func() float32 { return sidePaneHandleWidth + actualWidth() }),
+							style.Height(HeaderHeight),
+						).
 						DragWindow().
 						Children(func() {
 							ui.Box().Key("inspector-top-border").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(Hairline), style.Background(ThemeBorder()))
-								})).Label(locale.T("miscSidePaneTopDividerLabel"))
+								Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(Hairline), style.Background(style.Palette.Border)).Label(locale.T("miscSidePaneTopDividerLabel"))
 						})
 				})
 			}
@@ -649,9 +655,12 @@ func renderSidePaneSplitInArea(s *chatState, renderChat func(), available func()
 					return
 				}
 				ui.Row().Key("chat-header-floating-right").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Position(style.Absolute), style.Top(0), style.Right(0), style.Height(HeaderHeight), style.Padding(Space3, chatHeaderBaseInset+titleBarInsetsFor(c).Trailing, Space3, 0), style.Align(style.Center))
-					})).
+					Style(
+						style.Position(style.Absolute), style.Top(0), style.Right(0), style.Height(HeaderHeight),
+						style.Padding(Space3, 0, Space3, 0),
+						style.PaddingRight(func() float32 { return chatHeaderBaseInset + titleBarInsetsFor(c).Trailing }),
+						style.Align(style.Center),
+					).
 					DragWindow().Children(actions.render).
 					DrawOver(func(_ *ui.Painter, r ui.Rect) {
 						if w := r.W; w > 0 && math.Abs(float64(w-slot.lastRightWidth.Peek())) > 0.5 {
@@ -670,13 +679,17 @@ func renderSidePaneSplitInArea(s *chatState, renderChat func(), available func()
 		})
 		ui.DialogBase(open, func(backdrop, panel ui.Element) {
 			backdrop.Key("inspector-overlay")
-			panel.Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Position(style.Absolute), style.Right(0), style.Top(headerInsetFor(paneMain)), style.Bottom(0), style.Width(actualWidth()))
-			}))
+			panel.Style(
+				style.Position(style.Absolute), style.Right(0),
+				style.Top(func() float32 { return headerInsetFor(paneMain) }),
+				style.Bottom(0), style.Width(actualWidth),
+			)
 			ui.Column().Key("inspector-overlay-card").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(actualWidth()), style.Height(style.Fill), style.Overflow(style.Clip), style.Background(ThemeWindowBg()), motionSidePanel(false))
-				})).
+				Style(
+					style.Width(actualWidth), style.Height(style.Fill), style.Overflow(style.Clip),
+					style.Background(style.Palette.Background),
+					style.When(func() bool { return !reduceMotion() }, motionSidePanelStyles[0]),
+				).
 				Children(func() { renderInspectorBody(s, actualWidth, false) })
 		})
 	})

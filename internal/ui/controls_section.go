@@ -6,9 +6,7 @@ import (
 )
 
 func SectionHeading(key any, title string) ui.Element {
-	el := ui.Text(title).Style(s.Dynamic(func() s.Attr {
-		return s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()))
-	}))
+	el := ui.Text(title).Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText))
 	if key != nil {
 		el.Key(key)
 	}

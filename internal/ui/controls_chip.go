@@ -45,22 +45,22 @@ type CapsuleProps struct {
 }
 
 func toneColors(tone Tone) (s.Color, s.Color, s.Color) {
-	border := ThemeHairline()
+	border := s.Palette.Text.Alpha(0.10)
 	switch tone {
 	case ToneAccent:
-		color := ThemeAccent()
+		color := s.Palette.Accent
 		return color, color.Alpha(0), border
 	case ToneSuccess:
-		color := ThemeSuccess()
+		color := s.Palette.Success
 		return color, color.Alpha(0.1), border
 	case ToneWarning:
-		color := ThemeWarning()
+		color := s.Palette.Warning
 		return color, color.Alpha(0.1), border
 	case ToneDanger:
-		color := ThemeDanger()
+		color := s.Palette.Danger
 		return color, color.Alpha(0.1), border
 	default:
-		return ThemeSecondaryText(), ThemeOverlayHover(), border
+		return s.Palette.TextMuted, s.Palette.SurfaceHover, border
 	}
 }
 
@@ -90,25 +90,37 @@ func Capsule(p CapsuleProps) ui.Element {
 	} else {
 		capsule = ui.Row().Label(p.Text)
 	}
+	fgConst, bgConst, _ := toneColors(p.Tone)
 	// 前景色写在容器上，图标与文字继承。
-	capsule.Style(s.Dynamic(func() s.Attr {
-		selected := isOn(p.Selected)
-		fg, bg, _ := toneColors(p.Tone)
-		if selected {
-			fg, bg = capsuleSelectedColors(winActive.Get())
-		}
-		st := s.Of(
-			s.Height(uiSize(height)), s.Radius(RadiusPill), s.Padding(0, Space2), s.Gap(Space1), s.Align(s.Center),
-			s.Background(bg), s.TextColor(fg),
+	capsule.Style(
+		s.Height(uiSizeBind(height)), s.Radius(RadiusPill), s.Padding(0, Space2), s.Gap(Space1), s.Align(s.Center),
+	)
+	if p.Selected == nil {
+		capsule.Style(s.Background(bgConst), s.TextColor(fgConst))
+	} else {
+		capsule.Style(
+			s.Background(func() s.Color {
+				if isOn(p.Selected) {
+					_, bg := capsuleSelectedColors(winActive.Get())
+					return bg
+				}
+				return themeToneBg(p.Tone)
+			}),
+			s.TextColor(func() s.Color {
+				if isOn(p.Selected) {
+					fg, _ := capsuleSelectedColors(winActive.Get())
+					return fg
+				}
+				return themeToneFg(p.Tone)
+			}),
 		)
-		if p.Interactive {
-			st = s.Of(st, s.Pressed(s.Background(ThemeOverlayPressed())))
-			if !selected {
-				st = s.Of(st, s.Hover(s.Background(ThemeOverlayHover())))
-			}
-		}
-		return st
-	}))
+	}
+	if p.Interactive {
+		capsule.Style(
+			s.Pressed(s.Background(s.Palette.SurfacePressed)),
+			s.When(func() bool { return !isOn(p.Selected) }, s.Hover(s.Background(s.Palette.SurfaceHover))),
+		)
+	}
 	if p.Key != nil {
 		capsule.Key(p.Key)
 	}
@@ -121,17 +133,10 @@ func Capsule(p CapsuleProps) ui.Element {
 		} else if p.Icon != nil {
 			ui.Icon(p.Icon).Style(s.Width(IconSM), s.Height(IconSM))
 		}
-		ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(font)), s.SingleLine(true))
-		}))
+		ui.Text(p.Text).Style(s.FontSize(uiFontBind(font)), s.SingleLine(true))
 		if p.Dismissible {
 			ui.ButtonBase().Label(locale.T("miscDismissChipLabel", "text", p.Text)).
-				Style(s.Dynamic(func() s.Attr {
-					return s.Of(
-						s.Width(ControlSM), s.Height(ControlSM), s.Radius(RadiusPill),
-						s.Hover(s.Background(ThemeOverlayHover())),
-					)
-				})).OnClick(p.OnDismiss).Children(func() {
+				Style(s.Width(ControlSM), s.Height(ControlSM), s.Radius(RadiusPill), s.Hover(s.Background(s.Palette.SurfaceHover))).OnClick(p.OnDismiss).Children(func() {
 				ui.Icon(IconX()).Style(s.Width(Space4), s.Height(Space4))
 			})
 		}
@@ -140,18 +145,46 @@ func Capsule(p CapsuleProps) ui.Element {
 
 // Badge 渲染紧凑的方角标记。
 func Badge(key any, text string, tone Tone) ui.Element {
-	row := ui.Row().Label(text).Style(s.Dynamic(func() s.Attr {
-		fg, bg, _ := toneColors(tone)
-		return s.Of(s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Background(bg), s.TextColor(fg))
-	})).Children(func() {
-		ui.Text(text).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.FontSize(uiFont(TypeCaption)), s.SingleLine(true))
-		}))
+	fg, bg, _ := toneColors(tone)
+	row := ui.Row().Label(text).Style(
+		s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Background(bg), s.TextColor(fg),
+	).Children(func() {
+		ui.Text(text).Style(s.FontSize(uiFontBind(TypeCaption)), s.SingleLine(true))
 	})
 	if key != nil {
 		row.Key(key)
 	}
 	return row
+}
+
+func themeToneFg(tone Tone) s.Color {
+	switch tone {
+	case ToneAccent:
+		return ThemeAccent()
+	case ToneSuccess:
+		return ThemeSuccess()
+	case ToneWarning:
+		return ThemeWarning()
+	case ToneDanger:
+		return ThemeDanger()
+	default:
+		return ThemeSecondaryText()
+	}
+}
+
+func themeToneBg(tone Tone) s.Color {
+	switch tone {
+	case ToneAccent:
+		return ThemeAccent().Alpha(0)
+	case ToneSuccess:
+		return ThemeSuccess().Alpha(0.1)
+	case ToneWarning:
+		return ThemeWarning().Alpha(0.1)
+	case ToneDanger:
+		return ThemeDanger().Alpha(0.1)
+	default:
+		return ThemeOverlayHover()
+	}
 }
 
 func statusDotColor(st Status) s.Color {
@@ -181,9 +214,17 @@ func StatusDot(key any, st Status, label string) ui.Element {
 	}
 	size := s.Of(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill))
 	if st != StatusRunning {
-		return dot.Style(s.Dynamic(func() s.Attr {
-			return s.Of(size, s.Background(statusDotColor(st)))
-		}))
+		if st == StatusIdle {
+			return dot.Style(size, s.Background(ThemeTertiaryText))
+		}
+		var bg s.Color
+		switch st {
+		case StatusAttention:
+			bg = s.Palette.Warning
+		case StatusError:
+			bg = s.Palette.Danger
+		}
+		return dot.Style(size, s.Background(bg))
 	}
 	dot.Style(size)
 	// Draw 不追踪信号：减少动效切换时由 Effect 重画，运行中按固定帧率请求下一帧。

@@ -46,28 +46,26 @@ func Sheet(p SheetProps, body func()) ui.Element {
 		if p.PanelLabel != "" {
 			panel.Label(p.PanelLabel)
 		}
-		limit := func() s.Attr {
-			sz := size.Get()
-			return s.Of(s.MaxWidth(max(0, sz.Width-modalDragPanelInset)), s.MaxHeight(max(0, sz.Height-modalDragPanelInset)))
-		}
+		maxW := func() float32 { return max(0, size.Get().Width-modalDragPanelInset) }
+		maxH := func() float32 { return max(0, size.Get().Height-modalDragPanelInset) }
+		limitAttr := s.Of(s.MaxWidth(maxW), s.MaxHeight(maxH))
 		if p.Key != "" {
-			modalDragPanel(p.Key, panel, limit)
+			modalDragPanel(p.Key, panel, limitAttr)
 		} else {
-			panel.Style(s.Dynamic(limit))
+			panel.Style(limitAttr)
 		}
-		card = ui.Column().Style(motion, s.Dynamic(func() s.Attr {
-			st := s.Of(
-				s.Radius(RadiusLG), s.Background(ThemeWindowBg()), s.BorderWidth(Hairline), s.BorderColor(ThemeHairline()),
-				elevationShadowAttr(ElevDialog), limit(),
-			)
-			if p.Width > 0 {
-				st = s.Of(st, s.Width(p.Width))
-			}
-			if p.Height > 0 {
-				st = s.Of(st, s.Height(p.Height))
-			}
-			return st
-		}))
+		cardStyle := s.Of(
+			motion,
+			s.Radius(RadiusLG), s.Background(s.Palette.Background), s.BorderWidth(Hairline), s.BorderColor(s.Palette.Text.Alpha(0.10)),
+			elevationShadowAttr(ElevDialog), limitAttr,
+		)
+		if p.Width > 0 {
+			cardStyle = s.Of(cardStyle, s.Width(p.Width))
+		}
+		if p.Height > 0 {
+			cardStyle = s.Of(cardStyle, s.Height(p.Height))
+		}
+		card = ui.Column().Style(cardStyle)
 		if p.CardKey != "" {
 			card.Key(p.CardKey)
 		}

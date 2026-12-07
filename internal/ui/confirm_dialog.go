@@ -140,32 +140,25 @@ func RenderConfirmDialog(d ConfirmDialog) {
 
 		var cancelBtn, extraBtn, confirmBtn ui.Element
 		ui.Column().Key("confirm-" + key + "-card").
-			Style(s.Dynamic(func() s.Attr {
-				w := winSize.Get().Width
-				return s.Of(
-					s.Width(panelWidth),
-					s.MaxWidth(max(0, w-confirmDialogWindowInset)),
-					s.Background(ThemeSurface()),
-					s.BorderColor(ThemeBorder()),
-					s.BorderWidth(Hairline),
-					s.Radius(RadiusLG),
-					s.Padding(Space6),
-					s.Gap(Space4),
-				)
-			})).
+			Style(
+				s.Width(panelWidth),
+				s.MaxWidth(func() float32 { return max(0, winSize.Get().Width-confirmDialogWindowInset) }),
+				s.Background(s.Palette.Surface),
+				s.BorderColor(s.Palette.Border),
+				s.BorderWidth(Hairline),
+				s.Radius(RadiusLG),
+				s.Padding(Space6),
+				s.Gap(Space4),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(s.Width(s.Fill), modalDragHandleStyle).Children(func() {
 					ui.Text(d.Title).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
-						}))
+						Style(s.FontSize(uiFontBind(TypeTitle)), s.FontWeight(600), s.TextColor(s.Palette.Text))
 				}))
 				if d.Body != "" {
 					ui.Text(d.Body).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeBody)), s.LineHeight(1.45), s.TextColor(ThemeSecondaryText()))
-						}))
+						Style(s.FontSize(uiFontBind(TypeBody)), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
 				}
 				if len(d.Detail) > 0 {
 					ui.ScrollView().Key("confirm-"+key+"-detail-scroll").
@@ -178,9 +171,7 @@ func RenderConfirmDialog(d ConfirmDialog) {
 										itemKey := fmt.Sprintf("confirm-%s-detail-%d", key, i)
 										ui.Row().Key(itemKey).Style(s.Width(s.Fill)).Children(func() {
 											ui.Text(line).
-												Style(s.Dynamic(func() s.Attr {
-													return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
-												}))
+												Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Text))
 										})
 									}
 								})

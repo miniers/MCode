@@ -99,9 +99,9 @@ func lengthOrZero(v float32) s.Length {
 func popoverCardLook() s.Attr {
 	return s.Of(
 		s.Radius(RadiusLG),
-		s.Background(ThemeSurfacePopover()),
+		s.Background(s.Palette.Inverse),
 		s.BorderWidth(Hairline),
-		s.BorderColor(ThemeHairline()),
+		s.BorderColor(s.Palette.Text.Alpha(0.10)),
 		elevationShadowAttr(ElevPopover),
 	)
 }

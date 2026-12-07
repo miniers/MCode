@@ -144,32 +144,30 @@ func modalDragModal(key string, open *ui.Signal[bool], fn func()) {
 		// DialogBase 的遮罩没有自带外观，居中要自己写。
 		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, ScrimOpacity)))
 		// 保留 ui.Modal 原本的窗口尺寸限制：只限制面板大小，不额外添加任何外观。
-		modalDragPanel(key, panel, func() s.Attr {
-			sz := size.Get()
-			return s.Of(s.MaxWidth(max(0, sz.Width-modalDragPanelInset)), s.MaxHeight(max(0, sz.Height-modalDragPanelInset)))
-		})
+		modalDragPanel(key, panel,
+			s.MaxWidth(func() float32 { return max(0, size.Get().Width-modalDragPanelInset) }),
+			s.MaxHeight(func() float32 { return max(0, size.Get().Height-modalDragPanelInset) }),
+		)
 		fn()
 	})
 }
 
 // modalDragPanel 登记面板并给它套上拖拽偏移（Pose 位移，偏移为零时不动）。
-// 用 ui.DialogBase 自己搭遮罩的弹窗直接对 panel 调用，panel 自己的样式从 style 传入
-// （可为 nil）：一个元素只有一份 Style，再单独调 panel.Style 会覆盖这里的位移。
-func modalDragPanel(key string, panel ui.Element, style func() s.Attr) {
+// 用 ui.DialogBase 自己搭遮罩的弹窗直接对 panel 调用，panel 自己的样式从 extra 传入。
+func modalDragPanel(key string, panel ui.Element, extra ...s.Attr) {
 	if key == "" {
 		return
 	}
 	st := modalDragStateFor(key)
 	st.panel = panel
 	size := ui.Current().Size()
-	panel.Style(s.Dynamic(func() s.Attr {
-		var out s.Attr
-		if style != nil {
-			out = style()
-		}
-		dx, dy := st.clamped(size.Get())
-		return s.Of(out, s.Translate(dx, dy))
-	}))
+	if len(extra) > 0 {
+		panel.Style(extra...)
+	}
+	panel.Style(
+		s.X(func() float32 { dx, _ := st.clamped(size.Get()); return dx }),
+		s.Y(func() float32 { _, dy := st.clamped(size.Get()); return dy }),
+	)
 }
 
 // modalDragHandle 把弹窗的标题行变成拖拽把手：按住拖动累加偏移，

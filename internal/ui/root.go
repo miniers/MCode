@@ -148,20 +148,16 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 					// 侧边栏内容按目标宽度排版，只有外层裁切宽度随动画变化；
 					// 右对齐让内容随宽度收缩向左滑出，而不是被逐帧重新换行。
 					ui.Row().Key("root-sidebar").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Width(sidebarSlideWidth()),
-								style.MinWidth(0),
-								style.NoShrink(true),
-								style.Overflow(style.Clip),
-								style.Justify(style.End),
-							)
-						})).
+						Style(
+							style.Width(sidebarSlideWidth),
+							style.MinWidth(0),
+							style.NoShrink(true),
+							style.Overflow(style.Clip),
+							style.Justify(style.End),
+						).
 						Children(func() {
 							ui.Column().Key("root-sidebar-inner").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(sidebarWidthSig.Get()), style.Height(style.Fill))
-								})).
+								Style(style.Width(sidebarWidthSig), style.Height(style.Fill)).
 								Children(renderSidebarPane)
 						})
 					renderSidebarResizeHandle(state)
@@ -437,9 +433,7 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		render := func() {
 			// 整体主工作区内容
 			renderMainArea := func() {
-				ui.Column().Key("chat-wrapper").Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSurfaceMain()))
-				})).Children(func() {
+				ui.Column().Key("chat-wrapper").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSurfaceMain)).Children(func() {
 					renderChatArea := func() {
 						ui.Column().Key("chat-terminal-col").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 							ui.Column().Key("chat-pane").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
@@ -475,9 +469,9 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			ui.Dynamic(func() {
 				if st := inlineSettingsSig.Get(); st != nil {
 					ui.Untrack(func() struct{} {
-						ui.Box().Key("settings-inline-window").Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(ThemeWindowBg()))
-						})).Children(func() { renderSettingsWindow(st) })
+						ui.Box().Key("settings-inline-window").
+							Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(style.Palette.Background)).
+							Children(func() { renderSettingsWindow(st) })
 						return struct{}{}
 					})
 				}
