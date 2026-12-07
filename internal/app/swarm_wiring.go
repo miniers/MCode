@@ -51,6 +51,7 @@ func SwarmSettingsFromConfig(c config.OrchestrationConfig) swarm.Settings {
 		AutoHidesIdleBees: c.AutoHidesIdleBees,
 		ArchivesCodexBees: c.ArchivesCodexBees,
 		DelegateTool:      c.DelegateTool,
+		LeanPolicy:        c.PolicyStyle == config.PolicyStyleLean,
 
 		ReviewMode:     c.ReviewModeValue(),
 		ReviewProvider: c.ReviewProvider,
@@ -1405,16 +1406,28 @@ type swarmStaticPolicy struct {
 	tiers string
 }
 
+// swarmPolicyRecord 是最近一次完整注入的记录：epoch 是当时的上下文代次（会话替换或压缩会变），
+// turns 是此后用精简提醒代替全文的用户轮数。
+type swarmPolicyRecord struct {
+	static swarmStaticPolicy
+	epoch  int
+	turns  int
+}
+
+// swarmPolicyRefreshTurns 是用户轮连续用精简提醒的上限，到了就补发一次全文。
+// shortcut: ACP 等提供方压缩上下文时不发事件，靠定期补发兜底；它们能报压缩后改成事件驱动。
+const swarmPolicyRefreshTurns = 10
+
 // swarmLeadPolicyTracker 维护各主线程最近一次完整注入的静态策略文本，
 // 供通知轮次决定下发完整规则还是精简提醒。
 type swarmLeadPolicyTracker struct {
 	mu   sync.Mutex
-	last map[string]swarmStaticPolicy
+	last map[string]swarmPolicyRecord
 }
 
 func newSwarmLeadPolicyTracker() *swarmLeadPolicyTracker {
 	return &swarmLeadPolicyTracker{
-		last: make(map[string]swarmStaticPolicy),
+		last: make(map[string]swarmPolicyRecord),
 	}
 }
 
@@ -1425,10 +1438,10 @@ func (t *swarmLeadPolicyTracker) Forget(threadID string) {
 	delete(t.last, threadID)
 }
 
-// RenderSections 根据是否为通知轮次及静态文本是否有变，返回本次需渲染的 policy.Sections。
-// 非通知轮次或静态文本无记录/变化时返回完整 Sections 并更新记录；
-// 通知轮次且静态文本与最近一次完整注入一致时返回精简 Sections（SwarmLead 换为精简提醒，SwarmTiers 留空）。
-func (t *swarmLeadPolicyTracker) RenderSections(threadID string, isNotice bool, plansOnly bool, delegateTool bool, leadPolicy, tiers, limits string) policy.Sections {
+// RenderSections 根据静态文本与上下文代次是否有变，返回本次需渲染的 policy.Sections。
+// 无记录、静态文本或 epoch 变化、或用户轮已连续精简 swarmPolicyRefreshTurns 次时返回完整 Sections 并更新记录；
+// 否则返回精简 Sections（SwarmLead 换为提醒语，SwarmTiers 留空）：全文已在本会话历史里，不再每轮累积一份。
+func (t *swarmLeadPolicyTracker) RenderSections(threadID string, isNotice bool, plansOnly bool, delegateTool bool, leadPolicy, tiers, limits string, epoch int) policy.Sections {
 	current := swarmStaticPolicy{
 		lead:  leadPolicy,
 		tiers: tiers,
@@ -1438,15 +1451,21 @@ func (t *swarmLeadPolicyTracker) RenderSections(threadID string, isNotice bool, 
 	defer t.mu.Unlock()
 
 	last, ok := t.last[threadID]
-	if isNotice && ok && last == current {
+	if ok && last.static == current && last.epoch == epoch && (isNotice || last.turns < swarmPolicyRefreshTurns) {
+		reminder := swarm.LeadNoticePolicy(plansOnly, delegateTool)
+		if !isNotice {
+			last.turns++
+			t.last[threadID] = last
+			reminder = swarm.LeadTurnReminder(plansOnly)
+		}
 		return policy.Sections{
-			SwarmLead:   swarm.LeadNoticePolicy(plansOnly, delegateTool),
+			SwarmLead:   reminder,
 			SwarmTiers:  "",
 			SwarmLimits: limits,
 		}
 	}
 
-	t.last[threadID] = current
+	t.last[threadID] = swarmPolicyRecord{static: current, epoch: epoch}
 	return policy.Sections{
 		SwarmLead:   leadPolicy,
 		SwarmTiers:  tiers,
@@ -1575,6 +1594,9 @@ func wireSwarmWithModes(ctx context.Context, mgr *swarm.Manager, backend *remote
 		dir, _ := backend.ThreadWorkDir(threadID)
 		check := mgr.LeadCheckCommand(ctx, threadID, dir)
 		leadPolicy = swarm.LeadPolicyWithCheck(plansOnly, settings.ReviewMode, delegateTool, check)
+		if settings.LeanPolicy {
+			leadPolicy = swarm.LeanLeadPolicy(plansOnly, settings.ReviewMode, delegateTool, check)
+		}
 		if backend.TurnInteractionMode(threadID) == "plan" {
 			leadPolicy += "\n\n[Swarm · plan mode] This turn is in plan mode: only read-only tier bees may be dispatched; entries for other tiers are refused. Send editing bees after the plan is approved."
 		}
@@ -1611,6 +1633,7 @@ func wireSwarmWithModes(ctx context.Context, mgr *swarm.Manager, backend *remote
 		if mgr.Settings().Enabled && mgr.State(threadID).Enabled {
 			if !isBeeThread(threadID) {
 				mgr.NoteLeadTurn(threadID)
+				prompt = swarm.LeadReportView(prompt)
 				// 宿主规则统一由 harness/policy 渲染：版本标记 + 固定顺序的启用段。
 				// 「主导只规划」时在策略末尾追加只规划规则（swarm.LeadPolicy 复用已有文案）；
 				// 轮次上限取 maxRounds()，与派发器实际执行的拦截口径一致。
@@ -1622,7 +1645,7 @@ func wireSwarmWithModes(ctx context.Context, mgr *swarm.Manager, backend *remote
 					sections.SwarmLimits = limits
 					tracker.Forget(threadID)
 				} else {
-					sections = tracker.RenderSections(threadID, swarm.IsNotice(prompt), plansOnly, delegateTool, leadPolicy, tiers, limits)
+					sections = tracker.RenderSections(threadID, swarm.IsNotice(prompt), plansOnly, delegateTool, leadPolicy, tiers, limits, backend.ContextEpoch(threadID))
 				}
 				// 在跑 bee 清单同样每轮都带、同样不参与静态段去重：bee 的进度一直在变，
 				// 去重会让主代理看不到谁还在跑，从而把同一件事又派一遍。

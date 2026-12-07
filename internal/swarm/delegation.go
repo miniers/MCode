@@ -1066,8 +1066,12 @@ func beePromptBody(name string, d Delegation, cfg BeeConfig) string {
 			fmt.Fprintf(&b, "\n- `%s`", command)
 		}
 	}
-	b.WriteString("\n\n## How to work\n" + beeWorkRulesFor(cfg, hasAcceptance))
-	b.WriteString("\n\n## Report\n" + beeReportRulesFor(cfg, hasAcceptance))
+	work, report := beeWorkRulesFor(cfg, hasAcceptance), beeReportRulesFor(cfg, hasAcceptance)
+	if cfg.LeanRules {
+		work, report = leanBeeWorkRules(cfg, hasAcceptance), leanBeeReportRules(cfg, hasAcceptance)
+	}
+	b.WriteString("\n\n## How to work\n" + work)
+	b.WriteString("\n\n## Report\n" + report)
 	return b.String()
 }
 

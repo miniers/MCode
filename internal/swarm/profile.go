@@ -87,6 +87,8 @@ type BeeConfig struct {
 	// WritePaths 非空时该 bee 只能把匹配这些 glob 的改动合并回主工作区。
 	WritePaths  []string
 	DirectModel bool
+	// LeanRules 为 true 时工作与汇报规则用精简版（设置「编排策略 · 精简」）。
+	LeanRules bool
 }
 
 // ResolveInput 是解析一次 bee 派发所需的全部输入。

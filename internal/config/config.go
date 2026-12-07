@@ -77,6 +77,10 @@ const (
 	ReviewModeAI    = "ai"
 	ReviewModeHuman = "human"
 
+	// 编排提示词版本：classic 是原版，lean 是精简版。
+	PolicyStyleClassic = "classic"
+	PolicyStyleLean    = "lean"
+
 	// 合并前审查漏斗：检查命令最长字节数与 L1 自动通过的改动行数上限。
 	MinReviewMaxChangedLines     = 0
 	DefaultReviewMaxChangedLines = 40
@@ -1021,6 +1025,8 @@ type OrchestrationConfig struct {
 	AutoForwardQuestionSeconds int `json:"auto_forward_question_seconds"`
 	// DelegateTool 开启后，主代理除 ```swarm 块外还能用 swarm_delegate 工具派发子代理，默认 true。
 	DelegateTool bool `json:"delegate_tool"`
+	// PolicyStyle 是编排提示词版本：classic（默认，空串同义）| lean。
+	PolicyStyle string `json:"policy_style,omitempty"`
 	// Steward 总管配置。
 	Steward StewardConfig `json:"steward"`
 }

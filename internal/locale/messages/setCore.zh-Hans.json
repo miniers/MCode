@@ -385,6 +385,7 @@
   "setCoreHintSwarmBlockCompaction": "打开后，会话变长时分段压缩上下文。关闭后，接近上限才一次压缩。",
   "setCoreHintSwarmArchivesCodexBees": "选「自动归档」时，成功完成的 Codex 子代理汇报后自动归档。归档后可以恢复。",
   "setCoreHintSwarmAutoDelegate": "打开后，主代理拆分任务后自动派给子代理。",
+  "setCoreHintSwarmPolicyStyle": "精简版让主代理自己回答问题和调研，只把改动交给子代理；子代理同一步失败两次就停下汇报。",
   "setCoreHintSwarmLeadPlansOnly": "打开后，主代理不直接改文件，所有改动交给子代理。",
   "setCoreHintSwarmSendToBees": "打开后，你发的每条消息不经过主代理，直接派给子代理。",
   "setCoreHintSwarmAutoForwardQuestion": "子代理的提问超过设定时间没人回答时，交给主代理回答。",

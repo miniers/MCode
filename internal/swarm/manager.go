@@ -2171,6 +2171,7 @@ func (m *Manager) planEntry(ctx context.Context, leadThreadID string, d Delegati
 	}
 
 	// 只有声明了 skills 的 bee 才追加技能提示块；Delegation.Prompt 保持不变（流式派发的去重键依赖它）。
+	cfg.LeanRules = m.Settings().LeanPolicy
 	prompt := beePromptBody(chosenName, d, cfg)
 	if m.opts.SkillsGuidance != nil && len(d.Skills) > 0 {
 		if block := m.opts.SkillsGuidance(targetWorkDir, d.Skills); strings.TrimSpace(block) != "" {
@@ -4523,6 +4524,10 @@ func BuildReport(bees []Bee) string {
 		changedFiles, _ := json.Marshal(h.ChangedFiles)
 		conflictFiles, _ := json.Marshal(h.ConflictFiles)
 		fmt.Fprintf(&sb, "- Changed files: %s\n- Conflict files: %s\n", changedFiles, conflictFiles)
+		// 主代理收尾时读这份补丁，不必把整个文件读进上下文。
+		if h.Merged && h.LandedPatchPath != "" {
+			fmt.Fprintf(&sb, "- Diff: %s\n", h.LandedPatchPath)
+		}
 
 		// 失败/停止的 bee 若留下半成品，告诉 lead 现场还在，可以派新 bee 接着做。
 		if (h.Status == StatusFailed || h.Status == StatusStopped) && len(h.ChangedFiles) > 0 && h.WorktreePath != "" {
@@ -4590,6 +4595,29 @@ func BuildReport(bees []Bee) string {
 		}
 	}
 	return sb.String()
+}
+
+// LeadReportView 去掉汇报里只给界面用的字段（统计行、空的冲突文件行）再交给主代理：
+// 界面从存下的原文解析这些字段，主代理用不上。总结正文原样保留。
+func LeadReportView(report string) string {
+	if !strings.Contains(report, ReportPrefix) {
+		return report
+	}
+	lines := strings.Split(report, "\n")
+	out := lines[:0]
+	inSummary := false
+	for i, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "## ") && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "- Merge: "):
+			inSummary = false
+		case strings.HasPrefix(line, "- Summary: "):
+			inSummary = true
+		case !inSummary && (strings.HasPrefix(line, "- Stats: {") || line == "- Conflict files: []" || line == "- Conflict files: null"):
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }
 
 // patchSavedMarker 是 MergeError 里标注补丁另存位置的前缀。

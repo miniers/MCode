@@ -348,6 +348,9 @@ func TestSwarmSettingsFromConfigMapsLifecycleAndPairs(t *testing.T) {
 	if len(got2.Pairs) != 1 || got2.Pairs[0].LeadEffort != "" || got2.Pairs[0].BeeEffort != "" {
 		t.Fatalf("nil effort 未安全解引用: %+v", got2.Pairs)
 	}
+	if got2.LeanPolicy || !SwarmSettingsFromConfig(config.OrchestrationConfig{PolicyStyle: config.PolicyStyleLean}).LeanPolicy {
+		t.Fatal("PolicyStyle 未映射到 LeanPolicy：缺省应为经典，lean 应为精简")
+	}
 }
 
 // TestSwarmSettingsFromConfigTiersAndBeeTiers 验证档位配置映射、默认档位映射、
@@ -591,7 +594,7 @@ func TestSwarmLeadPolicyTracker(t *testing.T) {
 	limits := swarm.LimitsPromptSection(swarm.RequestLimits{MaxRounds: 5})
 
 	// 1. 用户 prompt（非通知）：得到完整规则
-	sec1 := tracker.RenderSections(threadID, false, false, false, leadPolicyDefault, tiers, limits)
+	sec1 := tracker.RenderSections(threadID, false, false, false, leadPolicyDefault, tiers, limits, 0)
 	if sec1.SwarmLead != leadPolicyDefault || sec1.SwarmTiers != tiers || sec1.SwarmLimits != limits {
 		t.Fatalf("非通知轮次应返回完整 sections: %+v", sec1)
 	}
@@ -601,7 +604,7 @@ func TestSwarmLeadPolicyTracker(t *testing.T) {
 	}
 
 	// 2. 紧接着的通知 prompt：静态文本未变，得到精简规则
-	sec2 := tracker.RenderSections(threadID, true, false, false, leadPolicyDefault, tiers, limits)
+	sec2 := tracker.RenderSections(threadID, true, false, false, leadPolicyDefault, tiers, limits, 0)
 	if sec2.SwarmLead != swarm.LeadNoticePolicy(false, false) {
 		t.Fatalf("通知轮次 SwarmLead 应换为提醒语:\ngot: %s\nwant: %s", sec2.SwarmLead, swarm.LeadNoticePolicy(false, false))
 	}
@@ -629,7 +632,7 @@ func TestSwarmLeadPolicyTracker(t *testing.T) {
 	}
 
 	// 3. 切换只规划模式后：通知 prompt 因静态文本变化重新得到完整规则
-	sec3 := tracker.RenderSections(threadID, true, true, false, leadPolicyPlansOnly, tiers, limits)
+	sec3 := tracker.RenderSections(threadID, true, true, false, leadPolicyPlansOnly, tiers, limits, 0)
 	if sec3.SwarmLead != leadPolicyPlansOnly || sec3.SwarmTiers != tiers {
 		t.Fatalf("静态文本变化后通知轮次应重新获得完整规则: %+v", sec3)
 	}
@@ -642,7 +645,7 @@ func TestSwarmLeadPolicyTracker(t *testing.T) {
 	}
 
 	// 紧接着再次发送通知 prompt：进入只规划模式的精简版
-	sec3Compact := tracker.RenderSections(threadID, true, true, false, leadPolicyPlansOnly, tiers, limits)
+	sec3Compact := tracker.RenderSections(threadID, true, true, false, leadPolicyPlansOnly, tiers, limits, 0)
 	if sec3Compact.SwarmLead != swarm.LeadNoticePolicy(true, false) || sec3Compact.SwarmTiers != "" {
 		t.Fatalf("只规划后续通知轮次应返回只规划精简版: %+v", sec3Compact)
 	}
@@ -653,16 +656,45 @@ func TestSwarmLeadPolicyTracker(t *testing.T) {
 
 	// 4. 没有记录的线程收到通知 prompt 时得到完整规则
 	freshThread := "thread-fresh"
-	sec4 := tracker.RenderSections(freshThread, true, false, false, leadPolicyDefault, tiers, limits)
+	sec4 := tracker.RenderSections(freshThread, true, false, false, leadPolicyDefault, tiers, limits, 0)
 	if sec4.SwarmLead != leadPolicyDefault || sec4.SwarmTiers != tiers {
 		t.Fatalf("无记录线程首次收到通知 prompt 应得到完整规则: %+v", sec4)
 	}
 
 	// 5. 清理记录后再次收到通知 prompt 重新得到完整规则
 	tracker.Forget(freshThread)
-	sec5 := tracker.RenderSections(freshThread, true, false, false, leadPolicyDefault, tiers, limits)
+	sec5 := tracker.RenderSections(freshThread, true, false, false, leadPolicyDefault, tiers, limits, 0)
 	if sec5.SwarmLead != leadPolicyDefault || sec5.SwarmTiers != tiers {
 		t.Fatalf("清理记录后收到通知 prompt 应重新得到完整规则: %+v", sec5)
+	}
+}
+
+// TestSwarmLeadPolicyTrackerUserTurns 验证用户轮也去重：全文已在历史里时只发提醒；
+// 上下文代次变化（会话替换或压缩）或连续精简达到上限时补发全文。
+func TestSwarmLeadPolicyTrackerUserTurns(t *testing.T) {
+	tracker := newSwarmLeadPolicyTracker()
+	lead := swarm.LeadPolicy(false, "off", false)
+	full := func(sec policy.Sections) bool { return sec.SwarmLead == lead }
+	if !full(tracker.RenderSections("th", false, false, false, lead, "tiers", "limits", 0)) {
+		t.Fatal("首个用户轮应得到全文")
+	}
+	sec := tracker.RenderSections("th", false, false, false, lead, "tiers", "limits", 0)
+	if sec.SwarmLead != swarm.LeadTurnReminder(false) || sec.SwarmTiers != "" || sec.SwarmLimits != "limits" {
+		t.Fatalf("第二个用户轮应只发提醒: %+v", sec)
+	}
+	if !full(tracker.RenderSections("th", false, false, false, lead, "tiers", "limits", 1)) {
+		t.Fatal("上下文代次变化后应补发全文")
+	}
+	for i := 0; i < swarmPolicyRefreshTurns; i++ {
+		if full(tracker.RenderSections("th", false, false, false, lead, "tiers", "limits", 1)) {
+			t.Fatalf("第 %d 个精简用户轮不应发全文", i+1)
+		}
+	}
+	if full(tracker.RenderSections("th", true, false, false, lead, "tiers", "limits", 1)) {
+		t.Fatal("通知轮不计入补发轮数")
+	}
+	if !full(tracker.RenderSections("th", false, false, false, lead, "tiers", "limits", 1)) {
+		t.Fatal("连续精简达到上限后应补发全文")
 	}
 }
 

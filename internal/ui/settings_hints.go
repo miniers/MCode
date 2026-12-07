@@ -91,6 +91,7 @@ var settingHints = map[string]string{
 	// 编排
 	"row-project-icon":                "setCoreHintProjectIcon",
 	"row-swarm-enabled":               "setCoreHintSwarmEnabled",
+	"row-swarm-policy-style":          "setCoreHintSwarmPolicyStyle",
 	"row-swarm-workspace-mode":        "setCoreHintSwarmWorkspaceMode",
 	"row-swarm-retry-failed":          "setCoreHintSwarmRetryFailed",
 	"row-swarm-auto-clear-finished":   "setCoreHintSwarmAutoClearFinished",

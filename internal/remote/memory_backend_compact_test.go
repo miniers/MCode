@@ -205,6 +205,10 @@ func TestCompactedEventUpdatesContextTokens(t *testing.T) {
 		t.Fatalf("压缩后推送摘要应立即降为 18000/200000，实际 used=%d window=%d",
 			gotSummary.ContextUsedTokens, gotSummary.ContextWindow)
 	}
+	// 压缩让上下文代次前进，宿主据此补发完整规则。
+	if got := backend.ContextEpoch(threadID); got != 1 {
+		t.Fatalf("压缩后 ContextEpoch 应为 1，实际 %d", got)
+	}
 
 	// 验证内存用量与 store 落库已同步更新为 turn 2，且 ContextWindow 从最大历史轮次（turn 1）拷贝为 200_000。
 	turns, _, err := backend.ThreadUsage(ctx, threadID)

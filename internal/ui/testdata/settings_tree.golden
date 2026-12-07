@@ -187,6 +187,7 @@ row row-steward-home-dir 主目录
 page swarm
 section swarm.main 开关
 row row-swarm-enabled 启用编排
+row row-swarm-policy-style 编排策略
 section swarm.pairs 模型配对
 row block-swarm-pairs 
 section swarm.tiers 子代理档位

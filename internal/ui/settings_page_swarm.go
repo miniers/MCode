@@ -728,6 +728,28 @@ var pageSwarm = settingsPage{
 				Aliases: []string{"由主代理拆分任务，派给多个子代理并行执行，完成后统一审查合并", "编排", "子代理"},
 				Control: toggle(ptr(func(c *config.Config) **bool { return &c.Orchestration.Enabled }, true)),
 			},
+			{
+				ID: "row-swarm-policy-style", TitleKey: "setPageSwarmPolicyStyle",
+				AliasKeys: []string{"setPageSwarmPolicyClassic", "setPageSwarmPolicyLean"},
+				Control: swarmPickerControl{
+					key: "picker-swarm-policy-style",
+					optionsFn: func() []visualPickerOption {
+						return []visualPickerOption{
+							{value: config.PolicyStyleClassic, label: locale.T("setPageSwarmPolicyClassic"), icon: IconArchive()},
+							{value: config.PolicyStyleLean, label: locale.T("setPageSwarmPolicyLean"), icon: IconSparkles()},
+						}
+					},
+					value: func(st *SettingsState) string {
+						if st.cfg.Orchestration.PolicyStyle == config.PolicyStyleLean {
+							return config.PolicyStyleLean
+						}
+						return config.PolicyStyleClassic
+					},
+					set: func(st *SettingsState, value string) {
+						commitSettingsControl(st, func(cfg *config.Config) { cfg.Orchestration.PolicyStyle = value })
+					},
+				},
+			},
 		}},
 		{ID: "swarm.pairs", Title: "模型配对", TitleKey: "setPageSwarmSecPairs", Rows: []setting{
 			{ID: "block-swarm-pairs", Aliases: []string{"模型配对", "编排", "子代理"}, Control: customFullWidth(func(st *SettingsState) { renderSwarmPairsBody(st) })},

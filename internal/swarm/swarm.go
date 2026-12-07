@@ -299,6 +299,8 @@ type Settings struct {
 	ArchivesCodexBees bool
 	// DelegateTool 开启后，主会话除 ```swarm 块外还能调用 swarm_delegate 工具派发子代理。
 	DelegateTool bool
+	// LeanPolicy 为 true 时主代理与 bee 用精简版编排策略（prompts_lean.go）。
+	LeanPolicy bool
 	// ReviewMode 是合并前审查模式：off | ai | human，空串按 off 处理。
 	ReviewMode string
 	// ReviewProvider/ReviewModel/ReviewEffort 是审查会话的模型三件套，空串表示跟随主会话。

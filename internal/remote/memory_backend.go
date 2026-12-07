@@ -217,6 +217,9 @@ type memoryThread struct {
 	// priorityFollowUps 记录以 priority 入队的跟进项 ID（swarm 汇报与提问转交）。
 	// 这些条目不等子代理收尾，上一轮结束就立刻投递；普通排队消息仍按 allowQueue 决定。
 	priorityFollowUps map[string]bool
+
+	// compactions 是 provider 报告的上下文压缩次数，与 sessionEpoch 一起构成 ContextEpoch。
+	compactions int
 }
 
 // isPriorityFollowUpLocked 判断跟进项是否为 priority 条目（swarm 汇报与提问转交），调用方需持有 b.mu。
@@ -2133,3 +2136,15 @@ func (b *MemoryBackend) RemoveConn(c Conn) {
 const turnMetadataLimit = 50
 
 var queueRetryDelay = 5 * time.Second
+
+// ContextEpoch 返回会话上下文的代次：provider 会话被替换或上下文被压缩时递增，
+// 宿主据此判断早先注入的规则是否还在模型可见的历史里。线程不存在时返回 0。
+func (b *MemoryBackend) ContextEpoch(threadID string) int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	td, ok := b.threads[threadID]
+	if !ok {
+		return 0
+	}
+	return td.sessionEpoch + td.compactions
+}

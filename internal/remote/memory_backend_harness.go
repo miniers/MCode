@@ -882,6 +882,7 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				// 后面的正文与思考各自新开一条消息（否则边界会把上一段正文粘到一起）。
 				currentTextMsgID = ""
 				currentReasoningMsgID = ""
+				td.compactions++
 				msg, summary := b.appendSystemMessageLocked(td, contextCompactedKind,
 					contextCompactedText(e.CompactTokensBefore, e.CompactTokensAfter), b.nowLocked())
 				msgToPublish = []wire.ThreadMessage{msg}
@@ -1504,7 +1505,7 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				_ = b.AppendNotice(threadID, locale.T("rpcNoticeSessionExpiredRebuilt"))
 
 				currSessionID = ""
-				currPrompt = buildProviderHandoffPrompt(historyAfterLastSplit(priorMsgs), harnessPrompt)
+				currPrompt = rebuiltSessionPolicy(h, threadID, systemPolicyFunc, buildProviderHandoffPrompt(historyAfterLastSplit(priorMsgs), harnessPrompt))
 				if extra != "" {
 					currPrompt = extra + "\n\n" + currPrompt
 				}
@@ -1552,7 +1553,7 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				_ = b.AppendNotice(threadID, locale.T("rpcNoticeProviderCrashedRebuilt"))
 
 				currSessionID = ""
-				currPrompt = buildProviderHandoffPrompt(historyAfterLastSplit(priorMsgs), harnessPrompt)
+				currPrompt = rebuiltSessionPolicy(h, threadID, systemPolicyFunc, buildProviderHandoffPrompt(historyAfterLastSplit(priorMsgs), harnessPrompt))
 				if extra != "" {
 					currPrompt = extra + "\n\n" + currPrompt
 				}
@@ -2108,4 +2109,19 @@ func isPathWithinDir(dir, target string) bool {
 		return true
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// rebuiltSessionPolicy 在 provider 会话重建时给不走 system 通道的 provider 补上完整宿主规则：
+// 装饰后的 prompt 可能只带「规则已在历史里」的精简提醒，新会话看不到早先注入的全文。
+func rebuiltSessionPolicy(h harness.Harness, threadID string, policyFunc func(string) string, prompt string) string {
+	if policyFunc == nil {
+		return prompt
+	}
+	if carrier, ok := h.(harness.SystemPolicyCarrier); ok && carrier.CarriesSystemPolicy(threadID) {
+		return prompt
+	}
+	if p := policyFunc(threadID); p != "" {
+		return p + "\n\n" + prompt
+	}
+	return prompt
 }

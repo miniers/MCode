@@ -1408,6 +1408,39 @@ func TestBuildReportIncludesStats(t *testing.T) {
 	}
 }
 
+// 已合入的 bee 汇报带落地补丁路径，主代理读它而不是整个文件；未合入时不输出。
+func TestBuildReport_DiffLine(t *testing.T) {
+	t.Parallel()
+	bee := Bee{Name: "Bee-Diff", Task: "改动", Status: StatusCompleted, Merged: true, LandedPatchPath: "/data/swarm-landed/lead-1.patch"}
+	if report := BuildReport([]Bee{bee}); !strings.Contains(report, "- Diff: /data/swarm-landed/lead-1.patch\n") {
+		t.Fatalf("已合入的 bee 应输出 Diff 行:\n%s", report)
+	}
+	bee.Merged = false
+	if report := BuildReport([]Bee{bee}); strings.Contains(report, "- Diff:") {
+		t.Fatalf("未合入的 bee 不应输出 Diff 行:\n%s", report)
+	}
+}
+
+// LeadReportView 只去掉界面专用字段，子代理总结里同名的行保留。
+func TestLeadReportView(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC)
+	finished := started.Add(time.Second)
+	bees := []Bee{
+		{Name: "A", Task: "一", Status: StatusCompleted, StartedAt: started, FinishedAt: &finished, ToolCalls: 2, ChangedFiles: []string{"a.go"}, Summary: "## Conclusion\n- Stats: keep me\n- Conflict files: []"},
+		{Name: "B", Task: "二", Status: StatusCompleted, ToolCalls: 1, ConflictFiles: []string{"b.go"}},
+	}
+	got := LeadReportView(BuildReport(bees))
+	if strings.Contains(got, "- Stats: {") || strings.Contains(got, "- Conflict files: null") || strings.Count(got, "- Conflict files: []") != 1 {
+		t.Fatalf("应去掉统计行与空冲突行，总结里的同名行保留:\n%s", got)
+	}
+	for _, want := range []string{"- Changed files: [\"a.go\"]", "- Conflict files: [\"b.go\"]", "- Stats: keep me", "## B: 二 (completed)"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("缺少 %q:\n%s", want, got)
+		}
+	}
+}
+
 // 验证 BuildReport 的「设计稿」行：含多个路径时用反引号包裹并以顿号分隔，且位于汇报总结之前；空时不输出。
 func TestBuildReport_DesignFiles(t *testing.T) {
 	t.Parallel()

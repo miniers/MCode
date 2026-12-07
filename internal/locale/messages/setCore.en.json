@@ -385,6 +385,7 @@
   "setCoreHintSwarmBlockCompaction": "When on, compact context in blocks as chats grow. When off, compact once near the limit.",
   "setCoreHintSwarmArchivesCodexBees": "When set to Auto Archive, completed Codex bees are archived automatically after reporting. You can restore them later.",
   "setCoreHintSwarmAutoDelegate": "When on, automatically dispatch tasks to bees after the coordinator splits them.",
+  "setCoreHintSwarmPolicyStyle": "Lean lets the coordinator answer questions and research itself and send only edits to bees; a bee stops and reports after the same step fails twice.",
   "setCoreHintSwarmLeadPlansOnly": "When on, the coordinator does not edit files directly and delegates all edits to bees.",
   "setCoreHintSwarmSendToBees": "When on, your messages bypass the coordinator and go straight to bees.",
   "setCoreHintSwarmAutoForwardQuestion": "Forward a bee's question to the coordinator if unanswered after the timeout.",

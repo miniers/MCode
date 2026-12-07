@@ -88,7 +88,7 @@ func TestLeadPolicyRequiresTestsAndPostMergeRead(t *testing.T) {
 		got := LeadPolicy(plansOnly, "off", false)
 		for _, want := range []string{
 			"add or update a test that covers it",
-			"read the files each bee changed",
+			"read each bee's diff",
 			"grep every reference to the symbol",
 		} {
 			if !strings.Contains(got, want) {
@@ -99,7 +99,7 @@ func TestLeadPolicyRequiresTestsAndPostMergeRead(t *testing.T) {
 			t.Fatalf("plansOnly=%v 的策略不应保留「禁止用 git 监视 bee」的旧说法:\n%s", plansOnly, got)
 		}
 	}
-	if !strings.Contains(LeadPolicy(true, "off", false), "reading each bee's changed files") {
+	if !strings.Contains(LeadPolicy(true, "off", false), "reading each bee's diff") {
 		t.Fatalf("只规划策略应说明读改动文件仍归主代理:\n%s", LeadPolicy(true, "off", false))
 	}
 }
@@ -175,7 +175,7 @@ func TestLeadPolicyReviewFunnelWording(t *testing.T) {
 			t.Fatalf("off 档不应包含 %q:\n%s", unwanted, off)
 		}
 	}
-	if !strings.Contains(off, "read the files each bee changed and send a bee to fix what you find") {
+	if !strings.Contains(off, "read each bee's diff (the patch on its Diff line, or git diff on its changed files) rather than whole files and send a bee to fix what you find") {
 		t.Fatalf("off 档应保持原有读文件句:\n%s", off)
 	}
 }
