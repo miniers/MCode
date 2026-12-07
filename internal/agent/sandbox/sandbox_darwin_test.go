@@ -60,7 +60,7 @@ func TestReadOnlyCommand(t *testing.T) {
 	if !IsReadOnly(s) {
 		t.Fatal("newReadOnly returned an unrecognized sandbox")
 	}
-	for _, dir := range []string{s.scratch, filepath.Join(s.scratch, "tmp"), filepath.Join(s.scratch, "gocache"), filepath.Join(s.scratch, "cache")} {
+	for _, dir := range []string{s.scratch, filepath.Join(s.scratch, "tmp"), filepath.Join(s.scratch, "gocache"), filepath.Join(s.scratch, "gostash"), filepath.Join(s.scratch, "cache")} {
 		info, err := os.Stat(dir)
 		if err != nil || info.Mode().Perm() != 0700 {
 			t.Fatalf("scratch permissions: %s: %v, %v", dir, info, err)
@@ -79,7 +79,7 @@ func TestReadOnlyCommand(t *testing.T) {
 			t.Fatalf("cmd.Dir = %q, want %q", cmd.Dir, workDir)
 		}
 		// 模拟 shell 层覆盖环境，沙箱约束仍须生效。
-		cmd.Env = append(os.Environ(), "HOME="+s.home, "TMPDIR=/not-writable", "GOCACHE=/not-writable", "XDG_CACHE_HOME=/not-writable", "GIT_OPTIONAL_LOCKS=1")
+		cmd.Env = append(os.Environ(), "HOME="+s.home, "TMPDIR=/not-writable", "GOCACHE=/not-writable", "GOSTASH_DIR=/not-writable", "XDG_CACHE_HOME=/not-writable", "GIT_OPTIONAL_LOCKS=1")
 		var output bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &output, &output
 		cmd.WaitDelay = time.Second
@@ -205,8 +205,8 @@ func TestReadOnlyCommand(t *testing.T) {
 		}
 	})
 	t.Run("other environment overrides", func(t *testing.T) {
-		out, err := run(t, `printf '%s\n%s' "$XDG_CACHE_HOME" "$GIT_OPTIONAL_LOCKS"`)
-		if err != nil || out != filepath.Join(s.scratch, "cache")+"\n0" {
+		out, err := run(t, `printf '%s\n%s\n%s' "$GOSTASH_DIR" "$XDG_CACHE_HOME" "$GIT_OPTIONAL_LOCKS"`)
+		if err != nil || out != filepath.Join(s.scratch, "gostash")+"\n"+filepath.Join(s.scratch, "cache")+"\n0" {
 			t.Fatalf("environment: %v: %s", err, out)
 		}
 	})

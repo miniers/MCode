@@ -74,7 +74,7 @@ func newReadOnly(home string) (*readOnly, error) {
 		return nil, err
 	}
 	scratch := filepath.Join(os.TempDir(), "mcode-readonly")
-	for _, dir := range []string{scratch, filepath.Join(scratch, "tmp"), filepath.Join(scratch, "gocache"), filepath.Join(scratch, "cache")} {
+	for _, dir := range []string{scratch, filepath.Join(scratch, "tmp"), filepath.Join(scratch, "gocache"), filepath.Join(scratch, "gostash"), filepath.Join(scratch, "cache")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
 		}
@@ -107,7 +107,8 @@ func (s *readOnly) Command(_ context.Context, workDir string, _ harness.Permissi
 	argv := append([]string{"-p", profile}, params...)
 	argv = append(argv,
 		"/usr/bin/env", "TMPDIR="+filepath.Join(s.scratch, "tmp"), "GOCACHE="+filepath.Join(s.scratch, "gocache"),
-		"XDG_CACHE_HOME="+filepath.Join(s.scratch, "cache"), "GIT_OPTIONAL_LOCKS=0", name)
+		"GOSTASH_DIR="+filepath.Join(s.scratch, "gostash"), "XDG_CACHE_HOME="+filepath.Join(s.scratch, "cache"),
+		"GIT_OPTIONAL_LOCKS=0", name)
 	cmd := exec.Command("/usr/bin/sandbox-exec", append(argv, args...)...)
 	cmd.Dir = workDir
 	return cmd, nil, nil
