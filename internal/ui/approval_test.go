@@ -949,10 +949,10 @@ func TestApprovalShortcutAction(t *testing.T) {
 		t.Errorf("expected none when questions incomplete, got %+v", qEnterIncomplete)
 	}
 
-	// Enter：全部回答时提交
+	// Enter：全部回答时仍须点击提交
 	qEnterComplete := approvalShortcutAction(qAppr, ui.KeyEnter, 0, false, false, false, false, true, false, 3)
-	if qEnterComplete.Kind != ApprovalActionSubmit {
-		t.Errorf("expected submit when questions complete, got %+v", qEnterComplete)
+	if qEnterComplete.Kind != ApprovalActionNone {
+		t.Errorf("expected no submission when questions complete, got %+v", qEnterComplete)
 	}
 	for _, answered := range []bool{false, true} {
 		next := approvalShortcutAction(qAppr, ui.KeyEnter, 0, false, false, false, false, answered, true, 3)
@@ -1203,7 +1203,7 @@ func newQuestionCardTester(t *testing.T, a Approval) *ui.Tester {
 	}, 1000, 700)
 }
 
-// 测试提问卡选项左侧序号位里的数字：数字键确实对这些选项生效，序号在文字左侧。
+// 测试选项不再显示序号，保留单选和多选的选项文字。
 func TestQuestionCardChoiceKeyBadges(t *testing.T) {
 	for _, multi := range []bool{false, true} {
 		name := "单选"
@@ -1231,24 +1231,18 @@ func TestQuestionCardChoiceKeyBadges(t *testing.T) {
 			waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
 
 			for i, label := range labels {
-				badge, ok := tt.Find(fmt.Sprintf("%d", i+1))
-				if !ok {
-					t.Fatalf("选项 %q 缺少序号 %d，当前文本：%q", label, i+1, tt.Texts())
-				}
-				row, ok := tt.Find(label)
-				if !ok {
+				if _, ok := tt.Find(label); !ok {
 					t.Fatalf("未找到选项行 %q", label)
 				}
-				// 序号在行首 16×16 的序号位里，垂直方向落在本行内。
-				if badge.X-row.X > Space3+questionSlotSize || badge.Y < row.Y || badge.Y+badge.H > row.Y+row.H {
-					t.Errorf("选项 %q 的序号应在行首序号位：badge=%+v row=%+v", label, badge, row)
+				if _, ok := tt.Find(fmt.Sprintf("%d", i+1)); ok {
+					t.Fatalf("选项 %q 不应显示序号", label)
 				}
 			}
 		})
 	}
 }
 
-// 测试 12 个选项时只给前 9 个画序号：数字键 1~9 才是实际生效的快捷键。
+// 测试 12 个选项均不显示序号。
 func TestQuestionCardKeyBadgesStopAtNine(t *testing.T) {
 	labels := make([]string, 0, 12)
 	choices := make([]ApprovalQuestionChoice, 0, 12)
@@ -1270,15 +1264,9 @@ func TestQuestionCardKeyBadgesStopAtNine(t *testing.T) {
 	tt := newQuestionCardTester(t, a)
 	waitFor(t, tt, func() bool { return hasText(tt, labels[len(labels)-1]) })
 
-	for i := 0; i < 9; i++ {
-		want := fmt.Sprintf("%d", i+1)
-		if _, ok := tt.Find(want); !ok {
-			t.Fatalf("第 %d 个选项应有序号 %q，当前文本：%q", i+1, want, tt.Texts())
-		}
-	}
-	for _, want := range []string{"10", "11", "12"} {
-		if _, ok := tt.Find(want); ok {
-			t.Fatalf("第 %s 个选项不应画序号，当前文本：%q", want, tt.Texts())
+	for i := 1; i <= len(labels); i++ {
+		if _, ok := tt.Find(fmt.Sprintf("%d", i)); ok {
+			t.Fatalf("第 %d 个选项不应显示序号，当前文本：%q", i, tt.Texts())
 		}
 	}
 }
@@ -1857,179 +1845,49 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	})
 }
 
-func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
-	oldDelay := questionAutoAdvanceDelay
-	defer func() { questionAutoAdvanceDelay = oldDelay }()
+func TestQuestionChoiceClickOnlySelects(t *testing.T) {
+	a := Approval{ThreadID: "t1", RequestID: "r-select-only", Kind: ApprovalKindQuestion, Questions: []ApprovalQuestion{
+		{ID: "q1", Prompt: "第一题", Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}}},
+		{ID: "q2", Prompt: "第二题", Choices: []ApprovalQuestionChoice{{Label: "丙"}}},
+	}}
+	fake := NewFakeClient()
+	s := newChatState(fake)
+	s.mu.Lock()
+	s.approvals = []Approval{a}
+	s.mu.Unlock()
+	tt := ui.NewTester(func() { renderApproval(s) }, 720, 480)
+	waitFor(t, tt, func() bool { return hasText(tt, "第一题") })
+	if err := tt.Click("乙"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	selected, current := compactQuestionDraft(s, a)
+	if current != 0 || !reflect.DeepEqual(selected[0], []int{1}) {
+		t.Fatalf("选择后草稿错误：%v，第 %d 题", selected, current)
+	}
+	if _, ok := fake.LastRespondAnswers(); ok {
+		t.Fatal("点击选项不应提交")
+	}
+}
 
-	// 1. 单题单选无自由输入：显示「补充要求」按钮，点击选项后 15ms 自动提交
-	questionAutoAdvanceDelay = 15 * time.Millisecond
-	single := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-auto-single",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{{
-			ID:      "q1",
-			Prompt:  "单题单选自动提交",
-			Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}},
-		}},
-	}
-	fake1, tt1 := newApprovalTester(t, []Approval{single})
-	waitFor(t, tt1, func() bool { return hasText(tt1, "单题单选自动提交") })
-	if !hasText(tt1, "补充要求") {
-		t.Fatalf("不允许自由输入时应显示「补充要求」按钮，当前文本：%q", tt1.Texts())
-	}
-	if err := tt1.Click("乙"); err != nil {
-		t.Fatalf("click '乙' failed: %v", err)
-	}
-	waitFor(t, tt1, func() bool {
-		call, ok := fake1.LastRespondAnswers()
-		return ok && !call.Skip && reflect.DeepEqual(call.Answers, map[string][]string{"q1": {"乙"}})
-	})
-
-	// 允许自由输入时不显示「补充要求」按钮
-	withOther := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-with-other",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{{
-			ID:          "q1",
-			Prompt:      "带自由输入题",
-			AllowsOther: true,
-			Choices:     []ApprovalQuestionChoice{{Label: "甲"}},
-		}},
-	}
-	ttOther := newQuestionCardTester(t, withOther)
-	waitFor(t, ttOther, func() bool { return hasText(ttOther, "带自由输入题") })
-	if hasText(ttOther, "补充要求") {
-		t.Fatalf("允许自由输入时不应显示「补充要求」按钮，当前文本：%q", ttOther.Texts())
-	}
-
-	// 2. 多题单选：点击第 1 题选项自动前进到第 2 题，点击第 2 题选项自动提交
-	multi := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-auto-multi",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{
-			{ID: "q1", Prompt: "第一题", Choices: []ApprovalQuestionChoice{{Label: "一甲"}, {Label: "一乙"}}},
-			{ID: "q2", Prompt: "第二题", Choices: []ApprovalQuestionChoice{{Label: "二甲"}, {Label: "二乙"}}},
-		},
-	}
-	fake2, tt2 := newApprovalTester(t, []Approval{multi})
-	waitFor(t, tt2, func() bool { return hasText(tt2, "第一题") })
-	if err := tt2.Click("一甲"); err != nil {
-		t.Fatalf("click '一甲' failed: %v", err)
-	}
-	waitFor(t, tt2, func() bool { return hasText(tt2, "第二题") })
-	if _, ok := fake2.LastRespondAnswers(); ok {
-		t.Fatal("第一题自动前进到第二题时不应提前提交")
-	}
-	if err := tt2.Click("二乙"); err != nil {
-		t.Fatalf("click '二乙' failed: %v", err)
-	}
-	waitFor(t, tt2, func() bool {
-		call, ok := fake2.LastRespondAnswers()
-		return ok && !call.Skip && reflect.DeepEqual(call.Answers, map[string][]string{"q1": {"一甲"}, "q2": {"二乙"}})
-	})
-
-	// 3. 触发前手动点「跳过」取消旧定时器，不重复提交
-	questionAutoAdvanceDelay = 100 * time.Millisecond
-	skipAppr := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-auto-cancel-skip",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{{
-			ID:      "q1",
-			Prompt:  "取消跳过测试",
-			Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}},
-		}},
-	}
-	fake3, tt3 := newApprovalTester(t, []Approval{skipAppr})
-	waitFor(t, tt3, func() bool { return hasText(tt3, "取消跳过测试") })
-	if err := tt3.Click("甲"); err != nil {
-		t.Fatalf("click '甲' failed: %v", err)
-	}
-	if err := tt3.Click("跳过"); err != nil {
-		t.Fatalf("click '跳过' failed: %v", err)
-	}
-	waitFor(t, tt3, func() bool {
-		call, ok := fake3.LastRespondAnswers()
-		return ok && call.Skip
-	})
-	time.Sleep(140 * time.Millisecond)
-	fake3.mu.Lock()
-	skipCallCount := len(fake3.respondAnswersCalls)
-	fake3.mu.Unlock()
-	if skipCallCount != 1 {
-		t.Fatalf("手动跳过后应取消旧定时器，期望 1 次响应，实际 %d 次", skipCallCount)
-	}
-
-	// 4. 触发前改选：取消旧定时器并以新选项提交
-	reselectAppr := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-auto-reselect",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{{
-			ID:      "q1",
-			Prompt:  "改选取消旧定时器",
-			Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}},
-		}},
-	}
-	fake4, tt4 := newApprovalTester(t, []Approval{reselectAppr})
-	waitFor(t, tt4, func() bool { return hasText(tt4, "改选取消旧定时器") })
-	if err := tt4.Click("甲"); err != nil {
-		t.Fatalf("click '甲' failed: %v", err)
-	}
-	if err := tt4.Click("乙"); err != nil {
-		t.Fatalf("click '乙' failed: %v", err)
-	}
-	waitFor(t, tt4, func() bool {
-		call, ok := fake4.LastRespondAnswers()
-		return ok && !call.Skip && reflect.DeepEqual(call.Answers, map[string][]string{"q1": {"乙"}})
-	})
-	time.Sleep(140 * time.Millisecond)
-	fake4.mu.Lock()
-	reselectCount := len(fake4.respondAnswersCalls)
-	fake4.mu.Unlock()
-	if reselectCount != 1 {
-		t.Fatalf("改选后应只提交一次新选项，期望 1 次，实际 %d 次", reselectCount)
-	}
-
-	// 5. 点击「补充要求」取消定时器并请求聚焦主输入框
-	focusAppr := Approval{
-		ThreadID:  "t1",
-		RequestID: "r-auto-focus",
-		Kind:      ApprovalKindQuestion,
-		Questions: []ApprovalQuestion{{
-			ID:      "q1",
-			Prompt:  "补充要求测试",
-			Choices: []ApprovalQuestionChoice{{Label: "甲"}, {Label: "乙"}},
-		}},
-	}
-	fake5 := NewFakeClient()
-	s5 := newChatState(fake5)
-	s5.mu.Lock()
-	s5.approvals = []Approval{focusAppr}
-	s5.mu.Unlock()
-	tt5 := ui.NewTester(func() {
-		renderQuestionCard(s5, focusAppr)
-	}, 720, 480)
-	waitFor(t, tt5, func() bool { return hasText(tt5, "补充要求") })
-	if err := tt5.Click("甲"); err != nil {
-		t.Fatalf("click '甲' failed: %v", err)
-	}
-	if err := tt5.Click("补充要求"); err != nil {
-		t.Fatalf("click '补充要求' failed: %v", err)
-	}
-	tt5.Frame()
-	s5.mu.Lock()
-	focusReq := s5.composerFocusRequest
-	s5.mu.Unlock()
-	if !focusReq {
-		t.Fatal("点击「补充要求」后应设置 composerFocusRequest=true")
-	}
-	time.Sleep(140 * time.Millisecond)
-	if _, ok := fake5.LastRespondAnswers(); ok {
-		t.Fatal("点击「补充要求」后应取消自动推进，不应自动提交")
+func TestQuestionRecommendedPrefixStripped(t *testing.T) {
+	for _, label := range []string{"(Recommended) 方案甲", "（推荐）方案甲"} {
+		t.Run(label, func(t *testing.T) {
+			a := Approval{ThreadID: "t1", RequestID: "r-prefix", Kind: ApprovalKindQuestion, Questions: []ApprovalQuestion{{ID: "q1", Prompt: "选择方案", Choices: []ApprovalQuestionChoice{{Label: label}}}}}
+			fake, tt := newApprovalTester(t, []Approval{a})
+			waitFor(t, tt, func() bool { return hasText(tt, "选择方案") })
+			if !hasText(tt, "方案甲") || hasText(tt, label) {
+				t.Fatalf("推荐前缀显示错误：%q", tt.Texts())
+			}
+			if err := tt.Click("提交"); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, func() bool { _, ok := fake.LastRespondAnswers(); return ok })
+			call, _ := fake.LastRespondAnswers()
+			if !reflect.DeepEqual(call.Answers, map[string][]string{"q1": {label}}) {
+				t.Fatalf("提交值错误：%v", call.Answers)
+			}
+		})
 	}
 }
 
@@ -2129,12 +1987,8 @@ func TestQuestionCardCompactProgressJumpsBetweenQuestions(t *testing.T) {
 	}
 }
 
-// TestQuestionCardCompactKeyboardSubmit 数字键选择、回车提交，提交内容与改版前一致（原始 Label，多选按下标升序）。
+// TestQuestionCardCompactKeyboardSubmit 数字键选择后点击提交，答案保留原始 Label。
 func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
-	oldDelay := questionAutoAdvanceDelay
-	questionAutoAdvanceDelay = time.Hour
-	defer func() { questionAutoAdvanceDelay = oldDelay }()
-
 	cases := []struct {
 		name  string
 		multi bool
@@ -2181,6 +2035,13 @@ func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
 				t.Fatal("只按数字键不应提交")
 			}
 			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if _, ok := fake.LastRespondAnswers(); ok {
+				t.Fatal("回车不应提交")
+			}
+			if err := tt.Click("提交"); err != nil {
+				t.Fatal(err)
+			}
 			waitFor(t, tt, func() bool {
 				call, ok := fake.LastRespondAnswers()
 				return ok && !call.Skip && reflect.DeepEqual(call.Answers, tc.want)
@@ -2222,7 +2083,7 @@ func TestQuestionCardCompactMultiSelectToggles(t *testing.T) {
 	}
 }
 
-// TestQuestionCardCompactLongDetailKeepsFullTextInLabel 超长 Detail 在行内最多 3 行并省略，全文放进该行的无障碍名称。
+// TestQuestionCardCompactLongDetailKeepsFullTextInLabel 超长 Detail 完整显示，并放进该行的无障碍名称。
 func TestQuestionCardCompactLongDetailKeepsFullTextInLabel(t *testing.T) {
 	detail := strings.Repeat("这一段说明很长，", 40)
 	a := Approval{
@@ -2244,11 +2105,6 @@ func TestQuestionCardCompactLongDetailKeepsFullTextInLabel(t *testing.T) {
 	short, ok := tt.Find("短项")
 	if !ok {
 		t.Fatalf("缺少短项：%q", tt.Texts())
-	}
-	// 说明最多 3 行：行高不超过 3 行说明加上下内边距与标题行。
-	maxH := uiFont(TypeFootnote)*questionTextLineHeight*float32(questionDetailMaxLines+1) + 2*Space3 + Space1
-	if row.H > maxH+8 {
-		t.Fatalf("长说明行高 %.1f 超过 3 行说明的上限 %.1f", row.H, maxH)
 	}
 	if row.H <= short.H {
 		t.Fatalf("长说明行应比短项更高：长 %.1f 短 %.1f", row.H, short.H)
@@ -2373,10 +2229,6 @@ func TestQuestionProgressPickerTriggerText(t *testing.T) {
 
 // 点开浮层跳到第 3 题后浮层关闭；跳回第 1 题时之前的选择还在。
 func TestQuestionProgressPickerJumpKeepsSelection(t *testing.T) {
-	oldDelay := questionAutoAdvanceDelay
-	questionAutoAdvanceDelay = time.Hour
-	defer func() { questionAutoAdvanceDelay = oldDelay }()
-
 	a := questionPickerApproval("r-picker-jump", 5, "")
 	s, tt := compactQuestionTester(t, a, false)
 	tt.Advance(time.Second)
@@ -2446,10 +2298,6 @@ func TestQuestionProgressPickerDisabledWhileResponding(t *testing.T) {
 
 // 浮层展开时，数字键与回车不触发卡片自己的快捷键。
 func TestQuestionProgressPickerHoldsCardShortcuts(t *testing.T) {
-	oldDelay := questionAutoAdvanceDelay
-	questionAutoAdvanceDelay = time.Hour
-	defer func() { questionAutoAdvanceDelay = oldDelay }()
-
 	a := questionPickerApproval("r-picker-keys", 1, "")
 	a.Questions = append(a.Questions, questionPickerApproval("", 2, "").Questions[1])
 	fake := NewFakeClient()

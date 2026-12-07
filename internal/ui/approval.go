@@ -23,11 +23,10 @@ var (
 	approvalActiveKeys  = make(map[*chatState]string)
 )
 
-// 可替换时钟与延时，便于测试打字期防误触与单选自动推进。
+// 可替换时钟，便于测试打字期防误触。
 var (
-	approvalNow                      = time.Now
-	questionAutoAdvanceDelay         = 200 * time.Millisecond
-	questionIdleIconSize     float32 = IconSM - 2
+	approvalNow                  = time.Now
+	questionIdleIconSize float32 = IconSM - 2
 )
 
 type approvalGuardState struct {
@@ -36,18 +35,9 @@ type approvalGuardState struct {
 	firstSeen      map[string]time.Time
 }
 
-type questionAutoAdvanceEntry struct {
-	timer *time.Timer
-	gen   uint64
-}
-
 var (
 	approvalGuardMu sync.Mutex
 	approvalGuards  = make(map[*chatState]*approvalGuardState)
-
-	questionAutoAdvanceMu      sync.Mutex
-	questionAutoAdvanceEntries = make(map[*chatState]map[string]questionAutoAdvanceEntry)
-	questionAutoAdvanceNextGen uint64
 )
 
 func setActiveApprovalKey(s *chatState, key string) {
@@ -119,7 +109,6 @@ const (
 	ApprovalActionOption       ApprovalActionKind = "option"        // 普通卡片：触发第 N 个 Option
 	ApprovalActionApprove      ApprovalActionKind = "approve"       // 普通卡片：Enter 批准
 	ApprovalActionNext         ApprovalActionKind = "next"          // 问题卡片：Enter 跳到下一题
-	ApprovalActionSubmit       ApprovalActionKind = "submit"        // 问题卡片：Enter 提交答案
 	ApprovalActionDecline      ApprovalActionKind = "decline"       // Esc 拒绝或跳过
 )
 
@@ -138,7 +127,7 @@ type ApprovalShortcutAction struct {
 // 4. 问题卡片的“其他”文本框聚焦时不拦截 Enter 和数字键（otherFocused）；
 // 5. 问题卡片：
 //   - 数字键 1~9：若下标在当前题目选项范围内，返回 ApprovalActionSelectChoice；
-//   - Enter：有下一题时返回 ApprovalActionNext，否则所有题目都已回答时返回 ApprovalActionSubmit；
+//   - Enter：有下一题时返回 ApprovalActionNext；
 //   - Esc：返回 ApprovalActionDecline；
 //
 // 6. 普通审批卡片：
@@ -181,9 +170,6 @@ func approvalShortcutAction(
 		if target.Kind == ApprovalKindQuestion {
 			if questionHasNext {
 				return ApprovalShortcutAction{Kind: ApprovalActionNext}
-			}
-			if questionAllAnswered {
-				return ApprovalShortcutAction{Kind: ApprovalActionSubmit}
 			}
 			return ApprovalShortcutAction{}
 		}
@@ -303,154 +289,6 @@ func syncApprovalGuard(s *chatState, draft string, approvals []Approval, now tim
 	return g.draftChangedAt, firstSeenAt
 }
 
-func cancelQuestionAutoAdvance(s *chatState, requestID string) {
-	if s == nil || requestID == "" {
-		return
-	}
-	questionAutoAdvanceMu.Lock()
-	byReq := questionAutoAdvanceEntries[s]
-	if entry, ok := byReq[requestID]; ok {
-		if entry.timer != nil {
-			entry.timer.Stop()
-		}
-		delete(byReq, requestID)
-		if len(byReq) == 0 {
-			delete(questionAutoAdvanceEntries, s)
-		}
-	}
-	questionAutoAdvanceMu.Unlock()
-}
-
-func pruneQuestionAutoAdvance(s *chatState, approvals []Approval) {
-	if s == nil {
-		return
-	}
-	questionAutoAdvanceMu.Lock()
-	byReq := questionAutoAdvanceEntries[s]
-	if len(byReq) == 0 {
-		questionAutoAdvanceMu.Unlock()
-		return
-	}
-	if len(approvals) == 0 {
-		for _, entry := range byReq {
-			if entry.timer != nil {
-				entry.timer.Stop()
-			}
-		}
-		delete(questionAutoAdvanceEntries, s)
-		questionAutoAdvanceMu.Unlock()
-		return
-	}
-	for reqID, entry := range byReq {
-		keep := false
-		for _, a := range approvals {
-			if a.RequestID == reqID {
-				keep = true
-				break
-			}
-		}
-		if !keep {
-			if entry.timer != nil {
-				entry.timer.Stop()
-			}
-			delete(byReq, reqID)
-		}
-	}
-	if len(byReq) == 0 {
-		delete(questionAutoAdvanceEntries, s)
-	}
-	questionAutoAdvanceMu.Unlock()
-}
-
-func scheduleQuestionAutoAdvance(s *chatState, approval Approval, qi int) {
-	if s == nil || approval.RequestID == "" {
-		return
-	}
-	delay := questionAutoAdvanceDelay
-	questionAutoAdvanceMu.Lock()
-	byReq := questionAutoAdvanceEntries[s]
-	if byReq == nil {
-		byReq = make(map[string]questionAutoAdvanceEntry)
-		questionAutoAdvanceEntries[s] = byReq
-	}
-	if old, ok := byReq[approval.RequestID]; ok && old.timer != nil {
-		old.timer.Stop()
-	}
-	questionAutoAdvanceNextGen++
-	gen := questionAutoAdvanceNextGen
-	timer := time.AfterFunc(delay, func() {
-		if c := s.uiContext(); c != nil {
-			c.Post(func() { runQuestionAutoAdvance(s, approval.RequestID, qi, gen) })
-		} else {
-			clearQuestionAutoAdvance(s, approval.RequestID, gen)
-		}
-	})
-	byReq[approval.RequestID] = questionAutoAdvanceEntry{timer: timer, gen: gen}
-	questionAutoAdvanceMu.Unlock()
-}
-
-func clearQuestionAutoAdvance(s *chatState, requestID string, gen uint64) bool {
-	questionAutoAdvanceMu.Lock()
-	defer questionAutoAdvanceMu.Unlock()
-	byReq := questionAutoAdvanceEntries[s]
-	entry, ok := byReq[requestID]
-	if !ok || entry.gen != gen {
-		return false
-	}
-	delete(byReq, requestID)
-	if len(byReq) == 0 {
-		delete(questionAutoAdvanceEntries, s)
-	}
-	return true
-}
-
-func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) {
-	if !clearQuestionAutoAdvance(s, requestID, gen) {
-		return
-	}
-	var (
-		changedDraft *questionDraft
-		found        Approval
-		hasApproval  bool
-		submit       bool
-		submitAns    map[string][]string
-	)
-
-	s.mu.Lock()
-	if s.respondingApproval == 0 && !s.questionOtherFocused {
-		for _, a := range s.approvals {
-			if a.RequestID == requestID {
-				found = a
-				hasApproval = true
-				break
-			}
-		}
-		if hasApproval && found.Kind == ApprovalKindQuestion {
-			draft := s.questionDraftFor(found)
-			qs := found.Questions
-			if draft != nil && draft.current == qi && qi >= 0 && qi < len(qs) && !qs[qi].AllowsMultiple && len(draftAt(draft.selected, qi)) > 0 {
-				if qi < len(qs)-1 {
-					draft.current++
-					changedDraft = draft
-				} else if unansweredQuestionCount(qs, draft.selected, draft.others) == 0 {
-					submitAns = buildQuestionAnswers(qs, draft.selected, draft.others)
-					submit = true
-				}
-			}
-		}
-	}
-	s.mu.Unlock()
-
-	if changedDraft != nil {
-		s.invalidateQuestionDraft(changedDraft)
-		return
-	}
-	if submit {
-		setActiveApprovalKey(s, "question-submit-"+found.RequestID)
-		s.respondAnswers(found, "", submitAns, false)
-	}
-}
-
 // batchApprovals 返回可参与“全部允许/全部拒绝”的审批（排除提问与计划）。
 func batchApprovals(approvals []Approval) []Approval {
 	var res []Approval
@@ -555,13 +393,17 @@ func isRecommendedChoice(label string) bool {
 // recommendedLabelMarks 列出标签末尾表示推荐的写法，显示时去掉，只影响显示不影响提交值。
 var recommendedLabelMarks = []string{"(recommended)", "（推荐）", "(推荐)", "（recommended）", "recommended", "推荐"}
 
-// displayChoiceLabel 去掉选项标签末尾的推荐标注（如 " (Recommended)"、"（推荐）"），
+// displayChoiceLabel 去掉选项标签两端的推荐标注（如 " (Recommended)"、"（推荐）"），
 // 返回用于显示的纯文字；只剩标注本身时保持原样，避免显示空白。
 func displayChoiceLabel(label string) string {
 	text := strings.TrimSpace(label)
 	for {
 		next := text
 		for _, mark := range recommendedLabelMarks {
+			if (strings.HasPrefix(mark, "(") || strings.HasPrefix(mark, "（")) && len(next) > len(mark) && strings.EqualFold(next[:len(mark)], mark) {
+				next = strings.TrimSpace(next[len(mark):])
+				break
+			}
 			if len(next) <= len(mark) || !strings.EqualFold(next[len(next)-len(mark):], mark) {
 				continue
 			}
@@ -739,7 +581,7 @@ func renderApproval(s *chatState) {
 	c := ui.Current()
 	s.bindUIContext(c)
 
-	// 审批状态变动时同步防误触守护与自动推进定时器，并在无进行中响应时清空激活按钮 key。
+	// 审批状态变动时同步防误触守护，并在无进行中响应时清空激活按钮 key。
 	ui.Effect(func() {
 		s.composerInputSignal().Get()
 		s.timelineSignal().Get()
@@ -751,14 +593,14 @@ func renderApproval(s *chatState) {
 		s.mu.Unlock()
 		if len(approvals) == 0 {
 			syncApprovalGuard(s, draft, nil, now)
-			pruneQuestionAutoAdvance(s, nil)
+
 			return
 		}
 		if !responding {
 			setActiveApprovalKey(s, "")
 		}
 		syncApprovalGuard(s, draft, approvals, now)
-		pruneQuestionAutoAdvance(s, approvals)
+
 	})
 
 	// snapshotTop 返回按下快捷键瞬间顶层审批与草稿/守卫状态。
@@ -835,11 +677,6 @@ func renderApproval(s *chatState) {
 						}
 					}
 					s.mu.Unlock()
-					if !curQ.AllowsMultiple {
-						scheduleQuestionAutoAdvance(s, top, qi)
-					} else {
-						cancelQuestionAutoAdvance(s, top.RequestID)
-					}
 					s.invalidateQuestionDraft(qDraft)
 				case ApprovalActionOption:
 					if action.OptionID != "" {
@@ -863,20 +700,13 @@ func renderApproval(s *chatState) {
 		action := approvalShortcutAction(top, ui.KeyEnter, 0, responding, composerFocused, composerHasDraft, otherFocused, questionAllAnswered, questionHasNext, curChoicesCount)
 		switch action.Kind {
 		case ApprovalActionNext:
-			cancelQuestionAutoAdvance(s, top.RequestID)
+
 			s.mu.Lock()
 			if qDraft != nil && qDraft.current < len(top.Questions)-1 {
 				qDraft.current++
 			}
 			s.mu.Unlock()
 			s.invalidateQuestionDraft(qDraft)
-		case ApprovalActionSubmit:
-			cancelQuestionAutoAdvance(s, top.RequestID)
-			s.mu.Lock()
-			answers := buildQuestionAnswers(top.Questions, qDraft.selected, qDraft.others)
-			s.mu.Unlock()
-			setActiveApprovalKey(s, "question-submit-"+top.RequestID)
-			s.respondAnswers(top, "", answers, false)
 		case ApprovalActionApprove:
 			if action.OptionID != "" {
 				if target, ok := pendingApprovalByID(s, top.RequestID); ok {
@@ -899,7 +729,7 @@ func renderApproval(s *chatState) {
 			return
 		}
 		if top.Kind == ApprovalKindQuestion {
-			cancelQuestionAutoAdvance(s, top.RequestID)
+
 			setActiveApprovalKey(s, "question-skip-"+top.RequestID)
 			s.respondAnswers(top, "", nil, true)
 		} else if top.Kind == ApprovalKindPlan {
@@ -1493,10 +1323,7 @@ const (
 	questionSlotSize       = IconMD    // 左侧序号位
 	questionListMaxRows    = 7         // 选项列表最多显示的行数，超出后滚动
 	questionPromptMaxLines = 6         // 题目最多显示的行数，超出后在题目区内滚动
-	questionDetailMaxLines = 3         // 选项说明最多显示的行数，超出省略
 	questionTextLineHeight = float32(1.4)
-	// 任一选项说明超过该字数时，整题改用「标题一行、说明叠在下面」的版式；否则说明排在标题右侧同一行。
-	questionStackedDetailRunes = 28
 )
 
 // questionStep 把开关状态换成动画目标值（0 或 1）；目标值只随状态变化，静止时动画不再续帧。
@@ -1511,7 +1338,7 @@ func questionAnim(d time.Duration) ui.Animation {
 	return ui.Animation{Duration: animateDuration(d), Ease: EaseOut}
 }
 
-// questionChoiceA11yLabel 拼出选项行的无障碍名称：标题、推荐标记与说明全文（行内的说明会被省略，读屏用户仍能拿到全文）。
+// questionChoiceA11yLabel 拼出选项行的无障碍名称：标题、推荐标记与说明全文。
 func questionChoiceA11yLabel(title, detail string, recommended bool) string {
 	parts := []string{title}
 	if recommended {
@@ -1601,7 +1428,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 						Disabled: isResponding,
 						Tooltip:  locale.T("tlApprovalAddNoteTooltip"),
 						OnClick: func() {
-							cancelQuestionAutoAdvance(s, id)
+
 							if s != nil {
 								s.mu.Lock()
 								s.composerFocusRequest = true
@@ -1622,7 +1449,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 					Disabled: func() bool { return isResponding() && !skipLoading() },
 					Tooltip:  locale.T("tlApprovalSkipTooltip"),
 					OnClick: func() {
-						cancelQuestionAutoAdvance(s, id)
+
 						setActiveApprovalKey(s, skipKey)
 						s.respondAnswers(approval, "", nil, true)
 					},
@@ -1639,7 +1466,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 						Disabled: isResponding,
 						Tooltip:  locale.T("tlApprovalNextQuestionTooltip"),
 						OnClick: func() {
-							cancelQuestionAutoAdvance(s, id)
+
 							s.mu.Lock()
 							if draft.current < len(qs)-1 {
 								draft.current++
@@ -1654,7 +1481,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 					ui.Dynamic(func() {
 						submitTooltip := locale.T("tlApprovalSubmitAnswers")
 						if allAnswered.Get() && len(qs) > 0 {
-							submitTooltip = locale.T("tlApprovalSubmitAnswersShortcut")
+							submitTooltip = locale.T("tlApprovalSubmitAnswers")
 						}
 						Button(ButtonOpts{
 							Key:      submitKey,
@@ -1665,7 +1492,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 							Disabled: func() bool { return (isResponding() && !submitLoading()) || curUnanswered() > 0 || len(qs) == 0 },
 							Tooltip:  submitTooltip,
 							OnClick: func() {
-								cancelQuestionAutoAdvance(s, id)
+
 								s.mu.Lock()
 								answers := buildQuestionAnswers(qs, draft.selected, draft.others)
 								draft.pickerOpen = false
@@ -1686,14 +1513,6 @@ func renderQuestionBody(s *chatState, approval Approval, draft *questionDraft, q
 	id := approval.RequestID
 	qs := approval.Questions
 	q := qs[qi]
-
-	stacked := false
-	for _, choice := range q.Choices {
-		if len([]rune(strings.TrimSpace(choice.Detail))) > questionStackedDetailRunes {
-			stacked = true
-			break
-		}
-	}
 
 	enter := motionEnter(0)
 	body := ui.Column().Key(fmt.Sprintf("question-body-%s-%d", id, qi)).Style(style.Width(style.Fill), style.Opacity(func() float32 { return float32(enter.Get()) }))
@@ -1719,7 +1538,7 @@ func renderQuestionBody(s *chatState, approval Approval, draft *questionDraft, q
 						s.mu.Unlock()
 						return sel
 					}
-					renderQuestionChoice(s, approval, draft, qi, choiceIdx, isSel, stacked, responding)
+					renderQuestionChoice(s, approval, draft, qi, choiceIdx, isSel, responding)
 				}
 				if questionShowsOther(q) && qi < len(draft.others) {
 					renderQuestionOtherRow(s, approval, draft, qi, responding)
@@ -1922,7 +1741,7 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 			motionFeedback(),
 		).
 		OnClick(func() {
-			cancelQuestionAutoAdvance(s, id)
+
 			s.mu.Lock()
 			draft.current = n
 			draft.pickerOpen = false
@@ -2029,6 +1848,10 @@ func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi bool, res
 					ui.Text(digit).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(func() style.Color { return idleColor() }))
 				}
 			}, func() {
+				if !multi && glyph == nil {
+					ui.Box().Style(style.Width(IconSM/2), style.Height(IconSM/2), style.Radius(RadiusPill), style.Background(ThemeOnAccent))
+					return
+				}
 				ui.Icon(IconCheck()).Style(
 					style.Width(IconSM),
 					style.Height(IconSM),
@@ -2053,8 +1876,8 @@ func renderQuestionRecommendedBadge(key string) {
 	})
 }
 
-// renderQuestionChoice 渲染一个选项行：高 32、圆角 8；标题单行省略，说明最多 3 行并放进 tooltip 与无障碍名称。
-func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft, qi, ci int, isSel func() bool, stacked bool, responding func() bool) {
+// renderQuestionChoice 渲染可换行的选项卡片。
+func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft, qi, ci int, isSel func() bool, responding func() bool) {
 	id := approval.RequestID
 	q := approval.Questions[qi]
 	choice := q.Choices[ci]
@@ -2064,11 +1887,6 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 	key := fmt.Sprintf("%s-%d-%d", id, qi, ci)
 
 	sel := motionAnimateTo(func() float32 { return questionStep(isSel()) }, DurSnap, EaseOut)
-	pad := style.Pad(0, Space3)
-	if stacked {
-		pad = style.Pad(Space3, Space3)
-	}
-
 	btn := ui.ButtonBase().Key("question-choice-"+key).
 		Label(questionChoiceA11yLabel(title, detail, recommended)).
 		Role(ui.RoleOption).
@@ -2077,12 +1895,13 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		Style(
 			style.Width(style.Fill),
 			style.MinHeight(questionRowHeight),
-			style.Padding(pad),
+			style.Padding(Space3, Space3),
 			style.Radius(RadiusMD),
-			style.Background(style.Transparent),
 			style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
 			style.Pressed(style.Background(style.Palette.Text.Alpha(0.14))),
-			style.When(isSel, style.Background(style.Palette.Text.Alpha(0.10))),
+			style.BorderWidth(Hairline),
+			style.BorderColor(func() style.Color { return style.Transparent.Mix(ThemeAccent(), float32(sel.Get())) }),
+			style.Background(func() style.Color { return style.Palette.Accent.Alpha(0.10 * float32(sel.Get())) }),
 			motionFeedback(),
 		)
 	if detail != "" {
@@ -2103,11 +1922,6 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 			}
 		}
 		s.mu.Unlock()
-		if !q.AllowsMultiple {
-			scheduleQuestionAutoAdvance(s, approval, qi)
-		} else {
-			cancelQuestionAutoAdvance(s, id)
-		}
 		s.invalidateQuestionDraft(draft)
 	})
 
@@ -2123,43 +1937,20 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		}
 		return ThemeSecondaryText()
 	}
-	digit := ""
-	if ci < 9 {
-		digit = strconv.Itoa(ci + 1)
-	}
 	btn.Children(func() {
-		align := style.Center
-		if stacked {
-			align = style.Start
-		}
-		ui.Row().Key("question-choice-row-"+key).Style(style.Width(style.Fill), style.Gap(Space4), style.Align(align)).Children(func() {
-			renderQuestionSlot("question-slot-"+key, digit, nil, q.AllowsMultiple, responding, sel)
-			titleText := func() {
-				ui.Text(title).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(func() style.Color { return titleColor() }), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
-			}
-			if stacked {
-				ui.Column().Key("question-choice-text-"+key).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
-					ui.Row().Key("question-choice-title-"+key).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
-						titleText()
-						if recommended {
-							renderQuestionRecommendedBadge("question-choice-recommended-" + key)
-						}
-					})
-					if detail != "" {
-						ui.Text(detail).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(func() style.Color { return detailColor() }), style.MaxLines(questionDetailMaxLines), style.Ellipsis("…"), style.MinWidth(0))
+		ui.Row().Key("question-choice-row-"+key).Style(style.Width(style.Fill), style.Gap(Space4), style.Align(style.Start)).Children(func() {
+			renderQuestionSlot("question-slot-"+key, "", nil, q.AllowsMultiple, responding, sel)
+			ui.Column().Key("question-choice-text-"+key).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
+				ui.Row().Key("question-choice-title-"+key).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).Children(func() {
+					ui.Text(title).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(titleColor), style.Grow(1), style.MinWidth(0))
+					if recommended {
+						renderQuestionRecommendedBadge("question-choice-recommended-" + key)
 					}
 				})
-				return
-			}
-			titleText()
-			if recommended {
-				renderQuestionRecommendedBadge("question-choice-recommended-" + key)
-			}
-			if detail != "" {
-				ui.Text(detail).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(func() style.Color { return detailColor() }), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-			} else {
-				ui.Spacer()
-			}
+				if detail != "" {
+					ui.Text(detail).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(detailColor), style.MinWidth(0))
+				}
+			})
 		})
 	})
 }
@@ -2189,7 +1980,6 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 		otherSig.Set(cur)
 	})
 	watchChange(otherSig.Get, func(val, _ string) {
-		cancelQuestionAutoAdvance(s, id)
 		s.mu.Lock()
 		if qi < len(draft.others) {
 			draft.others[qi] = val
@@ -2234,9 +2024,6 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 
 	ui.Effect(func() {
 		focused := !isOn(responding) && in.Valid() && in.Focused()
-		if focused {
-			cancelQuestionAutoAdvance(s, id)
-		}
 		s.mu.Lock()
 		changed := s.questionOtherFocused != focused
 		s.questionOtherFocused = focused

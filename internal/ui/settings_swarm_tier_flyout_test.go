@@ -177,7 +177,7 @@ func TestSwarmTierFlyoutEntrancesAndLifecycle(t *testing.T) {
 				t.Fatalf("创建次数: %d", len(capture.options))
 			}
 			o := capture.options[0]
-			if o.Parent != parent || o.Placement != mygo.PlacementBottomStart || o.Anchor.Width <= 0 || o.Anchor.Height <= 0 || !o.FitContent || o.MaxHeight != 0 || !o.Focusable || o.Popover || !o.Shadow || o.Width != 360 || o.Content == nil {
+			if o.Parent != parent || o.Placement != mygo.PlacementBottomStart || o.Anchor.Width <= 0 || o.Anchor.Height <= 0 || !o.FitContent || o.MaxHeight != 0 || !o.Focusable || o.Popover || !o.Shadow || o.Width != swarmTierEditorWidth || o.Content == nil {
 				t.Fatalf("FlyoutOptions: %+v", o)
 			}
 			state := getSwarmTiersUIState(st)
@@ -200,6 +200,37 @@ func TestSwarmTierFlyoutEntrancesAndLifecycle(t *testing.T) {
 				t.Fatalf("清理失败: %d", capture.destroyed)
 			}
 		})
+	}
+}
+
+func TestSwarmTierEditorWidth(t *testing.T) {
+	_, host, capture, _ := setupSwarmTierFlyoutTest(t)
+	if err := host.Click("添加档位"); err != nil {
+		t.Fatal(err)
+	}
+	if swarmTierEditorWidth != 520 || len(capture.options) != 1 || capture.options[0].Width != swarmTierEditorWidth {
+		t.Fatalf("编辑浮层宽度或选项错误: %d, %+v", swarmTierEditorWidth, capture.options)
+	}
+}
+
+func TestSwarmTierEditorEscCloses(t *testing.T) {
+	st, host, capture, _ := setupSwarmTierFlyoutTest(t)
+	if err := host.Click("添加档位"); err != nil {
+		t.Fatal(err)
+	}
+	state := getSwarmTiersUIState(st)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
+	editor.Frame()
+	assertReactiveClean(t, editor, "settings_swarm_tier")
+	state.editor.model = &swarmTierModelSession{}
+	editor.Key(0, ui.KeyEscape)
+	if state.editor == nil {
+		t.Fatal("模型浮层打开时关闭了编辑浮层")
+	}
+	state.editor.model = nil
+	editor.Key(0, ui.KeyEscape)
+	if state.editor != nil || state.openPopoverKey != "" || capture.destroyed != 1 {
+		t.Fatal("Esc 没有关闭编辑浮层")
 	}
 }
 

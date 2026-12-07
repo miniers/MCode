@@ -9,6 +9,8 @@ import (
 	"mcode/internal/locale"
 )
 
+const swarmTierEditorWidth = 520
+
 type swarmTierEditorSession struct {
 	parent *mygo.Window
 	appFlyout
@@ -273,14 +275,23 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 		if !active {
 			return
 		}
-		renderAppFlyout("swarm-tier-flyout-root", "swarm-tier-editor-scroll-"+session.key, 360, nil, 0, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			st.mu.Lock()
+			closeEditor := st.swarmTiersPage == state && state.editor == session && session.model == nil
+			st.mu.Unlock()
+			if closeEditor {
+				disposeSwarmTierEditor(st)
+				st.publish(settingsDomainSwarm)
+			}
+		})
+		renderAppFlyout("swarm-tier-flyout-root", "swarm-tier-editor-scroll-"+session.key, swarmTierEditorWidth, nil, 0, func() {
 			renderSwarmTierEditorForm(st, state, session.key)
 		})
 	}
 	st.mu.Lock()
 	session.view = view
 	st.mu.Unlock()
-	opts := appFlyoutOptions(session.parent, anchor, 360)
+	opts := appFlyoutOptions(session.parent, anchor, swarmTierEditorWidth)
 	opts.Content = ui.View(view)
 	session.create(&st.mu, opts, func(e *mygo.CloseEvent) {
 		st.mu.Lock()
