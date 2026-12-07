@@ -480,6 +480,10 @@ type chatState struct {
 	// 乐观运行中标记（按会话 ID 存）：发送成功后立即置位，让界面在当帧就显示“回复中”；
 	// 后端 Watch 增量给出权威摘要或发送失败时清除。
 	optimisticRunning map[string]bool
+	// threadRunStartedAt 记录侧栏「运行 N 分钟」的本轮运行起点（按会话 ID 存，由 s.mu 保护）：
+	// 会话从非运行变为运行时记下当时的 LastUserMessageAt（零值时记当前时间），
+	// 运行期间后续 LastUserMessageAt 变化不改该起点，不再运行时清除。
+	threadRunStartedAt map[string]time.Time
 	// composerDockPromo 是「发送首条消息」的透视标记，让输入框在消息推回前就切到停靠布局，
 	// 见 composer_dock.go。自带锁，锁序为 s.mu → composerDockPromo.mu。
 	composerDockPromo composerDockPromoState
@@ -768,6 +772,7 @@ func newChatState(client Client) *chatState {
 		interrupted:            make(map[string]bool),
 		continueDismissed:      make(map[string]string),
 		optimisticRunning:      make(map[string]bool),
+		threadRunStartedAt:     make(map[string]time.Time),
 		turnFinished:           make(map[string]string),
 		drafts:                 make(map[string]composerDraft),
 		modelPrefCache:         make(map[string]ModelPreference),
@@ -1386,6 +1391,8 @@ func (s *chatState) loadProjects() {
 			close(threadsLoaded)
 			return
 		}
+		hadThreads := len(s.threads) > 0
+		prevBusy := s.threadBusySnapshotLocked()
 		var allThreads []Thread
 		loadedProjects := 0
 		for pt := range resCh {
@@ -1395,6 +1402,7 @@ func (s *chatState) loadProjects() {
 			allThreads = append(allThreads, pt.threads...)
 		}
 		s.threads = SortThreads(allThreads)
+		s.syncThreadRunStartsLocked(prevBusy, time.Now(), hadThreads)
 		// 整表重载可能带来新的待处理请求/运行标记，让待处理请求集合失效。
 		s.bumpThreadsRuntimeLocked()
 
@@ -1449,6 +1457,8 @@ func (s *chatState) loadThreads(projectID string, autoSelect bool) {
 		sorted := SortThreads(threads)
 
 		s.mu.Lock()
+		hadThreads := len(s.threads) > 0
+		prevBusy := s.threadBusySnapshotLocked()
 		sorted = s.reconcileProjectThreadsLocked(projectID, sorted)
 		s.threadsByProj[projectID] = sorted
 		var all []Thread
@@ -1456,6 +1466,7 @@ func (s *chatState) loadThreads(projectID string, autoSelect bool) {
 			all = append(all, list...)
 		}
 		s.threads = SortThreads(all)
+		s.syncThreadRunStartsLocked(prevBusy, time.Now(), hadThreads)
 		s.bumpThreadsRuntimeLocked()
 
 		var targetThreadID string
@@ -1586,6 +1597,7 @@ func (s *chatState) pendingRequestThreadIDs() map[string]bool {
 // 任何可能改变 HasPendingRequest / IsRunning 的地方都要调它，否则待处理请求集合会停留在旧值。
 func (s *chatState) bumpThreadsRuntimeLocked() {
 	s.threadsRuntimeRev++
+	s.pruneThreadRunStartsLocked()
 }
 
 // fetchUsage 在后台拉取指定会话的 token 用量统计，存入 chatState 并通知界面重绘。
@@ -2106,6 +2118,7 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 			}
 		}
 	}
+	prevBusy := s.threadBusySnapshotLocked()
 	var projChanged bool
 	if pid != "" {
 		s.threadsByProj[pid], projChanged = replaceAndSortThreadList(s.threadsByProj[pid], update.Thread, true)
@@ -2116,6 +2129,7 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	// 非运行中的未知会话交给会话列表刷新处理，避免把已归档/删除的会话塞回侧边栏。
 	var globalChanged bool
 	s.threads, globalChanged = replaceAndSortThreadList(s.threads, update.Thread, update.Thread.IsRunning)
+	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 	catalogChanged := projChanged || globalChanged
 	if !catalogChanged {
 		lastPublished, ok := s.catalogPublishedAt[update.ThreadID]
@@ -2594,6 +2608,7 @@ func (s *chatState) markThreadRunningOptimisticallyLocked(threadID string) {
 	if threadID == "" {
 		return
 	}
+	prevBusy := s.threadBusySnapshotLocked()
 	if s.optimisticRunning == nil {
 		s.optimisticRunning = make(map[string]bool)
 	}
@@ -2613,6 +2628,7 @@ func (s *chatState) markThreadRunningOptimisticallyLocked(threadID string) {
 			}
 		}
 	}
+	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 }
 
 // clearThreadRunningOptimisticallyLocked 清除会话的乐观运行中标记，调用方需持有 s.mu。
@@ -2635,6 +2651,7 @@ func (s *chatState) markThreadIdleLocked(threadID string) {
 	if threadID == "" {
 		return
 	}
+	prevBusy := s.threadBusySnapshotLocked()
 	delete(s.optimisticRunning, threadID)
 	for i := range s.threads {
 		if s.threads[i].ID == threadID {
@@ -2648,6 +2665,107 @@ func (s *chatState) markThreadIdleLocked(threadID string) {
 			}
 		}
 	}
+	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
+}
+
+func (s *chatState) threadBusySnapshotLocked() map[string]bool {
+	busy := make(map[string]bool)
+	mark := func(list []Thread) {
+		for i := range list {
+			th := &list[i]
+			if th.ID == "" {
+				continue
+			}
+			if th.IsRunning || th.SwarmBusy {
+				busy[th.ID] = true
+			}
+			if th.IsHelper && th.ParentThreadID != "" && th.IsRunning {
+				busy[th.ParentThreadID] = true
+			}
+		}
+	}
+	mark(s.threads)
+	for _, list := range s.threadsByProj {
+		mark(list)
+	}
+	return busy
+}
+
+func (s *chatState) pruneThreadRunStartsLocked() {
+	if len(s.threadRunStartedAt) == 0 {
+		return
+	}
+	nextBusy := s.threadBusySnapshotLocked()
+	for id := range s.threadRunStartedAt {
+		if !nextBusy[id] {
+			delete(s.threadRunStartedAt, id)
+		}
+	}
+}
+
+// syncThreadRunStartsLocked 按「非运行 -> 运行」与「运行 -> 非运行」跳变维护本轮运行起点，调用方需持有 s.mu。
+// allowZeroFallback 为 false 时（如应用启动首帧加载），对 LastUserMessageAt 为零的已在运行会话不补写当前时间，
+// 让 sidebarRunningLabelAt 退回 UpdatedAt。
+func (s *chatState) syncThreadRunStartsLocked(prevBusy map[string]bool, now time.Time, allowZeroFallback bool) {
+	nextBusy := s.threadBusySnapshotLocked()
+	for id := range s.threadRunStartedAt {
+		if !nextBusy[id] {
+			delete(s.threadRunStartedAt, id)
+		}
+	}
+	var byID map[string]Thread
+	lookup := func(id string) (Thread, bool) {
+		if byID == nil {
+			byID = make(map[string]Thread, len(s.threads))
+			for _, list := range s.threadsByProj {
+				for i := range list {
+					if list[i].ID != "" {
+						byID[list[i].ID] = list[i]
+					}
+				}
+			}
+			for i := range s.threads {
+				if s.threads[i].ID != "" {
+					byID[s.threads[i].ID] = s.threads[i]
+				}
+			}
+		}
+		th, ok := byID[id]
+		return th, ok
+	}
+	for id := range nextBusy {
+		if prevBusy[id] {
+			continue
+		}
+		if _, exists := s.threadRunStartedAt[id]; exists {
+			continue
+		}
+		th, ok := lookup(id)
+		if !ok {
+			continue
+		}
+		start := th.LastUserMessageAt
+		if start.IsZero() {
+			if !allowZeroFallback {
+				continue
+			}
+			start = now
+		}
+		if s.threadRunStartedAt == nil {
+			s.threadRunStartedAt = make(map[string]time.Time)
+		}
+		s.threadRunStartedAt[id] = start
+	}
+}
+
+func (s *chatState) threadRunStart(threadID string) time.Time {
+	if s == nil || threadID == "" {
+		return time.Time{}
+	}
+	s.mu.Lock()
+	start := s.threadRunStartedAt[threadID]
+	s.mu.Unlock()
+	return start
 }
 
 // finishOutgoingMessageLocked 在消息发送、入队或转向完成后更新本地状态与草稿/附件，调用方需持有 s.mu。

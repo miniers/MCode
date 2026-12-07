@@ -227,18 +227,23 @@ func (d panelDocks) at(c panelCorner) panelPoint {
 	}
 }
 
-// stacked 是面板在某侧 slots 个槽位里的位置：槽位在上下两个停靠位置之间均分；
-// 上角里 below=b 的面板落在第 b 槽，下角里的落在第 slots-1-b 槽，即从底部向上堆叠。
+// stacked 是面板在某侧 slots 个槽位里的位置：单槽用该角停靠位置；多槽在上下停靠位置之间均分，
+// 上角里 below=b 的面板落在第 b 槽，下角里的落在第 slots-1-b 槽。
 func (d panelDocks) stacked(corner panelCorner, below, slots int) panelPoint {
-	var step float32
-	if slots > 1 {
-		step = (d.bottomLeading.y - d.topLeading.y) / float32(slots-1)
+	if slots <= 1 {
+		return d.at(corner)
 	}
 	index := slots - 1 - below
 	if corner.isTop() {
 		index = below
 	}
-	return panelPoint{d.at(corner).x, d.topLeading.y + float32(max(0, index))*step}
+	index = min(slots-1, max(0, index))
+	x := d.at(corner).x
+	if index == slots-1 {
+		return panelPoint{x, d.bottomLeading.y}
+	}
+	step := (d.bottomLeading.y - d.topLeading.y) / float32(slots-1)
+	return panelPoint{x, d.topLeading.y + float32(index)*step}
 }
 
 // panelCornerForSlot 是某侧第 index 个槽位所属的角与其中的堆叠深度：上半在上角自上而下数，下半在下角自下而上数。
@@ -597,7 +602,16 @@ func (sc swarmScene) restOrigin(id panelID) (panelPoint, bool) {
 	if !ok {
 		return panelPoint{}, false
 	}
-	p := sc.docks.stacked(slot.corner, slot.below, sc.slotsOnSide[slot.corner.side()])
+	// 同一侧有 n 个面板时，按从上到下名次 fromTop 均分在该侧 n 个槽位；只有 1 个面板时用该角原本的停靠位置。
+	var p panelPoint
+	switch {
+	case slot.sideCount <= 0:
+		p = sc.docks.stacked(slot.corner, slot.below, sc.slotsOnSide[slot.corner.side()])
+	case slot.sideCount == 1:
+		p = sc.docks.at(slot.corner)
+	default:
+		p = sc.docks.stacked(makePanelCorner(slot.corner.side(), true), slot.fromTop, slot.sideCount)
+	}
 	// 均分到的位置再收紧：空间够时保持原槽位，面板变高后同侧面板紧挨排列、互不压住。
 	if slot.sideCount > 0 {
 		step := sc.layout.height() + panelGap

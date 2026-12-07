@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"fmt"
+	"sort"
 	"testing"
 )
 
@@ -531,4 +532,98 @@ func TestComputeSwarmSceneOverflowFoldsIntoTeamPanel(t *testing.T) {
 			t.Fatalf("%s 应留在团队面板里: %+v", bees[idx].ThreadID, sc.teamBees)
 		}
 	}
+}
+
+func TestSwarmSceneSidesStackAlike(t *testing.T) {
+	bees := testBees(4)
+	baseIn := sceneInput{
+		paneW: 1400, paneH: 900, composerAreaH: 100, prefH: 260,
+		bees: bees, autoPops: true, showsTeam: true, teamDock: cornerBottomTrailing,
+	}
+
+	t.Run("左侧两面板都分到下角时一顶一底", func(t *testing.T) {
+		sc := computeSwarmScene(baseIn)
+		id2, id3 := autoPanelID(bees[2].ThreadID), autoPanelID(bees[3].ThreadID)
+		if sc.slots[id2].corner != cornerBottomLeading || sc.slots[id3].corner != cornerBottomLeading {
+			t.Fatalf("左侧两面板应都分到下角: %+v %+v", sc.slots[id2], sc.slots[id3])
+		}
+		p2, ok2 := sc.restOrigin(id2)
+		p3, ok3 := sc.restOrigin(id3)
+		if !ok2 || !ok3 {
+			t.Fatalf("缺少左侧面板静止位置: ok2=%v ok3=%v", ok2, ok3)
+		}
+		if p3.y != sc.docks.topLeading.y || p2.y != sc.docks.bottomLeading.y {
+			t.Fatalf("左侧两面板应一顶一底: top=%v bottom=%v got p3=%v p2=%v", sc.docks.topLeading.y, sc.docks.bottomLeading.y, p3, p2)
+		}
+	})
+
+	t.Run("左右各有两面板时两侧y坐标相同", func(t *testing.T) {
+		sc := computeSwarmScene(baseIn)
+		sideYs := func(side panelSide) []float32 {
+			var ys []float32
+			for id, slot := range sc.slots {
+				if slot.corner.side() == side {
+					p, ok := sc.restOrigin(id)
+					if !ok {
+						t.Fatalf("缺少面板 %s 的静止位置", id)
+					}
+					ys = append(ys, p.y)
+				}
+			}
+			sort.Slice(ys, func(i, j int) bool { return ys[i] < ys[j] })
+			return ys
+		}
+		leftYs := sideYs(panelSideLeading)
+		rightYs := sideYs(panelSideTrailing)
+		if len(leftYs) != 2 || len(rightYs) != 2 {
+			t.Fatalf("两侧面板数应各为 2: left=%v right=%v", leftYs, rightYs)
+		}
+		if leftYs[0] != rightYs[0] || leftYs[1] != rightYs[1] {
+			t.Fatalf("左右两侧 y 坐标应相同: left=%v right=%v", leftYs, rightYs)
+		}
+		if leftYs[0] != sc.docks.topLeading.y || leftYs[1] != sc.docks.bottomLeading.y {
+			t.Fatalf("两侧两面板应都在顶和底: got %v want [%v %v]", leftYs, sc.docks.topLeading.y, sc.docks.bottomLeading.y)
+		}
+	})
+
+	t.Run("拖动后上下顺序保持不变", func(t *testing.T) {
+		sc := computeSwarmScene(baseIn)
+		topID, botID := autoPanelID(bees[3].ThreadID), autoPanelID(bees[2].ThreadID)
+		applyCorners := func(base map[string]panelCorner, corners map[panelID]panelCorner) map[string]panelCorner {
+			out := make(map[string]panelCorner, len(base)+len(corners))
+			for k, v := range base {
+				out[k] = v
+			}
+			for pid, c := range corners {
+				if tid, ok := pid.beeID(); ok {
+					out[tid] = c
+				}
+			}
+			return out
+		}
+
+		// 把底部的 botID 拖到左上角：botID 到顶、topID 到底。
+		corners, order := reorderedPanels(sc, botID, sc.docks.topLeading, cornerTopLeading, nil)
+		in2 := baseIn
+		in2.autoDocks = applyCorners(nil, corners)
+		in2.stackOrder = order
+		sc2 := computeSwarmScene(in2)
+		pBot, _ := sc2.restOrigin(botID)
+		pTop, _ := sc2.restOrigin(topID)
+		if pBot.y != sc2.docks.topLeading.y || pTop.y != sc2.docks.bottomLeading.y {
+			t.Fatalf("第一次拖动后顺序不对: bot=%v top=%v docks=(%v, %v)", pBot, pTop, sc2.docks.topLeading.y, sc2.docks.bottomLeading.y)
+		}
+
+		// 再把现在在底部的 topID 拖回左上角：恢复 topID 在顶、botID 在底。
+		corners2, order2 := reorderedPanels(sc2, topID, sc2.docks.topLeading, cornerTopLeading, order)
+		in3 := in2
+		in3.autoDocks = applyCorners(in2.autoDocks, corners2)
+		in3.stackOrder = order2
+		sc3 := computeSwarmScene(in3)
+		pTop3, _ := sc3.restOrigin(topID)
+		pBot3, _ := sc3.restOrigin(botID)
+		if pTop3.y != sc3.docks.topLeading.y || pBot3.y != sc3.docks.bottomLeading.y {
+			t.Fatalf("再次拖动后顺序不对: top=%v bot=%v docks=(%v, %v)", pTop3, pBot3, sc3.docks.topLeading.y, sc3.docks.bottomLeading.y)
+		}
+	})
 }

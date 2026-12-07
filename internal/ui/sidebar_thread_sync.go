@@ -1,6 +1,9 @@
 package mcodeui
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // startThreadSummaryWatch 订阅所有会话的运行态切换，用于纠正侧栏的运行图标。
 func (s *chatState) startThreadSummaryWatch() {
@@ -91,6 +94,7 @@ func (s *chatState) applyThreadSummary(update Thread) {
 	// SwarmBusy 也算忙：主会话回复结束但子任务/子代理还在跑时，这一轮并未结束。
 	// 乐观运行中标记也意味着这一轮正在进行：会话列表先刷成空闲时靠它兜底。
 	wasRunning := s.optimisticRunning[update.ID]
+	prevBusy := s.threadBusySnapshotLocked()
 	apply := func(item *Thread) {
 		if item.ID != update.ID {
 			return
@@ -148,6 +152,7 @@ func (s *chatState) applyThreadSummary(update Thread) {
 			apply(&list[i])
 		}
 	}
+	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 	// 检查当前 Swarm 面板状态中是否有该 bee：若子代理落定，
 	// 立即把面板状态里的 bee 置为终态并使派生视图失效，避免界面上头像持续转圈。
 	if hp := getSwarmPanelState(s); hp != nil {

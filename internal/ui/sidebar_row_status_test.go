@@ -189,6 +189,119 @@ func TestSidebarRunningLabel(t *testing.T) {
 	}
 }
 
+// TestSidebarRunningLabelKeepsRunStart 验证运行中会话中途插入消息更新 LastUserMessageAt 时，
+// 侧栏耗时仍按本轮最初起点计算；会话停止后清除起点，下次再运行时重新计算。
+func TestSidebarRunningLabelKeepsRunStart(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, true)
+
+	fake := NewFakeClient()
+	start := time.Now().Add(-5*time.Minute - 10*time.Second).Truncate(time.Second)
+	fake.threads["p1"] = []Thread{
+		{ID: "t1", ProjectID: "p1", Title: "持续运行的会话", UpdatedAt: start, LastUserMessageAt: start, IsRunning: false},
+	}
+
+	state, view := buildRoot(fake)
+	t.Cleanup(state.close)
+	tt := ui.NewTester(view, 1000, 700)
+	waitFor(t, tt, func() bool { return hasText(tt, "持续运行的会话") })
+
+	if got := state.threadRunStart("t1"); !got.IsZero() {
+		t.Fatalf("idle thread should not have run start, got %v", got)
+	}
+
+	// 会话开始运行：记下当时的 LastUserMessageAt 作为本轮起点。
+	state.onWatchUpdate(ThreadUpdate{
+		ThreadID: "t1",
+		Thread: Thread{
+			ID:                "t1",
+			ProjectID:         "p1",
+			Title:             "持续运行的会话",
+			UpdatedAt:         start,
+			LastUserMessageAt: start,
+			IsRunning:         true,
+		},
+	})
+	waitFor(t, tt, func() bool { return hasText(tt, "运行 5 分钟") })
+	if got := state.threadRunStart("t1"); !got.Equal(start) {
+		t.Fatalf("run start = %v, want %v", got, start)
+	}
+
+	// 5 分钟后中途插入一条用户消息（LastUserMessageAt 更新），运行起点保持不变，标签仍显示约 5 分钟以上。
+	insertedAt := start.Add(5 * time.Minute)
+	state.mu.Lock()
+	state.markThreadUserMessageLocked("t1", insertedAt)
+	state.markThreadRunningOptimisticallyLocked("t1")
+	state.mu.Unlock()
+	state.publishCatalog()
+	state.onWatchUpdate(ThreadUpdate{
+		ThreadID: "t1",
+		Thread: Thread{
+			ID:                "t1",
+			ProjectID:         "p1",
+			Title:             "持续运行的会话",
+			UpdatedAt:         insertedAt,
+			LastUserMessageAt: insertedAt,
+			IsRunning:         true,
+		},
+	})
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	if got := state.threadRunStart("t1"); !got.Equal(start) {
+		t.Fatalf("run start after inserting message = %v, want %v", got, start)
+	}
+	if !hasText(tt, "运行 5 分钟") {
+		t.Fatalf("running label should keep showing 5+ minutes after mid-turn insert, texts: %q", tt.Texts())
+	}
+	if got := sidebarRunningLabelAt(Thread{ID: "t1", LastUserMessageAt: insertedAt, UpdatedAt: insertedAt}, state.threadRunStart("t1"), insertedAt); got != "运行 5 分钟" {
+		t.Fatalf("sidebarRunningLabelAt = %q, want %q", got, "运行 5 分钟")
+	}
+
+	// 会话停止后清除本轮起点。
+	state.onWatchUpdate(ThreadUpdate{
+		ThreadID: "t1",
+		Thread: Thread{
+			ID:                "t1",
+			ProjectID:         "p1",
+			Title:             "持续运行的会话",
+			UpdatedAt:         insertedAt,
+			LastUserMessageAt: insertedAt,
+			IsRunning:         false,
+		},
+	})
+	waitFor(t, tt, func() bool { return !hasText(tt, "运行 5 分钟") })
+	if got := state.threadRunStart("t1"); !got.IsZero() {
+		t.Fatalf("stopped thread should clear run start, got %v", got)
+	}
+
+	// 再次运行时重新记录本轮起点。
+	restartedAt := time.Now()
+	state.onWatchUpdate(ThreadUpdate{
+		ThreadID: "t1",
+		Thread: Thread{
+			ID:                "t1",
+			ProjectID:         "p1",
+			Title:             "持续运行的会话",
+			UpdatedAt:         restartedAt,
+			LastUserMessageAt: restartedAt,
+			IsRunning:         true,
+		},
+	})
+	waitFor(t, tt, func() bool { return hasText(tt, "运行中") })
+	if got := state.threadRunStart("t1"); !got.Equal(restartedAt) {
+		t.Fatalf("restarted run start = %v, want %v", got, restartedAt)
+	}
+	if hasText(tt, "运行 5 分钟") {
+		t.Fatalf("restarted run should reset label instead of keeping 5 minutes, texts: %q", tt.Texts())
+	}
+	if got := sidebarRunningLabelAt(Thread{ID: "t1", LastUserMessageAt: restartedAt, UpdatedAt: restartedAt}, state.threadRunStart("t1"), restartedAt.Add(2*time.Minute)); got != "运行 2 分钟" {
+		t.Fatalf("restarted label after 2m = %q, want %q", got, "运行 2 分钟")
+	}
+
+	assertReactiveClean(t, tt, "sidebar.go")
+}
+
 // TestSidebarStatusSlotWaitingBackground 验证「回合已结束但后台任务仍在跑」的会话行尾显示
 // 强调色时钟与「后台 N」，且运行中、待审批的优先级不变。
 func TestSidebarStatusSlotWaitingBackground(t *testing.T) {

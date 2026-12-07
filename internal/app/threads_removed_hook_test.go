@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	"mcode/internal/remote"
@@ -11,9 +12,10 @@ import (
 )
 
 // TestDeleteLeadSessionNotifiesUIOfRemovedBees 复现「删除主会话后侧边栏残留子代理」：
-// 后端删除主会话时先触发删除钩子，钩子停子代理会推一帧编排状态，前端若只靠 threads.changed
+// 后端删除主会话时会先对主会话触发删除钩子（清空排队并停子代理，会推一帧编排状态），
+// 随后按从叶子到根移除线程并只对其余子会话触发删除钩子，前端若只靠 threads.changed
 // 清列表就会先看到这些子代理变成普通会话；且被删子代理从未出现在客户端的会话列表里，
-// 收到删除通知也清不掉它们。这里断言删除钩子之后发出的通知带上了主子会话的全部线程号。
+// 收到删除通知也清不掉它们。这里断言主会话先触发钩子且删除通知带上了全部被删线程号。
 func TestDeleteLeadSessionNotifiesUIOfRemovedBees(t *testing.T) {
 	testenv.TempHome(t)
 	ctx := context.Background()
@@ -35,7 +37,7 @@ func TestDeleteLeadSessionNotifiesUIOfRemovedBees(t *testing.T) {
 		notified = append(notified, ids...)
 	})
 	defer stop()
-	// 生产装配在 SetThreadDeletedHook 里先停子代理（会推一帧编排状态），再让后端广播删除通知。
+	// 生产装配在 SetThreadDeletedHook 里先对主会话触发清理再停子代理（会推一帧编排状态），随后由后端广播删除通知。
 	var hookOrder []string
 	backend.SetThreadDeletedHook(func(_ context.Context, threadID string) {
 		hookOrder = append(hookOrder, threadID)
@@ -55,10 +57,19 @@ func TestDeleteLeadSessionNotifiesUIOfRemovedBees(t *testing.T) {
 		t.Fatalf("DeleteThread: %v", err)
 	}
 
-	if len(hookOrder) != 2 || hookOrder[0] != bee.ThreadID || hookOrder[1] != lead.ThreadID {
-		t.Fatalf("删除钩子应先处理子代理再处理主会话，实际 %v", hookOrder)
+	if len(hookOrder) != 2 || hookOrder[0] != lead.ThreadID {
+		t.Fatalf("删除钩子应先处理主会话且共调用 2 次，实际 %v", hookOrder)
 	}
-	if !reflect.DeepEqual(notified, hookOrder) {
+	gotHookSet := slices.Clone(hookOrder)
+	slices.Sort(gotHookSet)
+	wantHookSet := []string{lead.ThreadID, bee.ThreadID}
+	slices.Sort(wantHookSet)
+	if !slices.Equal(gotHookSet, wantHookSet) {
+		t.Fatalf("删除钩子应覆盖主子会话且每个线程只出现一次，got=%v want=%v", hookOrder, wantHookSet)
+	}
+	gotNotified := slices.Clone(notified)
+	slices.Sort(gotNotified)
+	if !slices.Equal(gotNotified, gotHookSet) {
 		t.Fatalf("删除通知应包含钩子处理过的全部线程号，notified=%v hookOrder=%v", notified, hookOrder)
 	}
 }

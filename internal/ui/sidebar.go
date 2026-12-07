@@ -3806,7 +3806,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 						case sidebarStatusWaiting:
 							key.backgroundTasks = live.BackgroundTasks
 						case sidebarStatusRunning:
-							key.runningLabel = sidebarRunningLabel(live, time.Now())
+							key.runningLabel = sidebarRunningLabelAt(live, s.threadRunStart(live.ID), time.Now())
 						case sidebarStatusTime:
 							key.relTime = formatRelativeTime(threadActivityTime(live))
 						}
@@ -3969,9 +3969,18 @@ func (s *chatState) sidebarStatusSlotKind(th Thread) sidebarStatusSlot {
 }
 
 // sidebarRunningLabel 返回「运行 N 分钟」式的行尾文案：不足 1 分钟或拿不到起点时间时只说「运行中」。
-// Thread 没有单独的本轮开始时间，取用户最后一条消息的时间当本轮起点，缺失时退回最近活动时间。
+// 未记录本轮起点时按最后一条用户消息时间、其次最近活动时间计算。
 func sidebarRunningLabel(th Thread, now time.Time) string {
-	start := th.LastUserMessageAt
+	return sidebarRunningLabelAt(th, time.Time{}, now)
+}
+
+// sidebarRunningLabelAt 优先以本轮运行起点 runStart 计算运行耗时，零值时（如应用重启时会话已在运行）
+// 退回用户最后一条消息时间，再退回最近活动时间。
+func sidebarRunningLabelAt(th Thread, runStart, now time.Time) string {
+	start := runStart
+	if start.IsZero() {
+		start = th.LastUserMessageAt
+	}
 	if start.IsZero() {
 		start = th.UpdatedAt
 	}
@@ -4008,7 +4017,7 @@ func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Col
 			})
 	case sidebarStatusRunning:
 		// 运行中用相对时长说明这一轮已经跑了多久；同一时间只占行尾，不再显示相对时间。
-		ui.Text(sidebarRunningLabel(thVal, time.Now())).
+		ui.Text(sidebarRunningLabelAt(thVal, s.threadRunStart(thVal.ID), time.Now())).
 			Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(secondaryText), style.SingleLine(true))
 	case sidebarStatusWaiting:
 		// 回合已结束但仍有后台任务在跑：强调色时钟加「后台 N」，与运行中的时长文案区分开。
@@ -4533,12 +4542,14 @@ func (s *chatState) forwardThread(projectID, threadID string) {
 			threads, err := s.client.Threads(ctx, projectID)
 			if err == nil {
 				s.mu.Lock()
+				prevBusy := s.threadBusySnapshotLocked()
 				s.threadsByProj[projectID] = s.reconcileProjectThreadsLocked(projectID, threads)
 				var all []Thread
 				for _, list := range s.threadsByProj {
 					all = append(all, list...)
 				}
 				s.threads = SortThreads(all)
+				s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 				// 整份列表重载可能带来新的待处理请求/运行标记。
 				s.bumpThreadsRuntimeLocked()
 				if s.collapsedProj == nil {
@@ -4735,12 +4746,14 @@ func (s *chatState) refreshProjectThreads(ctx context.Context, projectID string)
 		return err
 	}
 	s.mu.Lock()
+	prevBusy := s.threadBusySnapshotLocked()
 	s.threadsByProj[projectID] = s.reconcileProjectThreadsLocked(projectID, threads)
 	var all []Thread
 	for _, list := range s.threadsByProj {
 		all = append(all, list...)
 	}
 	s.threads = SortThreads(all)
+	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 	// 整份列表重载可能带来新的待处理请求/运行标记。
 	s.bumpThreadsRuntimeLocked()
 	if s.collapsedProj == nil {

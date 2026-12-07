@@ -3,10 +3,12 @@ package remote
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"mcode/internal/kanban"
 	"mcode/internal/remote/wire"
 	"mcode/internal/store"
 	"mcode/internal/testenv"
@@ -316,7 +318,7 @@ func TestLifecycle_DeleteParent_CascadesFamilyAndHooks(t *testing.T) {
 		t.Fatalf("DeleteThread failed: %v", err)
 	}
 
-	// 验证每个线程都被调用了 hook，且顺序从叶子到根
+	// 验证每个线程都被调用了 hook，且主会话先调用、其余从叶子到根
 	mu.Lock()
 	hooksCount := len(deletedHooks)
 	order := make([]string, len(deletedHooks))
@@ -327,7 +329,7 @@ func TestLifecycle_DeleteParent_CascadesFamilyAndHooks(t *testing.T) {
 		t.Fatalf("expected hook to be called 3 times, got %d: %v", hooksCount, order)
 	}
 
-	expectedOrder := []string{resGrandChild.ThreadID, resChild.ThreadID, resParent.ThreadID}
+	expectedOrder := []string{resParent.ThreadID, resGrandChild.ThreadID, resChild.ThreadID}
 	for i, id := range expectedOrder {
 		if order[i] != id {
 			t.Errorf("hook call %d expected %s, got %s", i, id, order[i])
@@ -464,5 +466,194 @@ func TestDemoteEmptyThread(t *testing.T) {
 	thWT, err := b.GetThread(ctx, resWT.ThreadID)
 	if err != nil || thWT.IsProvisional {
 		t.Fatalf("expected worktree thread to remain non-provisional, th=%+v err=%v", thWT, err)
+	}
+}
+
+func TestDeleteThreadCallsRootHookFirst(t *testing.T) {
+	testenv.TempHome(t)
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+	b.AddProject(wire.ProjectSummary{ID: "p1", Name: "Proj1", Path: t.TempDir()})
+
+	lead, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "root-lead"})
+	if err != nil {
+		t.Fatalf("CreateThread lead failed: %v", err)
+	}
+	bee1, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "root-bee-1"})
+	if err != nil {
+		t.Fatalf("CreateThread bee1 failed: %v", err)
+	}
+	bee2, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "root-bee-2"})
+	if err != nil {
+		t.Fatalf("CreateThread bee2 failed: %v", err)
+	}
+	b.SetThreadRelation(bee1.ThreadID, lead.ThreadID, true)
+	b.SetThreadRelation(bee2.ThreadID, lead.ThreadID, true)
+
+	var mu sync.Mutex
+	var hookOrder []string
+	b.SetThreadDeletedHook(func(_ context.Context, threadID string) {
+		mu.Lock()
+		hookOrder = append(hookOrder, threadID)
+		mu.Unlock()
+	})
+
+	if err := b.DeleteThread(ctx, lead.ThreadID); err != nil {
+		t.Fatalf("DeleteThread failed: %v", err)
+	}
+
+	mu.Lock()
+	order := append([]string(nil), hookOrder...)
+	mu.Unlock()
+
+	if len(order) != 3 {
+		t.Fatalf("expected 3 hook calls, got %d: %v", len(order), order)
+	}
+	if order[0] != lead.ThreadID {
+		t.Fatalf("expected root thread %s hook first, got order %v", lead.ThreadID, order)
+	}
+	counts := map[string]int{}
+	for _, id := range order {
+		counts[id]++
+	}
+	for _, id := range []string{lead.ThreadID, bee1.ThreadID, bee2.ThreadID} {
+		if counts[id] != 1 {
+			t.Fatalf("expected hook called once for %s, got %d (order=%v)", id, counts[id], order)
+		}
+		if _, err := b.GetThread(ctx, id); err == nil {
+			t.Fatalf("expected thread %s to be deleted", id)
+		}
+	}
+}
+
+func TestCreateHelperThreadRejectsDeletingParent(t *testing.T) {
+	testenv.TempHome(t)
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+
+	dbPath := filepath.Join(t.TempDir(), "reject_deleting_parent.db")
+	st, err := store.OpenTestPath(dbPath)
+	if err != nil {
+		t.Fatalf("store.OpenTestPath failed: %v", err)
+	}
+	defer st.Close()
+	if err := b.AttachStore(ctx, st); err != nil {
+		t.Fatalf("AttachStore failed: %v", err)
+	}
+
+	b.AddProject(wire.ProjectSummary{ID: "p1", Name: "Proj1", Path: t.TempDir()})
+	lead, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "lead"})
+	if err != nil {
+		t.Fatalf("CreateThread lead failed: %v", err)
+	}
+
+	var hookCreateErr, hookStartErr error
+	var hookThreadCount int
+	var hookCalled bool
+	b.SetThreadDeletedHook(func(hookCtx context.Context, threadID string) {
+		if threadID != lead.ThreadID {
+			return
+		}
+		hookCalled = true
+		_, hookCreateErr = b.createThread(hookCtx, wire.ThreadCreateParams{ProjectID: "p1"}, false, threadInit{
+			parentThreadID: lead.ThreadID,
+			isHelper:       true,
+			title:          "concurrent-create",
+		})
+		_, hookStartErr = b.StartSession(hookCtx, kanban.SessionRequest{
+			ProjectID:    "p1",
+			LeadThreadID: lead.ThreadID,
+			Title:        "concurrent-start",
+		})
+		b.mu.Lock()
+		hookThreadCount = len(b.threads)
+		b.mu.Unlock()
+	})
+
+	if err := b.DeleteThread(ctx, lead.ThreadID); err != nil {
+		t.Fatalf("DeleteThread failed: %v", err)
+	}
+	if !hookCalled {
+		t.Fatalf("expected delete hook to be called")
+	}
+	if !errors.Is(hookCreateErr, store.ErrNotFound) {
+		t.Fatalf("expected createThread during delete hook to return store.ErrNotFound, got %v", hookCreateErr)
+	}
+	if !errors.Is(hookStartErr, store.ErrNotFound) {
+		t.Fatalf("expected StartSession during delete hook to return store.ErrNotFound, got %v", hookStartErr)
+	}
+	if hookThreadCount != 1 {
+		t.Fatalf("expected no new thread added during delete hook, got %d threads", hookThreadCount)
+	}
+
+	_, afterErr := b.createThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"}, false, threadInit{
+		parentThreadID: lead.ThreadID,
+		isHelper:       true,
+		title:          "after-delete",
+	})
+	if !errors.Is(afterErr, store.ErrNotFound) {
+		t.Fatalf("expected createThread after parent deletion to return store.ErrNotFound, got %v", afterErr)
+	}
+
+	b.mu.Lock()
+	remaining := len(b.threads)
+	b.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("expected b.threads to be empty, got %d", remaining)
+	}
+	stored, err := st.ListThreads(ctx, "p1", true)
+	if err != nil {
+		t.Fatalf("st.ListThreads failed: %v", err)
+	}
+	if len(stored) != 0 {
+		t.Fatalf("expected store threads to be empty, got %d", len(stored))
+	}
+}
+
+func TestRemoveProjectCallsParentHookFirst(t *testing.T) {
+	testenv.TempHome(t)
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+	b.AddProject(wire.ProjectSummary{ID: "p1", Name: "Proj1", Path: t.TempDir()})
+
+	lead, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "rp-lead"})
+	if err != nil {
+		t.Fatalf("CreateThread lead failed: %v", err)
+	}
+	bee1, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "rp-bee-1"})
+	if err != nil {
+		t.Fatalf("CreateThread bee1 failed: %v", err)
+	}
+	bee2, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1", ActionID: "rp-bee-2"})
+	if err != nil {
+		t.Fatalf("CreateThread bee2 failed: %v", err)
+	}
+	b.SetThreadRelation(bee1.ThreadID, lead.ThreadID, true)
+	b.SetThreadRelation(bee2.ThreadID, lead.ThreadID, true)
+
+	var mu sync.Mutex
+	var hookOrder []string
+	b.SetThreadDeletedHook(func(_ context.Context, threadID string) {
+		mu.Lock()
+		hookOrder = append(hookOrder, threadID)
+		mu.Unlock()
+	})
+
+	if err := b.RemoveProject(ctx, "p1"); err != nil {
+		t.Fatalf("RemoveProject failed: %v", err)
+	}
+
+	mu.Lock()
+	order := append([]string(nil), hookOrder...)
+	mu.Unlock()
+
+	if len(order) != 3 || order[0] != lead.ThreadID {
+		t.Fatalf("expected parent %s hook first in RemoveProject, got %v", lead.ThreadID, order)
 	}
 }

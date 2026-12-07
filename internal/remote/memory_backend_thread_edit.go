@@ -103,6 +103,24 @@ func (b *MemoryBackend) createThread(ctx context.Context, params wire.ThreadCrea
 		return wire.ThreadCreateResult{}, rpcErr
 	}
 
+	if init.parentThreadID != "" {
+		parent, hasParent := b.threads[init.parentThreadID]
+		if !hasParent || parent.deleting {
+			b.mu.Unlock()
+			if params.ActionID != "" {
+				b.actions.record(wire.ActionStatusResult{
+					ActionID: params.ActionID,
+					State:    wire.ActionStateFailed,
+					Error: &wire.ActionError{
+						Code:    wire.ErrCodeResourceNotFound,
+						Message: fmt.Sprintf("parent thread %s not found", init.parentThreadID),
+					},
+				})
+			}
+			return wire.ThreadCreateResult{}, store.ErrNotFound
+		}
+	}
+
 	threadID := newUUID()
 	nowTime := time.Now()
 	now := nowTime.UTC().Format(time.RFC3339Nano)
@@ -1238,7 +1256,18 @@ func (b *MemoryBackend) deleteThreads(ctx context.Context, threadID string, sync
 		}
 	}
 	familyIDs := b.familyThreadIDsLocked(threadID)
+	for _, id := range familyIDs {
+		if ftd, ok := b.threads[id]; ok {
+			ftd.deleting = true
+		}
+	}
+	rootDelHook := b.threadDeletedHook
 	b.mu.Unlock()
+
+	// 先让主会话清空排队，防止删除子代理时触发 processQueue 启动新的子代理。
+	if rootDelHook != nil {
+		rootDelHook(ctx, threadID)
+	}
 
 	// 从叶子到根（familyThreadIDsLocked 返回根在前，因此反向遍历）
 	deleteOrder := make([]string, len(familyIDs))
@@ -1279,8 +1308,8 @@ func (b *MemoryBackend) deleteThreads(ctx context.Context, threadID string, sync
 			})
 		}
 
-		// 每个被删线程在移除前调用 hook（不能持锁调用）
-		if delHook != nil {
+		// 每个被删线程在移除前调用 hook（不能持锁调用）；根会话已在循环前调用过。
+		if delHook != nil && targetID != threadID {
 			delHook(ctx, targetID)
 		}
 
@@ -1361,12 +1390,15 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 	// 先按 DeleteThread 的方式中断该项目下正在运行的会话，再统一移除。
 	// evictors 记录各会话所属的后端 harness，移除后要在锁外释放它们的空闲常驻进程。
 	var removedIDs []string
+	removedSet := make(map[string]bool)
 	evictors := make(map[string]harness.ThreadEvictor)
 	for id, td := range b.threads {
 		if td.summary.ProjectID != projectID {
 			continue
 		}
+		td.deleting = true
 		removedIDs = append(removedIDs, id)
+		removedSet[id] = true
 		if ev, ok := b.threadHarnessLocked(td.summary.Provider).(harness.ThreadEvictor); ok {
 			evictors[id] = ev
 		}
@@ -1376,11 +1408,15 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 		}
 	}
 	hook := b.threadDeletedHook
+	var hookOrder []string
+	if hook != nil && len(removedIDs) > 0 {
+		hookOrder = parentFirstOrderLocked(removedIDs, removedSet, b.threads)
+	}
 	b.mu.Unlock()
 
-	// 每个被移除的会话在移除前调用 hook（不能持锁调用）
+	// 先让主会话清空排队，防止先删子代理时触发 processQueue 启动新的子代理（不能持锁调用）。
 	if hook != nil {
-		for _, id := range removedIDs {
+		for _, id := range hookOrder {
 			hook(ctx, id)
 		}
 	}
@@ -1473,4 +1509,36 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 		b.cleanupThreadFiles(ctx, dataDir, target.threadID, target.sessionID)
 	}
 	return nil
+}
+
+// parentFirstOrderLocked 按父会话优先（根到叶）排列待删线程，保证主会话钩子先于子会话执行。调用方需持有 b.mu。
+func parentFirstOrderLocked(ids []string, inSet map[string]bool, threads map[string]*memoryThread) []string {
+	children := make(map[string][]string, len(ids))
+	var queue []string
+	for _, id := range ids {
+		parentID := threads[id].parentThreadID
+		if parentID == "" || !inSet[parentID] {
+			queue = append(queue, id)
+		} else {
+			children[parentID] = append(children[parentID], id)
+		}
+	}
+	order := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for len(queue) > 0 {
+		curr := queue[0]
+		queue = queue[1:]
+		if seen[curr] {
+			continue
+		}
+		seen[curr] = true
+		order = append(order, curr)
+		queue = append(queue, children[curr]...)
+	}
+	for _, id := range ids {
+		if !seen[id] {
+			order = append(order, id)
+		}
+	}
+	return order
 }
