@@ -372,6 +372,7 @@ type FakeClient struct {
 	agyAccounts           []accounts.Account
 	agyAccountsErr        error
 	agyDefaultAccountID   string
+	agyResumeHomeFunc     func(sessionID, threadID, explicitAccountID string) string
 	agyLoginAccount       accounts.Account
 	agyLoginErr           error
 	agyLoginDone          chan struct{}
@@ -3112,6 +3113,17 @@ func (f *FakeClient) AgyDefaultAccountID() string {
 		return accounts.SystemAccountID
 	}
 	return f.agyDefaultAccountID
+}
+
+// AgyResumeHome 返回模拟的 agy 隔离账号 home 目录。
+func (f *FakeClient) AgyResumeHome(sessionID, threadID, explicitAccountID string) string {
+	f.mu.Lock()
+	fn := f.agyResumeHomeFunc
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(sessionID, threadID, explicitAccountID)
+	}
+	return ""
 }
 
 // AgyLogin 模拟一键登录流程，可阻塞等待 done 关闭或 ctx 取消。

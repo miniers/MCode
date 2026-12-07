@@ -83,14 +83,49 @@ func ResumeTemplate(provider string) string {
 	return defaultResumeTemplates[provider]
 }
 
+// EnvVar 表示需要注入到 Resume 命令中的环境变量。
+type EnvVar struct {
+	Key   string
+	Value string
+}
+
+// ResumeOptions 为恢复命令附加环境变量与额外 CLI 参数。
+type ResumeOptions struct {
+	Env       []EnvVar
+	ExtraArgs []string
+}
+
+// AgyIsolatedResumeOptions 构造 agy 隔离账号恢复命令所需的环境变量与命令行参数。
+// accountHome 为空时返回零值。
+func AgyIsolatedResumeOptions(accountHome string, powershell bool) ResumeOptions {
+	accountHome = strings.TrimSpace(accountHome)
+	if accountHome == "" {
+		return ResumeOptions{}
+	}
+	var geminiDir string
+	if powershell && strings.Contains(accountHome, `\`) && !strings.Contains(accountHome, `/`) {
+		geminiDir = strings.TrimRight(accountHome, `\`) + `\.gemini`
+	} else {
+		geminiDir = filepath.Join(accountHome, ".gemini")
+	}
+	env := []EnvVar{{Key: "HOME", Value: accountHome}}
+	if powershell {
+		env = append(env, EnvVar{Key: "USERPROFILE", Value: accountHome})
+	}
+	return ResumeOptions{
+		Env:       env,
+		ExtraArgs: []string{"--gemini_dir", geminiDir},
+	}
+}
+
 // FormatResumeCommand builds the shell command copied to the clipboard.
 // It returns "" when the provider has no template, the binary is unknown,
 // or the session id is empty.
 func FormatResumeCommand(provider, binary, sessionID string) string {
-	return formatResumeCommand(provider, binary, sessionID, shellQuote, false)
+	return formatResumeCommandWithArgs(provider, binary, sessionID, nil, shellQuote, false)
 }
 
-func formatResumeCommand(provider, binary, sessionID string, quote func(string) string, callPrefix bool) string {
+func formatResumeCommandWithArgs(provider, binary, sessionID string, extraArgs []string, quote func(string) string, callPrefix bool) string {
 	tmpl := ResumeTemplate(provider)
 	if tmpl == "" || binary == "" || sessionID == "" {
 		return ""
@@ -114,7 +149,15 @@ func formatResumeCommand(provider, binary, sessionID string, quote func(string) 
 	if callPrefix && quotedBinary != binary {
 		quotedBinary = "& " + quotedBinary
 	}
-	return quotedBinary + " " + before + quote(sessionID) + after
+	parts := make([]string, 0, 1+len(extraArgs))
+	parts = append(parts, quotedBinary)
+	for _, arg := range extraArgs {
+		if arg == "" {
+			continue
+		}
+		parts = append(parts, quote(arg))
+	}
+	return strings.Join(parts, " ") + " " + before + quote(sessionID) + after
 }
 
 // ompSessionID returns the id omp --resume accepts. mcode stores the session
@@ -141,21 +184,58 @@ var ompSessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-
 // is true, PowerShell quoting, `; ` command separator, and `& ` call operator
 // for quoted binaries are used.
 func FormatResumeCommandIn(dir, provider, binary, sessionID string, powershell bool) string {
+	return FormatResumeCommandInWithOptions(dir, provider, binary, sessionID, powershell, ResumeOptions{})
+}
+
+// FormatResumeCommandInWithOptions 在 FormatResumeCommandIn 基础上前置环境变量与额外 CLI 参数。
+func FormatResumeCommandInWithOptions(dir, provider, binary, sessionID string, powershell bool, opts ResumeOptions) string {
 	quote := shellQuote
 	sep := " && "
 	if powershell {
 		quote = powershellQuote
 		sep = "; "
 	}
-	cmd := formatResumeCommand(provider, binary, sessionID, quote, powershell)
-	dir = strings.TrimSpace(dir)
-	if cmd == "" || dir == "" {
-		return cmd
+	cmd := formatResumeCommandWithArgs(provider, binary, sessionID, opts.ExtraArgs, quote, powershell)
+	if cmd == "" {
+		return ""
 	}
-	if !filepath.IsAbs(dir) {
+	dir = strings.TrimSpace(dir)
+	if dir != "" && !filepath.IsAbs(dir) {
 		if abs, err := filepath.Abs(dir); err == nil {
 			dir = abs
 		}
+	}
+
+	if powershell {
+		segments := make([]string, 0, 2+len(opts.Env))
+		if dir != "" {
+			segments = append(segments, "cd "+quote(dir))
+		}
+		for _, ev := range opts.Env {
+			k := strings.TrimSpace(ev.Key)
+			if k == "" {
+				continue
+			}
+			// PowerShell 环境变量赋值右侧必须加单引号，避免裸路径触发命令解析错误。
+			segments = append(segments, "$env:"+k+" = "+powershellSingleQuote(ev.Value))
+		}
+		segments = append(segments, cmd)
+		return strings.Join(segments, sep)
+	}
+
+	envAssignments := make([]string, 0, len(opts.Env))
+	for _, ev := range opts.Env {
+		k := strings.TrimSpace(ev.Key)
+		if k == "" {
+			continue
+		}
+		envAssignments = append(envAssignments, k+"="+quote(ev.Value))
+	}
+	if len(envAssignments) > 0 {
+		cmd = strings.Join(envAssignments, " ") + " " + cmd
+	}
+	if dir == "" {
+		return cmd
 	}
 	return "cd " + quote(dir) + sep + cmd
 }
@@ -178,5 +258,9 @@ func powershellQuote(arg string) string {
 	if !needsShellQuote(arg) {
 		return arg
 	}
+	return powershellSingleQuote(arg)
+}
+
+func powershellSingleQuote(arg string) string {
 	return "'" + strings.ReplaceAll(arg, "'", "''") + "'"
 }

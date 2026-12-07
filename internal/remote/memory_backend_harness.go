@@ -19,6 +19,11 @@ import (
 	"time"
 )
 
+const (
+	toolInputMaxRunes     = 16000
+	planToolInputMaxRunes = 64000
+)
+
 const planFormatGuide = `计划先写给用户读，再写给执行者读。用 markdown 按以下顺序写，没有内容的节省略：
 # 标题：一句话写用户能感知的结果
 标题下一句话总结要改什么。
@@ -927,8 +932,12 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				var toolInput *string
 				if len(e.Input) > 0 {
 					inp := string(e.Input)
-					if runes := []rune(inp); len(runes) > 16000 {
-						inp = string(runes[:16000])
+					maxRunes := toolInputMaxRunes
+					if strings.TrimSpace(e.ToolName) == "exit_plan_mode" {
+						maxRunes = planToolInputMaxRunes
+					}
+					if runes := []rune(inp); len(runes) > maxRunes {
+						inp = string(runes[:maxRunes])
 					}
 					toolInput = &inp
 				}

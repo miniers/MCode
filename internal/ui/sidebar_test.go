@@ -862,6 +862,75 @@ func TestSidebarResumeCommandHiddenWithoutTemplate(t *testing.T) {
 	}
 }
 
+// TestSidebarCopyResumeCommandAgyIsolatedAccount 验证 agy 独立账号会话复制出带 HOME 与 --gemini_dir 的命令，
+// 系统账号（AgyResumeHome 返回空串）保持原格式。
+func TestSidebarCopyResumeCommandAgyIsolatedAccount(t *testing.T) {
+	fake := NewFakeClient()
+	fake.projects[0].Path = resumeTestPath("/path/to/test")
+	fake.providerBinary = map[string]string{"agy": "/usr/local/bin/agy"}
+	fake.threads["p1"][0].Provider = "agy"
+	fake.threads["p1"][0].SessionID = "conv-iso-1"
+	fake.threads["p1"][0].Account = "acc-iso-1"
+
+	isolatedHome := resumeTestPath("/Users/me/.mcode/agy-accounts/acc-iso-1/home")
+	var gotCalls [][3]string
+	fake.agyResumeHomeFunc = func(sessionID, threadID, explicitAccountID string) string {
+		gotCalls = append(gotCalls, [3]string{sessionID, threadID, explicitAccountID})
+		if sessionID == "conv-iso-1" && explicitAccountID == "acc-iso-1" {
+			return isolatedHome
+		}
+		return ""
+	}
+
+	state, view := buildRoot(fake)
+	t.Cleanup(state.close)
+	tt := ui.NewTester(view, 1000, 700)
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+
+	state.prepareProviderBinary("agy")
+	waitFor(t, tt, func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.providerBinaries["agy"] == "/usr/local/bin/agy"
+	})
+
+	if err := tt.RightClick("测试会话1"); err != nil {
+		t.Fatalf("right click '测试会话1' failed: %v", err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("复制 Resume 命令"); err != nil {
+		t.Fatalf("choose copy resume command failed: %v", err)
+	}
+	wantIsolated := "cd " + resumeTestQuote(resumeTestPath("/path/to/test")) + " && HOME=" + resumeTestQuote(isolatedHome) + " /usr/local/bin/agy --gemini_dir " + resumeTestQuote(filepath.Join(isolatedHome, ".gemini")) + " --conversation conv-iso-1"
+	if got := tt.Clipboard(); got != wantIsolated {
+		t.Fatalf("隔离账号剪贴板 = %q，应为 %q", got, wantIsolated)
+	}
+	if len(gotCalls) == 0 || gotCalls[0] != [3]string{"conv-iso-1", "t1", "acc-iso-1"} {
+		t.Fatalf("AgyResumeHome 入参 = %+v, want [conv-iso-1 t1 acc-iso-1]", gotCalls)
+	}
+	tt.CloseMenu()
+
+	// 切回系统账号（AgyResumeHome 返回空串）：命令不得携带多余 HOME 或 --gemini_dir。
+	fake.UpdateThreadSummary(Thread{ID: "t1", ProjectID: "p1", Provider: "agy", SessionID: "conv-sys-1", Account: ""})
+	waitFor(t, tt, func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.threadsByProj["p1"][0].SessionID == "conv-sys-1"
+	})
+
+	if err := tt.RightClick("测试会话1"); err != nil {
+		t.Fatalf("right click '测试会话1' failed: %v", err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("复制 Resume 命令"); err != nil {
+		t.Fatalf("choose copy resume command failed: %v", err)
+	}
+	wantSys := "cd " + resumeTestQuote(resumeTestPath("/path/to/test")) + " && /usr/local/bin/agy --conversation conv-sys-1"
+	if got := tt.Clipboard(); got != wantSys {
+		t.Fatalf("系统账号剪贴板 = %q，应为 %q", got, wantSys)
+	}
+}
+
 // TestAgentResumeCommand 校验各 CLI 的恢复命令与不提供入口的情况。
 func TestAgentResumeCommand(t *testing.T) {
 	cases := []struct{ provider, binary, session, want string }{

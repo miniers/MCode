@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -1340,10 +1341,10 @@ func TestThreadOps_BuildForwardContext(t *testing.T) {
 		t.Fatal("missing delimiters")
 	}
 
-	// 2. 消息过多超出 48000 字符，测试省略标记
+	// 2. 消息过多超出 96000 字符，测试省略标记
 	var manyMsgs []wire.ThreadMessage
 	manyMsgs = append(manyMsgs, wire.ThreadMessage{Role: "user", Text: "first question"})
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 35; i++ {
 		manyMsgs = append(manyMsgs, wire.ThreadMessage{Role: "assistant", Text: fmt.Sprintf("chunk %d: %s", i, strings.Repeat("X", 3000))})
 	}
 	ctxStr2 := buildForwardContext(sourceTitle, manyMsgs)
@@ -1637,5 +1638,314 @@ func TestThreadOps_QueueRemoveRejectsBundleContainingSystemFollowUp(t *testing.T
 		if fu.System != wantSystem {
 			t.Fatalf("follow-up %s System = %v, want %v", fu.ID, fu.System, wantSystem)
 		}
+	}
+}
+
+// TestToolInputTruncationLimit 验证 exit_plan_mode 的 tool_input 放宽到 64000 字符，普通工具仍在 16000 字符截断。
+func TestToolInputTruncationLimit(t *testing.T) {
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	planBody := strings.Repeat("计", 20000)
+	planInput, _ := json.Marshal(map[string]string{"plan": planBody})
+	bashInput, _ := json.Marshal(map[string]string{"cmd": strings.Repeat("a", 20000)})
+
+	done := make(chan struct{})
+	mock := &mockHarness{
+		runFunc: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+			emit(harness.Event{Type: harness.EventToolStart, ToolID: "call-plan", ToolName: "exit_plan_mode", Input: planInput})
+			emit(harness.Event{Type: harness.EventToolEnd, ToolID: "call-plan", Output: "ok"})
+			emit(harness.Event{Type: harness.EventToolStart, ToolID: "call-bash", ToolName: "Bash", Input: bashInput})
+			emit(harness.Event{Type: harness.EventToolEnd, ToolID: "call-bash", Output: "ok"})
+			close(done)
+			return nil
+		},
+	}
+	backend.SetHarness(mock, t.TempDir(), harness.ModeAgent)
+
+	threadID := newUUID()
+	backend.AddThread(wire.ThreadSummary{ID: threadID, ProjectID: "p-limit", Title: "ToolInputLimit"}, nil)
+	if _, err := backend.SendMessage(ctx, wire.SendMessageParams{
+		ThreadID: threadID,
+		Text:     "run",
+		ActionID: newUUID(),
+	}); err != nil {
+		t.Fatalf("SendMessage failed: %v", err)
+	}
+	<-done
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		backend.mu.Lock()
+		td := backend.threads[threadID]
+		running := td.summary.IsRunning
+		msgs := append([]wire.ThreadMessage(nil), td.messages...)
+		backend.mu.Unlock()
+		if !running && len(msgs) >= 3 {
+			var planLen, bashLen int
+			for _, m := range msgs {
+				if m.ToolName == nil || m.ToolInput == nil {
+					continue
+				}
+				switch *m.ToolName {
+				case "exit_plan_mode":
+					planLen = len([]rune(*m.ToolInput))
+				case "Bash":
+					bashLen = len([]rune(*m.ToolInput))
+				}
+			}
+			if planLen <= 20000 {
+				t.Fatalf("exit_plan_mode toolInput 应完整保留 (>20000 runes)，实际 %d", planLen)
+			}
+			if bashLen != 16000 {
+				t.Fatalf("Bash toolInput 应在 16000 runes 处截断，实际 %d", bashLen)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for turn completion")
+}
+
+func TestThreadOps_BuildForwardContext_StructuredAndFiltering(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+
+	t.Run("过滤思考与噪声并提取计划裁决步骤问答", func(t *testing.T) {
+		plan1Body := strings.Repeat("甲", 17000)
+		fullPlan1, _ := json.Marshal(map[string]string{"plan": plan1Body})
+		truncatedPlan1 := string([]rune(string(fullPlan1))[:16000])
+
+		plan2Input := `{"plan":"## 续跑步骤\n1. 修复剩余项"}`
+		planDecisionText := `{"requestID":"req-1","plan":"# 已审批计划\n1. 先改前端","approved":true,"feedback":""}`
+		supersededExitPlan := `{"plan":"同回合未审批草稿不应重复出现"}`
+		todo1Input := `{"steps":[{"title":"第一步","status":"in_progress"},{"title":"第二步","status":"pending"}]}`
+		todo2Input := `{"steps":[{"title":"第一步","status":"done"},{"title":"第二步","status":"in_progress"}]}`
+		qaText := `{"requestID":"qa-1","skipped":false,"items":[{"question":"选哪个方案","answers":["方案A","方案B"]},{"question":"可跳过题","answers":[]}]}`
+
+		msgs := []wire.ThreadMessage{
+			{Role: "user", Text: "请把问题改好", TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("thinking"), Text: "这段思考不应挤占正文预算", TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("error"), Text: "临时网络错误提示", TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("notice"), Text: "状态通知", TurnIndex: 0},
+			{Role: "system", Kind: strPtr("info"), Text: "提示信息", TurnIndex: 0},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(supersededExitPlan), ToolStatus: strPtr("completed"), TurnIndex: 0},
+			{Role: "system", Kind: strPtr(ThreadMessageKindPlanDecision), Text: planDecisionText, TurnIndex: 0},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(truncatedPlan1), ToolStatus: strPtr("completed"), TurnIndex: 1},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(plan2Input), ToolStatus: strPtr("completed"), TurnIndex: 2},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("update_steps"), ToolInput: strPtr(todo1Input), ToolStatus: strPtr("completed"), TurnIndex: 2},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("update_steps"), ToolInput: strPtr(todo2Input), ToolStatus: strPtr("completed"), TurnIndex: 2},
+			{Role: "system", Kind: strPtr(ThreadMessageKindQuestionAnswer), Text: qaText, TurnIndex: 2},
+		}
+
+		out := buildForwardContext("计划会话", msgs)
+		if strings.Contains(out, "这段思考不应挤占正文预算") || strings.Contains(out, "临时网络错误提示") || strings.Contains(out, "同回合未审批草稿不应重复出现") {
+			t.Fatalf("输出不应包含被过滤或同回合已被 plan_decision 替代的内容: %q", out)
+		}
+		for _, want := range []string{
+			"[Plan (Approved)]",
+			"# 已审批计划",
+			"[Plan]",
+			"甲甲甲",
+			"## 续跑步骤",
+			"[Task Progress]",
+			"- [done] 第一步",
+			"- [in_progress] 第二步",
+			"[Q&A]",
+			"- Q: 选哪个方案",
+			"  A: 方案A / 方案B",
+			"- Q: 可跳过题",
+			"  A: (skipped)",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("输出缺少 %q", want)
+			}
+		}
+		if strings.Contains(out, "- [pending] 第二步") {
+			t.Fatalf("旧版 update_steps 不应保留: %q", out)
+		}
+	})
+
+	t.Run("无正文计划步骤时用末段思考兜底", func(t *testing.T) {
+		msgs := []wire.ThreadMessage{
+			{Role: "user", Text: "排查一下卡顿", TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("thinking"), Text: "早期思考应当被预算淘汰", TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("thinking"), Text: strings.Repeat("中", 3995), TurnIndex: 0},
+			{Role: "assistant", Kind: strPtr("thinking"), Text: "最新排查结论：问题在信号读取路径。", TurnIndex: 0},
+		}
+		out := buildForwardContext("思考兜底", msgs)
+		if !strings.Contains(out, "[Thinking summary]") || !strings.Contains(out, "最新排查结论：问题在信号读取路径。") {
+			t.Fatalf("应包含末段思考兜底: %q", out)
+		}
+		if strings.Contains(out, "早期思考") {
+			t.Fatalf("超出 4000 字符的早期思考不应挤入兜底: %q", out)
+		}
+	})
+
+	t.Run("TodoWrite与update_plan回退Text解析并跳过失败状态", func(t *testing.T) {
+		msgs := []wire.ThreadMessage{
+			{Role: "user", Text: "推进任务"},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("TodoWrite"), Text: `TodoWrite {"todos":[{"content":"写代码","status":"completed"},{"content":"跑单测","status":"in_progress"}]}`, ToolStatus: strPtr("completed")},
+			{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("update_plan"), ToolInput: strPtr(`{"plan":[{"step":"失败调用","status":"pending"}]}`), ToolStatus: strPtr("failed")},
+		}
+		out := buildForwardContext("待办工具", msgs)
+		if !strings.Contains(out, "- [completed] 写代码") || !strings.Contains(out, "- [in_progress] 跑单测") {
+			t.Fatalf("TodoWrite 应回退 Text 解析成功: %q", out)
+		}
+		if strings.Contains(out, "失败调用") {
+			t.Fatalf("failed 的 update_plan 不应覆盖有效清单: %q", out)
+		}
+	})
+}
+
+func TestThreadOps_ForwardChainAndSplitSession(t *testing.T) {
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	strPtr := func(s string) *string { return &s }
+	projectID := newUUID()
+	backend.AddProject(wire.ProjectSummary{ID: projectID, Name: "demo", Path: t.TempDir()})
+
+	// 1. 模拟 A -> B -> C 连续转发：A 为 15 项审查报告，B 有 91 条思考 + 截断计划 + 增量计划 + 步骤进度。
+	threadA := newUUID()
+	backend.AddThread(wire.ThreadSummary{ID: threadA, ProjectID: projectID, Title: "源会话A", Provider: "agy"}, []wire.ThreadMessage{
+		{ID: newUUID(), Role: "user", Text: "审查全部迁移遗漏"},
+		{ID: newUUID(), Role: "assistant", Text: "审查结论：共发现 15 项遗漏（含 TextRanges 与 StaticEffects）。"},
+	})
+	fwdB, err := backend.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: threadA, ActionID: newUUID()})
+	if err != nil {
+		t.Fatalf("Forward A->B failed: %v", err)
+	}
+
+	bMsgs := []wire.ThreadMessage{
+		{ID: newUUID(), Role: "user", Text: "继续修复第 1–14 项", TurnIndex: 0},
+	}
+	for i := 0; i < 91; i++ {
+		bMsgs = append(bMsgs, wire.ThreadMessage{
+			ID:        newUUID(),
+			Role:      "assistant",
+			Kind:      strPtr("thinking"),
+			Text:      fmt.Sprintf("thinking step %d: %s", i, strings.Repeat("思", 600)),
+			TurnIndex: 0,
+		})
+	}
+	fullPlan, _ := json.Marshal(map[string]string{"plan": "# 迁移修复计划\n" + strings.Repeat("细", 16200)})
+	truncPlan := string([]rune(string(fullPlan))[:16000])
+	bMsgs = append(bMsgs,
+		wire.ThreadMessage{ID: newUUID(), Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(truncPlan), ToolStatus: strPtr("completed"), TurnIndex: 0},
+		wire.ThreadMessage{ID: newUUID(), Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"增量步骤：补齐 composer_attach.go"}`), ToolStatus: strPtr("completed"), TurnIndex: 1},
+		wire.ThreadMessage{ID: newUUID(), Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("update_steps"), ToolInput: strPtr(`{"steps":[{"title":"接入 TextRanges","status":"done"},{"title":"收口 Markdown","status":"in_progress"}]}`), ToolStatus: strPtr("completed"), TurnIndex: 1},
+	)
+	backend.mu.Lock()
+	backend.threads[fwdB.ThreadID].messages = bMsgs
+	backend.mu.Unlock()
+
+	fwdC, err := backend.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: fwdB.ThreadID, ActionID: newUUID()})
+	if err != nil {
+		t.Fatalf("Forward B->C failed: %v", err)
+	}
+	fcC, ok := backend.ThreadForwardedContext(fwdC.ThreadID)
+	if !ok {
+		t.Fatalf("C 应包含转发上下文")
+	}
+	for _, want := range []string{
+		"审查全部迁移遗漏",
+		"审查结论：共发现 15 项遗漏",
+		"继续修复第 1–14 项",
+		"# 迁移修复计划",
+		"增量步骤：补齐 composer_attach.go",
+		"- [done] 接入 TextRanges",
+		"- [in_progress] 收口 Markdown",
+	} {
+		if !strings.Contains(fcC.Content, want) {
+			t.Fatalf("C 的转发上下文缺少 %q", want)
+		}
+	}
+	if strings.Contains(fcC.Content, "thinking step 0") {
+		t.Fatalf("思考消息不应混入 C 的转发上下文")
+	}
+
+	// 2. B 内存在 split_session 分割线：再转发到 D 时必须丢弃 A 的 continuation 和分割线之前的消息。
+	splitKind := splitSessionKind
+	backend.mu.Lock()
+	backend.threads[fwdB.ThreadID].messages = append(backend.threads[fwdB.ThreadID].messages,
+		wire.ThreadMessage{ID: newUUID(), Role: "system", Kind: &splitKind, Text: splitSessionText},
+		wire.ThreadMessage{ID: newUUID(), Role: "user", Text: "分割后的全新话题"},
+		wire.ThreadMessage{ID: newUUID(), Role: "assistant", Text: "分割后的最新回复"},
+	)
+	backend.mu.Unlock()
+
+	fwdD, err := backend.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: fwdB.ThreadID, ActionID: newUUID()})
+	if err != nil {
+		t.Fatalf("Forward B(split)->D failed: %v", err)
+	}
+	fcD, ok := backend.ThreadForwardedContext(fwdD.ThreadID)
+	if !ok {
+		t.Fatalf("D 应包含转发上下文")
+	}
+	if strings.Contains(fcD.Content, "审查结论：共发现 15 项遗漏") || strings.Contains(fcD.Content, "# 迁移修复计划") {
+		t.Fatalf("存在 split_session 时不应保留分割线之前的上下文: %q", fcD.Content)
+	}
+	if !strings.Contains(fcD.Content, "分割后的全新话题") || !strings.Contains(fcD.Content, "分割后的最新回复") {
+		t.Fatalf("D 应包含分割线之后的对话: %q", fcD.Content)
+	}
+}
+
+func TestThreadOps_BranchAndForwardAccountInheritance(t *testing.T) {
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	projectID := newUUID()
+	backend.AddProject(wire.ProjectSummary{ID: projectID, Name: "demo", Path: t.TempDir()})
+
+	isFinal := true
+	sourceID := newUUID()
+	finalMsgID := newUUID()
+	backend.AddThread(wire.ThreadSummary{
+		ID:        sourceID,
+		ProjectID: projectID,
+		Title:     "带独立账号会话",
+		Provider:  "agy",
+		Account:   "acc-explicit-1",
+	}, []wire.ThreadMessage{
+		{ID: newUUID(), Role: "user", Text: "开始"},
+		{ID: finalMsgID, Role: "assistant", Text: "第一阶段完成", IsFinalResponse: &isFinal},
+	})
+
+	branchRes, err := backend.BranchThread(ctx, wire.ThreadsBranchParams{
+		ThreadID:  sourceID,
+		MessageID: finalMsgID,
+		ActionID:  newUUID(),
+	})
+	if err != nil {
+		t.Fatalf("BranchThread failed: %v", err)
+	}
+
+	fwdRes, err := backend.ForwardThread(ctx, wire.ThreadsContinueParams{
+		ThreadID: sourceID,
+		ActionID: newUUID(),
+	})
+	if err != nil {
+		t.Fatalf("ForwardThread failed: %v", err)
+	}
+
+	backend.mu.Lock()
+	branchAcc := backend.threads[branchRes.ThreadID].summary.Account
+	fwdAcc := backend.threads[fwdRes.ThreadID].summary.Account
+	backend.mu.Unlock()
+
+	if branchAcc != "acc-explicit-1" {
+		t.Fatalf("BranchThread Account = %q, want acc-explicit-1", branchAcc)
+	}
+	if fwdAcc != "" {
+		t.Fatalf("ForwardThread Account = %q, want empty (auto-routing)", fwdAcc)
 	}
 }

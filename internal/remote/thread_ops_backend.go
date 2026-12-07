@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"mcode/internal/config"
 	"mcode/internal/git"
@@ -669,6 +672,7 @@ func (b *MemoryBackend) BranchThread(ctx context.Context, p wire.ThreadsBranchPa
 		SwarmBeesModel:    orig.summary.SwarmBeesModel,
 		SwarmBeesEffort:   orig.summary.SwarmBeesEffort,
 		SwarmBeesAccount:  orig.summary.SwarmBeesAccount,
+		Account:           orig.summary.Account,
 		// 记录分叉来源（源会话与分叉点消息）：源会话之后被删除也保留，会话时间线据此显示来源条。
 		ForkedFromThreadID:  optionalString(p.ThreadID),
 		ForkedFromMessageID: optionalString(p.MessageID),
@@ -680,7 +684,7 @@ func (b *MemoryBackend) BranchThread(ctx context.Context, p wire.ThreadsBranchPa
 
 	// continuation 只取分叉点之前的上下文。
 	// 不再写「已从…分叉」系统消息：桌面端与 Web 端都按 ForkedFromThreadID 渲染来源条，再写会重复。
-	continuation := buildForwardContext(orig.summary.Title, copiedMsgs)
+	continuation := buildForwardContextWithPrior(orig.summary.Title, orig.continuation, copiedMsgs)
 
 	baseDir := b.dataDir
 	if baseDir == "" {
@@ -925,6 +929,7 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 		SwarmBeesModel:    orig.summary.SwarmBeesModel,
 		SwarmBeesEffort:   orig.summary.SwarmBeesEffort,
 		SwarmBeesAccount:  orig.summary.SwarmBeesAccount,
+		// 转发不继承显式 Account：限流或满额后转发回到自动路由以换号继续。
 		// 记录转发来源：ForkedFromThreadID 非空且 ForkedFromMessageID 为空表示转发会话。
 		ForkedFromThreadID: optionalString(p.ThreadID),
 	}
@@ -933,7 +938,7 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 		newSummary.SwarmEnabled = b.swarmEnabledFor(p.ThreadID)
 	}
 
-	continuation := buildForwardContext(orig.summary.Title, orig.messages)
+	continuation := buildForwardContextWithPrior(orig.summary.Title, orig.continuation, orig.messages)
 
 	b.threads[newThreadID] = &memoryThread{
 		summary:       newSummary,
@@ -1085,37 +1090,44 @@ func (b *MemoryBackend) ThreadForwardedContext(threadID string) (ForwardedContex
 	return parseForwardedContext(td.continuation)
 }
 
+type forwardUnit struct {
+	role string
+	text string
+}
+
 // buildForwardContext 构造用于会话分支或转发的历史上下文摘要。
 func buildForwardContext(sourceTitle string, msgs []wire.ThreadMessage) string {
+	return buildForwardContextWithPrior(sourceTitle, "", msgs)
+}
+
+// buildForwardContextWithPrior 合并前序转发上下文（如有）与当前会话消息，
+// 过滤思考与系统噪声，提取计划、裁决、步骤进度与问答记录后按预算裁剪。
+func buildForwardContextWithPrior(sourceTitle, priorContinuation string, msgs []wire.ThreadMessage) string {
 	const (
-		totalBudget       = 48000
-		firstRequestLimit = 4000
-		omissionMarker    = "[… part of the copied conversation was dropped here to stay within the size budget …]"
-		shortenedSuffix   = "\n[trimmed]"
+		totalBudget            = 96000
+		firstRequestLimit      = 4000
+		thinkingFallbackBudget = 4000
+		omissionMarker         = "[… part of the copied conversation was dropped here to stay within the size budget …]"
+		shortenedSuffix        = "\n[trimmed]"
 	)
 
-	type unit struct {
-		index int
-		role  string
-		text  string
+	if splitIdx := lastSplitIndex(msgs); splitIdx >= 0 {
+		priorContinuation = ""
+		msgs = msgs[splitIdx+1:]
 	}
 
-	var units []unit
-	for i, m := range msgs {
-		if (m.Role == "user" || m.Role == "assistant") && strings.TrimSpace(m.Text) != "" {
-			units = append(units, unit{
-				index: i,
-				role:  m.Role,
-				text:  m.Text,
-			})
-		}
-	}
+	priorUnits, priorTruncated := parsePriorForwardedUnits(priorContinuation)
+	currentUnits := extractCurrentForwardUnits(msgs, thinkingFallbackBudget, shortenedSuffix)
+
+	units := make([]forwardUnit, 0, len(priorUnits)+len(currentUnits))
+	units = append(units, priorUnits...)
+	units = append(units, currentUnits...)
 
 	if len(units) == 0 {
-		return forwardedContextPrompt(sourceTitle, "", false, countForwardedAttachments(msgs))
+		return forwardedContextPrompt(sourceTitle, "", priorTruncated, countForwardedAttachments(msgs))
 	}
 
-	renderUnit := func(u unit, limit int) (string, bool) {
+	renderUnit := func(u forwardUnit, limit int) (string, bool) {
 		var prefix string
 		if u.role == "user" {
 			prefix = "User:\n"
@@ -1213,7 +1225,576 @@ func buildForwardContext(sourceTitle string, msgs []wire.ThreadMessage) string {
 	}
 
 	content := strings.Join(parts, "\n\n")
-	return forwardedContextPrompt(sourceTitle, content, hasOmitted, countForwardedAttachments(msgs))
+	return forwardedContextPrompt(sourceTitle, content, hasOmitted || priorTruncated, countForwardedAttachments(msgs))
+}
+
+// parsePriorForwardedUnits 把前序转发上下文的 User:/Assistant: 正文拆回轮次，
+// 供连续转发时按时间顺序合并到新上下文前面。
+func parsePriorForwardedUnits(priorContinuation string) ([]forwardUnit, bool) {
+	if strings.TrimSpace(priorContinuation) == "" {
+		return nil, false
+	}
+	fc, ok := parseForwardedContext(priorContinuation)
+	if !ok {
+		return nil, false
+	}
+	priorTruncated := fc.Truncated
+	if strings.TrimSpace(fc.Content) == "" {
+		return nil, priorTruncated
+	}
+
+	var (
+		units []forwardUnit
+		role  string
+		lines []string
+	)
+	flush := func() {
+		if role == "" {
+			return
+		}
+		text := strings.TrimSpace(strings.Join(lines, "\n"))
+		if text != "" {
+			units = append(units, forwardUnit{role: role, text: text})
+		}
+		lines = nil
+	}
+	previousBlank := true
+	for _, rawLine := range strings.Split(fc.Content, "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
+		newRole := ""
+		switch {
+		case previousBlank && line == "User:":
+			newRole = "user"
+		case previousBlank && line == "Assistant:":
+			newRole = "assistant"
+		case strings.HasPrefix(line, "[…") && strings.HasSuffix(line, "…]"):
+			newRole = "omitted"
+		}
+		if newRole != "" {
+			flush()
+			if newRole == "omitted" {
+				priorTruncated = true
+				role = ""
+			} else {
+				role = newRole
+			}
+		} else if role != "" {
+			lines = append(lines, line)
+		}
+		previousBlank = strings.TrimSpace(line) == ""
+	}
+	flush()
+
+	if len(units) == 0 {
+		if trimmed := strings.TrimSpace(fc.Content); trimmed != "" {
+			units = append(units, forwardUnit{role: "assistant", text: trimmed})
+		}
+	}
+	return units, priorTruncated
+}
+
+// extractCurrentForwardUnits 从当前会话消息提取需要进入转发上下文的对话与结构化状态。
+func extractCurrentForwardUnits(msgs []wire.ThreadMessage, thinkingFallbackBudget int, shortenedSuffix string) []forwardUnit {
+	planDecisionTurns := make(map[int]bool)
+	lastTodoIdx := -1
+	var lastTodoSteps []string
+
+	for i, m := range msgs {
+		kind := ""
+		if m.Kind != nil {
+			kind = *m.Kind
+		}
+		if kind == ThreadMessageKindPlanDecision {
+			if _, ok := formatPlanDecisionUnit(m); ok {
+				planDecisionTurns[m.TurnIndex] = true
+			}
+			continue
+		}
+		if m.Role == "tool" {
+			if steps := parseForwardTodoSteps(m); len(steps) > 0 {
+				lastTodoIdx = i
+				lastTodoSteps = steps
+			}
+		}
+	}
+
+	var (
+		units          []forwardUnit
+		thinkingUnits  []string
+		hasSubstantive bool
+	)
+
+	for i, m := range msgs {
+		kind := ""
+		if m.Kind != nil {
+			kind = *m.Kind
+		}
+
+		switch {
+		case kind == ThreadMessageKindPlanDecision:
+			if text, ok := formatPlanDecisionUnit(m); ok {
+				units = append(units, forwardUnit{role: "assistant", text: text})
+				hasSubstantive = true
+			}
+		case kind == ThreadMessageKindQuestionAnswer:
+			if text, ok := formatQuestionAnswerUnit(m); ok {
+				units = append(units, forwardUnit{role: "assistant", text: text})
+			}
+		case kind == "thinking":
+			if m.Role == "assistant" {
+				if trimmed := strings.TrimSpace(m.Text); trimmed != "" {
+					thinkingUnits = append(thinkingUnits, trimmed)
+				}
+			}
+		case kind == "error" || kind == "notice" || kind == "info":
+			continue
+		case m.Role == "tool" || kind == "tool":
+			if m.Role == "tool" && forwardToolMessageName(m) == "exit_plan_mode" && !isForwardToolFailedOrBlocked(m) && !planDecisionTurns[m.TurnIndex] {
+				if plan := decodeExitPlanModeText(m); plan != "" {
+					units = append(units, forwardUnit{role: "assistant", text: "[Plan]\n" + plan})
+					hasSubstantive = true
+				}
+			}
+			if i == lastTodoIdx && len(lastTodoSteps) > 0 {
+				units = append(units, forwardUnit{role: "assistant", text: "[Task Progress]\n" + strings.Join(lastTodoSteps, "\n")})
+				hasSubstantive = true
+			}
+		case m.Role == "user":
+			if trimmed := strings.TrimSpace(m.Text); trimmed != "" {
+				units = append(units, forwardUnit{role: "user", text: trimmed})
+			}
+		case m.Role == "assistant":
+			if trimmed := strings.TrimSpace(m.Text); trimmed != "" {
+				units = append(units, forwardUnit{role: "assistant", text: trimmed})
+				hasSubstantive = true
+			}
+		}
+	}
+
+	if !hasSubstantive && len(thinkingUnits) > 0 {
+		var picked []string
+		rem := thinkingFallbackBudget
+		suffixRunes := []rune(shortenedSuffix)
+		for i := len(thinkingUnits) - 1; i >= 0 && rem > 0; i-- {
+			t := thinkingUnits[i]
+			runes := []rune(t)
+			if len(runes) <= rem {
+				picked = append(picked, t)
+				rem -= len(runes)
+			} else if rem > len(suffixRunes) {
+				picked = append(picked, string(runes[:rem-len(suffixRunes)])+shortenedSuffix)
+				rem = 0
+			} else {
+				rem = 0
+			}
+			if rem > 2 {
+				rem -= 2
+			} else {
+				rem = 0
+			}
+		}
+		if len(picked) > 0 {
+			for l, r := 0, len(picked)-1; l < r; l, r = l+1, r-1 {
+				picked[l], picked[r] = picked[r], picked[l]
+			}
+			units = append(units, forwardUnit{
+				role: "assistant",
+				text: "[Thinking summary]\n" + strings.Join(picked, "\n\n"),
+			})
+		}
+	}
+
+	return units
+}
+
+func formatPlanDecisionUnit(m wire.ThreadMessage) (string, bool) {
+	var rec planDecisionRecord
+	if err := json.Unmarshal([]byte(m.Text), &rec); err != nil {
+		return "", false
+	}
+	plan := strings.TrimSpace(rec.Plan)
+	if plan == "" {
+		return "", false
+	}
+	header := "[Plan (Rejected)]"
+	if rec.Approved {
+		header = "[Plan (Approved)]"
+	}
+	body := header + "\n\n" + plan
+	if !rec.Approved {
+		if fb := strings.TrimSpace(rec.Feedback); fb != "" {
+			body += "\n\nUser feedback:\n" + fb
+		}
+	}
+	return body, true
+}
+
+func formatQuestionAnswerUnit(m wire.ThreadMessage) (string, bool) {
+	var rec questionAnswerRecord
+	if err := json.Unmarshal([]byte(m.Text), &rec); err != nil || len(rec.Items) == 0 {
+		return "", false
+	}
+	lines := make([]string, 0, 1+len(rec.Items)*2)
+	lines = append(lines, "[Q&A]")
+	for _, item := range rec.Items {
+		q := strings.TrimSpace(item.Question)
+		if q == "" {
+			q = "(question)"
+		}
+		var clean []string
+		for _, a := range item.Answers {
+			if t := strings.TrimSpace(a); t != "" {
+				clean = append(clean, t)
+			}
+		}
+		ans := strings.Join(clean, " / ")
+		if ans == "" {
+			ans = "(skipped)"
+		}
+		lines = append(lines, "- Q: "+q, "  A: "+ans)
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+func forwardToolMessageName(m wire.ThreadMessage) string {
+	if m.ToolName != nil && strings.TrimSpace(*m.ToolName) != "" {
+		return strings.TrimSpace(*m.ToolName)
+	}
+	line := strings.TrimSpace(m.Text)
+	if idx := strings.IndexByte(line, '\n'); idx != -1 {
+		line = line[:idx]
+	}
+	if idx := strings.IndexAny(line, " \t{"); idx != -1 {
+		line = line[:idx]
+	}
+	return strings.TrimSpace(line)
+}
+
+func normalizeForwardToolName(name string) string {
+	key := strings.ToLower(strings.TrimSpace(name))
+	if idx := strings.LastIndex(key, "__"); idx != -1 {
+		key = key[idx+2:]
+	}
+	if idx := strings.LastIndexAny(key, "./:"); idx != -1 {
+		key = key[idx+1:]
+	}
+	return strings.NewReplacer("_", "", "-", "").Replace(key)
+}
+
+func isForwardToolFailedOrBlocked(m wire.ThreadMessage) bool {
+	if m.ToolStatus != nil {
+		st := strings.ToLower(strings.TrimSpace(*m.ToolStatus))
+		if st == "failed" || st == "blocked" {
+			return true
+		}
+		if st != "" {
+			return false
+		}
+	}
+	if strings.Contains(m.Text, "[failed]") {
+		return true
+	}
+	if strings.Contains(m.Text, "PreToolUse:") {
+		for rest := m.Text; rest != ""; {
+			line, after, found := strings.Cut(rest, "\n")
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "PreToolUse:") && strings.Contains(line, " hook error:") {
+				return true
+			}
+			if !found {
+				break
+			}
+			rest = after
+		}
+	}
+	return false
+}
+
+func decodeExitPlanModeText(m wire.ThreadMessage) string {
+	if m.ToolInput != nil {
+		if plan := decodePlanField(*m.ToolInput); plan != "" {
+			return plan
+		}
+	}
+	if idx := strings.IndexByte(m.Text, '{'); idx >= 0 {
+		if plan := decodePlanField(m.Text[idx:]); plan != "" {
+			return plan
+		}
+	}
+	return ""
+}
+
+// decodePlanField 从工具输入 JSON 解析 plan 字段；支持历史 16000 字符截断后的不完整 JSON。
+func decodePlanField(raw string) string {
+	start := strings.IndexByte(raw, '{')
+	if start < 0 {
+		return ""
+	}
+	s := raw[start:]
+	var payload struct {
+		Plan string `json:"plan"`
+	}
+	if err := json.NewDecoder(strings.NewReader(s)).Decode(&payload); err == nil {
+		return strings.TrimSpace(payload.Plan)
+	}
+	return decodeTruncatedJSONStringField(s, "plan")
+}
+
+func decodeTruncatedJSONStringField(s, targetKey string) string {
+	if len(s) == 0 || s[0] != '{' {
+		return ""
+	}
+	i := 1
+	for i < len(s) {
+		i = skipJSONWhitespace(s, i)
+		if i >= len(s) || s[i] == '}' {
+			break
+		}
+		if s[i] == ',' {
+			i++
+			continue
+		}
+		if s[i] != '"' {
+			break
+		}
+		key, nextI, complete := readJSONStringPartial(s, i+1)
+		if !complete {
+			break
+		}
+		i = skipJSONWhitespace(s, nextI)
+		if i >= len(s) || s[i] != ':' {
+			break
+		}
+		i = skipJSONWhitespace(s, i+1)
+		if i >= len(s) {
+			break
+		}
+		if key == targetKey {
+			if s[i] != '"' {
+				break
+			}
+			val, _, valComplete := readJSONStringPartial(s, i+1)
+			val = strings.TrimSpace(val)
+			if val == "" {
+				return ""
+			}
+			if !valComplete {
+				return val + "\n[trimmed]"
+			}
+			return val
+		}
+		var ok bool
+		i, ok = skipJSONValue(s, i)
+		if !ok {
+			break
+		}
+	}
+	return ""
+}
+
+func skipJSONWhitespace(s string, i int) int {
+	for i < len(s) {
+		switch s[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func skipJSONValue(s string, i int) (int, bool) {
+	if i >= len(s) {
+		return i, false
+	}
+	if s[i] == '"' {
+		_, next, ok := readJSONStringPartial(s, i+1)
+		return next, ok
+	}
+	if s[i] == '{' || s[i] == '[' {
+		depth := 1
+		i++
+		for i < len(s) && depth > 0 {
+			switch s[i] {
+			case '"':
+				var ok bool
+				_, i, ok = readJSONStringPartial(s, i+1)
+				if !ok {
+					return i, false
+				}
+			case '{', '[':
+				depth++
+				i++
+			case '}', ']':
+				depth--
+				i++
+			default:
+				i++
+			}
+		}
+		return i, depth == 0
+	}
+	for i < len(s) {
+		switch s[i] {
+		case ',', '}', ']', ' ', '\t', '\n', '\r':
+			return i, true
+		default:
+			i++
+		}
+	}
+	return i, true
+}
+
+func readJSONStringPartial(s string, start int) (string, int, bool) {
+	var buf strings.Builder
+	for i := start; i < len(s); {
+		b := s[i]
+		if b == '"' {
+			return buf.String(), i + 1, true
+		}
+		if b == '\\' {
+			if i+1 >= len(s) {
+				return buf.String(), len(s), false
+			}
+			switch s[i+1] {
+			case '"', '\\', '/':
+				buf.WriteByte(s[i+1])
+				i += 2
+			case 'b':
+				buf.WriteByte('\b')
+				i += 2
+			case 'f':
+				buf.WriteByte('\f')
+				i += 2
+			case 'n':
+				buf.WriteByte('\n')
+				i += 2
+			case 'r':
+				buf.WriteByte('\r')
+				i += 2
+			case 't':
+				buf.WriteByte('\t')
+				i += 2
+			case 'u':
+				if i+6 > len(s) {
+					return buf.String(), len(s), false
+				}
+				u1, ok1 := parseHex4(s[i+2 : i+6])
+				if !ok1 {
+					buf.WriteByte('\\')
+					i++
+					continue
+				}
+				if u1 >= 0xD800 && u1 <= 0xDBFF {
+					if i+6 < len(s) && s[i+6] == '\\' && i+12 > len(s) {
+						// 代理对在截断处被劈开时直接终止，不写入孤立半代理字符。
+						return buf.String(), len(s), false
+					}
+					if i+12 <= len(s) && s[i+6] == '\\' && s[i+7] == 'u' {
+						if u2, ok2 := parseHex4(s[i+8 : i+12]); ok2 {
+							buf.WriteRune(utf16.DecodeRune(u1, u2))
+							i += 12
+							continue
+						}
+					}
+				}
+				buf.WriteRune(u1)
+				i += 6
+			default:
+				buf.WriteByte(s[i+1])
+				i += 2
+			}
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		buf.WriteRune(r)
+		i += size
+	}
+	return buf.String(), len(s), false
+}
+
+func parseHex4(s string) (rune, bool) {
+	if len(s) != 4 {
+		return 0, false
+	}
+	var v rune
+	for i := 0; i < 4; i++ {
+		c := s[i]
+		v <<= 4
+		switch {
+		case c >= '0' && c <= '9':
+			v |= rune(c - '0')
+		case c >= 'a' && c <= 'f':
+			v |= rune(c-'a') + 10
+		case c >= 'A' && c <= 'F':
+			v |= rune(c-'A') + 10
+		default:
+			return 0, false
+		}
+	}
+	return v, true
+}
+
+func parseForwardTodoSteps(m wire.ThreadMessage) []string {
+	switch normalizeForwardToolName(forwardToolMessageName(m)) {
+	case "updatesteps", "todowrite", "updateplan":
+	default:
+		return nil
+	}
+	if isForwardToolFailedOrBlocked(m) {
+		return nil
+	}
+	parse := func(raw string) []string {
+		start := strings.IndexByte(raw, '{')
+		if start < 0 {
+			return nil
+		}
+		var payload struct {
+			Todos []map[string]any `json:"todos"`
+			Plan  []map[string]any `json:"plan"`
+			Steps []map[string]any `json:"steps"`
+		}
+		if err := json.NewDecoder(strings.NewReader(raw[start:])).Decode(&payload); err != nil {
+			return nil
+		}
+		rawList := payload.Steps
+		if len(rawList) == 0 {
+			rawList = payload.Todos
+		}
+		if len(rawList) == 0 {
+			rawList = payload.Plan
+		}
+		if len(rawList) == 0 {
+			return nil
+		}
+		steps := make([]string, 0, len(rawList))
+		for _, entry := range rawList {
+			title := ""
+			for _, k := range []string{"title", "content", "step", "text", "task"} {
+				if v, ok := entry[k].(string); ok && strings.TrimSpace(v) != "" {
+					title = strings.TrimSpace(v)
+					break
+				}
+			}
+			if title == "" {
+				continue
+			}
+			status := "pending"
+			if v, ok := entry["status"].(string); ok && strings.TrimSpace(v) != "" {
+				status = strings.TrimSpace(v)
+			}
+			steps = append(steps, fmt.Sprintf("- [%s] %s", status, title))
+		}
+		return steps
+	}
+
+	if m.ToolInput != nil && strings.TrimSpace(*m.ToolInput) != "" {
+		if steps := parse(*m.ToolInput); len(steps) > 0 {
+			return steps
+		}
+	}
+	return parse(m.Text)
 }
 
 // CommandScope 查询执行命令所需的工作区目录与解析后的 provider。

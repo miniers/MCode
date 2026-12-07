@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -288,6 +289,43 @@ func (m *Manager) BoundAccountID(conversationID string) (string, bool) {
 		return "", false
 	}
 	return id, true
+}
+
+// ResumeAccountHome 返回指定 agy 会话应使用的隔离账号 home 目录；
+// 按 sessionID 绑定 -> threadID 绑定（thread:<id>）-> explicitAccountID 顺序解析。
+// 命中 system、空串或已删除账号时返回空串。
+func (m *Manager) ResumeAccountHome(sessionID, threadID, explicitAccountID string) string {
+	if m == nil {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	accID := ""
+	if m.router != nil {
+		if sid := strings.TrimSpace(sessionID); sid != "" {
+			if bound, ok := m.router.Bound(sid); ok && bound != "" {
+				accID = bound
+			}
+		}
+		if accID == "" {
+			if tid := strings.TrimSpace(threadID); tid != "" {
+				if bound, ok := m.router.Bound("thread:" + tid); ok && bound != "" {
+					accID = bound
+				}
+			}
+		}
+	}
+	if accID == "" {
+		accID = strings.TrimSpace(explicitAccountID)
+	}
+	if accID == "" || accID == SystemAccountID {
+		return ""
+	}
+	if _, exists := m.findAccountLocked(accID); !exists {
+		return ""
+	}
+	return m.accountHomeDir(accID)
 }
 
 // BoundConversations 返回绑定在该账号上的活跃会话 ID 列表，供 UI 删除前安全确认使用（§4.2）。

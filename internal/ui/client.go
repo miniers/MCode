@@ -1293,6 +1293,8 @@ type Client interface {
 	AgyAccounts() ([]accounts.Account, error)
 	// AgyDefaultAccountID 获取当前默认的 agy 账号 ID。
 	AgyDefaultAccountID() string
+	// AgyResumeHome 返回指定 agy 会话应使用的隔离账号 home 目录（非隔离或 system 时为空）。
+	AgyResumeHome(sessionID, threadID, explicitAccountID string) string
 	// AgyLogin 发起 agy 一键登录，由 agy 自己打开浏览器完成授权，ctx 取消即中止。
 	AgyLogin(ctx context.Context, targetID string) (accounts.Account, error)
 	// AgyTerminalLogin 准备终端隔离登录，返回临时标识、环境变量及命令行参数。

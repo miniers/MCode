@@ -123,3 +123,66 @@ func TestFormatResumeCommandVibe(t *testing.T) {
 		t.Errorf("FormatResumeCommand(vibe, vibe-acp, abc) = %q, want vibe --resume abc", got)
 	}
 }
+
+func TestAgyIsolatedResumeOptions(t *testing.T) {
+	if got := AgyIsolatedResumeOptions("", false); len(got.Env) != 0 || len(got.ExtraArgs) != 0 {
+		t.Fatalf("空目录应返回零值 ResumeOptions，实际 %+v", got)
+	}
+
+	posix := AgyIsolatedResumeOptions("/Users/me/.mcode/agy-accounts/acc-1/home", false)
+	if len(posix.Env) != 1 || posix.Env[0] != (EnvVar{Key: "HOME", Value: "/Users/me/.mcode/agy-accounts/acc-1/home"}) {
+		t.Fatalf("POSIX Env = %+v", posix.Env)
+	}
+	wantGemini := filepath.Join("/Users/me/.mcode/agy-accounts/acc-1/home", ".gemini")
+	if len(posix.ExtraArgs) != 2 || posix.ExtraArgs[0] != "--gemini_dir" || posix.ExtraArgs[1] != wantGemini {
+		t.Fatalf("POSIX ExtraArgs = %+v, want [--gemini_dir %s]", posix.ExtraArgs, wantGemini)
+	}
+
+	ps := AgyIsolatedResumeOptions(`C:\Users\me\.mcode\agy-accounts\acc-1\home`, true)
+	if len(ps.Env) != 2 ||
+		ps.Env[0] != (EnvVar{Key: "HOME", Value: `C:\Users\me\.mcode\agy-accounts\acc-1\home`}) ||
+		ps.Env[1] != (EnvVar{Key: "USERPROFILE", Value: `C:\Users\me\.mcode\agy-accounts\acc-1\home`}) {
+		t.Fatalf("PowerShell Env = %+v", ps.Env)
+	}
+	if len(ps.ExtraArgs) != 2 || ps.ExtraArgs[0] != "--gemini_dir" || ps.ExtraArgs[1] != `C:\Users\me\.mcode\agy-accounts\acc-1\home\.gemini` {
+		t.Fatalf("PowerShell ExtraArgs = %+v", ps.ExtraArgs)
+	}
+}
+
+func TestFormatResumeCommandInWithOptions(t *testing.T) {
+	// 1. POSIX 无空格路径
+	home1 := "/Users/me/.mcode/agy-accounts/acc-1/home"
+	got1 := FormatResumeCommandInWithOptions(platformPath("/tmp/proj"), "agy", "agy", "conv-1", false, AgyIsolatedResumeOptions(home1, false))
+	want1 := "cd " + shellQuote(platformPath("/tmp/proj")) + " && HOME=" + home1 + " agy --gemini_dir " + filepath.Join(home1, ".gemini") + " --conversation conv-1"
+	if got1 != want1 {
+		t.Fatalf("POSIX plain = %q, want %q", got1, want1)
+	}
+
+	// 2. POSIX 含空格与单引号
+	home2 := "/Users/me/O'Reilly Data/home"
+	got2 := FormatResumeCommandInWithOptions(platformPath("/Users/me/My Proj"), "agy", "/Users/me/My Bin/agy", "conv-2", false, AgyIsolatedResumeOptions(home2, false))
+	want2 := "cd " + shellQuote(platformPath("/Users/me/My Proj")) + " && HOME=" + shellQuote(home2) + " '/Users/me/My Bin/agy' --gemini_dir " + shellQuote(filepath.Join(home2, ".gemini")) + " --conversation conv-2"
+	if got2 != want2 {
+		t.Fatalf("POSIX quoted = %q, want %q", got2, want2)
+	}
+
+	// 3. PowerShell 无空格路径（右侧赋值依然必须单引号包裹）与含空格/& 调用符
+	psHomePlain := "/tmp/acc/home"
+	got3 := FormatResumeCommandInWithOptions("", "agy", "agy", "conv-3", true, AgyIsolatedResumeOptions(psHomePlain, true))
+	want3 := "$env:HOME = '/tmp/acc/home'; $env:USERPROFILE = '/tmp/acc/home'; agy --gemini_dir " + filepath.Join(psHomePlain, ".gemini") + " --conversation conv-3"
+	if got3 != want3 {
+		t.Fatalf("PowerShell plain = %q, want %q", got3, want3)
+	}
+
+	psHomeWin := `C:\Users\O'Brien\My Home`
+	got4 := FormatResumeCommandInWithOptions(platformPath("/tmp/proj"), "agy", platformPath("/My Tools/agy"), "conv-4", true, AgyIsolatedResumeOptions(psHomeWin, true))
+	want4 := "cd " + powershellQuote(platformPath("/tmp/proj")) + "; $env:HOME = 'C:\\Users\\O''Brien\\My Home'; $env:USERPROFILE = 'C:\\Users\\O''Brien\\My Home'; & " + powershellQuote(platformPath("/My Tools/agy")) + ` --gemini_dir 'C:\Users\O''Brien\My Home\.gemini' --conversation conv-4`
+	if got4 != want4 {
+		t.Fatalf("PowerShell quoted = %q, want %q", got4, want4)
+	}
+
+	// 4. 空会话 ID 时返回空串，不遗留 cd 或环境变量
+	if got := FormatResumeCommandInWithOptions(platformPath("/tmp/proj"), "agy", "agy", "", false, AgyIsolatedResumeOptions(home1, false)); got != "" {
+		t.Fatalf("empty sessionID = %q, want empty", got)
+	}
+}

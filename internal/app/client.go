@@ -547,6 +547,14 @@ func (c *Client) AgyDefaultAccountID() string {
 	return c.agy.DefaultAccountID()
 }
 
+// AgyResumeHome 返回指定 agy 会话应使用的隔离账号 home 目录，未隔离或未配置时返回空串。
+func (c *Client) AgyResumeHome(sessionID, threadID, explicitAccountID string) string {
+	if c.agy == nil {
+		return ""
+	}
+	return c.agy.ResumeAccountHome(sessionID, threadID, explicitAccountID)
+}
+
 // SetKanban 设置看板核心服务。
 func (c *Client) SetKanban(k *kanban.Service) {
 	c.kanbanMu.Lock()

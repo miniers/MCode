@@ -4086,6 +4086,22 @@ func agentResumeTarget(s *chatState, th Thread) (provider, sessionID string) {
 	return provider, sessionID
 }
 
+// agentResumeAccount 返回会话当前显式指定的 agy 账号 ID，以 chatState 为准、快照兜底。
+func agentResumeAccount(s *chatState, th Thread) string {
+	account := th.Account
+	if s == nil || th.ID == "" {
+		return account
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.threads {
+		if s.threads[i].ID == th.ID {
+			return s.threads[i].Account
+		}
+	}
+	return account
+}
+
 // providerBinaryFor 返回该 CLI 可执行文件路径（用户配置优先，否则从 PATH 查找）。
 // 渲染路径不能做 IO，所以由 prepareProviderBinary 异步备好；这里只读缓存，未备好时返回裸名。
 func (s *chatState) providerBinaryFor(provider string) string {
@@ -4210,10 +4226,20 @@ func threadContextMenu(s *chatState, projectID string, thVal Thread) func(*ui.Me
 		resumeProvider, resumeSessionID := agentResumeTarget(s, thVal)
 		if harness.ResumeTemplate(resumeProvider) != "" {
 			resumeBinary := s.providerBinaryFor(resumeProvider)
-			resume := harness.FormatResumeCommandIn(threadDir, resumeProvider, resumeBinary, resumeSessionID, false)
+			var resumeHome string
+			if strings.EqualFold(strings.TrimSpace(resumeProvider), "agy") && resumeSessionID != "" && s.client != nil {
+				resumeHome = s.client.AgyResumeHome(resumeSessionID, thVal.ID, agentResumeAccount(s, thVal))
+			}
+			resumeOptsFor := func(powershell bool) harness.ResumeOptions {
+				if resumeHome == "" {
+					return harness.ResumeOptions{}
+				}
+				return harness.AgyIsolatedResumeOptions(resumeHome, powershell)
+			}
+			resume := harness.FormatResumeCommandInWithOptions(threadDir, resumeProvider, resumeBinary, resumeSessionID, false, resumeOptsFor(false))
 			m.Item(locale.T("sideThreadCopyResume")).Disabled(resume == "").OnClick(func() {
 				if _, _, kind := loginenv.CommandShell(""); strings.Contains(kind, "PowerShell") {
-					resume = harness.FormatResumeCommandIn(threadDir, resumeProvider, resumeBinary, resumeSessionID, true)
+					resume = harness.FormatResumeCommandInWithOptions(threadDir, resumeProvider, resumeBinary, resumeSessionID, true, resumeOptsFor(true))
 				}
 				c.WriteClipboard(resume)
 				s.setToast(locale.T("sideThreadCopiedResume"))

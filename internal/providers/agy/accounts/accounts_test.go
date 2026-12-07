@@ -1009,3 +1009,73 @@ func TestRemoveRefusesAccountInUse(t *testing.T) {
 		t.Fatalf("account dir should be deleted after Remove, stat err: %v", statErr)
 	}
 }
+
+func TestResumeAccountHome(t *testing.T) {
+	mgr, err := NewManager(Options{
+		DataDir:  t.TempDir(),
+		HostHome: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("NewManager failed: %v", err)
+	}
+
+	makeAcc := func(email, label string) Account {
+		tok := OAuthTokenFile{
+			AuthMethod: "consumer",
+			Token: OAuthTokenData{
+				AccessToken:  "tok-" + label,
+				TokenType:    "Bearer",
+				RefreshToken: "ref-" + label,
+				Expiry:       time.Now().Add(time.Hour),
+			},
+		}
+		acc, err := mgr.mergeAndSaveAccount(tok, email, label)
+		if err != nil {
+			t.Fatalf("mergeAndSaveAccount(%s) failed: %v", email, err)
+		}
+		return acc
+	}
+
+	acc1 := makeAcc("one@example.com", "one")
+	acc2 := makeAcc("two@example.com", "two")
+	acc3 := makeAcc("three@example.com", "three")
+
+	mgr.Bind("sess-1", acc1.ID)
+	mgr.Bind("thread:th-1", acc2.ID)
+	mgr.Bind("sess-sys", SystemAccountID)
+
+	// 1. sessionID 绑定优先级高于 thread 绑定与显式账号。
+	if got, want := mgr.ResumeAccountHome("sess-1", "th-1", acc3.ID), mgr.accountHomeDir(acc1.ID); got != want {
+		t.Fatalf("session binding priority = %q, want %q", got, want)
+	}
+
+	// 2. sessionID 未绑定时回退 thread:<id> 绑定。
+	if got, want := mgr.ResumeAccountHome("sess-unbound", "th-1", acc3.ID), mgr.accountHomeDir(acc2.ID); got != want {
+		t.Fatalf("thread binding fallback = %q, want %q", got, want)
+	}
+
+	// 3. 均未绑定时回退显式账号。
+	if got, want := mgr.ResumeAccountHome("sess-unbound", "th-unbound", acc3.ID), mgr.accountHomeDir(acc3.ID); got != want {
+		t.Fatalf("explicit account fallback = %q, want %q", got, want)
+	}
+
+	// 4. 命中 system 时返回空串（即使显式账号传了独立账号，session 已绑定 system 也以 session 实际位置为准）。
+	if got := mgr.ResumeAccountHome("sess-sys", "th-1", acc3.ID); got != "" {
+		t.Fatalf("system binding = %q, want empty", got)
+	}
+	if got := mgr.ResumeAccountHome("", "", SystemAccountID); got != "" {
+		t.Fatalf("explicit system = %q, want empty", got)
+	}
+	if got := mgr.ResumeAccountHome("", "", ""); got != "" {
+		t.Fatalf("all empty = %q, want empty", got)
+	}
+
+	// 5. 已删除账号返回空串。
+	deletedID := acc3.ID
+	if err := mgr.Remove(deletedID); err != nil {
+		t.Fatalf("Remove(acc3) failed: %v", err)
+	}
+	if got := mgr.ResumeAccountHome("", "", deletedID); got != "" {
+		t.Fatalf("deleted account = %q, want empty", got)
+	}
+}
