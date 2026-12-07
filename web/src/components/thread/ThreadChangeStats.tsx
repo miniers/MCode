@@ -13,6 +13,8 @@ import {
 export interface ThreadChangeStatsProps {
   threadID: string | null;
   isRunning: boolean;
+  /** 最后一轮的完成时间（毫秒）；null 表示未结束或未知，此时空闲刷新不会因结束已久而停止。 */
+  endedAtMs: number | null;
   /** 点击回调：由接线方决定打开 Git 面板还是审阅面板；不传时胶囊只做展示。 */
   onOpen?: () => void;
 }
@@ -23,9 +25,9 @@ export interface ThreadChangeStatsProps {
  * 窄屏只显示文件数，增删行数收进 sm 以上。
  * 零改动（files 为 0）时不渲染，与桌面端 composer.go 中 `files > 0` 的判断一致。
  */
-export const ThreadChangeStats: React.FC<ThreadChangeStatsProps> = ({ threadID, isRunning, onOpen }) => {
+export const ThreadChangeStats: React.FC<ThreadChangeStatsProps> = ({ threadID, isRunning, endedAtMs, onOpen }) => {
   const t = useMessages(threadMessages);
-  const { additions, deletions, files } = useThreadChangeStats(threadID, isRunning);
+  const { additions, deletions, files } = useThreadChangeStats(threadID, isRunning, endedAtMs);
   if (!hasChangeStats({ additions, deletions, files })) return null;
 
   const fileCountLabel = formatChangeStatsFileCount(files);

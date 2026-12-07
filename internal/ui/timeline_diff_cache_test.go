@@ -37,7 +37,7 @@ func TestThreadChangeStatsReuseAcrossSwitches(t *testing.T) {
 		return n
 	}
 
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 	waitStats("t1")
 	if add, del, files, ok := threadChangeStatsFor(s, "t1"); !ok || add != 1 || del != 1 || files != 1 {
 		t.Fatalf("t1 统计 = %d/%d/%d ok=%v，期望 1/1/1", add, del, files, ok)
@@ -46,11 +46,11 @@ func TestThreadChangeStatsReuseAcrossSwitches(t *testing.T) {
 		t.Fatalf("t1 改动统计调用次数 = %d，期望 1", got)
 	}
 
-	s.ensureThreadChangeStats("t2", false)
+	s.ensureThreadChangeStats("t2", false, time.Time{})
 	waitStats("t2")
 
 	// 切回 t1：命中缓存，不再发 diff。
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 	time.Sleep(50 * time.Millisecond)
 	if got := diffCallsFor("t1"); got != 1 {
 		t.Fatalf("切回 t1 后改动统计调用次数 = %d，期望仍为 1", got)

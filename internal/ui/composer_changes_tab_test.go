@@ -121,20 +121,20 @@ func TestThreadChangeStatsEvictionKeepsCurrent(t *testing.T) {
 
 	for i := 1; i <= kThreadChangeStatsCache; i++ {
 		id := fmt.Sprintf("t-evict-%d", i)
-		s.ensureThreadChangeStats(id, false)
+		s.ensureThreadChangeStats(id, false, time.Time{})
 		waitStats(id)
 	}
 
 	const keepID = "t-evict-51"
 	fake.SetThreadDiffStats(keepID, ThreadDiffStats{Files: 2, Additions: 3, Deletions: 1})
-	s.ensureThreadChangeStats(keepID, false)
+	s.ensureThreadChangeStats(keepID, false, time.Time{})
 	waitStats(keepID)
 	if add, del, files, ok := threadChangeStatsFor(s, keepID); !ok || add != 3 || del != 1 || files != 2 {
 		t.Fatalf("%s 统计 = %d/%d/%d ok=%v，期望 3/1/2 true", keepID, add, del, files, ok)
 	}
 
 	for i := 0; i < 5; i++ {
-		s.ensureThreadChangeStats(keepID, false)
+		s.ensureThreadChangeStats(keepID, false, time.Time{})
 	}
 	time.Sleep(50 * time.Millisecond)
 	calls := 0
@@ -178,15 +178,15 @@ func TestThreadChangeStatsRunEndDuringLoad(t *testing.T) {
 	t.Cleanup(s.close)
 	t.Cleanup(func() { releaseThreadChangeStats(s) })
 
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 	select {
 	case <-started1:
 	case <-time.After(5 * time.Second):
 		t.Fatal("第一次 DiffStats 未按预期开始")
 	}
 
-	s.ensureThreadChangeStats("t1", true)
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", true, time.Time{})
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 
 	fake.SetThreadDiffStats("t1", ThreadDiffStats{Files: 2, Additions: 5, Deletions: 1})
 	close(release1)
@@ -202,7 +202,7 @@ func TestThreadChangeStatsRunEndDuringLoad(t *testing.T) {
 		t.Fatal("第一次 DiffStats 放行后未写入缓存")
 	}
 
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 	select {
 	case <-started2:
 	case <-time.After(5 * time.Second):
@@ -256,3 +256,4 @@ func TestThreadChangesTabOpensSessionScope(t *testing.T) {
 		return !inspectorPaneOpen(s, sidePaneGitID)
 	})
 }
+
