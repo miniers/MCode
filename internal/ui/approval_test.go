@@ -949,10 +949,10 @@ func TestApprovalShortcutAction(t *testing.T) {
 		t.Errorf("expected none when questions incomplete, got %+v", qEnterIncomplete)
 	}
 
-	// Enter：全部回答时仍须点击提交
+	// Enter：全部回答时提交
 	qEnterComplete := approvalShortcutAction(qAppr, ui.KeyEnter, 0, false, false, false, false, true, false, 3)
-	if qEnterComplete.Kind != ApprovalActionNone {
-		t.Errorf("expected no submission when questions complete, got %+v", qEnterComplete)
+	if qEnterComplete.Kind != ApprovalActionSubmit {
+		t.Errorf("expected submit when questions complete, got %+v", qEnterComplete)
 	}
 	for _, answered := range []bool{false, true} {
 		next := approvalShortcutAction(qAppr, ui.KeyEnter, 0, false, false, false, false, answered, true, 3)
@@ -1203,7 +1203,7 @@ func newQuestionCardTester(t *testing.T, a Approval) *ui.Tester {
 	}, 1000, 700)
 }
 
-// 测试选项不再显示序号，保留单选和多选的选项文字。
+// 测试单选和多选的选项序号。
 func TestQuestionCardChoiceKeyBadges(t *testing.T) {
 	for _, multi := range []bool{false, true} {
 		name := "单选"
@@ -1234,15 +1234,15 @@ func TestQuestionCardChoiceKeyBadges(t *testing.T) {
 				if _, ok := tt.Find(label); !ok {
 					t.Fatalf("未找到选项行 %q", label)
 				}
-				if _, ok := tt.Find(fmt.Sprintf("%d", i+1)); ok {
-					t.Fatalf("选项 %q 不应显示序号", label)
+				if _, ok := tt.Find(fmt.Sprintf("%d", i+1)); !ok {
+					t.Fatalf("选项 %q 缺少序号 %d", label, i+1)
 				}
 			}
 		})
 	}
 }
 
-// 测试 12 个选项均不显示序号。
+// 测试只有前 9 个选项显示序号。
 func TestQuestionCardKeyBadgesStopAtNine(t *testing.T) {
 	labels := make([]string, 0, 12)
 	choices := make([]ApprovalQuestionChoice, 0, 12)
@@ -1265,8 +1265,22 @@ func TestQuestionCardKeyBadgesStopAtNine(t *testing.T) {
 	waitFor(t, tt, func() bool { return hasText(tt, labels[len(labels)-1]) })
 
 	for i := 1; i <= len(labels); i++ {
-		if _, ok := tt.Find(fmt.Sprintf("%d", i)); ok {
-			t.Fatalf("第 %d 个选项不应显示序号，当前文本：%q", i, tt.Texts())
+		if _, ok := tt.Find(fmt.Sprintf("%d", i)); ok != (i <= 9) {
+			t.Fatalf("第 %d 个选项的序号显示状态错误，当前文本：%q", i, tt.Texts())
+		}
+	}
+}
+
+func TestQuestionEnterSubmitsWhenAllAnswered(t *testing.T) {
+	a := Approval{RequestID: "req-q", Kind: ApprovalKindQuestion}
+	for _, answered := range []bool{false, true} {
+		got := approvalShortcutAction(a, ui.KeyEnter, 0, false, false, false, false, answered, false, 3)
+		want := ApprovalActionNone
+		if answered {
+			want = ApprovalActionSubmit
+		}
+		if got.Kind != want {
+			t.Errorf("answered=%v: got %q, want %q", answered, got.Kind, want)
 		}
 	}
 }
@@ -1987,7 +2001,7 @@ func TestQuestionCardCompactProgressJumpsBetweenQuestions(t *testing.T) {
 	}
 }
 
-// TestQuestionCardCompactKeyboardSubmit 数字键选择后点击提交，答案保留原始 Label。
+// TestQuestionCardCompactKeyboardSubmit 数字键选择后按回车提交，答案保留原始 Label。
 func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -2036,12 +2050,6 @@ func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
-			if _, ok := fake.LastRespondAnswers(); ok {
-				t.Fatal("回车不应提交")
-			}
-			if err := tt.Click("提交"); err != nil {
-				t.Fatal(err)
-			}
 			waitFor(t, tt, func() bool {
 				call, ok := fake.LastRespondAnswers()
 				return ok && !call.Skip && reflect.DeepEqual(call.Answers, tc.want)

@@ -109,6 +109,7 @@ const (
 	ApprovalActionOption       ApprovalActionKind = "option"        // 普通卡片：触发第 N 个 Option
 	ApprovalActionApprove      ApprovalActionKind = "approve"       // 普通卡片：Enter 批准
 	ApprovalActionNext         ApprovalActionKind = "next"          // 问题卡片：Enter 跳到下一题
+	ApprovalActionSubmit       ApprovalActionKind = "submit"        // 问题卡片：Enter 提交答案
 	ApprovalActionDecline      ApprovalActionKind = "decline"       // Esc 拒绝或跳过
 )
 
@@ -128,6 +129,7 @@ type ApprovalShortcutAction struct {
 // 5. 问题卡片：
 //   - 数字键 1~9：若下标在当前题目选项范围内，返回 ApprovalActionSelectChoice；
 //   - Enter：有下一题时返回 ApprovalActionNext；
+//   - Enter：无下一题且全部作答时返回 ApprovalActionSubmit；
 //   - Esc：返回 ApprovalActionDecline；
 //
 // 6. 普通审批卡片：
@@ -170,6 +172,9 @@ func approvalShortcutAction(
 		if target.Kind == ApprovalKindQuestion {
 			if questionHasNext {
 				return ApprovalShortcutAction{Kind: ApprovalActionNext}
+			}
+			if questionAllAnswered {
+				return ApprovalShortcutAction{Kind: ApprovalActionSubmit}
 			}
 			return ApprovalShortcutAction{}
 		}
@@ -707,6 +712,12 @@ func renderApproval(s *chatState) {
 			}
 			s.mu.Unlock()
 			s.invalidateQuestionDraft(qDraft)
+		case ApprovalActionSubmit:
+			s.mu.Lock()
+			answers := buildQuestionAnswers(top.Questions, qDraft.selected, qDraft.others)
+			s.mu.Unlock()
+			setActiveApprovalKey(s, "question-submit-"+top.RequestID)
+			s.respondAnswers(top, "", answers, false)
 		case ApprovalActionApprove:
 			if action.OptionID != "" {
 				if target, ok := pendingApprovalByID(s, top.RequestID); ok {
@@ -1481,7 +1492,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 					ui.Dynamic(func() {
 						submitTooltip := locale.T("tlApprovalSubmitAnswers")
 						if allAnswered.Get() && len(qs) > 0 {
-							submitTooltip = locale.T("tlApprovalSubmitAnswers")
+							submitTooltip = locale.T("tlApprovalSubmitAnswersShortcut")
 						}
 						Button(ButtonOpts{
 							Key:      submitKey,
@@ -1937,9 +1948,13 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		}
 		return ThemeSecondaryText()
 	}
+	digit := ""
+	if ci < 9 {
+		digit = strconv.Itoa(ci + 1)
+	}
 	btn.Children(func() {
 		ui.Row().Key("question-choice-row-"+key).Style(style.Width(style.Fill), style.Gap(Space4), style.Align(style.Start)).Children(func() {
-			renderQuestionSlot("question-slot-"+key, "", nil, q.AllowsMultiple, responding, sel)
+			renderQuestionSlot("question-slot-"+key, digit, nil, q.AllowsMultiple, responding, sel)
 			ui.Column().Key("question-choice-text-"+key).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
 				ui.Row().Key("question-choice-title-"+key).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).Children(func() {
 					ui.Text(title).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(titleColor), style.Grow(1), style.MinWidth(0))
