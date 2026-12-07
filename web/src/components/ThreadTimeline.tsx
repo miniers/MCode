@@ -1179,6 +1179,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
                   <PlanHandoffCard
                     key={`segment-${segment.key}`}
                     plan={segment.planHandoff}
+                    kind={segment.planHandoffKind}
                     highlight={highlightFor(segment.entries[0]?.id ?? '')}
                   />
                 );

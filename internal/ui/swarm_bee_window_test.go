@@ -154,3 +154,21 @@ func TestBeeBackgroundTaskCount(t *testing.T) {
 		t.Fatalf("beeBackgroundTaskCount(nil) = %d, want 0", got)
 	}
 }
+
+func TestBeeWindowTitlePrefersTask(t *testing.T) {
+	parent := &chatState{
+		threads: []Thread{{ID: "b1", Title: "父会话里的子线程标题"}},
+	}
+	if got := beeWindowTitle(parent, SwarmBee{ThreadID: "b1", Name: "Cora", Task: "  排查刷新\n问题  "}); got != "排查刷新 问题" {
+		t.Fatalf("有 Task 时应优先返回 Task，got %q", got)
+	}
+	if got := beeWindowTitle(parent, SwarmBee{ThreadID: "b1", Name: "Cora"}); got != "Cora" {
+		t.Fatalf("无 Task 时应退回 Name，got %q", got)
+	}
+	if got := beeWindowTitle(parent, SwarmBee{ThreadID: "b1"}); got != "父会话里的子线程标题" {
+		t.Fatalf("无 Task 与 Name 时应退回父会话标题，got %q", got)
+	}
+	if got := beeWindowTitle(parent, SwarmBee{ThreadID: "missing"}); got != "子代理" {
+		t.Fatalf("全空时应退回默认子代理文案，got %q", got)
+	}
+}

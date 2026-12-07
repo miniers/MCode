@@ -1157,6 +1157,7 @@ func swarmTimePtrEqual(a, b *time.Time) bool {
 func swarmBeeFloatEqual(a, b SwarmBee) bool {
 	return a.ThreadID == b.ThreadID &&
 		a.Name == b.Name &&
+		a.Task == b.Task &&
 		a.Status == b.Status &&
 		a.Tier == b.Tier &&
 		a.ReadOnly == b.ReadOnly &&
@@ -1528,11 +1529,12 @@ func renderSwarmEmptyTeamPanel(s *chatState, frameMemo *ui.Memo[swarmFloatFrame]
 func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelID, initCur SwarmBee, child *chatState) {
 	c := ui.Current()
 	isTeam := id == teamPanelID
-	persona := findSwarmPersona(initCur.Name)
 
 	type stripIdentityKey struct {
 		threadID     string
 		name         string
+		title        string
+		tooltip      string
 		status       string
 		statusText   string
 		waitingBg    bool
@@ -1556,11 +1558,13 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 		liveDur := !cur.StartedAt.IsZero() && (cur.FinishedAt == nil || cur.FinishedAt.IsZero())
 		staticDur := ""
 		if !liveDur {
-			staticDur = formatSwarmDuration(cur.StartedAt, cur.FinishedAt)
+			staticDur = formatSwarmShortDuration(cur.StartedAt, cur.FinishedAt)
 		}
 		return stripIdentityKey{
 			threadID:     cur.ThreadID,
 			name:         cur.Name,
+			title:        swarmBeeDisplayTitle(cur.Task, cur.Name, locale.T("swmBee")),
+			tooltip:      swarmBeeStripTooltip(*cur),
 			status:       cur.Status,
 			statusText:   beeStatusText(*cur, childRunning, background),
 			waitingBg:    beeWaitingBackground(cur.Status, childRunning, background),
@@ -1579,9 +1583,13 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 				cur = &initCur
 			}
 			curVal := *cur
+			curPersona := findSwarmPersona(curVal.Name)
 			renderSwarmGlyph("strip-"+curVal.ThreadID, curVal, 18)
-			ui.Text(curVal.Name).
-				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(persona.Color), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			titleText := ui.Text(ik.title).
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(curPersona.Color), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			if ik.tooltip != "" {
+				titleText.Tooltip(ik.tooltip)
+			}
 			ui.Text(ik.statusText).
 				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(func() style.Color {
 					if ik.waitingBg {
@@ -1593,7 +1601,7 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 				tick := timelineSecond(c)
 				started := cur.StartedAt
 				ui.Text(func() string {
-					return formatSwarmDurationAt(started, nil, tick.Get())
+					return formatSwarmShortDurationAt(started, nil, tick.Get())
 				}).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.8)), style.SingleLine(true), style.NoShrink(true))
 			} else if ik.staticDur != "" {
 				ui.Text(ik.staticDur).
@@ -2048,7 +2056,11 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 										renderSwarmGlyph("menu-"+bee.ThreadID, bee, IconLG)
 										ui.Column().Key("swarm-menu-meta-"+bee.ThreadID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).Children(func() {
 											ui.Row().Key("swarm-menu-title-"+bee.ThreadID).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).Children(func() {
-												ui.Text(bee.Name).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+												menuTitle := swarmBeeDisplayTitle(bee.Task, bee.Name, locale.T("swmBee"))
+												titleEl := ui.Text(menuTitle).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+												if bee.Task != "" {
+													titleEl.Tooltip(bee.Task)
+												}
 												// 菜单每行同样带档位徽章，key 带 ThreadID 保证各子代理之间唯一。
 												if bee.Tier != "" {
 													renderSwarmTierChip("menu-tier-"+bee.ThreadID, swarmTierName(s, bee.Tier), bee.Tier, bee.ReadOnly)
@@ -2061,10 +2073,9 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 															Style(style.FontSize(uiFontBind(TypeMicro)), style.FontWeight(500), style.TextColor(statusColor), style.SingleLine(true))
 													})
 											})
-											if bee.Task != "" {
-												ui.Text(bee.Task).
-													Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Width(style.Fill)).
-													Tooltip(bee.Task)
+											if swarmBeeTaskTitle(bee.Task) != "" && strings.TrimSpace(bee.Name) != "" {
+												ui.Text(bee.Name).
+													Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Width(style.Fill))
 											}
 										})
 									})

@@ -206,3 +206,186 @@ func TestRenderPlanHandoffCardExpandCollapse(t *testing.T) {
 	}
 	assertReactiveClean(t, tt, "timeline_rows_context.go")
 }
+
+func TestPlanReviewParsingAndTitle(t *testing.T) {
+	reasonMD := "状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取："
+	reviewMsg := Message{
+		ID:         "r-enter-1",
+		Role:       "tool",
+		Kind:       "tool",
+		ToolName:   "enter_plan_mode",
+		ToolInput:  `{"reason":"状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取："}`,
+		Text:       `enter_plan_mode {"reason":"..."}`,
+		ToolStatus: "completed",
+		TurnIndex:  1,
+	}
+	kind, got, ok := parsePlanHandoff(reviewMsg)
+	if !ok || kind != planHandoffEnter || got != reasonMD {
+		t.Fatalf("parsePlanHandoff = (%v, %q, %v), want (%v, %q, true)", kind, got, ok, planHandoffEnter, reasonMD)
+	}
+
+	// Text 回退解析
+	fallback := reviewMsg
+	fallback.ToolInput = ""
+	fallback.Text = `enter_plan_mode {"reason":"状态汇报：已完成登录刷新"}`
+	if k, g, ok := parsePlanHandoff(fallback); !ok || k != planHandoffEnter || g != "状态汇报：已完成登录刷新" {
+		t.Fatalf("Text 回退解析失败: got=(%v, %q, %v)", k, g, ok)
+	}
+
+	// 排除条件：非裸名 enter_plan_mode、Claude EnterPlanMode、失败/拦截、空 reason
+	excluded := []struct {
+		name string
+		msg  Message
+	}{
+		{name: "MCP 前缀", msg: Message{Role: "tool", ToolName: "mcp_mcode__enter_plan_mode", ToolInput: `{"reason":"x"}`, ToolStatus: "completed"}},
+		{name: "Claude EnterPlanMode", msg: Message{Role: "tool", ToolName: "EnterPlanMode", ToolInput: `{"reason":"x"}`, ToolStatus: "completed"}},
+		{name: "失败调用", msg: Message{Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"x"}`, ToolStatus: "failed"}},
+		{name: "Hook 拦截", msg: Message{Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"x"}`, ToolStatus: "blocked"}},
+		{name: "空 reason", msg: Message{Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"   "}`, ToolStatus: "completed"}},
+	}
+	for _, tc := range excluded {
+		if _, _, ok := parsePlanHandoff(tc.msg); ok {
+			t.Fatalf("%s 不应识别为规划复审", tc.name)
+		}
+	}
+
+	// 标题提取：剥离状态汇报前缀与短冒号行拼接
+	titleCases := []struct {
+		name   string
+		reason string
+		want   string
+	}{
+		{name: "多行状态汇报加编号", reason: "状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取：", want: "已完成：清理剩余生产侧未追踪读取"},
+		{name: "同行状态汇报", reason: "状态汇报：已完成登录刷新", want: "已完成登录刷新"},
+		{name: "英文状态汇报", reason: "Status report:\nCompleted:\n- Fix parser", want: "Completed: Fix parser"},
+		{name: "普通单行原因", reason: "需要重新评估接口边界", want: "需要重新评估接口边界"},
+	}
+	for _, tc := range titleCases {
+		if got := planHandoffTitleForKind(planHandoffEnter, tc.reason); got != tc.want {
+			t.Fatalf("%s: planHandoffTitleForKind = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBuildTimelinePlanReviewSplitsToolGroupsAndIgnoresPlanDecision(t *testing.T) {
+	start := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	at := func(sec int) string { return start.Add(time.Duration(sec) * time.Second).Format(time.RFC3339) }
+	msgs := []Message{
+		{ID: "u1", Role: "user", Text: "清理未追踪读取", TurnIndex: 1, CreatedAt: at(0)},
+		{ID: "r1", Role: "assistant", Kind: "reasoning", Text: "检查文件", TurnIndex: 1, CreatedAt: at(1)},
+		{ID: "t1", Role: "tool", ToolName: "read_file", ToolInput: `{"path":"a.go"}`, TurnIndex: 1, ToolStatus: "completed", CreatedAt: at(2)},
+		{ID: "e1", Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"状态汇报：\n已完成：\n- turn_files_card.go"}`, TurnIndex: 1, ToolStatus: "completed", CreatedAt: at(3)},
+		{ID: "t2", Role: "tool", ToolName: "edit_file", ToolInput: `{"path":"a.go"}`, TurnIndex: 1, ToolStatus: "completed", CreatedAt: at(4)},
+		{ID: "t3", Role: "tool", ToolName: "run_command", ToolInput: `{"command":"go test ./..."}`, TurnIndex: 1, ToolStatus: "completed", CreatedAt: at(5)},
+		{ID: "h1", Role: "tool", ToolName: "exit_plan_mode", ToolInput: `{"plan":"# 实施计划\n1. 修复"}`, TurnIndex: 1, ToolStatus: "completed", CreatedAt: at(6)},
+		{ID: "pd1", Kind: planDecisionMessageKind, Text: `{"requestID":"r1","plan":"# 实施计划","approved":true}`, TurnIndex: 1, CreatedAt: at(7)},
+		{ID: "a1", Role: "assistant", Text: "已完成清理", TurnIndex: 1, IsFinal: true, CreatedAt: at(9)},
+	}
+
+	raw := buildTimelineItems(msgs)
+	var reviewItems, handoffItems []timelineItem
+	for _, it := range raw {
+		if it.kind == timelineItemPlanHandoff {
+			if it.planHandoffKind == planHandoffEnter {
+				reviewItems = append(reviewItems, it)
+			} else {
+				handoffItems = append(handoffItems, it)
+			}
+		}
+	}
+	if len(reviewItems) != 1 || reviewItems[0].id != "plan-handoff-e1" {
+		t.Fatalf("同回合存在 plan_decision 时仍应保留 enter_plan_mode 复审卡: %+v", reviewItems)
+	}
+	if len(handoffItems) != 0 {
+		t.Fatalf("同回合存在 plan_decision 时仍应抑制 exit_plan_mode: %+v", handoffItems)
+	}
+
+	// 验证不带 plan_decision 时按前后工具组与 turnWork 折叠切段。
+	noDecision := append(append([]Message(nil), msgs[:6]...), msgs[8])
+	rawNoDec := buildTimelineItems(noDecision)
+	if len(rawNoDec) != 5 || rawNoDec[2].kind != timelineItemPlanHandoff || rawNoDec[2].planHandoffKind != planHandoffEnter {
+		t.Fatalf("enter_plan_mode 应切分前后工具组: %+v", rawNoDec)
+	}
+	s := newChatState(NewFakeClient())
+	defer s.close()
+	folded := applyTurnWorkFold(s, "t1", rawNoDec)
+	if len(folded) != 3 || folded[1].kind != timelineItemTurnWork || len(folded[1].workItems) != 5 || folded[1].workItems[2].kind != timelineItemPlanHandoff {
+		t.Fatalf("回合折叠应按顺序保留规划复审卡: %+v", folded)
+	}
+	if gid := liveToolGroupID(noDecision[:4], true); gid != "" {
+		t.Fatalf("末尾是 enter_plan_mode 时不应返回 liveToolGroupID, got %q", gid)
+	}
+	if gid := liveToolGroupID(noDecision[:6], true); gid != "toolgroup-t2" {
+		t.Fatalf("复审后执行段 liveToolGroupID = %q, want %q", gid, "toolgroup-t2")
+	}
+}
+
+func TestTimelineIncrementalPlanReviewParity(t *testing.T) {
+	s := &chatState{}
+	msgs := []Message{
+		{ID: "u1", Role: "user", Text: "状态汇报", TurnIndex: 1},
+		{ID: "t1", Role: "tool", ToolName: "read_file", ToolInput: `{"path":"a.go"}`, TurnIndex: 1, ToolStatus: "completed"},
+		{ID: "e1", Role: "tool", ToolName: "enter_plan_mode", ToolInput: "", Text: "enter_plan_mode", TurnIndex: 1, ToolStatus: "running"},
+	}
+	helperBuildAndAssertIncremental(t, s, "th1", msgs, nil, "初始流式空输入")
+
+	msgs[2].ToolInput = `{"reason":"状态汇报：已完成修复"}`
+	msgs[2].ToolStatus = "completed"
+	msgs = append(msgs,
+		Message{ID: "t2", Role: "tool", ToolName: "edit_file", ToolInput: `{"path":"a.go"}`, TurnIndex: 1, ToolStatus: "completed"},
+		Message{ID: "a1", Role: "assistant", Text: "已完成", TurnIndex: 1, IsFinal: true},
+	)
+	helperBuildAndAssertIncremental(t, s, "th1", msgs, nil, "补齐 reason 后升级复审卡")
+	wantFull := applyTurnWorkFold(s, "th1", buildTimelineItems(msgs))
+	if !reflect.DeepEqual(s.timelineCacheItems, wantFull) {
+		t.Fatalf("升级复审卡增量与全量不一致:\ngot=%+v\nwant=%+v", s.timelineCacheItems, wantFull)
+	}
+}
+
+func TestRenderPlanReviewCardExpandCollapse(t *testing.T) {
+	setAppReduceMotion(t, true)
+	fake := NewFakeClient()
+	fake.messages["t1"] = []Message{
+		{ID: "u1", Role: "user", Text: "检查状态", TurnIndex: 1, IsFinal: true},
+		{ID: "e1", Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取：\n- turn_files_card.go"}`, TurnIndex: 1, ToolStatus: "completed"},
+	}
+	_, view := buildRoot(fake)
+	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: true})
+	waitFor(t, tt, func() bool { return hasText(tt, "规划复审") })
+
+	if !hasText(tt, "已完成：清理剩余生产侧未追踪读取") {
+		t.Fatalf("折叠行应显示剥离前缀后的复审摘要: %v", tt.Texts())
+	}
+	if hasText(tt, "turn_files_card.go") {
+		t.Fatalf("规划复审卡默认应收起，不应提前显示正文: %v", tt.Texts())
+	}
+
+	clickText(t, tt, "规划复审：已完成：清理剩余生产侧未追踪读取，展开")
+	tt.Frame()
+	if !hasText(tt, "turn_files_card.go") {
+		t.Fatalf("点击展开后应显示 Markdown 复审正文: %v", tt.Texts())
+	}
+
+	clickText(t, tt, "规划复审：已完成：清理剩余生产侧未追踪读取，收起")
+	tt.Frame()
+	if hasText(tt, "turn_files_card.go") {
+		t.Fatalf("再次点击后应重新收起正文: %v", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "timeline_rows_context.go")
+
+	t.Run("英文模式", func(t *testing.T) {
+		useTestLocale(t, "en")
+		fakeEn := NewFakeClient()
+		fakeEn.messages["t1"] = []Message{
+			{ID: "u1", Role: "user", Text: "Check status", TurnIndex: 1, IsFinal: true},
+			{ID: "e1", Role: "tool", ToolName: "enter_plan_mode", ToolInput: `{"reason":"Status report:\nCompleted:\n- Fix parser"}`, TurnIndex: 1, ToolStatus: "completed"},
+		}
+		_, viewEn := buildRoot(fakeEn)
+		ttEn := ui.NewTesterWith(viewEn, 1000, 700, ui.TesterOptions{ReduceMotion: true})
+		waitFor(t, ttEn, func() bool { return hasText(ttEn, "Plan Review") })
+		if !hasText(ttEn, "Completed: Fix parser") {
+			t.Fatalf("英文折叠行摘要不对: %v", ttEn.Texts())
+		}
+		assertReactiveClean(t, ttEn, "timeline_rows_context.go")
+	})
+}

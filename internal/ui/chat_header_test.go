@@ -2272,7 +2272,7 @@ func TestChatHeaderPopoverAboveSwarmFloats(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		_, hasScripts := tt.Find("运行项目脚本")
 		_, hasFloat := tt.Find("子代理列表，共 1 个")
-		return hasScripts && hasFloat && hasText(tt, "Birch")
+		return hasScripts && hasFloat && hasText(tt, "实现浮窗卡片")
 	})
 
 	if err := tt.Click("运行项目脚本"); err != nil {

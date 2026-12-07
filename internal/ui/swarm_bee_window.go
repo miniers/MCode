@@ -237,17 +237,21 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 							return
 						}
 						persona := findSwarmPersona(bee.Name)
+						displayTitle := swarmBeeDisplayTitle(bee.Task, bee.Name, locale.T("swmBee"))
 						statusText := beeStatusText(bee, childRunning, background)
-						statusColor := ThemeSecondaryText()
+						statusColor := s.Palette.TextMuted
 						// 等待后台时用强调色，和仍在工作的 bee 区分开。
 						if beeWaitingBackground(bee.Status, childRunning, background) {
-							statusColor = ThemeAccent()
+							statusColor = s.Palette.Accent
 						}
 						renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
-						ui.Text(bee.Name).Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.SingleLine(true))
-						ui.Text(statusText).Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
-						if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-							ui.Text(d).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)))
+						titleEl := ui.Text(displayTitle).Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+						if tip := swarmBeeStripTooltip(bee); tip != "" {
+							titleEl.Tooltip(tip)
+						}
+						ui.Text(statusText).Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor), s.SingleLine(true), s.NoShrink(true))
+						if d := formatSwarmShortDuration(bee.StartedAt, bee.FinishedAt); d != "" {
+							ui.Text(d).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)), s.SingleLine(true), s.NoShrink(true))
 						}
 					})
 				})
@@ -487,8 +491,11 @@ func findBeeForWindow(parent *chatState, beeID string) (SwarmBee, bool) {
 	return SwarmBee{}, false
 }
 
-// beeWindowTitle 取窗口标题：优先 bee 名称，其次父会话里该会话的标题。
+// beeWindowTitle 取窗口标题：优先任务标题，其次 bee 名称，再其次父会话里该会话的标题。
 func beeWindowTitle(parent *chatState, bee SwarmBee) string {
+	if task := swarmBeeTaskTitle(bee.Task); task != "" {
+		return task
+	}
 	if name := strings.TrimSpace(bee.Name); name != "" {
 		return name
 	}

@@ -60,7 +60,7 @@ function swarmStateWith(bees: RemoteSwarmBee[]): RemoteSwarmState {
   };
 }
 
-// 派单 entry 常不写 name：已按任务匹配到 bee 时显示 bee 真名，与后台任务行对得上。
+// 派单胶囊以任务标题为主文案，花名退入悬停提示与详情区（头像继续使用真名着色与首字）。
 const unnamedEntry: SwarmEntryParsed = { task: '调研时间线渲染' };
 const aspenBee: RemoteSwarmBee = {
   ...bee,
@@ -73,7 +73,8 @@ const aspenBee: RemoteSwarmBee = {
 const dispatchHtml = renderToStaticMarkup(
   <SwarmDispatchCapsules entries={[unnamedEntry]} swarmState={swarmStateWith([aspenBee])} />
 );
-assertIncludes(dispatchHtml, 'Aspen');
+assertIncludes(dispatchHtml, '调研时间线渲染');
+assertIncludes(dispatchHtml, 'title="调研时间线渲染\nAspen"');
 assertExcludes(dispatchHtml, '子代理');
 // 完成状态渲染对勾标记，便于一眼看出已结束。
 assertIncludes(dispatchHtml, 'data-status="completed"');
@@ -147,21 +148,33 @@ const failedReport: SwarmReportSection = {
   body: '- 汇报总结：## 结论\n失败时的结论不应覆盖状态文案'
 };
 
-// (a) 汇报有 `## 结论` 时，折叠态文案是结论首行。
+// (a) 汇报有 task 时胶囊主文案固定为任务标题，不被结论首行覆盖，结论首行与花名放在 title 悬停提示。
 const reportWithHeadlineHtml = renderToStaticMarkup(<SwarmReportCapsules reports={[reportWithConclusion]} />);
-assertIncludes(reportWithHeadlineHtml, '已完成调研：通知轮次仅促派发未要求转述。');
+assertIncludes(reportWithHeadlineHtml, '>调研通知轮次<');
+assertIncludes(reportWithHeadlineHtml, 'title="调研通知轮次\nAria\n已完成调研：通知轮次仅促派发未要求转述。"');
 assertExcludes(reportWithHeadlineHtml, 'Aria 已完成工作');
 
-// (b) 已完成但没有结论段时，文案是「名字 已完成工作」。
-const reportNoHeadlineHtml = renderToStaticMarkup(<SwarmReportCapsules reports={[reportWithoutConclusion]} />);
-assertIncludes(reportNoHeadlineHtml, 'Aria 已完成工作');
+// (b) 汇报缺少 task 时退回「名字 状态」，带结论也不再覆盖。
+const reportNoTaskWithConclusionHtml = renderToStaticMarkup(
+  <SwarmReportCapsules reports={[{ ...reportWithConclusion, task: '' }]} />
+);
+assertIncludes(reportNoTaskWithConclusionHtml, '>Aria 已完成工作<');
+const reportNoTaskHtml = renderToStaticMarkup(
+  <SwarmReportCapsules reports={[{ ...reportWithoutConclusion, task: '' }]} />
+);
+assertIncludes(reportNoTaskHtml, '>Aria 已完成工作<');
 
-// (c) 失败汇报文案保持「名字 失败」。
-const failedReportHtml = renderToStaticMarkup(<SwarmReportCapsules reports={[failedReport]} />);
-assertIncludes(failedReportHtml, 'Aria 失败');
+// (c) 失败汇报有 task 时显示任务标题，缺少 task 时保持「名字 失败」。
+const failedWithTaskHtml = renderToStaticMarkup(<SwarmReportCapsules reports={[failedReport]} />);
+assertIncludes(failedWithTaskHtml, '>调研通知轮次<');
+assertExcludes(failedWithTaskHtml, '失败时的结论不应覆盖状态文案');
+const failedReportHtml = renderToStaticMarkup(
+  <SwarmReportCapsules reports={[{ ...failedReport, task: '' }]} />
+);
+assertIncludes(failedReportHtml, '>Aria 失败<');
 assertExcludes(failedReportHtml, '失败时的结论不应覆盖状态文案');
 
-// (d) SwarmDispatchCapsules 有已完成且带结论的汇报时显示结论首行，而不是任务预览。
+// (d) SwarmDispatchCapsules 主文案始终为任务标题，花名与结论首行退入 title 提示。
 const longTaskEntry: SwarmEntryParsed = {
   name: 'Aria',
   task: '这是一段超过二十个字符的派单任务描述用于测试预览'
@@ -176,10 +189,13 @@ const dispatchWithHeadlineHtml = renderToStaticMarkup(
     }}
   />
 );
-assertIncludes(dispatchWithHeadlineHtml, '已完成调研：通知轮次仅促派发未要求转述。');
-assertExcludes(dispatchWithHeadlineHtml, '这是一段超过二十个字符的派单任务描述用于…');
+assertIncludes(dispatchWithHeadlineHtml, '>这是一段超过二十个字符的派单任务描述用于测试预览<');
+assertIncludes(
+  dispatchWithHeadlineHtml,
+  'title="这是一段超过二十个字符的派单任务描述用于测试预览\nAria\n已完成调研：通知轮次仅促派发未要求转述。"'
+);
 
-// 未带结论或非已完成状态时，SwarmDispatchCapsules 仍显示任务预览。
+// 非已完成状态时，SwarmDispatchCapsules 仍显示完整任务标题（由 CSS truncate 处理单行省略）。
 const dispatchFallbackHtml = renderToStaticMarkup(
   <SwarmDispatchCapsules
     entries={[longTaskEntry]}
@@ -190,7 +206,7 @@ const dispatchFallbackHtml = renderToStaticMarkup(
     }}
   />
 );
-assertIncludes(dispatchFallbackHtml, '这是一段超过二十个字符的派单任务描述用于…');
+assertIncludes(dispatchFallbackHtml, '>这是一段超过二十个字符的派单任务描述用于测试预览<');
 assertExcludes(dispatchFallbackHtml, '失败时的结论不应覆盖状态文案');
 
 // parseSwarmReport 只按带元数据行的 bee 标题切段，保留正文里的 `## 详情` 等二级标题。
@@ -314,32 +330,36 @@ assertIncludes(enBody, '- Merge: Merged');
 assertIncludes(enBody, '- Tier: read · model: x/y · user-chosen model');
 assertIncludes(enBody, '- Credibility: 3/3 citations verified, reads consistent');
 
-// 窄屏下超长子代理名字可收缩并截断，胶囊本身也带 min-w-0。
+// 窄屏下超长任务标题（以及无任务标题时的长名字）可收缩并截断，胶囊本身也带 min-w-0。
 const longBeeName = 'very-long-subagent-name-that-overflows-narrow-mobile-viewport-width';
-const longNameHtml = renderToStaticMarkup(
-  <SwarmDispatchCapsules
-    entries={[{ name: longBeeName, task: '调研窄屏溢出修复' }]}
-    swarmState={swarmStateWith([{ ...bee, name: longBeeName, status: 'running' }])}
-  />
-);
-const longButtonMatch = longNameHtml.match(/<button\b([^>]*)>/);
-if (!longButtonMatch) {
-  throw new Error(`未渲染派单胶囊按钮：${longNameHtml}`);
-}
-const buttonClasses = (longButtonMatch[1].match(/\bclass="([^"]*)"/)?.[1] ?? '').split(/\s+/).filter(Boolean);
-if (!buttonClasses.includes('min-w-0') || !buttonClasses.includes('max-w-full')) {
-  throw new Error(`派单胶囊按钮缺少 min-w-0 或 max-w-full：${buttonClasses.join(' ')}`);
-}
-const longNameMatch = longNameHtml.match(
-  new RegExp(`<span\\b([^>]*)>${longBeeName}<\\/span>`)
-);
-if (!longNameMatch) {
-  throw new Error(`派单胶囊未渲染长名字元素：${longNameHtml}`);
-}
-const nameClasses = (longNameMatch[1].match(/\bclass="([^"]*)"/)?.[1] ?? '').split(/\s+/).filter(Boolean);
-if (!nameClasses.includes('truncate') || !nameClasses.includes('min-w-0')) {
-  throw new Error(`派单胶囊名字元素缺少 truncate 或 min-w-0：${nameClasses.join(' ')}`);
-}
-if (nameClasses.includes('shrink-0')) {
-  throw new Error(`派单胶囊名字元素不得包含 shrink-0：${nameClasses.join(' ')}`);
+const longTaskTitle = 'very-long-subagent-task-title-that-overflows-narrow-mobile-viewport-width';
+for (const [label, entry, expectedText] of [
+  ['长任务标题', { name: 'Birch', task: longTaskTitle }, longTaskTitle],
+  ['无任务标题回退长名字', { name: longBeeName, task: '' }, longBeeName]
+] as const) {
+  const html = renderToStaticMarkup(
+    <SwarmDispatchCapsules
+      entries={[entry]}
+      swarmState={swarmStateWith([{ ...bee, name: entry.name ?? 'Birch', task: entry.task, status: 'running' }])}
+    />
+  );
+  const longButtonMatch = html.match(/<button\b([^>]*)>/);
+  if (!longButtonMatch) {
+    throw new Error(`${label}：未渲染派单胶囊按钮：${html}`);
+  }
+  const buttonClasses = (longButtonMatch[1].match(/\bclass="([^"]*)"/)?.[1] ?? '').split(/\s+/).filter(Boolean);
+  if (!buttonClasses.includes('min-w-0') || !buttonClasses.includes('max-w-full')) {
+    throw new Error(`${label}：派单胶囊按钮缺少 min-w-0 或 max-w-full：${buttonClasses.join(' ')}`);
+  }
+  const spanMatch = html.match(new RegExp(`<span\\b([^>]*)>${expectedText}<\\/span>`));
+  if (!spanMatch) {
+    throw new Error(`${label}：派单胶囊未渲染目标文本 ${expectedText}：${html}`);
+  }
+  const spanClasses = (spanMatch[1].match(/\bclass="([^"]*)"/)?.[1] ?? '').split(/\s+/).filter(Boolean);
+  if (!spanClasses.includes('truncate') || !spanClasses.includes('min-w-0')) {
+    throw new Error(`${label}：派单胶囊文案元素缺少 truncate 或 min-w-0：${spanClasses.join(' ')}`);
+  }
+  if (spanClasses.includes('shrink-0')) {
+    throw new Error(`${label}：派单胶囊文案元素不得包含 shrink-0：${spanClasses.join(' ')}`);
+  }
 }

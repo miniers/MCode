@@ -2560,12 +2560,17 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 						Style(style.Width(markerWidth), style.Height(height), style.Background(style.Palette.Text))
 					continue
 				}
-				bgFn := fillFn
-				if seg.kind == quotaBarSegmentGhost || seg.kind == quotaBarSegmentGhostOver {
-					bgFn = func() style.Color { return quotaLevelColor(used).Alpha(0.35) }
+				attrs := []style.Attr{
+					style.Width(contentWidth * seg.grow),
+					style.Height(height),
 				}
-				ui.Box().Key(segKey).
-					Style(style.Width(contentWidth*seg.grow), style.Height(height), style.Background(bgFn))
+				switch seg.kind {
+				case quotaBarSegmentNormal, quotaBarSegmentOver:
+					attrs = append(attrs, style.Background(fillFn))
+				case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
+					attrs = append(attrs, style.Background(func() style.Color { return quotaLevelColor(used).Alpha(0.35) }))
+				}
+				ui.Box().Key(segKey).Style(attrs...)
 			}
 		})
 }

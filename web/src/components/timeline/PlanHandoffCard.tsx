@@ -1,23 +1,34 @@
 import React from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { timelineMessages } from '../../i18n/messages/timeline';
-import { ChevronRightIcon, DocumentTextIcon } from '../Icons';
+import { ArrowPathIcon, ChevronRightIcon, DocumentTextIcon } from '../Icons';
 import type { MarkdownHighlight } from '../MarkdownView';
 import { PlanMarkdown } from '../PlanMarkdown';
-import { planHandoffTitle } from './planHandoff';
+import { planHandoffTitleForKind, type PlanHandoffKind } from './planHandoff';
 
 export interface PlanHandoffCardProps {
   plan: string;
+  kind?: PlanHandoffKind;
   highlight?: MarkdownHighlight;
 }
 
-/** 内部规划交接阶段卡：默认折叠为紧凑一行，点击整行展开完整 Markdown 计划。 */
-export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, highlight }) => {
+/** 内部规划交接或复审阶段卡：默认折叠为紧凑一行，点击整行展开完整 Markdown 正文。 */
+export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, kind = 'exit', highlight }) => {
   const t = useMessages(timelineMessages);
   const [open, setOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const title = React.useMemo(() => planHandoffTitle(plan), [plan]);
+  const title = React.useMemo(() => planHandoffTitleForKind(kind, plan), [kind, plan]);
+  const isEnter = kind === 'enter';
+  const badge = isEnter ? t.planReview : t.planHandoff;
+  const toggleAria = isEnter
+    ? open
+      ? t.planReviewCollapseAria(title)
+      : t.planReviewExpandAria(title)
+    : open
+      ? t.planHandoffCollapseAria(title)
+      : t.planHandoffExpandAria(title);
+  const copyAria = isEnter ? t.planReviewCopyAria : t.planHandoffCopyAria;
 
   React.useEffect(() => {
     return () => {
@@ -38,6 +49,7 @@ export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, highligh
   return (
     <div
       data-plan-handoff-card="true"
+      data-plan-handoff-kind={kind}
       className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[var(--foreground)]"
     >
       <div className="flex items-center gap-2 min-w-0">
@@ -45,7 +57,7 @@ export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, highligh
           type="button"
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
-          aria-label={open ? t.planHandoffCollapseAria(title) : t.planHandoffExpandAria(title)}
+          aria-label={toggleAria}
           title={title || undefined}
           className="flex flex-1 min-w-0 items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-[var(--card-alt,var(--card))] transition"
         >
@@ -54,9 +66,13 @@ export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, highligh
               open ? 'rotate-90' : ''
             }`}
           />
-          <DocumentTextIcon className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+          {isEnter ? (
+            <ArrowPathIcon className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+          ) : (
+            <DocumentTextIcon className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+          )}
           <span className="shrink-0 text-mc-footnote font-medium text-[var(--foreground-muted)]">
-            {t.planHandoff}
+            {badge}
           </span>
           {title && (
             <span className="min-w-0 truncate text-mc-footnote font-medium text-[var(--foreground)]">
@@ -67,7 +83,7 @@ export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, highligh
         <button
           type="button"
           onClick={handleCopy}
-          aria-label={t.planHandoffCopyAria}
+          aria-label={copyAria}
           className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 py-0.5 text-mc-caption text-[var(--foreground-muted)] hover:text-[var(--foreground)] transition"
         >
           {copied ? t.planHandoffCopied : t.planHandoffCopy}

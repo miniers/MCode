@@ -3625,9 +3625,11 @@ func swarmReportStatusColor(status string) style.Color {
 	}
 }
 
-// swarmReportPillText 生成汇报胶囊的文字：已完成且带「## 结论」时返回结论首行，
-// 其余情况显示名字加结果后缀，名字为空时用“子代理”。
+// swarmReportPillText 生成汇报胶囊的文字：优先任务标题，无任务标题时退回名字加状态后缀。
 func swarmReportPillText(e swarmReportEntry) string {
+	if task := swarmBeeTaskTitle(e.Task); task != "" {
+		return task
+	}
 	name := strings.TrimSpace(e.Name)
 	if name == "" {
 		name = locale.T("swmBee")
@@ -3638,11 +3640,42 @@ func swarmReportPillText(e swarmReportEntry) string {
 	case "已停止":
 		return locale.T("swmReportPillStopped", "name", name)
 	default:
-		if headline := swarmReportHeadline(e.Summary); headline != "" {
-			return headline
-		}
 		return locale.T("swmReportPillCompleted", "name", name)
 	}
+}
+
+func swarmReportCapsuleStatusMark(status string) string {
+	switch status {
+	case "失败":
+		return swarmStatusErrored
+	case "已停止":
+		return "stopped"
+	case "运行中":
+		return ""
+	default:
+		return swarmStatusCompleted
+	}
+}
+
+func swarmReportCapsuleTooltip(e swarmReportEntry) string {
+	name := strings.TrimSpace(e.Name)
+	if name == "" {
+		name = locale.T("swmBee")
+	}
+	var statusLabel string
+	var isCompleted bool
+	switch e.Status {
+	case "失败":
+		statusLabel = locale.T("swmAutoRunStatusFailed")
+	case "已停止":
+		statusLabel = locale.T("swmStatusIdle")
+	case "运行中":
+		statusLabel = locale.T("swmFilterRunning")
+	default:
+		statusLabel = locale.T("swmAutoCompleted")
+		isCompleted = true
+	}
+	return buildSwarmCapsuleTooltip(e.Task, name, statusLabel, e.Summary, isCompleted)
 }
 
 // renderSwarmReportAvatar 渲染汇报里的单人头像：直径 size 的圆形，圆内是名字首字符。
@@ -3830,8 +3863,10 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 		chipColor, chipName, chipReadOnly := resolveSwarmReportTier(s, tier)
 		renderSwarmReportCapsule(s, hp, key, swarmCapsuleView{
 			Label:        locale.T("swmBeeReportDetailA11y"),
+			Tooltip:      swarmReportCapsuleTooltip(entry),
 			Name:         entry.Name,
 			Text:         swarmReportPillText(entry),
+			StatusMark:   swarmReportCapsuleStatusMark(entry.Status),
 			StatusColor:  swarmReportStatusColor(entry.Status),
 			Tint:         swarmCapsuleTint(entry.Status),
 			TierName:     chipName,

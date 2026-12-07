@@ -101,3 +101,24 @@ const nonHandoffSegs = buildToolSegments([
 ]);
 assertEqual(nonHandoffSegs.length, 1, '排除项不打断连续工具组');
 assertEqual(nonHandoffSegs[0].planHandoff, undefined, '排除项不产生 planHandoff');
+
+// (f) 裸名 enter_plan_mode 同样拆出前后活动段且不受 hasPlanDecision 抑制
+const reviewEntry = message('e1', 'tool', '2026-11-06T08:00:03.500Z', {
+  kind: 'tool',
+  toolName: 'enter_plan_mode',
+  toolStatus: 'completed',
+  toolInput: JSON.stringify({ reason: '状态汇报：已完成修复' })
+});
+const splitByReview = buildToolSegments(
+  [
+    tool('c1', '2026-11-06T08:00:01.000Z'),
+    tool('c2', '2026-11-06T08:00:02.000Z'),
+    reviewEntry,
+    tool('c3', '2026-11-06T08:00:04.000Z'),
+    tool('c4', '2026-11-06T08:00:05.000Z')
+  ],
+  { hasPlanDecision: true }
+);
+assertEqual(splitByReview.length, 3, 'enter_plan_mode 在有 plan_decision 时仍应切分前后工具组');
+assertEqual(splitByReview[1].planHandoffKind, 'enter', '规划复审段标记为 enter');
+assertEqual(splitByReview[1].planHandoff, '状态汇报：已完成修复', '规划复审段携带 reason 正文');

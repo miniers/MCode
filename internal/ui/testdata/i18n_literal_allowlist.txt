@@ -1021,6 +1021,7 @@ internal/ui/timeline_error_retry.go	"继续从中断处往下做，不要从头�
 internal/ui/timeline_error_retry.go	"继续从中断处往下做，不要从头重来。上一轮因为模型满载中断了。"
 internal/ui/timeline_menu.go	"[来自子会话 %s] %s"
 internal/ui/timeline_menu.go	"未命名会话"
+internal/ui/timeline_resolved_plan.go	"状态汇报"
 internal/ui/timeline_rows.go	"[[静默]]"
 internal/ui/timeline_rows.go	"中断"
 internal/ui/timeline_rows.go	"供应商"

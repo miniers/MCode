@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -617,4 +618,62 @@ func TestEmbeddedBeeQuotaStripHidesAccountLabel(t *testing.T) {
 	if hasText(tt, "额度未知") {
 		t.Fatalf("已显式绑定 Account 时不应显示额度未知，texts=%q", tt.Texts())
 	}
+}
+
+func TestRenderComposerQuotaMiniGauge_EmptySegmentUsesTrackBackground(t *testing.T) {
+	resetRuntimeTheme(t)
+	start := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	oldNow := usagePanelNow
+	usagePanelNow = func() time.Time { return start }
+	t.Cleanup(func() { usagePanelNow = oldNow })
+
+	var wantFill style.Color
+	tt := ui.NewTester(func() {
+		applyAppTheme()
+		wantFill = ui.Untrack(func() style.Color { return quotaLevelColor(12) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Gap(4), style.Padding(4)).Children(func() {
+			renderComposerQuotaMiniGauge("claude-5h", 12, start.Add(150*time.Minute), 300)
+			ui.Box().Key("track-ref").Label("track-ref").Style(style.Width(18), style.Height(3), style.Background(style.Palette.Border))
+		})
+	}, 60, 30)
+	tt.Frame()
+
+	gaugeRect, ok := tt.Find("composer-quota-gauge-claude-5h")
+	if !ok {
+		t.Fatal("未找到 composer-quota-gauge-claude-5h")
+	}
+	refRect, ok := tt.Find("track-ref")
+	if !ok {
+		t.Fatal("未找到参考轨道 track-ref")
+	}
+
+	img := tt.Image()
+	refColor := img.RGBAAt(int(refRect.X+refRect.W/2), int(refRect.Y+refRect.H/2))
+	midY := int(gaugeRect.Y + gaugeRect.H/2)
+
+	// 左侧已用段内应存在匹配填充色 wantFill 的像素。
+	hasFill := false
+	for x := int(gaugeRect.X); x <= int(gaugeRect.X)+2; x++ {
+		px := img.RGBAAt(x, midY)
+		if px.R == wantFill.R && px.G == wantFill.G && px.B == wantFill.B && px.A > 0 {
+			hasFill = true
+			break
+		}
+	}
+	if !hasFill {
+		t.Fatalf("左侧已用段未渲染填充色 %+v", wantFill)
+	}
+
+	// 右侧空轨道段内应露出轨道底色，不得被填充色覆盖。
+	for x := int(gaugeRect.X+gaugeRect.W) - 5; x <= int(gaugeRect.X+gaugeRect.W)-2; x++ {
+		px := img.RGBAAt(x, midY)
+		if px.R == wantFill.R && px.G == wantFill.G && px.B == wantFill.B {
+			t.Fatalf("空轨道 x=%d 被误涂成填充色 %+v", x, px)
+		}
+		if px != refColor {
+			t.Fatalf("空轨道 x=%d 像素 %+v 不等于轨道底色 %+v", x, px, refColor)
+		}
+	}
+
+	assertReactiveClean(t, tt, "composer_usage_panel.go")
 }

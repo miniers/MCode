@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"encoding/json"
 	"strings"
+	"unicode/utf8"
 
 	"mcode/internal/locale"
 )
@@ -94,56 +95,85 @@ func planDecisionTurnSet(messages []Message) map[int]bool {
 	return turns
 }
 
-// parsePlanHandoffText 判断工具消息是否为裸名 exit_plan_mode 且携带非空 plan Markdown 正文。
-func parsePlanHandoffText(m Message) (string, bool) {
-	if m.Role != "tool" || strings.TrimSpace(toolMessageName(m)) != "exit_plan_mode" {
-		return "", false
+type planHandoffKind uint8
+
+const (
+	planHandoffExit  planHandoffKind = iota // exit_plan_mode：规划交接
+	planHandoffEnter                        // enter_plan_mode：规划复审
+)
+
+// parsePlanHandoff 识别裸名 exit_plan_mode（plan 字段）与 enter_plan_mode（reason 字段）。
+func parsePlanHandoff(m Message) (planHandoffKind, string, bool) {
+	if m.Role != "tool" || isToolFailed(m) || isToolBlockedByHook(m) {
+		return 0, "", false
 	}
-	if isToolFailed(m) || isToolBlockedByHook(m) {
-		return "", false
+	var kind planHandoffKind
+	var field string
+	switch strings.TrimSpace(toolMessageName(m)) {
+	case "exit_plan_mode":
+		kind, field = planHandoffExit, "plan"
+	case "enter_plan_mode":
+		kind, field = planHandoffEnter, "reason"
+	default:
+		return 0, "", false
 	}
-	if plan := decodePlanFieldFromJSON(m.ToolInput); plan != "" {
-		return plan, true
+	if text := decodeJSONStringField(m.ToolInput, field); text != "" {
+		return kind, text, true
 	}
 	if start := strings.IndexByte(m.Text, '{'); start >= 0 {
-		if plan := decodePlanFieldFromJSON(m.Text[start:]); plan != "" {
-			return plan, true
+		if text := decodeJSONStringField(m.Text[start:], field); text != "" {
+			return kind, text, true
 		}
 	}
-	return "", false
+	return 0, "", false
 }
 
-func decodePlanFieldFromJSON(raw string) string {
+// parsePlanHandoffText 判断工具消息是否为裸名 exit_plan_mode 且携带非空 plan Markdown 正文。
+func parsePlanHandoffText(m Message) (string, bool) {
+	kind, text, ok := parsePlanHandoff(m)
+	if !ok || kind != planHandoffExit {
+		return "", false
+	}
+	return text, true
+}
+
+func decodeJSONStringField(raw, field string) string {
 	if strings.TrimSpace(raw) == "" {
 		return ""
 	}
-	var payload struct {
-		Plan string `json:"plan"`
-	}
-	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&payload); err != nil {
+	var payload map[string]any
+	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&payload); err != nil || payload == nil {
 		return ""
 	}
-	return strings.TrimSpace(payload.Plan)
+	text, ok := payload[field].(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(text)
 }
 
-func planHandoffFromMessage(m Message, planDecisionTurns map[int]bool) (string, bool) {
-	if planDecisionTurns[m.TurnIndex] {
-		return "", false
+func planHandoffFromMessage(m Message, planDecisionTurns map[int]bool) (planHandoffKind, string, bool) {
+	kind, text, ok := parsePlanHandoff(m)
+	if !ok {
+		return 0, "", false
 	}
-	return parsePlanHandoffText(m)
+	if kind == planHandoffExit && planDecisionTurns[m.TurnIndex] {
+		return 0, "", false
+	}
+	return kind, text, true
 }
 
 func isPlanHandoffMessage(m Message, planDecisionTurns map[int]bool) bool {
-	_, ok := planHandoffFromMessage(m, planDecisionTurns)
+	_, _, ok := planHandoffFromMessage(m, planDecisionTurns)
 	return ok
 }
 
-// planHandoffTitle 从交接计划正文提取单行标题：跳过代码围栏，取第一条非空行，
-// 剥掉一至三级 ATX 标题标记或常见列表/引用前缀并整理空白。
-func planHandoffTitle(plan string) string {
+// cleanPlanLines 按行提取跳过代码围栏与空行后的单行标题文本；stripOrdered 控制是否一并剥离有序列表前缀。
+func cleanPlanLines(body string, stripOrdered bool) []string {
 	var fence byte
 	var fenceLen int
-	for _, raw := range strings.Split(strings.ReplaceAll(plan, "\r\n", "\n"), "\n") {
+	var lines []string
+	for _, raw := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		var isFence bool
 		if fence, fenceLen, isFence = advanceFence(line, fence, fenceLen); isFence {
@@ -160,16 +190,21 @@ func planHandoffTitle(plan string) string {
 				title = strings.TrimSpace(end)
 			}
 			if cleaned := strings.Join(strings.Fields(title), " "); cleaned != "" {
-				return cleaned
+				lines = append(lines, cleaned)
 			}
 			continue
 		}
 		for {
 			trimmed := strings.TrimSpace(line)
-			switch {
-			case strings.HasPrefix(trimmed, "- "), strings.HasPrefix(trimmed, "* "), strings.HasPrefix(trimmed, "> "):
+			if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") || strings.HasPrefix(trimmed, "> ") {
 				line = trimmed[2:]
 				continue
+			}
+			if stripOrdered {
+				if rest, ok := trimOrderedListPrefix(trimmed); ok {
+					line = rest
+					continue
+				}
 			}
 			line = trimmed
 			break
@@ -178,8 +213,73 @@ func planHandoffTitle(plan string) string {
 			continue
 		}
 		if cleaned := strings.Join(strings.Fields(line), " "); cleaned != "" {
-			return cleaned
+			lines = append(lines, cleaned)
 		}
 	}
-	return ""
+	return lines
+}
+
+// stripPlanReviewLeadPrefix 剥离行首的汇报引导前缀（如「状态汇报：」「Status report:」）。
+func stripPlanReviewLeadPrefix(line string) (rest string, matched bool) {
+	lower := strings.ToLower(line)
+	for _, prefix := range []string{"状态汇报", "status report", "progress report"} {
+		if !strings.HasPrefix(lower, prefix) {
+			continue
+		}
+		after := line[len(prefix):]
+		if after != "" && after[0] != ' ' && after[0] != '\t' && after[0] != ':' && !strings.HasPrefix(after, "：") {
+			continue
+		}
+		after = strings.TrimLeft(after, " \t")
+		if strings.HasPrefix(after, ":") {
+			after = after[1:]
+		} else if strings.HasPrefix(after, "：") {
+			after = after[len("："):]
+		}
+		return strings.TrimSpace(after), true
+	}
+	return line, false
+}
+
+// planHandoffTitleForKind 为阶段卡生成单行摘要标题：规划交接沿用首行提取，
+// 规划复审额外剥离「状态汇报：」引导前缀并合并短小节冒号行。
+func planHandoffTitleForKind(kind planHandoffKind, body string) string {
+	if kind != planHandoffEnter {
+		return planHandoffTitle(body)
+	}
+	lines := cleanPlanLines(body, true)
+	if len(lines) == 0 {
+		return ""
+	}
+	if rest, ok := stripPlanReviewLeadPrefix(lines[0]); ok {
+		if rest != "" {
+			lines[0] = rest
+		} else if len(lines) > 1 {
+			lines = lines[1:]
+		} else {
+			return strings.TrimSpace(strings.TrimRight(lines[0], ":："))
+		}
+	}
+	head := lines[0]
+	if len(lines) > 1 && utf8.RuneCountInString(head) <= 12 && (strings.HasSuffix(head, ":") || strings.HasSuffix(head, "：")) {
+		next := strings.TrimSpace(strings.TrimRight(lines[1], ":："))
+		if next != "" {
+			if strings.HasSuffix(head, ":") {
+				head = head + " " + next
+			} else {
+				head = head + next
+			}
+		}
+	}
+	return strings.TrimSpace(strings.TrimRight(head, ":："))
+}
+
+// planHandoffTitle 从交接计划正文提取单行标题：跳过代码围栏，取第一条非空行，
+// 剥掉一至三级 ATX 标题标记或常见列表/引用前缀并整理空白。
+func planHandoffTitle(plan string) string {
+	lines := cleanPlanLines(plan, false)
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[0]
 }

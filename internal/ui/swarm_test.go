@@ -732,8 +732,8 @@ func TestRenderSwarmReportRow_Smoke(t *testing.T) {
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
-	if !hasText(tt, "Ives 已完成工作") {
-		t.Errorf("expected per-bee button to show name and status, got %v", tt.Texts())
+	if !hasText(tt, "Fix parser") {
+		t.Errorf("expected per-bee button to show task title, got %v", tt.Texts())
 	}
 	if hasText(tt, "子代理汇报：Ives 已结束工作。") {
 		t.Errorf("report row should no longer render the merged title")
@@ -743,13 +743,13 @@ func TestRenderSwarmReportRow_Smoke(t *testing.T) {
 		t.Fatalf("汇报胶囊未按行首对齐或仍占满整行: %+v", bounds)
 	}
 
-	if hasText(tt, "Fix parser") {
+	if hasText(tt, "解析器已修复。") {
 		t.Fatal("点击前不应显示详情")
 	}
 	if err := tt.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return hasText(tt, "Fix parser") })
+	waitFor(t, tt, func() bool { return hasText(tt, "解析器已修复。") })
 }
 
 // TestSwarmCapsuleUnifiedAppearance 验证运行中的子线程胶囊与已完成的汇报胶囊共用同一套外观：
@@ -822,29 +822,29 @@ func TestRenderSwarmReportRow_SplitsPerBee(t *testing.T) {
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
-	if !hasText(tt, "Ives 已完成工作") || !hasText(tt, "Flint 失败") {
+	if !hasText(tt, "Fix parser") || !hasText(tt, "Fix lexer") {
 		t.Fatalf("expected one button per bee, got %v", tt.Texts())
 	}
-	if hasText(tt, "Fix parser") || hasText(tt, "Fix lexer") {
+	if hasText(tt, "解析器已修复。") || hasText(tt, "词法器未修复。") {
 		t.Fatal("点击前不应显示任何 bee 的详情")
 	}
 
-	ives, ok := tt.Find("Ives 已完成工作")
+	ives, ok := tt.Find("Fix parser")
 	if !ok {
 		t.Fatal("找不到 Ives 的汇报按钮")
 	}
 	// 同一行的多枚胶囊横向流式排列（同一 Y），不再每枚占一整行竖着排。
-	if flint, ok := tt.Find("Flint 失败"); !ok || flint.Y != ives.Y || flint.X <= ives.X {
+	if flint, ok := tt.Find("Fix lexer"); !ok || flint.Y != ives.Y || flint.X <= ives.X {
 		t.Fatalf("多枚汇报胶囊未横向排列: ives=%+v flint=%+v", ives, flint)
 	}
 	tt.ClickAt(ui.Point{X: ives.X + ives.W/2, Y: ives.Y + ives.H/2})
-	waitFor(t, tt, func() bool { return hasText(tt, "Fix parser") })
-	if hasText(tt, "Fix lexer") {
+	waitFor(t, tt, func() bool { return hasText(tt, "解析器已修复。") })
+	if hasText(tt, "词法器未修复。") {
 		t.Fatal("打开 Ives 详情时不应同时显示 Flint 的详情")
 	}
 }
 
-// TestSwarmReportPillText 验证汇报胶囊文案：已完成且有结论时取结论首行，无结论带 "工作" 后缀，失败/已停止直出状态。
+// TestSwarmReportPillText 验证汇报胶囊文案：优先任务标题，缺少任务标题时退回名字加状态后缀，且悬停提示包含完整任务、花名与结论。
 func TestSwarmReportPillText(t *testing.T) {
 	structured := "## 结论\n第一行总结\n\n## 详情\n详细说明"
 	cases := []struct {
@@ -852,13 +852,17 @@ func TestSwarmReportPillText(t *testing.T) {
 		in   swarmReportEntry
 		want string
 	}{
-		{name: "completed", in: swarmReportEntry{Name: "Cove", Status: "已完成"}, want: "Cove 已完成工作"},
-		{name: "completed with conclusion", in: swarmReportEntry{Name: "Cove", Status: "已完成", Summary: structured}, want: "第一行总结"},
-		{name: "empty status", in: swarmReportEntry{Name: "Cove", Status: ""}, want: "Cove 已完成工作"},
-		{name: "failed", in: swarmReportEntry{Name: "Larch", Status: "失败"}, want: "Larch 失败"},
-		{name: "failed with conclusion", in: swarmReportEntry{Name: "Larch", Status: "失败", Summary: structured}, want: "Larch 失败"},
-		{name: "stopped", in: swarmReportEntry{Name: "Moss", Status: "已停止"}, want: "Moss 已停止"},
-		{name: "empty name", in: swarmReportEntry{Name: "", Status: "失败"}, want: "子代理 失败"},
+		{name: "task completed", in: swarmReportEntry{Name: "Cove", Task: "修复解析器", Status: "已完成"}, want: "修复解析器"},
+		{name: "task completed with conclusion", in: swarmReportEntry{Name: "Cove", Task: "修复解析器", Status: "已完成", Summary: structured}, want: "修复解析器"},
+		{name: "task failed", in: swarmReportEntry{Name: "Larch", Task: "补充单测", Status: "失败", Summary: structured}, want: "补充单测"},
+		{name: "task stopped", in: swarmReportEntry{Name: "Moss", Task: "核对文档", Status: "已停止"}, want: "核对文档"},
+		{name: "completed no task", in: swarmReportEntry{Name: "Cove", Status: "已完成"}, want: "Cove 已完成工作"},
+		{name: "completed with conclusion no task", in: swarmReportEntry{Name: "Cove", Status: "已完成", Summary: structured}, want: "Cove 已完成工作"},
+		{name: "empty status no task", in: swarmReportEntry{Name: "Cove", Status: ""}, want: "Cove 已完成工作"},
+		{name: "failed no task", in: swarmReportEntry{Name: "Larch", Status: "失败"}, want: "Larch 失败"},
+		{name: "failed with conclusion no task", in: swarmReportEntry{Name: "Larch", Status: "失败", Summary: structured}, want: "Larch 失败"},
+		{name: "stopped no task", in: swarmReportEntry{Name: "Moss", Status: "已停止"}, want: "Moss 已停止"},
+		{name: "empty name no task", in: swarmReportEntry{Name: "", Status: "失败"}, want: "子代理 失败"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -866,6 +870,10 @@ func TestSwarmReportPillText(t *testing.T) {
 				t.Errorf("swarmReportPillText(%+v) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+	tip := swarmReportCapsuleTooltip(swarmReportEntry{Name: "Cove", Task: "修复解析器", Status: "已完成", Summary: structured})
+	if !strings.Contains(tip, "修复解析器") || !strings.Contains(tip, "Cove · 已完成") || !strings.Contains(tip, "第一行总结") {
+		t.Fatalf("swarmReportCapsuleTooltip = %q, want 任务标题、花名状态与结论首行", tip)
 	}
 }
 

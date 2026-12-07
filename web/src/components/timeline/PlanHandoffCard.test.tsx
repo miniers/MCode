@@ -4,7 +4,7 @@ import { RemoteProvider } from '../../context/RemoteContext';
 import { LanguageProvider } from '../../i18n/LanguageProvider';
 import { TimelineEntry } from '../ThreadTimeline';
 import { PlanHandoffCard } from './PlanHandoffCard';
-import { extractPlanHandoff, planHandoffTitle } from './planHandoff';
+import { extractPlanHandoff, extractPlanHandoffData, planHandoffTitle, planHandoffTitleForKind } from './planHandoff';
 import { buildTimelineItems, type ThreadMessage } from './projection';
 
 function assert(condition: unknown, label: string): void {
@@ -163,3 +163,98 @@ const withDecisionHtml = renderWork([
   }
 ]);
 assert(!withDecisionHtml.includes('data-plan-handoff-card="true"'), 'plan_decision suppresses PlanHandoffCard');
+
+// 5. enter_plan_mode 规划复审卡提取、前缀剥离、渲染及不被 plan_decision 抑制
+const reviewMsg: ThreadMessage = {
+  id: 'e1',
+  role: 'tool',
+  kind: 'tool',
+  toolName: 'enter_plan_mode',
+  toolStatus: 'completed',
+  toolInput: JSON.stringify({ reason: '状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取：\n- turn_files_card.go' }),
+  text: 'enter_plan_mode {}',
+  createdAt: '2026-12-07T10:00:00Z',
+  turnIndex: 1,
+  turnID: 'turn-1'
+};
+const extractedReview = extractPlanHandoffData(reviewMsg);
+assertEqual(extractedReview?.kind, 'enter', 'extracts enter_plan_mode kind');
+assert(extractedReview?.text.includes('turn_files_card.go'), 'extracts enter_plan_mode reason');
+assertEqual(extractPlanHandoff(reviewMsg), null, 'extractPlanHandoff remains exit-only');
+assertEqual(
+  extractPlanHandoffData({ ...reviewMsg, toolName: 'mcp_mcode__enter_plan_mode' }),
+  null,
+  'excludes mcp prefixed enter_plan_mode'
+);
+assertEqual(
+  extractPlanHandoffData({ ...reviewMsg, toolStatus: 'failed' }),
+  null,
+  'excludes failed enter_plan_mode'
+);
+assertEqual(
+  extractPlanHandoffData({ ...reviewMsg, toolInput: JSON.stringify({ reason: '  ' }) }),
+  null,
+  'excludes blank enter_plan_mode reason'
+);
+assertEqual(
+  planHandoffTitleForKind('enter', '状态汇报：\n已完成：\n1. 清理剩余生产侧未追踪读取：'),
+  '已完成：清理剩余生产侧未追踪读取',
+  'strips lead prefix and joins colon line'
+);
+assertEqual(
+  planHandoffTitleForKind('enter', '状态汇报：已完成登录刷新'),
+  '已完成登录刷新',
+  'strips inline lead prefix'
+);
+assertEqual(
+  planHandoffTitleForKind('enter', 'Status report:\nCompleted:\n- Fix parser'),
+  'Completed: Fix parser',
+  'strips English status report prefix'
+);
+
+const reviewZhHtml = renderToStaticMarkup(
+  React.createElement(
+    LanguageProvider,
+    { lang: 'zh-Hans' },
+    React.createElement(PlanHandoffCard, {
+      kind: 'enter',
+      plan: '状态汇报：\n已完成：\n- turn_files_card.go'
+    })
+  )
+);
+assert(reviewZhHtml.includes('data-plan-handoff-kind="enter"'), 'renders enter kind attribute');
+assert(reviewZhHtml.includes('规划复审'), 'renders zh-Hans review label');
+assert(reviewZhHtml.includes('已完成：turn_files_card.go'), 'renders stripped review title');
+assert(!reviewZhHtml.includes('状态汇报'), 'hides stripped lead prefix when collapsed');
+
+const reviewEnHtml = renderToStaticMarkup(
+  React.createElement(
+    LanguageProvider,
+    { lang: 'en' },
+    React.createElement(PlanHandoffCard, {
+      kind: 'enter',
+      plan: 'Status report:\nCompleted:\n- Fix parser'
+    })
+  )
+);
+assert(reviewEnHtml.includes('Plan Review'), 'renders en review label');
+assert(reviewEnHtml.includes('Completed: Fix parser'), 'renders en review title');
+
+const reviewWithDecisionHtml = renderWork([
+  baseMessages[0],
+  baseMessages[1],
+  reviewMsg,
+  handoffMsg,
+  baseMessages[3],
+  {
+    id: 'pd1',
+    role: 'system',
+    kind: 'plan_decision' as ThreadMessage['kind'],
+    text: JSON.stringify({ requestID: 'req-1', approved: true, plan: '# 实施计划', feedback: '' }),
+    createdAt: t1,
+    turnIndex: 1,
+    turnID: 'turn-1'
+  }
+]);
+assert(reviewWithDecisionHtml.includes('data-plan-handoff-kind="enter"'), 'plan_decision keeps enter_plan_mode');
+assert(!reviewWithDecisionHtml.includes('data-plan-handoff-kind="exit"'), 'plan_decision suppresses exit_plan_mode');

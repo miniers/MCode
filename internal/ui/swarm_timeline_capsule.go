@@ -373,6 +373,72 @@ func swarmCapsuleKey(leadID string, h SwarmBee, idx int) string {
 	return leadID + "|" + id
 }
 
+// swarmBeeTaskTitle 将任务标题规整为单行，空白返回空串。
+func swarmBeeTaskTitle(task string) string {
+	return strings.Join(strings.Fields(task), " ")
+}
+
+// swarmBeeDisplayTitle 返回统一的子代理展示主标题：优先任务标题，空时退回花名，再为空时用默认文案。
+func swarmBeeDisplayTitle(task, name, fallback string) string {
+	if t := swarmBeeTaskTitle(task); t != "" {
+		return t
+	}
+	if n := strings.TrimSpace(name); n != "" {
+		return n
+	}
+	return fallback
+}
+
+// swarmBeeStripTooltip 生成浮窗与独立窗口顶栏的悬停提示：包含完整任务标题与花名。
+func swarmBeeStripTooltip(h SwarmBee) string {
+	task := swarmBeeTaskTitle(h.Task)
+	name := strings.TrimSpace(h.Name)
+	switch {
+	case task != "" && name != "":
+		return task + "\n" + name
+	case task != "":
+		return task
+	default:
+		return name
+	}
+}
+
+// buildSwarmCapsuleTooltip 组装胶囊悬停提示：完整任务标题、花名与状态，已完成且带非重名结论时附结论首行。
+func buildSwarmCapsuleTooltip(task, name, statusLabel, summary string, isCompleted bool) string {
+	task = swarmBeeTaskTitle(task)
+	var lines []string
+	if task != "" {
+		lines = append(lines, task)
+	}
+	lines = append(lines, name+" · "+statusLabel)
+	if isCompleted {
+		if headline := swarmReportHeadline(summary); headline != "" && headline != task {
+			lines = append(lines, headline)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// swarmCapsuleStatusMark 返回子代理胶囊左侧的状态标记类型：终态返回完成/失败/停止标记，其余沿用圆点。
+func swarmCapsuleStatusMark(h SwarmBee) string {
+	switch MapSwarmBeeStatus(h) {
+	case swarmStatusCompleted:
+		return swarmStatusCompleted
+	case swarmStatusErrored:
+		return swarmStatusErrored
+	}
+	if strings.EqualFold(strings.TrimSpace(h.Status), "stopped") {
+		return "stopped"
+	}
+	return ""
+}
+
+// swarmCapsuleTooltip 返回子代理胶囊的悬停提示（任务标题、花名与状态、结论首行）。
+func swarmCapsuleTooltip(h SwarmBee) string {
+	status := MapSwarmBeeStatus(h)
+	return buildSwarmCapsuleTooltip(h.Task, swarmCapsuleName(h), swarmStatusLabel(status), h.Summary, status == swarmStatusCompleted)
+}
+
 // swarmCapsuleName 返回胶囊用的名字：名字缺失时统一退回「子线程」，头像与文案都用它。
 func swarmCapsuleName(h SwarmBee) string {
 	if name := strings.TrimSpace(h.Name); name != "" {
@@ -381,16 +447,12 @@ func swarmCapsuleName(h SwarmBee) string {
 	return locale.T("swmBeeThread")
 }
 
-// swarmCapsuleTitle 返回胶囊的主文案：已完成且带「## 结论」时返回结论首行，
-// 其余状态或无结论时返回「名字 状态」；名字缺失时用「子线程」。
+// swarmCapsuleTitle 返回胶囊的主文案：优先显示任务标题，缺失时退回「名字 状态」。
 func swarmCapsuleTitle(h SwarmBee) string {
-	status := MapSwarmBeeStatus(h)
-	if status == swarmStatusCompleted {
-		if headline := swarmReportHeadline(h.Summary); headline != "" {
-			return headline
-		}
+	if task := swarmBeeTaskTitle(h.Task); task != "" {
+		return task
 	}
-	return swarmCapsuleName(h) + " " + swarmStatusLabel(status)
+	return swarmCapsuleName(h) + " " + swarmStatusLabel(MapSwarmBeeStatus(h))
 }
 
 // swarmCapsuleElapsed 返回胶囊上的耗时文案：终态子线程取开始到结束，
@@ -422,8 +484,10 @@ func swarmCapsuleReport(h SwarmBee) string {
 // 共用同一套外观（高度、圆角、内边距、头像尺寸与字号），差别只在主文案、状态点颜色与浮窗正文。
 type swarmCapsuleView struct {
 	Label        string        // 无障碍标签，也用于按标签定位胶囊
+	Tooltip      string        // 悬停提示：完整任务标题、花名与状态、结论首行
 	Name         string        // 头像里的首字符来源
-	Text         string        // 主文案，如「Aspen 运行中」「Cove 已完成工作」
+	Text         string        // 主文案：优先任务标题，无任务时为「花名 状态」
+	StatusMark   string        // 终态语义图标（completed/errored/stopped），空串显示圆点
 	StatusColor  style.Color   // 状态点颜色
 	Tint         style.Color   // 结果底色：成功淡绿、失败淡红，零值表示用默认表面色
 	TierName     string        // 档位展示名，为空时不显示档位徽章
@@ -497,6 +561,9 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 		OnClick(func() {
 			togglePopoverOpen(open)
 		})
+	if view.Tooltip != "" {
+		btn.Tooltip(view.Tooltip)
+	}
 	focusRing(btn)
 
 	btn.Children(func() {
@@ -506,8 +573,7 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 				ui.Box().Key("swarm-capsule-avatar-wrap-" + key).Style(style.NoShrink(true)).Children(func() {
 					renderSwarmPersonaIcon("swarm-capsule-avatar-"+key, view.Name, scaledFontPeek(12))
 				})
-				ui.Box().Key("swarm-capsule-dot-"+key).
-					Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(view.StatusColor), style.NoShrink(true))
+				renderSwarmCapsuleStatusMark(key, view.StatusMark, view.StatusColor)
 				ui.Text(view.Text).
 					Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
@@ -617,10 +683,43 @@ func renderSwarmTimelineCapsules(s *chatState, rowID, leadID string, bees []Swar
 	})
 }
 
+// renderSwarmCapsuleStatusMark 渲染胶囊左侧的状态标识：终态渲染圆底对勾/叉/方块，其余保留圆点。
+func renderSwarmCapsuleStatusMark(key, mark string, statusColor style.Color) {
+	const markSize float32 = 12
+	const iconSize float32 = 8
+	const stopSize float32 = 5
+	switch mark {
+	case swarmStatusCompleted:
+		ui.Box().Key("swarm-capsule-dot-"+key).
+			Style(style.Width(markSize), style.Height(markSize), style.Radius(RadiusPill), style.Background(style.Palette.Success), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).
+			Children(func() {
+				ui.Icon(IconCheck()).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(style.Palette.AccentText))
+			})
+	case swarmStatusErrored:
+		ui.Box().Key("swarm-capsule-dot-"+key).
+			Style(style.Width(markSize), style.Height(markSize), style.Radius(RadiusPill), style.Background(style.Palette.Danger), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).
+			Children(func() {
+				ui.Icon(IconX()).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(style.Palette.AccentText))
+			})
+	case "stopped":
+		ui.Box().Key("swarm-capsule-dot-"+key).
+			Style(style.Width(markSize), style.Height(markSize), style.Radius(RadiusPill), style.Background(style.Palette.Warning), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).
+			Children(func() {
+				ui.Box().Key("swarm-capsule-stop-"+key).
+					Style(style.Width(stopSize), style.Height(stopSize), style.Radius(RadiusXS), style.Background(style.Palette.AccentText))
+			})
+	default:
+		ui.Box().Key("swarm-capsule-dot-"+key).
+			Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(statusColor), style.NoShrink(true))
+	}
+}
+
 // swarmCapsuleAppearanceKey 记录决定胶囊按钮外观的字段，用于隔绝 Activity、ToolCalls、Tokens 变化。
 type swarmCapsuleAppearanceKey struct {
 	name         string
 	title        string
+	tooltip      string
+	statusMark   string
 	beeStatus    string
 	reportStatus string
 	tier         string
@@ -711,6 +810,8 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		return swarmCapsuleAppearanceKey{
 			name:         swarmCapsuleName(cur),
 			title:        swarmCapsuleTitle(cur),
+			tooltip:      swarmCapsuleTooltip(cur),
+			statusMark:   swarmCapsuleStatusMark(cur),
 			beeStatus:    MapSwarmBeeStatus(cur),
 			reportStatus: swarmReportStatusText(cur.Status),
 			tier:         cur.Tier,
@@ -742,9 +843,11 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 			elapsed = swarmCapsuleElapsed(cur)
 		}
 		renderSwarmCapsuleButton(s, key, swarmCapsuleView{
-			Label:        locale.T("swmCapsuleLabel", "name", swarmCapsuleName(cur), "status", swarmStatusLabel(beeStatus)),
+			Label:        locale.T("swmCapsuleLabel", "name", swarmBeeDisplayTitle(cur.Task, cur.Name, locale.T("swmBeeThread")), "status", swarmStatusLabel(beeStatus)),
+			Tooltip:      swarmCapsuleTooltip(cur),
 			Name:         swarmCapsuleName(cur),
 			Text:         swarmCapsuleTitle(cur),
+			StatusMark:   swarmCapsuleStatusMark(cur),
 			StatusColor:  swarmStatusColor(beeStatus),
 			Tint:         swarmCapsuleTint(swarmReportStatusText(cur.Status)),
 			TierName:     tierName,

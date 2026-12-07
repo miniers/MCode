@@ -1,6 +1,6 @@
 import { msg } from '../../i18n';
 import { timelineMessages } from '../../i18n/messages/timeline';
-import { extractPlanHandoff } from './planHandoff';
+import { extractPlanHandoffData, type PlanHandoffData, type PlanHandoffKind } from './planHandoff';
 import type { ThreadMessage } from './projection';
 
 /**
@@ -23,8 +23,10 @@ export interface ToolSegment {
   entries: ThreadMessage[];
   /** 是否渲染成可折叠的组头：不足两条或没有工具调用的活动段逐条单独显示 */
   collapsible: boolean;
-  /** 内部规划交接卡片的完整 Markdown 正文（出现时单独拆段展示） */
+  /** 内部规划交接或复审卡片的完整 Markdown 正文（出现时单独拆段展示） */
   planHandoff?: string;
+  /** 阶段卡类型：exit 为规划交接，enter 为规划复审 */
+  planHandoffKind?: PlanHandoffKind;
 }
 
 /** 是否是思考行（与桌面端 isReasoningMessage 口径一致）。 */
@@ -73,15 +75,25 @@ export function buildToolSegments(
   entries: ThreadMessage[],
   options?: { hasPlanDecision?: boolean }
 ): ToolSegment[] {
-  const handoffOf = (entry: ThreadMessage): string | null =>
-    options?.hasPlanDecision ? null : extractPlanHandoff(entry);
+  const handoffOf = (entry: ThreadMessage): PlanHandoffData | null => {
+    const data = extractPlanHandoffData(entry);
+    if (!data) return null;
+    if (data.kind === 'exit' && options?.hasPlanDecision) return null;
+    return data;
+  };
   const segments: ToolSegment[] = [];
   let index = 0;
   while (index < entries.length) {
     const entry = entries[index];
     const handoff = handoffOf(entry);
     if (handoff) {
-      segments.push({ key: entry.id, entries: [entry], collapsible: false, planHandoff: handoff });
+      segments.push({
+        key: entry.id,
+        entries: [entry],
+        collapsible: false,
+        planHandoff: handoff.text,
+        planHandoffKind: handoff.kind
+      });
       index += 1;
       continue;
     }

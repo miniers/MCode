@@ -160,15 +160,16 @@ func buildTimelineItemsFilteredWithDecisions(messages []Message, exp map[string]
 			i++
 			continue
 		}
-		if plan, ok := planHandoffFromMessage(m, planDecisionTurns); ok {
+		if kind, plan, ok := planHandoffFromMessage(m, planDecisionTurns); ok {
 			items = append(items, timelineItem{
-				kind:        timelineItemPlanHandoff,
-				msg:         m,
-				id:          "plan-handoff-" + m.ID,
-				turnIndex:   m.TurnIndex,
-				planHandoff: plan,
-				finishedAt:  messageFinishedAt(m),
-				msgIndex:    i,
+				kind:            timelineItemPlanHandoff,
+				msg:             m,
+				id:              "plan-handoff-" + m.ID,
+				turnIndex:       m.TurnIndex,
+				planHandoffKind: kind,
+				planHandoff:     plan,
+				finishedAt:      messageFinishedAt(m),
+				msgIndex:        i,
 			})
 			i++
 			continue

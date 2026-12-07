@@ -344,10 +344,70 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 		} else {
 			t.Fatalf("未找到状态文本，texts=%v", tt.Texts())
 		}
-		if durRect, ok := tt.Find("42秒"); ok {
+		if durRect, ok := tt.Find("42s"); ok {
 			assertInsideBounds(t, "beeWindow.Duration", durRect, winBounds)
 		} else {
-			t.Fatalf("未找到时长文本，texts=%v", tt.Texts())
+			t.Fatalf("未找到短时长文本，texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("独立窗口长中文任务", func(t *testing.T) {
+		fake := NewFakeClient()
+		parent := newChatState(fake)
+		const leadID = "lead-review27-beewin-zh"
+		parent.selectedThreadID = leadID
+		longTask := strings.Repeat("修复独立窗口长中文任务标题截断", 3)
+
+		bees := []SwarmBee{
+			{
+				ThreadID:  "bee-win-zh",
+				Index:     1,
+				Name:      "Cora",
+				Task:      longTask,
+				Status:    "running",
+				StartedAt: time.Now().Add(-42 * time.Second),
+			},
+		}
+		hp := getSwarmPanelState(parent)
+		swarmPanelMu.Lock()
+		hp.loadedFor = leadID
+		hp.setStateLocked(SwarmState{
+			Available:    true,
+			Enabled:      true,
+			LeadThreadID: leadID,
+			Bees:         bees,
+		})
+		swarmPanelMu.Unlock()
+
+		child := newEmbeddedBeeState(parent)
+		t.Cleanup(func() {
+			releaseEmbeddedBeeState(child)
+			parent.close()
+		})
+
+		const winW float32 = beeWindowMinWidth
+		const winH float32 = beeWindowMinHeight
+		tt := ui.NewTesterWith(func() {
+			renderBeeWindow(parent, "bee-win-zh", child)
+		}, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
+		tt.Frame()
+
+		winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
+		taskRect, ok := tt.Find(longTask)
+		if !ok {
+			t.Fatalf("未找到任务标题，texts=%v", tt.Texts())
+		}
+		assertInsideBounds(t, "beeWindow.Task", taskRect, winBounds)
+		if statusRect, ok := tt.Find("正在工作"); ok {
+			assertInsideBounds(t, "beeWindow.Status", statusRect, winBounds)
+			assertNoHorizOverlap(t, "beeWindow.Task", taskRect, "beeWindow.Status", statusRect)
+		} else {
+			t.Fatalf("未找到状态文本，texts=%v", tt.Texts())
+		}
+		if durRect, ok := tt.Find("42s"); ok {
+			assertInsideBounds(t, "beeWindow.Duration", durRect, winBounds)
+		} else {
+			t.Fatalf("未找到短时长文本，texts=%v", tt.Texts())
 		}
 	})
 }

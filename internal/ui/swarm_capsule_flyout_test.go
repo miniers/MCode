@@ -200,7 +200,7 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 				Summary:      longReport,
 			}})
 		}, 800, constrainedH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
-		if err := host.Click("子线程 " + agentName + " 已完成"); err != nil {
+		if err := host.Click("子线程 " + taskText + " 已完成"); err != nil {
 			t.Fatal(err)
 		}
 		host.Frame()
@@ -280,7 +280,7 @@ func TestSwarmCapsulePopoverSurvivesSwarmPoll(t *testing.T) {
 		host := ui.NewTesterWith(func() {
 			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{initialBee})
 		}, 800, 600, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
-		if err := host.Click("子线程 Aspen 运行中"); err != nil {
+		if err := host.Click("子线程 排查胶囊闪烁 运行中"); err != nil {
 			t.Fatal(err)
 		}
 		host.Frame()
@@ -364,7 +364,7 @@ func TestSwarmCapsulePopoverSurvivesSwarmPoll(t *testing.T) {
 		if capsuleRowBuilds != 1 {
 			t.Fatalf("初始胶囊行构建次数 = %d, want 1", capsuleRowBuilds)
 		}
-		if err := host.Click("子线程 Birch 运行中"); err != nil {
+		if err := host.Click("子线程 验证时间线胶囊行稳定性 运行中"); err != nil {
 			t.Fatal(err)
 		}
 		host.Frame()
@@ -609,7 +609,7 @@ func TestSwarmCapsulePopoverDoesNotReshapeMarkdownOnToolCallsUpdate(t *testing.T
 	host := ui.NewTesterWith(func() {
 		renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{initialBee})
 	}, 900, 700, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
-	if err := host.Click("子线程 Cora 运行中"); err != nil {
+	if err := host.Click("子线程 排查 Markdown 重复排版 运行中"); err != nil {
 		t.Fatal(err)
 	}
 	host.Frame()

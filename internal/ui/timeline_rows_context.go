@@ -310,7 +310,7 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 			case timelineItemPendingPlan:
 				renderTimelinePlanCard(s, item.resolvedPlan, true)
 			case timelineItemPlanHandoff:
-				renderPlanHandoffCard(s, item.msg, item.planHandoff)
+				renderPlanHandoffCard(s, item.msg, item.planHandoffKind, item.planHandoff)
 			case timelineItemResolvedPlan:
 				renderResolvedPlanCard(s, item.resolvedPlan)
 			case timelineItemAnsweredQuestion:
@@ -707,9 +707,9 @@ func (s *chatState) togglePlanHandoffCard(msgID string) {
 	s.invalidate()
 }
 
-// renderPlanHandoffCard 渲染内部规划交接阶段卡：默认折叠一行（图标 +「规划交接」+ 计划标题 + 复制按钮），
-// 点击整行展开完整 Markdown 计划正文。
-func renderPlanHandoffCard(s *chatState, m Message, plan string) {
+// renderPlanHandoffCard 渲染内部规划交接或规划复审阶段卡：默认折叠一行（图标 + 标签 + 摘要标题 + 复制按钮），
+// 点击整行展开完整 Markdown 正文。
+func renderPlanHandoffCard(s *chatState, m Message, kind planHandoffKind, content string) {
 	if s != nil {
 		s.bindUIContext(ui.Current())
 	}
@@ -720,16 +720,26 @@ func renderPlanHandoffCard(s *chatState, m Message, plan string) {
 		}
 		return s.planHandoffExpanded(m.ID)
 	}
-	title := planHandoffTitle(plan)
+	badgeKey := "tlPlanHandoff"
+	titleA11yKey := "tlPlanHandoffTitleA11y"
+	bareA11yKey := "tlPlanHandoffA11y"
+	icon := IconClipboardList()
+	if kind == planHandoffEnter {
+		badgeKey = "tlPlanReview"
+		titleA11yKey = "tlPlanReviewTitleA11y"
+		bareA11yKey = "tlPlanReviewA11y"
+		icon = IconRefreshCw()
+	}
+	title := planHandoffTitleForKind(kind, content)
 	labelFn := func() string {
 		action := locale.T("tlExpand")
 		if openFn() {
 			action = locale.T("tlCollapse")
 		}
 		if title != "" {
-			return locale.T("tlPlanHandoffTitleA11y", "title", title, "action", action)
+			return locale.T(titleA11yKey, "title", title, "action", action)
 		}
-		return locale.T("tlPlanHandoffA11y", "action", action)
+		return locale.T(bareA11yKey, "action", action)
 	}
 	chevronAnim := motionAnimateTo(func() float32 {
 		if openFn() {
@@ -786,21 +796,21 @@ func renderPlanHandoffCard(s *chatState, m Message, plan string) {
 						if isToolRunning(m) {
 							renderRunningGlyph(key+"-run", timelineTodoDotSize, style.Palette.Accent)
 						} else {
-							ui.Icon(IconClipboardList()).Style(
+							ui.Icon(icon).Style(
 								style.Width(IconSM),
 								style.Height(IconSM),
 								style.TextColor(style.Palette.Accent),
 								style.NoShrink(true),
 							)
 						}
-						ui.Text(locale.T("tlPlanHandoff")).
+						ui.Text(locale.T(badgeKey)).
 							Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 						if title != "" {
 							ui.Text(title).
 								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 						}
 					})
-					renderPlanCopyButton(key+"-copy", plan)
+					renderPlanCopyButton(key+"-copy", content)
 				})
 			motionUnfoldBody(key+"-body-unfold", openFn, func() {
 				body := ui.Column().Key(key+"-body").
@@ -812,11 +822,11 @@ func renderPlanHandoffCard(s *chatState, m Message, plan string) {
 						style.BorderColor(style.Palette.Border),
 					).
 					Selectable()
-				body = body.ContextMenu(messageContextMenuWithSelection(s, Message{Role: "assistant", Text: plan}, func() []ui.SelectedText {
+				body = body.ContextMenu(messageContextMenuWithSelection(s, Message{Role: "assistant", Text: content}, func() []ui.SelectedText {
 					return body.SelectedTexts()
 				}))
 				body.Children(func() {
-					renderPlanMarkdown(s, key+"-markdown", plan, 0)
+					renderPlanMarkdown(s, key+"-markdown", content, 0)
 				})
 			})
 		})

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -66,6 +67,8 @@ func newFloatTestState(t *testing.T) *chatState {
 		delete(swarmBeeAutoHideHandled, "lead-thread-1")
 		delete(swarmBeeSeenActive, "lead-thread-1")
 		delete(swarmBeeKeptOpen, "lead-thread-1")
+		delete(swarmMenuOpen, "lead-thread-1|"+string(teamPanelID))
+		delete(swarmSelectedBeeID, "lead-thread-1")
 		for key, timer := range swarmAutoHideTimers {
 			if strings.HasPrefix(key, "lead-thread-1|") {
 				timer.Stop()
@@ -93,8 +96,15 @@ func TestRenderSwarmBeeFloats_StripShowsRunningBee(t *testing.T) {
 	if !hasText(tt, "2") {
 		t.Fatal("顶栏应显示子代理计数 2")
 	}
-	if !hasText(tt, "Birch") || !hasText(tt, "正在工作") {
-		t.Fatal("顶栏应显示运行中的子代理 Birch")
+	if !hasText(tt, "实现浮窗卡片") || !hasText(tt, "正在工作") {
+		t.Fatal("顶栏应显示当前子代理任务标题 实现浮窗卡片")
+	}
+	if err := tt.Click("子代理列表，共 2 个"); err != nil {
+		t.Fatalf("打开切换菜单失败: %v", err)
+	}
+	tt.Frame()
+	if !hasText(tt, "Birch") {
+		t.Fatal("切换菜单应显示花名 Birch")
 	}
 }
 
@@ -254,8 +264,8 @@ func TestRenderSwarmBeeFloats_AutoPopsKeepsPanelsOnTrailingSide(t *testing.T) {
 	if reserve.leading != 0 || reserve.trailing == 0 {
 		t.Fatalf("面板应都在右侧，reserve = %+v", reserve)
 	}
-	// 团队面板只留第一个子代理（Birch），Isle 单独成面板，两者的名字同时可见。
-	if !hasText(tt, "Birch") || !hasText(tt, "Isle") {
+	// 团队面板只留第一个子代理（实现浮窗卡片），Isle 单独成面板（核对自适应布局），两者的任务标题同时可见。
+	if !hasText(tt, "实现浮窗卡片") || !hasText(tt, "核对自适应布局") {
 		t.Fatal("两个子代理应各有面板")
 	}
 }
@@ -756,22 +766,42 @@ func TestTurnWorkHeaderAccessibleLabel(t *testing.T) {
 	}
 }
 
-// TestSwarmCapsuleText 验证胶囊文案：名字加状态标签，已完成且带结论时返回结论首行，汇报正文按摘要、活动、任务的顺序退回。
+// TestSwarmCapsuleText 验证胶囊文案、悬停提示与终态标记：优先任务标题，无任务标题时退回「花名 状态」，汇报正文按摘要、活动、任务的顺序退回。
 func TestSwarmCapsuleText(t *testing.T) {
 	h := SwarmBee{Name: "Aspen", Status: "completed", Task: "实现胶囊", Activity: "编写代码中", Summary: "胶囊已接好"}
-	if got := swarmCapsuleTitle(h); got != "Aspen 已完成" {
-		t.Fatalf("swarmCapsuleTitle() = %q, want %q", got, "Aspen 已完成")
+	if got := swarmCapsuleTitle(h); got != "实现胶囊" {
+		t.Fatalf("swarmCapsuleTitle() = %q, want %q", got, "实现胶囊")
 	}
-	structured := SwarmBee{Name: "Aspen", Status: "completed", Summary: "## 结论\n第一行总结\n\n## 详情\n详细说明"}
-	if got := swarmCapsuleTitle(structured); got != "第一行总结" {
-		t.Fatalf("已完成且有结论时应返回结论首行：%q", got)
+	structuredWithTask := SwarmBee{Name: "Aspen", Status: "completed", Task: "实现胶囊", Summary: "## 结论\n第一行总结\n\n## 详情\n详细说明"}
+	if got := swarmCapsuleTitle(structuredWithTask); got != "实现胶囊" {
+		t.Fatalf("有任务标题时不应被结论首行覆盖：%q", got)
 	}
-	failedStructured := SwarmBee{Name: "Aspen", Status: "failed", Summary: structured.Summary}
+	structuredNoTask := SwarmBee{Name: "Aspen", Status: "completed", Summary: "## 结论\n第一行总结\n\n## 详情\n详细说明"}
+	if got := swarmCapsuleTitle(structuredNoTask); got != "Aspen 已完成" {
+		t.Fatalf("无任务标题时应退回「花名 状态」：%q", got)
+	}
+	failedStructured := SwarmBee{Name: "Aspen", Status: "failed", Summary: structuredNoTask.Summary}
 	if got := swarmCapsuleTitle(failedStructured); got != "Aspen 失败" {
-		t.Fatalf("失败状态有结论时仍应返回名字加失败：%q", got)
+		t.Fatalf("失败状态无任务标题时应返回名字加失败：%q", got)
 	}
 	if got := swarmCapsuleTitle(SwarmBee{Status: "running"}); got != "子线程 运行中" {
 		t.Fatalf("缺少名字时应用「子线程」：%q", got)
+	}
+	tip := swarmCapsuleTooltip(structuredWithTask)
+	if !strings.Contains(tip, "实现胶囊") || !strings.Contains(tip, "Aspen · 已完成") || !strings.Contains(tip, "第一行总结") {
+		t.Fatalf("swarmCapsuleTooltip 应包含任务标题、花名状态与结论首行: %q", tip)
+	}
+	if got := swarmCapsuleStatusMark(SwarmBee{Status: "completed"}); got != swarmStatusCompleted {
+		t.Fatalf("completed 状态标记 = %q, want %q", got, swarmStatusCompleted)
+	}
+	if got := swarmCapsuleStatusMark(SwarmBee{Status: "failed"}); got != swarmStatusErrored {
+		t.Fatalf("failed 状态标记 = %q, want %q", got, swarmStatusErrored)
+	}
+	if got := swarmCapsuleStatusMark(SwarmBee{Status: "stopped"}); got != "stopped" {
+		t.Fatalf("stopped 状态标记 = %q, want stopped", got)
+	}
+	if got := swarmCapsuleStatusMark(SwarmBee{Status: "running"}); got != "" {
+		t.Fatalf("running 状态标记应为空串，实际 %q", got)
 	}
 	if got := swarmCapsuleReport(h); got != "胶囊已接好" {
 		t.Fatalf("swarmCapsuleReport() = %q, want 汇报摘要优先", got)
@@ -1450,13 +1480,13 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "子代理列表，共 2 个"); !ok {
 		t.Fatal("切换入口应具备菜单按钮无障碍角色")
 	}
-	nameRect, ok := tt.Find("Birch")
+	nameRect, ok := tt.Find("实现浮窗卡片")
 	if !ok {
-		t.Fatal("切换入口内应显示当前 bee 名字 Birch")
+		t.Fatal("切换入口内应显示当前 bee 任务标题 实现浮窗卡片")
 	}
 	if nameRect.X < switcherRect.X || nameRect.X+nameRect.W > switcherRect.X+switcherRect.W ||
 		nameRect.Y < switcherRect.Y || nameRect.Y+nameRect.H > switcherRect.Y+switcherRect.H {
-		t.Fatalf("当前 bee 名字 %+v 应位于切换入口 %+v 之内", nameRect, switcherRect)
+		t.Fatalf("当前 bee 任务标题 %+v 应位于切换入口 %+v 之内", nameRect, switcherRect)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Birch 面板，可拖动"); ok {
 		t.Fatal("顶栏拖拽空白区不应作为第二个切换/按钮入口")
@@ -1471,8 +1501,8 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 		t.Fatal("顶栏右侧应保留「关闭面板」按钮")
 	}
 
-	// 点击切换器内的当前 bee 名字，应打开 bees 菜单且不触发面板拖动。
-	if err := tt.Click("Birch"); err != nil {
+	// 点击切换器内的当前 bee 任务标题，应打开 bees 菜单且不触发面板拖动。
+	if err := tt.Click("实现浮窗卡片"); err != nil {
 		t.Fatalf("点击合并切换器失败: %v", err)
 	}
 	tt.Frame()
@@ -1879,11 +1909,11 @@ func TestDismissSwarmFloatBee(t *testing.T) {
 		if _, ok := tt.Find("关闭 Isle"); ok {
 			t.Fatal("点击关闭后 Isle 卡片按钮应消失")
 		}
-		if hasText(tt, "Isle") {
-			t.Fatal("点击关闭后 Isle 卡片文本应消失")
+		if hasText(tt, "核对自适应布局") {
+			t.Fatal("点击关闭后 Isle 卡片任务标题应消失")
 		}
-		if !hasText(tt, "Birch") {
-			t.Fatal("关闭独立卡片 Isle 后团队面板 Birch 应保持显示")
+		if !hasText(tt, "实现浮窗卡片") {
+			t.Fatal("关闭独立卡片 Isle 后团队面板 Birch 任务标题应保持显示")
 		}
 	})
 }
@@ -1975,8 +2005,8 @@ func TestSwarmFloatIgnoresNonLayoutSwarmUpdates(t *testing.T) {
 	}, 1400, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 	tt.Frame()
-	if !hasText(tt, "Birch") {
-		t.Fatalf("浮窗未显示 Birch: %v", tt.Texts())
+	if !hasText(tt, "实现浮窗卡片") {
+		t.Fatalf("浮窗未显示任务标题 实现浮窗卡片: %v", tt.Texts())
 	}
 
 	rendersBefore := rowRenders
@@ -2167,4 +2197,87 @@ func TestSwarmFloatKeepsMainScrollbarAtRightEdge(t *testing.T) {
 	}
 
 	assertReactiveClean(t, tt, "chat.go")
+}
+
+// TestSwarmFloatStripLongChineseTaskNarrow 验证窄浮窗与时间线胶囊在长中文任务标题下完整截断且不重叠。
+func TestSwarmFloatStripLongChineseTaskNarrow(t *testing.T) {
+	fake := NewFakeClient()
+	s := newChatState(fake)
+	const leadID = "lead-long-zh-task"
+	s.selectedThreadID = leadID
+	longTask := strings.Repeat("排查右栏提交后改动列表未刷新问题", 4)
+	hp := getSwarmPanelState(s)
+	swarmPanelMu.Lock()
+	hp.loadedFor = leadID
+	hp.setStateLocked(SwarmState{
+		Available:    true,
+		Enabled:      true,
+		LeadThreadID: leadID,
+		Bees: []SwarmBee{
+			{
+				ThreadID:  "bee-long-zh",
+				Index:     1,
+				Name:      "Cora",
+				Task:      longTask,
+				Status:    "running",
+				StartedAt: time.Now().Add(-531 * time.Second),
+			},
+		},
+	})
+	swarmPanelMu.Unlock()
+
+	reset := func() {
+		swarmFloatMu.Lock()
+		delete(swarmFloatPanelDismissed, leadID)
+		delete(swarmFloatDismissedBees, leadID)
+		delete(swarmBeeDoneSince, leadID)
+		delete(swarmBeeAutoHideHandled, leadID)
+		delete(swarmBeeSeenActive, leadID)
+		delete(swarmBeeKeptOpen, leadID)
+		delete(swarmMenuOpen, leadID+"|"+string(teamPanelID))
+		delete(swarmSelectedBeeID, leadID)
+		swarmFloatMu.Unlock()
+	}
+	reset()
+	swarmFloatMu.Lock()
+	swarmBeeSeenActive[leadID] = map[string]bool{"bee-long-zh": true}
+	swarmFloatMu.Unlock()
+	t.Cleanup(func() {
+		closeEmbeddedBees(s)
+		reset()
+		s.close()
+	})
+
+	const winW float32 = 420
+	const winH float32 = 600
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, hp.state.Bees)
+			renderSwarmBeeFloats(s)
+		})
+	}, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
+	tt.Frame()
+
+	winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
+	countRect, ok := tt.Find("子代理列表，共 1 个")
+	if !ok {
+		t.Fatal("未找到浮窗切换器")
+	}
+	popRect, ok := tt.Find("在独立窗口打开 Cora")
+	if !ok {
+		t.Fatal("未找到独立窗口按钮")
+	}
+	closeRect, ok := tt.Find("关闭面板")
+	if !ok {
+		t.Fatal("未找到关闭面板按钮")
+	}
+	assertInsideBounds(t, "switcher", countRect, winBounds)
+	assertInsideBounds(t, "pop", popRect, winBounds)
+	assertInsideBounds(t, "close", closeRect, winBounds)
+	assertNoHorizOverlap(t, "switcher", countRect, "pop", popRect)
+	assertNoHorizOverlap(t, "pop", popRect, "close", closeRect)
+	if !hasText(tt, longTask) {
+		t.Fatalf("应显示长中文任务标题，texts=%v", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "swarm_bee_floats.go", "swarm_timeline_capsule.go")
 }
