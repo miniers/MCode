@@ -2242,13 +2242,18 @@ func TestChatHeaderPopoverAboveSwarmFloats(t *testing.T) {
 	s.sidebarCollapsed = true
 	s.mu.Unlock()
 
+	// 浮窗默认停在右侧并从底部向上堆叠；把偏好高度撑满可用高度、宽度收至最小，使顶栏与右侧标题栏脚本菜单重叠。
+	st := NewSettingsState(settingsTestDir(t), nil, s)
+	st.cfg.Orchestration.PanelWidth = panelMinWidth
+	st.cfg.Orchestration.PanelHeight = 700
+	setChatSettings(s, st)
+
 	swarmFloatMu.Lock()
-	swarmTeamDock["t1"] = cornerTopTrailing
 	swarmBeeSeenActive["t1"] = map[string]bool{"h-birch": true}
 	swarmFloatMu.Unlock()
 	t.Cleanup(func() {
+		setChatSettings(s, nil)
 		swarmFloatMu.Lock()
-		delete(swarmTeamDock, "t1")
 		delete(swarmFloatPanelDismissed, "t1")
 		delete(swarmFloatDismissedBees, "t1")
 		delete(swarmBeeDoneSince, "t1")
