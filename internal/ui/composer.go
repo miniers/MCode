@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1331,9 +1332,9 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 	})
 
 	container.Children(func() {
-		outerColStyle := style.Of(style.Gap(Space3), style.Width(style.Fill), style.MaxWidth(composerDockMaxWidth))
+		outerColStyle := style.Of(style.Gap(Space3), style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(composerDockMaxWidth))
 		if s.embeddedBee {
-			outerColStyle = style.Of(style.Gap(Space3), style.Grow(1))
+			outerColStyle = style.Of(style.Gap(Space3), style.Grow(1), style.Basis(0), style.MinWidth(0))
 		}
 		outerCol := ui.Column().Key("composer-outer-col").
 			Style(outerColStyle).
@@ -1519,7 +1520,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 
 					// 顶行：文本输入列（textarea 持久构建在 Dynamic 之外）。
 					ui.Row().Key("composer-top-row").Style(style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Start), style.Grow(1)).Children(func() {
-						ui.Column().Key("composer-text-col").Style(style.Grow(1)).Children(func() {
+						ui.Column().Key("composer-text-col").Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 							// 会话引用胶囊行位于输入框上方：引用的会话不再写进正文，而是排成独立胶囊。
 							mentionsMemo := ui.NewMemoFunc(func() []ThreadMention {
 								return snapMemo.Get().draftMentions
@@ -2923,6 +2924,17 @@ func syncComposerModelSelectorLoads(s *chatState, currentThread *Thread, provide
 	}
 }
 
+func equalComposerModelPickerProps(a, b ModelPickerProps) bool {
+	av, bv := reflect.ValueOf(&a).Elem(), reflect.ValueOf(&b).Elem()
+	for i := 0; i < av.NumField(); i++ {
+		if av.Field(i).Kind() == reflect.Func {
+			av.Field(i).SetZero()
+			bv.Field(i).SetZero()
+		}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
 func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCache, bottomRow ui.Element) {
 	if s == nil || snapMemo == nil {
 		return
@@ -2941,7 +2953,7 @@ func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCac
 		}
 		w := bottomRow.Bounds().W
 		return buildComposerModelPickerProps(s, snap.currentThread, snap.providers, snap.newThreadProvider, snap.hasMessages, w, nil)
-	}, func(a, b ModelPickerProps) bool { return false })
+	}, equalComposerModelPickerProps)
 	renderModelPickerReactive(propsMemo.Peek(), propsMemo)
 }
 

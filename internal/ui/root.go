@@ -163,7 +163,7 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 					renderSidebarResizeHandle(state)
 				})
 				ui.Column().Key("root-main").
-					Style(style.Grow(1), style.MinWidth(0)).
+					Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).
 					Role(ui.RoleMain).
 					Label(locale.T("miscMainWorkspaceLabel")).
 					Children(renderMainPane)

@@ -1045,7 +1045,7 @@ func renderChatActive(s *chatState) {
 	})
 
 	ui.Row().Key("steward-chat-layout").Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
-		ui.Column().Key("chat-main").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+		ui.Column().Key("chat-main").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			// 子代理面板停靠在聊天列两侧：先算出它们让出的宽度，再渲染面板（先于头部构建，避免浮窗覆盖标题栏下拉菜单）
 			renderSwarmBeeFloats(s)
 

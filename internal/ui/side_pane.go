@@ -618,7 +618,7 @@ func renderSidePaneSplitInArea(s *chatState, renderChat func(), available func()
 
 	host := ui.Row().Key("chat-inspector-split").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch))
 	host.Children(func() {
-		ui.Box().Key("chat-inspector-main").Style(style.Grow(1), style.MinWidth(0)).Children(renderChat)
+		ui.Box().Key("chat-inspector-main").Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(renderChat)
 		ui.Show(func() bool { return paneID.Get() != "" && !overlay.Get() }, func() {
 			p := activeSidePane(s)
 			if p != nil {

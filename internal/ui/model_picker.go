@@ -1055,6 +1055,8 @@ func modelPickerDisplayMetrics(p ModelPickerProps, state *ModelPickerState) (lea
 	return
 }
 
+var modelPickerBodyRenderHook func()
+
 func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[ModelPickerProps]) {
 	c := ui.Current()
 	p := initP
@@ -1358,6 +1360,9 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 					return
 				}
 				ui.Dynamic(func() {
+					if modelPickerBodyRenderHook != nil {
+						modelPickerBodyRenderHook()
+					}
 					curP := liveProps()
 					state.bodySignal().Get()
 					_ = menuOpen.Get()
