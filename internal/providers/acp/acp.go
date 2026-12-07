@@ -816,6 +816,7 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 		started time.Time
 	}
 	pendingTools := make(map[string]pendingTool)
+	seenToolCalls := make(map[string]bool)
 	startedTools := make(map[string]bool)
 	pendingOrder := make([]string, 0)
 	var toolStartOrder []startedTool
@@ -1357,6 +1358,13 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			if toolsFinished {
 				toolsMu.Unlock()
 				break
+			}
+			if u.ToolCallID != "" {
+				if seenToolCalls[u.ToolCallID] {
+					toolsMu.Unlock()
+					break
+				}
+				seenToolCalls[u.ToolCallID] = true
 			}
 			readPath := ""
 			if h.opts.Agent == AgentAgy {

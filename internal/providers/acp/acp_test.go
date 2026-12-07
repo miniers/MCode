@@ -1220,6 +1220,16 @@ func runFakeACPFeatures(mode string) {
 				}})
 				read()
 			}
+			if mode == "feature_duplicate_tool_call" {
+				notify := func(update map[string]any) {
+					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
+				}
+				call := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "dup-read", "name": "read_file", "kind": "read", "title": "File a.go", "status": "in_progress"}
+				notify(call)
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "dup-read", "status": "completed", "rawOutput": map[string]any{"output": "ok"}})
+				call["rawInput"] = map[string]any{"Path": "/abs/a.go", "StartLine": 1, "EndLine": 40}
+				notify(call)
+			}
 			if strings.HasPrefix(mode, "feature_agy_client_read") {
 				workDir, _ := os.Getwd()
 				path := filepath.Join(workDir, "agy-read.txt")
@@ -2856,6 +2866,28 @@ func TestACPToolCallUpdateContentArray(t *testing.T) {
 	}
 	if len(ends["a"]) != 1 || ends["a"][0].Output != "第一段第二段" || len(ends["z"]) != 1 || ends["z"][0].Output != "备用" {
 		t.Fatalf("工具结束事件 = %+v", ends)
+	}
+}
+
+func TestACPDuplicateToolCallStartsOnce(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_duplicate_tool_call", AgentAgy, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var starts, ends []harness.Event
+	for _, event := range events {
+		if event.ToolID != "dup-read" {
+			continue
+		}
+		switch event.Type {
+		case harness.EventToolStart:
+			starts = append(starts, event)
+		case harness.EventToolEnd:
+			ends = append(ends, event)
+		}
+	}
+	if len(starts) != 1 || len(ends) != 1 || ends[0].Output != "ok" {
+		t.Fatalf("工具开始事件 = %+v，结束事件 = %+v", starts, ends)
 	}
 }
 
