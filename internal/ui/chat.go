@@ -1090,15 +1090,13 @@ func renderChatActive(s *chatState) {
 				})
 			})
 
-			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
+			// 消息列表铺满主聊天区全宽（让滚动条始终贴主聊天区最右缘）；
+			// 两侧为停靠子代理面板的让位下放到列表内边距与列内悬浮控件，聊天内容仍在剩余空间里居中。
 			chatBody := ui.Column().Key("chat-body-container").
 				Style(
 					style.Grow(1),
 					style.MinHeight(0),
 					style.Width(style.Fill),
-					style.Padding(func() style.Edges {
-						return style.Edges{Right: reserveTrailing.Get(), Left: reserveLeading.Get()}
-					}),
 				).
 				OnFileDragOver(func(over bool) {
 					setComposerFileDragOver(s, over)
@@ -1114,9 +1112,19 @@ func renderChatActive(s *chatState) {
 			var dockEl ui.Element
 
 			chatBody.Children(func() {
-				// chatStage 位于 chatBody 的水平让位内边距之内：Absolute 定位（底部悬浮区与渐变遮罩）
-				// 相对 chatStage 排版，才会跟着 swarmReserve 的左右让位一起收窄或移动。
-				chatStage := ui.Column().Key("chat-stage").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill))
+				// Hero 空态时在 chatStage 上应用左右让位；Docked 态清零让时间线铺满主聊天区全宽（滚动条贴最右缘），
+				// 列内控件与底部悬浮区各自按 swarmReserve 让位。
+				chatStage := ui.Column().Key("chat-stage").Style(
+					style.Grow(1),
+					style.MinHeight(0),
+					style.Width(style.Fill),
+					style.Padding(func() style.Edges {
+						if isDockedSig.Get() {
+							return style.Pad(0)
+						}
+						return style.Pad(0, reserveTrailing.Get(), 0, reserveLeading.Get())
+					}),
+				)
 				chatStage.Children(func() {
 					// Hero 顶部区：空态时输入框垂直居中，上方展示审批与引导屏。
 					ui.Show(isHero, func() {
@@ -1227,7 +1235,7 @@ func renderChatActive(s *chatState) {
 									style.Padding(func() style.Edges {
 										_ = paletteOf()
 										dens := currentDensity(s)
-										return style.Edges{Top: dens.PadY, Bottom: dens.PadY + dockHeightSig.Get()}
+										return style.Pad(dens.PadY, reserveTrailing.Get(), dens.PadY+dockHeightSig.Get(), reserveLeading.Get())
 									}),
 								)
 							s.chatList.attach(listEl)
@@ -1323,20 +1331,32 @@ func renderChatActive(s *chatState) {
 								}
 							})
 
-							// 时间线迷你地图在容器内绝对定位贴右缘、不占列表宽度
-							renderTimelineMinimap(s, func() []minimapEntry {
-								return buildMinimapEntries(timelineViewSig.Get().items)
-							})
-							// 会话内查找条浮在聊天区右上角，横向让出迷你地图的宽度
-							renderChatFindBar(s, func() chatFindSnapshot {
-								tv := timelineViewSig.Get()
-								return chatFindSnapshot{
-									threadID: tv.selectedID,
-									rev:      tv.rev,
-									messages: tv.messages,
-									items:    tv.items,
-								}
-							})
+							// 迷你地图与会话内查找条留在主聊天列让位区间内，不被两侧子代理浮窗遮挡。
+							ui.Box().Key("timeline-column-overlay").
+								Style(
+									style.Position(style.Absolute),
+									style.Top(0),
+									style.Bottom(0),
+									style.Left(reserveLeading.Get),
+									style.Right(reserveTrailing.Get),
+								).
+								PassThrough(true).
+								Children(func() {
+									// 时间线迷你地图在容器内绝对定位贴主聊天列右缘（浮窗左侧）、不占列表宽度
+									renderTimelineMinimap(s, func() []minimapEntry {
+										return buildMinimapEntries(timelineViewSig.Get().items)
+									})
+									// 会话内查找条浮在主聊天列右上角，横向让出迷你地图的宽度
+									renderChatFindBar(s, func() chatFindSnapshot {
+										tv := timelineViewSig.Get()
+										return chatFindSnapshot{
+											threadID: tv.selectedID,
+											rev:      tv.rev,
+											messages: tv.messages,
+											items:    tv.items,
+										}
+									})
+								})
 						})
 
 						// 跳到最新按钮浮在时间线右下，底部留白加上悬浮区高度，始终停在悬浮区上方。
@@ -1364,7 +1384,7 @@ func renderChatActive(s *chatState) {
 							ui.Box().Key("chat-jump-latest-wrap").
 								Style(
 									style.Position(style.Absolute),
-									style.Right(24),
+									style.Right(func() float32 { return 24 + reserveTrailing.Get() }),
 									style.Bottom(func() float32 { return 10 + dockHeightSig.Get() }),
 									motionPopover(motionRiseOffset),
 								).
@@ -1402,6 +1422,12 @@ func renderChatActive(s *chatState) {
 						style.When(isDockedSig.Get, style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0))),
 						style.When(func() bool { return isDockedSig.Get() && (dockPromoteSig.Get() || dockMoving.Get()) }, dockMoveStyle),
 						style.When(func() bool { return !isDockedSig.Get() }, style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())),
+						style.Padding(func() style.Edges {
+							if !isDockedSig.Get() {
+								return style.Pad(0)
+							}
+							return style.Pad(0, reserveTrailing.Get(), 0, reserveLeading.Get())
+						}),
 					)
 					dockEl = dock
 					dock.Children(func() {
@@ -1507,11 +1533,24 @@ func renderChatActive(s *chatState) {
 					})
 				})
 
-				// D-18 骨架：历史加载时显示，数据到达后用 motionFast 淡出。
-				// 它是绝对定位的 PassThrough 层，不参与布局，也不改变已有滚动位置。
-				renderTimelineSkeletonLayer(s, initSnap.selectedID, len(initSnap.messages) > 0)
-				// D-9 拖文件覆盖层：铺在时间线与输入区整块区域上方，不拦截拖放。
-				renderComposerDropOverlay(s)
+				// 骨架层与拖文件覆盖层约束在主聊天列让位区间内，避免被子代理浮窗遮挡。
+				ui.Box().Key("chat-body-column-overlay").
+					Style(
+						style.Position(style.Absolute),
+						style.Top(0),
+						style.Bottom(0),
+						style.Left(reserveLeading.Get),
+						style.Right(reserveTrailing.Get),
+					).
+					PassThrough(true).
+					IgnoreInput(true).
+					Children(func() {
+						// D-18 骨架：历史加载时显示，数据到达后用 motionFast 淡出。
+						// 它是绝对定位的 PassThrough 层，不参与布局，也不改变已有滚动位置。
+						renderTimelineSkeletonLayer(s, initSnap.selectedID, len(initSnap.messages) > 0)
+						// D-9 拖文件覆盖层：铺在时间线与输入区整块区域上方，不拦截拖放。
+						renderComposerDropOverlay(s)
+					})
 			})
 		})
 		ui.Show(showBoardSig, func() {

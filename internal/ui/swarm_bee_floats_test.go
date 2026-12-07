@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func TestSwarmPersonaLookup(t *testing.T) {
@@ -1996,4 +1998,173 @@ func TestSwarmFloatIgnoresNonLayoutSwarmUpdates(t *testing.T) {
 	if rowRenders != rendersBefore {
 		t.Fatalf("无关 swarm 轮询（ToolCalls/Activity）不应重建浮窗时间线行: before=%d after=%d", rendersBefore, rowRenders)
 	}
+}
+
+// TestSwarmFloatKeepsMainScrollbarAtRightEdge 验证存在右侧停靠的子代理浮窗时：
+// 主消息列表铺满主聊天区全宽（滚动条贴最右缘），而正文、输入框、迷你地图、跳到最新与查找条仍留在浮窗左侧。
+func TestSwarmFloatKeepsMainScrollbarAtRightEdge(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+
+	const (
+		winW float32 = 1400
+		winH float32 = 800
+	)
+	fake := NewFakeClient()
+	var msgs []Message
+	for i := 0; i < 40; i++ {
+		msgs = append(msgs, Message{
+			ID:        fmt.Sprintf("u%02d", i),
+			Role:      "user",
+			Text:      fmt.Sprintf("消息-%02d", i),
+			TurnIndex: i + 1,
+			IsFinal:   true,
+		})
+	}
+	fake.SetMessages("t1", msgs)
+	fake.SetSwarmState("t1", SwarmState{
+		Available:    true,
+		Enabled:      true,
+		LeadThreadID: "t1",
+		Bees: []SwarmBee{
+			{ThreadID: "h-birch", Name: "Birch", Task: "检查主滚动条", Status: "running", Activity: "运行中"},
+		},
+	})
+
+	t.Cleanup(func() {
+		swarmFloatMu.Lock()
+		delete(swarmFloatPanelDismissed, "t1")
+		delete(swarmFloatDismissedBees, "t1")
+		delete(swarmSelectedBeeID, "t1")
+		delete(swarmBeeDoneSince, "t1")
+		delete(swarmBeeAutoHideHandled, "t1")
+		delete(swarmBeeSeenActive, "t1")
+		delete(swarmBeeKeptOpen, "t1")
+		for key, timer := range swarmAutoHideTimers {
+			if strings.HasPrefix(key, "t1|") {
+				timer.Stop()
+				delete(swarmAutoHideTimers, key)
+			}
+		}
+		swarmFloatMu.Unlock()
+	})
+
+	state, view := buildRoot(fake, WithInitialThread("t1"))
+	t.Cleanup(func() {
+		closeEmbeddedBees(state)
+		state.close()
+	})
+	state.loadSwarm("t1")
+
+	var frame swarmFloatFrame
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		view()
+		ui.Effect(func() {
+			_ = swarmStateSignal(state).Get()
+			_ = c.Size().Get()
+			frame = ui.Untrack(func() swarmFloatFrame { return swarmFloatFrameFor(state) })
+		})
+	}, winW, winH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	dragLabel := locale.T("swmFloatDragA11y", "name", "Birch")
+	waitFor(t, tt, func() bool {
+		state.mu.Lock()
+		dockH := state.chatBottomDockH
+		listRect := state.chatListBounds
+		state.mu.Unlock()
+		_, hasPanel := tt.Find(dragLabel)
+		return dockH > 0 && listRect.W > 0 && hasPanel && state.chatList.AtEnd() && hasText(tt, "消息-39")
+	})
+
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+
+	rest, ok := frame.scene.restOrigin(teamPanelID)
+	if !ok {
+		t.Fatalf("未找到团队浮窗停靠位置: slots=%+v", frame.scene.slots)
+	}
+	panelLeft := frame.mainLeft + rest.x
+	panelW := frame.scene.layout.width()
+	panelRight := panelLeft + panelW
+	panelTop := rest.y
+
+	handleRect, ok := tt.Find(dragLabel)
+	if !ok {
+		t.Fatalf("找不到子代理浮窗拖动手柄 %q", dragLabel)
+	}
+	if handleRect.X < panelLeft-1 || handleRect.X+handleRect.W > panelRight+1 {
+		t.Fatalf("浮窗句柄 %+v 超出理论停靠区间 [%.1f, %.1f]", handleRect, panelLeft, panelRight)
+	}
+
+	state.mu.Lock()
+	listRect := state.chatListBounds
+	state.mu.Unlock()
+	listRight := listRect.X + listRect.W
+	if math.Abs(float64(listRight-winW)) > 1 {
+		t.Fatalf("message-list 右缘 %.1f 应贴近窗口右缘 %.1f", listRight, winW)
+	}
+	if listRight <= panelRight {
+		t.Fatalf("message-list 右缘 %.1f 应位于浮窗右缘 %.1f 右侧", listRight, panelRight)
+	}
+
+	lastMsgRect, ok := tt.Find("消息-39")
+	if !ok {
+		t.Fatalf("找不到最新消息 消息-39")
+	}
+	if lastMsgRect.X+lastMsgRect.W > panelLeft {
+		t.Fatalf("最新消息右缘 %.1f 不应越过浮窗左缘 %.1f", lastMsgRect.X+lastMsgRect.W, panelLeft)
+	}
+
+	// 子代理浮窗也有同名内嵌输入框，改用主输入框独有的交互模式按钮定位主输入框。
+	modeRect, ok := tt.Find(locale.T("miscModeBuild"))
+	if !ok {
+		t.Fatalf("找不到主输入框模式按钮")
+	}
+	if modeRect.X+modeRect.W > panelLeft {
+		t.Fatalf("主输入框控件右缘 %.1f 不应越过浮窗左缘 %.1f", modeRect.X+modeRect.W, panelLeft)
+	}
+
+	minimapRect, ok := tt.Find(locale.T("tlMinimapLabel"))
+	if !ok {
+		t.Fatalf("找不到时间线迷你地图")
+	}
+	if minimapRect.X+minimapRect.W > panelLeft {
+		t.Fatalf("迷你地图右缘 %.1f 不应越过浮窗左缘 %.1f", minimapRect.X+minimapRect.W, panelLeft)
+	}
+
+	// 在浮窗上方的空白背景区滚动鼠标滚轮，应滚动主聊天并展示「跳到最新」于浮窗左侧。
+	scrollPtY := max(HeaderHeight+24, panelTop-24)
+	if scrollPtY >= panelTop {
+		t.Fatalf("浮窗上方留白不足以测试滚轮穿透: panelTop=%.1f HeaderHeight=%.1f", panelTop, HeaderHeight)
+	}
+	tt.Scroll(ui.Point{X: panelLeft + panelW/2, Y: scrollPtY}, 0, -1200)
+	tt.Frame()
+	if state.chatList.AtEnd() {
+		t.Fatalf("在浮窗上方空白区滚动应滚动主聊天列表离开底部")
+	}
+
+	jumpRect, ok := tt.Find(locale.T("cmpChatJumpToLatest"))
+	if !ok {
+		t.Fatalf("离开底部后应显示跳到最新按钮")
+	}
+	if jumpRect.X+jumpRect.W > panelLeft {
+		t.Fatalf("跳到最新按钮右缘 %.1f 不应越过浮窗左缘 %.1f", jumpRect.X+jumpRect.W, panelLeft)
+	}
+
+	// 会话内查找条也应停留在主聊天列内（浮窗左侧）。
+	state.openChatFind()
+	tt.Frame()
+	findInputRect, ok := tt.Find(locale.T("cmpFindInChat"))
+	if !ok {
+		t.Fatalf("找不到会话内查找输入框")
+	}
+	findCloseRect, ok := tt.Find(locale.T("cmpFindCloseEsc"))
+	if !ok {
+		t.Fatalf("找不到会话内查找关闭按钮")
+	}
+	if findInputRect.X+findInputRect.W > panelLeft || findCloseRect.X+findCloseRect.W > panelLeft {
+		t.Fatalf("查找条（input=%.1f close=%.1f）不应越过浮窗左缘 %.1f", findInputRect.X+findInputRect.W, findCloseRect.X+findCloseRect.W, panelLeft)
+	}
+
+	assertReactiveClean(t, tt, "chat.go")
 }
