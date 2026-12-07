@@ -200,6 +200,7 @@ type taskDetailDrawerHeaderOpts struct {
 	CloseLabel    string
 	CloseTooltip  string
 	OnClose       func()
+	Dynamic       func() taskDetailDrawerHeaderOpts
 }
 
 // renderTaskDetailDrawerHeader 渲染统一的详情抽屉顶栏（返回入口、总管标记、状态徽标、项目名、标题、打开会话与关闭按钮）。
@@ -208,81 +209,125 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 	if key == "" {
 		key = "task-detail-header"
 	}
-	displayTitle := strings.TrimSpace(opts.Title)
-	if displayTitle == "" {
-		displayTitle = strings.TrimSpace(opts.FallbackTitle)
+	headerMeta := func(cur taskDetailDrawerHeaderOpts) (string, string, bool) {
+		displayTitle := strings.TrimSpace(cur.Title)
+		if displayTitle == "" {
+			displayTitle = strings.TrimSpace(cur.FallbackTitle)
+		}
+		projectName := strings.TrimSpace(cur.ProjectName)
+		hasMeta := cur.OriginSteward || cur.StatusLabel != "" || projectName != ""
+		return displayTitle, projectName, hasMeta
 	}
-	projectName := strings.TrimSpace(opts.ProjectName)
-	hasMeta := opts.OriginSteward || opts.StatusLabel != "" || projectName != ""
-
-	ui.Column().Key(key).Style(s.Width(s.Fill), s.Padding(Space4, Space5), s.Gap(Space2)).Children(func() {
-		ui.Row().Key(key+"-bar").Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2)).Children(func() {
-			if opts.Leading != nil {
-				opts.Leading()
-			}
-			ui.Row().Key(key+"-meta").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
-				if opts.OriginSteward {
-					renderStewardOriginBadge(key + "-origin")
-				}
-				if opts.StatusLabel != "" {
-					kanbanToneBadge(key+"-status", opts.StatusLabel, opts.StatusColor)
-				}
-				if projectName != "" {
-					ui.Text(projectName).Key(key + "-project").
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-						})).Tooltip(projectName)
-				}
-				if !hasMeta && displayTitle != "" {
-					ui.Text(displayTitle).Key(key + "-title").
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-						})).Tooltip(displayTitle)
-				}
+	renderMeta := func(cur taskDetailDrawerHeaderOpts) {
+		displayTitle, projectName, hasMeta := headerMeta(cur)
+		if cur.OriginSteward {
+			renderStewardOriginBadge(key + "-origin")
+		}
+		if cur.StatusLabel != "" {
+			kanbanToneBadge(key+"-status", cur.StatusLabel, cur.StatusColor)
+		}
+		if projectName != "" {
+			ui.Text(projectName).Key(key + "-project").
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				})).Tooltip(projectName)
+		}
+		if !hasMeta && displayTitle != "" {
+			ui.Text(displayTitle).Key(key + "-title").
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+				})).Tooltip(displayTitle)
+		}
+	}
+	renderOpenThread := func(cur taskDetailDrawerHeaderOpts) {
+		if cur.ThreadID != "" && cur.OnOpenThread != nil {
+			Button(ButtonOpts{
+				Key:     key + "-open-thread",
+				Text:    locale.T("sideThreadOpen"),
+				Label:   locale.T("sideThreadOpen"),
+				Variant: ButtonSecondary,
+				Size:    ControlSM,
+				OnClick: cur.OnOpenThread,
 			})
-			ui.Row().Key(key+"-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space1)).Children(func() {
-				if opts.ThreadID != "" && opts.OnOpenThread != nil {
-					Button(ButtonOpts{
-						Key:     key + "-open-thread",
-						Text:    locale.T("sideThreadOpen"),
-						Label:   locale.T("sideThreadOpen"),
-						Variant: ButtonSecondary,
-						Size:    ControlSM,
-						OnClick: opts.OnOpenThread,
-					})
-				}
-				if opts.ExtraActions != nil {
-					opts.ExtraActions()
-				}
-				if opts.OnClose != nil {
-					closeKey := opts.CloseKey
-					if closeKey == "" {
-						closeKey = key + "-close"
-					}
-					closeLabel := opts.CloseLabel
-					if closeLabel == "" {
-						closeLabel = locale.T("commonClose")
-					}
-					closeTooltip := opts.CloseTooltip
-					if closeTooltip == "" {
-						closeTooltip = closeLabel
-					}
-					IconButton(IconButtonProps{
-						Key:     closeKey,
-						Icon:    IconX(),
-						Label:   closeLabel,
-						Tooltip: closeTooltip,
-						Variant: ButtonGhost,
-						OnClick: opts.OnClose,
-					})
-				}
-			})
+		}
+	}
+	renderClose := func(onClose func()) {
+		if onClose == nil {
+			return
+		}
+		closeKey := opts.CloseKey
+		if closeKey == "" {
+			closeKey = key + "-close"
+		}
+		closeLabel := opts.CloseLabel
+		if closeLabel == "" {
+			closeLabel = locale.T("commonClose")
+		}
+		closeTooltip := opts.CloseTooltip
+		if closeTooltip == "" {
+			closeTooltip = closeLabel
+		}
+		IconButton(IconButtonProps{
+			Key:     closeKey,
+			Icon:    IconX(),
+			Label:   closeLabel,
+			Tooltip: closeTooltip,
+			Variant: ButtonGhost,
+			OnClick: onClose,
 		})
+	}
+	renderBottomTitle := func(cur taskDetailDrawerHeaderOpts) {
+		displayTitle, _, hasMeta := headerMeta(cur)
 		if hasMeta && displayTitle != "" {
 			ui.Text(displayTitle).Key(key + "-title").
 				Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0))
 				})).Tooltip(displayTitle)
+		}
+	}
+
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.Padding(Space4, Space5), s.Gap(Space2)).Children(func() {
+		ui.Row().Key(key+"-bar").Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2)).Children(func() {
+			if opts.Dynamic != nil {
+				ui.Dynamic(func() {
+					if cur := opts.Dynamic(); cur.Leading != nil {
+						cur.Leading()
+					}
+				})
+				ui.Row().Key(key+"-meta").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
+					ui.Dynamic(func() { renderMeta(opts.Dynamic()) })
+				})
+				ui.Row().Key(key+"-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space1)).Children(func() {
+					ui.Dynamic(func() { renderOpenThread(opts.Dynamic()) })
+					if opts.ExtraActions != nil {
+						opts.ExtraActions()
+					}
+					if opts.OnClose != nil {
+						renderClose(opts.OnClose)
+					} else {
+						ui.Dynamic(func() { renderClose(opts.Dynamic().OnClose) })
+					}
+				})
+				return
+			}
+			if opts.Leading != nil {
+				opts.Leading()
+			}
+			ui.Row().Key(key+"-meta").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
+				renderMeta(opts)
+			})
+			ui.Row().Key(key+"-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space1)).Children(func() {
+				renderOpenThread(opts)
+				if opts.ExtraActions != nil {
+					opts.ExtraActions()
+				}
+				renderClose(opts.OnClose)
+			})
+		})
+		if opts.Dynamic != nil {
+			ui.Dynamic(func() { renderBottomTitle(opts.Dynamic()) })
+		} else {
+			renderBottomTitle(opts)
 		}
 	})
 }

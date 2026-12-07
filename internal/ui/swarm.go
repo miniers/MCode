@@ -1511,22 +1511,152 @@ func formatReviewTokenCount(n int, estimated bool) string {
 	return count + " tokens"
 }
 
+// swarmMergeReviewRenderHook 在合并审查内容实际重建时供测试统计次数，正式运行始终为 nil。
+var swarmMergeReviewRenderHook func()
+
 // renderSwarmMergeReview 渲染 Swarm 多 Bee 代码合并审查器。
 func renderSwarmMergeReview(s *chatState, st SwarmState) {
 	if s == nil {
 		return
 	}
 	s.bindUIContext(ui.Current())
-	ui.Dynamic(func() {
-		_ = swarmStateSignal(s).Get()
-		renderSwarmMergeReviewContent(s, st)
+	latestState := func() SwarmState {
+		if hp := getSwarmPanelState(s); hp != nil {
+			swarmPanelMu.Lock()
+			rev := hp.stateRev
+			cur := hp.state
+			swarmPanelMu.Unlock()
+			if rev > 0 || cur.Available || len(cur.Bees) > 0 {
+				return cur
+			}
+		}
+		return st
+	}
+	sig := swarmStateSignal(s)
+	reviewKey := ui.NewMemo(func() string {
+		_ = sig.Get()
+		return swarmMergeReviewFingerprint(s, latestState())
 	})
+	ui.DynamicOn(reviewKey.Get, func(_ string) {
+		renderSwarmMergeReviewContent(s, latestState())
+	})
+}
+
+func swarmMergeReviewFingerprint(s *chatState, st SwarmState) string {
+	hp := getSwarmPanelState(s)
+	if hp == nil {
+		return ""
+	}
+	swarmPanelMu.Lock()
+	selectedBeeID := hp.reviewBeeID
+	reviewLoading := hp.reviewLoading
+	reviewErr := hp.reviewErr
+	reviewBusy := hp.reviewBusy
+	filesFP := changeReviewFilesFingerprint(hp.reviewFiles)
+	swarmPanelMu.Unlock()
+
+	var b strings.Builder
+	writeField := func(v string) {
+		b.WriteString(strconv.Itoa(len(v)))
+		b.WriteByte(':')
+		b.WriteString(v)
+		b.WriteByte('|')
+	}
+	writeBool := func(v bool) {
+		if v {
+			b.WriteByte('1')
+		} else {
+			b.WriteByte('0')
+		}
+		b.WriteByte('|')
+	}
+
+	writeField(selectedBeeID)
+	writeBool(reviewLoading)
+	writeField(reviewErr)
+	writeBool(reviewBusy)
+	writeField(filesFP)
+
+	var reviewBees []SwarmBee
+	for _, h := range st.Bees {
+		if (h.Status == "completed" || len(h.ConflictFiles) > 0) && (h.PendingMerge || h.Merged || h.MergeDiscarded || len(h.ConflictFiles) > 0 || h.ReviewState == "running" || h.ReviewState == "rejected") {
+			reviewBees = append(reviewBees, h)
+		}
+	}
+
+	var curBee *SwarmBee
+	for i := range reviewBees {
+		if reviewBees[i].ThreadID == selectedBeeID {
+			curBee = &reviewBees[i]
+			break
+		}
+	}
+	if curBee == nil && len(reviewBees) > 0 {
+		curBee = &reviewBees[0]
+	}
+
+	b.WriteString(strconv.Itoa(len(reviewBees)))
+	b.WriteByte('|')
+	for _, h := range reviewBees {
+		writeField(h.ThreadID)
+		writeField(h.Name)
+		b.WriteString(strconv.Itoa(h.Index))
+		b.WriteByte('|')
+		writeBool(len(h.ConflictFiles) > 0)
+		writeField(h.ReviewState)
+		writeBool(h.PendingMerge)
+		writeBool(h.MergeError != "")
+		writeBool(h.Merged)
+		writeBool(h.MergeDiscarded)
+	}
+
+	if curBee != nil {
+		writeField(curBee.ThreadID)
+		writeField(curBee.Status)
+		writeField(curBee.ReviewState)
+		writeField(curBee.ReviewLayer)
+		b.WriteString(strconv.Itoa(curBee.ReviewTokens))
+		b.WriteByte('|')
+		writeBool(curBee.ReviewTokensEstimated)
+		writeField(curBee.ReviewReason)
+		writeField(curBee.ReviewThreadID)
+		writeBool(curBee.PendingMerge)
+		writeBool(curBee.Merged)
+		writeBool(curBee.MergeDiscarded)
+		writeBool(curBee.AwaitingFinalize)
+		writeField(curBee.MergeError)
+		b.WriteString(strconv.Itoa(len(curBee.ReviewConcerns)))
+		b.WriteByte('|')
+		for _, c := range curBee.ReviewConcerns {
+			writeField(c)
+		}
+		b.WriteString(strconv.Itoa(len(curBee.ConflictFiles)))
+		b.WriteByte('|')
+		for _, cf := range curBee.ConflictFiles {
+			writeField(cf)
+		}
+		b.WriteString(strconv.Itoa(len(curBee.Acceptance)))
+		b.WriteByte('|')
+		for _, cmd := range curBee.Acceptance {
+			writeField(cmd)
+		}
+		b.WriteString(strconv.Itoa(curBee.AcceptanceStep))
+		b.WriteByte('|')
+		if !curBee.AcceptanceStartedAt.IsZero() {
+			b.WriteString(strconv.FormatInt(curBee.AcceptanceStartedAt.UnixNano(), 10))
+		}
+		b.WriteByte('|')
+	}
+	return b.String()
 }
 
 func renderSwarmMergeReviewContent(s *chatState, st SwarmState) {
 	hp := getSwarmPanelState(s)
 	if hp == nil {
 		return
+	}
+	if swarmMergeReviewRenderHook != nil {
+		swarmMergeReviewRenderHook()
 	}
 
 	swarmPanelMu.Lock()
@@ -2098,6 +2228,144 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 		})
 }
 
+var (
+	swarmPanelBodyRenderHook func()
+	swarmBeeRowRenderHook    func(h SwarmBee)
+)
+
+func swarmPanelHeaderFingerprint(open bool, selectedID string, isInitialLoading bool, errMsg string, st SwarmState, reviewOpen bool, filter swarmPanelFilter) string {
+	if !open || selectedID == "" {
+		return ""
+	}
+	var b strings.Builder
+	writeField := func(v string) {
+		b.WriteString(strconv.Itoa(len(v)))
+		b.WriteByte(':')
+		b.WriteString(v)
+		b.WriteByte('|')
+	}
+	writeBool := func(v bool) {
+		if v {
+			b.WriteByte('1')
+		} else {
+			b.WriteByte('0')
+		}
+		b.WriteByte('|')
+	}
+	writeField(selectedID)
+	writeBool(isInitialLoading)
+	writeField(errMsg)
+	writeBool(st.Available)
+	writeBool(st.IsBee)
+	writeBool(reviewOpen)
+	b.WriteString(strconv.Itoa(int(filter)))
+	b.WriteByte('|')
+	if !isInitialLoading && errMsg == "" && st.Available && !st.IsBee {
+		writeBool(st.Enabled)
+		writeBool(st.PlansOnly)
+		b.WriteString(strconv.Itoa(st.Queued))
+		b.WriteByte('|')
+		allCount, runningCount, reviewCount, finishedCount := swarmFilterCounts(st.Bees)
+		b.WriteString(strconv.Itoa(allCount))
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(runningCount))
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(reviewCount))
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(finishedCount))
+		b.WriteByte('|')
+		if !reviewOpen {
+			writeField(swarmPopOutBeeID(st))
+		}
+	}
+	return b.String()
+}
+
+func swarmPanelBodyFingerprint(open bool, selectedID string, isInitialLoading bool, errMsg string, st SwarmState, reviewOpen bool, filter swarmPanelFilter) string {
+	if !open || selectedID == "" {
+		return ""
+	}
+	var b strings.Builder
+	writeField := func(v string) {
+		b.WriteString(strconv.Itoa(len(v)))
+		b.WriteByte(':')
+		b.WriteString(v)
+		b.WriteByte('|')
+	}
+	writeBool := func(v bool) {
+		if v {
+			b.WriteByte('1')
+		} else {
+			b.WriteByte('0')
+		}
+		b.WriteByte('|')
+	}
+	writeField(selectedID)
+	writeBool(isInitialLoading)
+	writeField(errMsg)
+	writeBool(st.Available)
+	writeBool(st.IsBee)
+	writeBool(reviewOpen)
+	if isInitialLoading || errMsg != "" || !st.Available {
+		return b.String()
+	}
+	if st.IsBee {
+		writeField(st.LeadThreadID)
+		return b.String()
+	}
+	if reviewOpen {
+		return b.String()
+	}
+
+	writeField(st.LeadThreadID)
+	b.WriteString(strconv.Itoa(st.Interrupted))
+	b.WriteByte('|')
+	b.WriteString(strconv.Itoa(int(filter)))
+	b.WriteByte('|')
+	writeBool(len(st.Bees) == 0)
+	if len(st.Bees) == 0 {
+		return b.String()
+	}
+
+	filtered := swarmFilterBees(st.Bees, filter)
+	b.WriteString(strconv.Itoa(len(filtered)))
+	b.WriteByte('|')
+	for _, h := range filtered {
+		b.WriteString(strconv.Itoa(h.Index))
+		b.WriteByte('|')
+		writeField(h.ThreadID)
+		writeField(h.Name)
+		writeField(h.Tier)
+		writeBool(h.ReadOnly)
+		writeField(MapSwarmBeeStatus(h))
+		writeField(h.Status)
+		writeField(h.Provider)
+		writeField(h.Model)
+		writeBool(h.DirectModel)
+		writeBool(h.ReadOnlyViolation)
+		if h.Credibility != nil && h.Credibility.Cited > 0 && !h.ReadOnlyViolation {
+			b.WriteString(strconv.Itoa(h.Credibility.Cited))
+			b.WriteByte(':')
+			b.WriteString(strconv.Itoa(h.Credibility.Verified))
+			b.WriteByte('|')
+			writeField(h.Credibility.Summary)
+		} else {
+			b.WriteString("0|")
+		}
+		writeField(h.ReviewState)
+		writeBool(h.PendingMerge)
+		writeBool(h.Merged)
+		writeBool(h.MergeDiscarded)
+		b.WriteString(strconv.Itoa(len(h.ConflictFiles)))
+		b.WriteByte('|')
+		for _, cf := range h.ConflictFiles {
+			writeField(cf)
+		}
+		writeField(h.MergeError)
+	}
+	return b.String()
+}
+
 // renderSwarmPanel 渲染 Swarm 浮动协作面板：不透明大圆角卡片，固定顶栏可拖拽，靠近左右边缘时吸附停靠。
 func renderSwarmPanel(s *chatState) {
 	if s != nil {
@@ -2128,6 +2396,25 @@ func renderSwarmPanel(s *chatState) {
 		return selectedID != ""
 	}
 
+	sig := swarmStateSignal(s)
+	snapPanel := func() (open bool, selectedID string, loading, loaded bool, errMsg string, st SwarmState, reviewOpen bool, filter swarmPanelFilter, discardOpen bool, discardBeeID string) {
+		swarmPanelMu.Lock()
+		open = hp.open
+		loading = hp.loading
+		loaded = hp.loaded
+		errMsg = hp.err
+		st = hp.state
+		reviewOpen = hp.reviewOpen
+		filter = hp.filter
+		discardOpen = hp.discardConfirmOpen
+		discardBeeID = hp.discardBeeID
+		swarmPanelMu.Unlock()
+		s.mu.Lock()
+		selectedID = s.selectedThreadID
+		s.mu.Unlock()
+		return
+	}
+
 	winSize := c.Size()
 	ui.Show(isOpen, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() {
@@ -2137,65 +2424,70 @@ func renderSwarmPanel(s *chatState) {
 			swarmPanelMu.Unlock()
 			invalidateSwarmState(s)
 		})
-		ui.Dynamic(func() {
-			_ = swarmStateSignal(s).Get()
+		headerKey := ui.NewMemo(func() string {
+			_ = sig.Get()
+			open, selectedID, loading, loaded, errMsg, st, reviewOpen, filter, _, _ := snapPanel()
+			return swarmPanelHeaderFingerprint(open, selectedID, loading && !loaded, errMsg, st, reviewOpen, filter)
+		})
+		bodyKey := ui.NewMemo(func() string {
+			_ = sig.Get()
+			open, selectedID, loading, loaded, errMsg, st, reviewOpen, filter, _, _ := snapPanel()
+			return swarmPanelBodyFingerprint(open, selectedID, loading && !loaded, errMsg, st, reviewOpen, filter)
+		})
+		discardKey := ui.NewMemo(func() string {
+			_ = sig.Get()
+			open, selectedID, _, _, _, _, _, _, discardOpen, discardBeeID := snapPanel()
+			if !open || selectedID == "" || !discardOpen {
+				return ""
+			}
+			return "1|" + discardBeeID
+		})
+
+		cardStyle := func() style.Attr {
+			_ = sig.Get()
+			sz := winSize.Get()
+			winW, winH := sz.Width, sz.Height
+			availW := max(0, winW-2*swarmPanelMargin)
+			availH := max(0, winH-2*swarmPanelMargin)
 			swarmPanelMu.Lock()
-			open := hp.open
-			loading := hp.loading
-			loaded := hp.loaded
-			errMsg := hp.err
-			st := hp.state
 			reviewOpen := hp.reviewOpen
-			filter := hp.filter
-			discardOpen := hp.discardConfirmOpen
-			discardBeeID := hp.discardBeeID
+			ox, oy := hp.offsetX, hp.offsetY
 			swarmPanelMu.Unlock()
-
-			if !open {
-				return
+			targetW := float32(480)
+			targetH := float32(520)
+			if reviewOpen {
+				targetW = 680
+				targetH = 640
 			}
-			s.mu.Lock()
-			selectedID := s.selectedThreadID
-			s.mu.Unlock()
-			if selectedID == "" {
-				return
-			}
+			panelW := min(targetW, availW)
+			panelMaxH := min(targetH, availH)
+			baseX := winW - panelW - swarmPanelMargin
+			x, y := dockSwarmPanelPos(baseX+ox, swarmPanelAnchorY+oy, panelW, panelMaxH, winW, winH)
+			swarmPanelMu.Lock()
+			hp.offsetX, hp.offsetY = x-baseX, y-swarmPanelAnchorY
+			swarmPanelMu.Unlock()
+			return style.Of(
+				style.Position(style.Absolute), style.Left(x), style.Top(y),
+				style.Width(panelW), style.MaxWidth(availW), style.MaxHeight(panelMaxH),
+				style.Radius(swarmPanelRadius), style.Background(ThemeSurface()),
+				style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Overflow(style.Clip),
+			)
+		}
 
-			isInitialLoading := loading && !loaded
-			cardStyle := func() style.Attr {
-				sz := winSize.Get()
-				winW, winH := sz.Width, sz.Height
-				availW := max(0, winW-2*swarmPanelMargin)
-				availH := max(0, winH-2*swarmPanelMargin)
-				targetW := float32(480)
-				targetH := float32(520)
-				if reviewOpen {
-					targetW = 680
-					targetH = 640
-				}
-				panelW := min(targetW, availW)
-				panelMaxH := min(targetH, availH)
-				baseX := winW - panelW - swarmPanelMargin
-				swarmPanelMu.Lock()
-				ox, oy := hp.offsetX, hp.offsetY
-				swarmPanelMu.Unlock()
-				x, y := dockSwarmPanelPos(baseX+ox, swarmPanelAnchorY+oy, panelW, panelMaxH, winW, winH)
-				swarmPanelMu.Lock()
-				hp.offsetX, hp.offsetY = x-baseX, y-swarmPanelAnchorY
-				swarmPanelMu.Unlock()
-				return style.Of(
-					style.Position(style.Absolute), style.Left(x), style.Top(y),
-					style.Width(panelW), style.MaxWidth(availW), style.MaxHeight(panelMaxH),
-					style.Radius(swarmPanelRadius), style.Background(ThemeSurface()),
-					style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Overflow(style.Clip),
-				)
-			}
-
-			ui.Overlay(func() {
-				card := ui.Column().Key("swarm-panel-root").
-					BaseStyle(elevationShadowAttr(ElevDialog)).
-					Style(style.Dynamic(cardStyle)).
-					Children(func() {
+		ui.Overlay(func() {
+			card := ui.Column().Key("swarm-panel-root").
+				BaseStyle(elevationShadowAttr(ElevDialog)).
+				Style(style.Dynamic(cardStyle)).
+				Children(func() {
+					ui.DynamicOn(headerKey.Get, func(k string) {
+						if k == "" {
+							return
+						}
+						open, selectedID, loading, loaded, errMsg, st, reviewOpen, filter, _, _ := snapPanel()
+						if !open || selectedID == "" {
+							return
+						}
+						isInitialLoading := loading && !loaded
 						// 1. 固定顶栏：所有状态分支统一共用固定顶栏与关闭按钮
 						renderSwarmPanelHeader(s, isInitialLoading, errMsg, st, reviewOpen)
 
@@ -2203,11 +2495,24 @@ func renderSwarmPanel(s *chatState) {
 						if !isInitialLoading && errMsg == "" && st.Available && !st.IsBee && !reviewOpen {
 							renderSwarmPanelToolbar(s, hp, st, filter)
 						}
+					})
 
-						// 3. 独立内容滚动区
-						ui.ScrollView().Key("swarm-panel-scroll").
-							Style(style.Width(style.Fill), style.MinHeight(0), style.Padding(Space3, Space4)).
-							Children(func() {
+					// 3. 独立内容滚动区留在不随轮询重建的外层作用域
+					ui.ScrollView().Key("swarm-panel-scroll").
+						Style(style.Width(style.Fill), style.MinHeight(0), style.Padding(Space3, Space4)).
+						Children(func() {
+							ui.DynamicOn(bodyKey.Get, func(k string) {
+								if k == "" {
+									return
+								}
+								open, selectedID, loading, loaded, errMsg, st, reviewOpen, _, _, _ := snapPanel()
+								if !open || selectedID == "" {
+									return
+								}
+								if swarmPanelBodyRenderHook != nil {
+									swarmPanelBodyRenderHook()
+								}
+								isInitialLoading := loading && !loaded
 								if isInitialLoading {
 									renderSkeletonRows("swarm-skeleton", 3, uiFont(TypeBody)+2*Space3, Space2)
 									return
@@ -2270,43 +2575,50 @@ func renderSwarmPanel(s *chatState) {
 
 								renderSwarmNormal(s, st)
 							})
-					})
-				_ = card
-			})
+						})
+				})
+			_ = card
+		})
 
-			// 放弃合并的二次确认挂在根层、且在浮动面板之后渲染：嵌在面板卡片里会被裁剪，
-			// 后渲染的弹窗同时能优先拿到 Esc。
+		// 放弃合并的二次确认挂在根层、且在浮动面板之后渲染：嵌在面板卡片里会被裁剪，
+		// 后渲染的弹窗同时能优先拿到 Esc。
+		ui.DynamicOn(discardKey.Get, func(k string) {
+			if k == "" {
+				RenderConfirmDialog(ConfirmDialog{Key: modalDragSwarmDiscard})
+				return
+			}
+			_, _, _, _, _, _, _, _, discardOpen, discardBeeID := snapPanel()
 			if !discardOpen {
 				RenderConfirmDialog(ConfirmDialog{Key: modalDragSwarmDiscard})
-			} else {
-				discardOpenSig := ui.NewSignal(true)
-				RenderConfirmDialog(ConfirmDialog{
-					Key:          modalDragSwarmDiscard,
-					Open:         discardOpenSig,
-					Tone:         ConfirmDanger,
-					Title:        locale.T("swmDiscardChangesTitle"),
-					Body:         locale.T("swmDiscardChangesBody"),
-					ConfirmLabel: locale.T("swmDiscardChanges"),
-					CancelLabel:  locale.T("commonCancel"),
-					OnConfirm: func() {
-						discardOpenSig.Set(false)
-						swarmPanelMu.Lock()
-						hp.discardConfirmOpen = false
-						hp.discardBeeID = ""
-						swarmPanelMu.Unlock()
-						invalidateSwarmState(s)
-						s.discardSwarmMerge(discardBeeID)
-					},
-					OnCancel: func() {
-						discardOpenSig.Set(false)
-						swarmPanelMu.Lock()
-						hp.discardConfirmOpen = false
-						hp.discardBeeID = ""
-						swarmPanelMu.Unlock()
-						invalidateSwarmState(s)
-					},
-				})
+				return
 			}
+			discardOpenSig := ui.NewSignal(true)
+			RenderConfirmDialog(ConfirmDialog{
+				Key:          modalDragSwarmDiscard,
+				Open:         discardOpenSig,
+				Tone:         ConfirmDanger,
+				Title:        locale.T("swmDiscardChangesTitle"),
+				Body:         locale.T("swmDiscardChangesBody"),
+				ConfirmLabel: locale.T("swmDiscardChanges"),
+				CancelLabel:  locale.T("commonCancel"),
+				OnConfirm: func() {
+					discardOpenSig.Set(false)
+					swarmPanelMu.Lock()
+					hp.discardConfirmOpen = false
+					hp.discardBeeID = ""
+					swarmPanelMu.Unlock()
+					invalidateSwarmState(s)
+					s.discardSwarmMerge(discardBeeID)
+				},
+				OnCancel: func() {
+					discardOpenSig.Set(false)
+					swarmPanelMu.Lock()
+					hp.discardConfirmOpen = false
+					hp.discardBeeID = ""
+					swarmPanelMu.Unlock()
+					invalidateSwarmState(s)
+				},
+			})
 		})
 	})
 }
@@ -2384,6 +2696,25 @@ func swarmTierName(s *chatState, tierID string) string {
 func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 	if s != nil {
 		s.bindUIContext(ui.Current())
+	}
+	if swarmBeeRowRenderHook != nil {
+		swarmBeeRowRenderHook(h)
+	}
+	threadID := strings.TrimSpace(h.ThreadID)
+	latestBee := func() SwarmBee {
+		if s == nil || threadID == "" {
+			return h
+		}
+		_ = swarmStateSignal(s).Get()
+		view := swarmStateViewFor(s)
+		if view != nil {
+			for _, cur := range view.active {
+				if strings.TrimSpace(cur.ThreadID) == threadID {
+					return cur
+				}
+			}
+		}
+		return h
 	}
 	key := fmt.Sprintf("swarm-bee-%d-%s", h.Index, h.ThreadID)
 	rowLabel := fmt.Sprintf("#%d %s", h.Index, h.Name)
@@ -2470,8 +2801,10 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 							}
 
 							// tokens & toolCalls
-							usageText := locale.T("swmUsageTools", "tokens", formatTokenCount(int64(h.Tokens)), "tools", h.ToolCalls)
-							ui.Text(usageText).
+							ui.Text(func() string {
+								cur := latestBee()
+								return locale.T("swmUsageTools", "tokens", formatTokenCount(int64(cur.Tokens)), "tools", cur.ToolCalls)
+							}).
 								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 
 							// 越权写入 tag when ReadOnlyViolation
@@ -2548,11 +2881,14 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 						})
 
 					// preview text in secondary color
-					preview := swarmBeePreview(h)
-					if preview != "" {
-						ui.Text(preview).
+					ui.Show(func() bool {
+						return swarmBeePreview(latestBee()) != ""
+					}, func() {
+						ui.Text(func() string {
+							return swarmBeePreview(latestBee())
+						}).
 							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0))
-					}
+					})
 
 					// conflict files line in error color
 					if len(h.ConflictFiles) > 0 {

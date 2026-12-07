@@ -2,7 +2,7 @@ package mcodeui
 
 import (
 	"context"
-
+	"fmt"
 	"sync"
 	"time"
 
@@ -179,6 +179,12 @@ func threadChangeStatsFor(s *chatState, threadID string) (add, del, files int, o
 	return entry.additions, entry.deletions, entry.files, true
 }
 
+type threadChangeStatsSnap struct {
+	add   int
+	del   int
+	files int
+}
+
 // renderThreadChangesTab 渲染输入框上方的紧凑统计行：
 // 左侧是改动文件胶囊（文件数加增删行数，点击打开改动面板），中间是调用方传入的状态胶囊，
 // 右侧是「会话统计」按钮，几种信息共用一行，时间线底部不再重复占行。
@@ -188,55 +194,85 @@ func renderThreadChangesTab(s *chatState, add, del, files int, capsules []compos
 }
 
 func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules []composerCapsule, floating bool) {
+	renderThreadChangesRow(s, sessionStatsThreadID(s), floating, func() threadChangeStatsSnap {
+		return threadChangeStatsSnap{add: add, del: del, files: files}
+	}, func() []composerCapsule { return capsules })
+}
+
+func renderThreadChangesRowReactive(s *chatState, threadID string, floating bool, capsules func() []composerCapsule) {
+	statsMemo := ui.NewMemo(func() threadChangeStatsSnap {
+		if s != nil {
+			_ = s.composerAuxSignal().Get()
+		}
+		add, del, files, ok := threadChangeStatsFor(s, threadID)
+		if !ok {
+			return threadChangeStatsSnap{}
+		}
+		return threadChangeStatsSnap{add: add, del: del, files: files}
+	})
+	renderThreadChangesRow(s, threadID, floating, statsMemo.Get, capsules)
+}
+
+func renderThreadChangesRow(s *chatState, threadID string, floating bool, stats func() threadChangeStatsSnap, capsules func() []composerCapsule) {
 	ui.Row().Key("composer-changes-row").
 		Style(style.Width(style.Fill), style.Gap(Space3), style.Wrap(true), style.Align(style.Center)).
 		PassThrough(true).
 		Children(func() {
-			tabText := locale.T("cmpFilesCount", "count", files)
-			var tab ui.Element
-			tab = ui.ButtonBase().Key("composer-changes-tab").
-				Label(tabText).
-				Tooltip(locale.T("cmpChangesTabTip")).
-				OnClick(func() {
-					s.toggleGitTabScope("session")
-				})
-			tab.Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Height(ControlSM),
-					style.Radius(RadiusLG),
-					style.Padding(Space0, Space3),
-					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(false, floating), composerPressStyle(true),
-				)
-			}))
-			tab.Children(func() {
-				ui.Row().Key("composer-changes-tab-content").
-					Style(style.Gap(Space2), style.Align(style.Center)).
-					Children(func() {
-						ui.Text(tabText).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
-							}))
-						if add > 0 {
-							ui.Textf("+%d", add).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
-								}))
-						}
-						if del > 0 {
-							ui.Textf("-%d", del).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
-								}))
-						}
-					})
+			renderThreadChangesTabButton(s, stats, floating)
+			ui.ForStore(capsules, func(c composerCapsule) string { return c.Key }, func(c *ui.Store[composerCapsule]) {
+				renderComposerCapsuleStore(s, c)
 			})
-			for _, capsule := range capsules {
-				renderComposerCapsule(s, capsule)
-			}
 			ui.Spacer()
-			renderSessionStatsButtonFloating(s, sessionStatsThreadID(s), "composer-session-stats", floating)
+			renderSessionStatsButtonFloating(s, threadID, "composer-session-stats", floating)
 		})
+}
+
+func renderThreadChangesTabButton(s *chatState, stats func() threadChangeStatsSnap, floating bool) {
+	tab := ui.ButtonBase().Key("composer-changes-tab").
+		Label(func() string {
+			return locale.T("cmpFilesCount", "count", stats().files)
+		}).
+		Tooltip(locale.T("cmpChangesTabTip")).
+		OnClick(func() {
+			s.toggleGitTabScope("session")
+		})
+	tab.Style(style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Height(ControlSM),
+			style.Radius(RadiusLG),
+			style.Padding(Space0, Space3),
+			style.BorderWidth(Hairline),
+			style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(false, floating), composerPressStyle(true),
+		)
+	}))
+	tab.Children(func() {
+		ui.Row().Key("composer-changes-tab-content").
+			Style(style.Gap(Space2), style.Align(style.Center)).
+			Children(func() {
+				ui.Text(func() string {
+					return locale.T("cmpFilesCount", "count", stats().files)
+				}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
+					}))
+				ui.Show(func() bool { return stats().add > 0 }, func() {
+					ui.Text(func() string {
+						return fmt.Sprintf("+%d", stats().add)
+					}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
+						}))
+				})
+				ui.Show(func() bool { return stats().del > 0 }, func() {
+					ui.Text(func() string {
+						return fmt.Sprintf("-%d", stats().del)
+					}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
+						}))
+				})
+			})
+	})
 }
 
 // sessionStatsThreadID 返回当前选中会话 ID（受 s.mu 保护），供会话统计按钮定位数据。

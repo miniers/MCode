@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -1883,4 +1884,70 @@ func TestDismissSwarmFloatBee(t *testing.T) {
 			t.Fatal("关闭独立卡片 Isle 后团队面板 Birch 应保持显示")
 		}
 	})
+}
+
+func TestSwarmFloatFrameIgnoresFlyoutContext(t *testing.T) {
+	s := newFloatTestState(t)
+	hp := getSwarmPanelState(s)
+	swarmPanelMu.Lock()
+	st := hp.state
+	st.Bees = []SwarmBee{
+		{ThreadID: "h-birch", Name: "Birch", Task: "实现浮窗卡片", Status: "running", Activity: "编写代码中"},
+		{ThreadID: "h-isle", Name: "Isle", Task: "核对自适应布局", Status: "running", Activity: "运行中"},
+	}
+	hp.setStateLocked(st)
+	swarmPanelMu.Unlock()
+	withFloatSettings(t, s, func(st *SettingsState) { st.cfg.Orchestration.AutoPopsBees = true })
+
+	var mainCtx *ui.Context
+	var baseFrame swarmFloatFrame
+	ui.NewTester(func() {
+		mainCtx = ui.Current()
+		s.bindUIContext(mainCtx)
+		baseFrame = swarmFloatFrameFor(s)
+	}, 1600, 900)
+	if mainCtx == nil {
+		t.Fatal("主窗口上下文未就绪")
+	}
+
+	var flyoutCtx *ui.Context
+	var flyoutFrame swarmFloatFrame
+	k := appFlyoutPopoverKey{host: mainCtx, key: "test-swarm-float-frame-flyout"}
+	t.Cleanup(func() {
+		appFlyoutPopoverMu.Lock()
+		delete(appFlyoutPopovers, k)
+		appFlyoutPopoverMu.Unlock()
+	})
+	ui.NewTester(func() {
+		flyoutCtx = ui.Current()
+		appFlyoutPopoverMu.Lock()
+		appFlyoutPopovers[k] = &appFlyoutPopoverEntry{
+			appFlyout: appFlyout{
+				window: new(mygo.Window),
+				host:   flyoutCtx,
+			},
+		}
+		appFlyoutPopoverMu.Unlock()
+		s.bindUIContext(flyoutCtx)
+		flyoutFrame = swarmFloatFrameFor(s)
+	}, 320, 400)
+	if flyoutCtx == nil {
+		t.Fatal("浮层上下文未就绪")
+	}
+
+	autoID := autoPanelID("h-isle")
+	baseSlot, ok := baseFrame.scene.slots[autoID]
+	if !ok {
+		t.Fatalf("基准场景缺少自动面板 %v: slots=%+v", autoID, baseFrame.scene.slots)
+	}
+	flyoutSlot, ok := flyoutFrame.scene.slots[autoID]
+	if !ok {
+		t.Fatalf("浮层上下文场景缺少自动面板 %v: baseSlots=%+v flyoutSlots=%+v", autoID, baseFrame.scene.slots, flyoutFrame.scene.slots)
+	}
+	if flyoutSlot != baseSlot {
+		t.Fatalf("浮层上下文改变了自动面板槽位: got=%+v want=%+v", flyoutSlot, baseSlot)
+	}
+	if flyoutFrame.scene.reserve != baseFrame.scene.reserve {
+		t.Fatalf("浮层上下文改变了聊天列让出宽度: got=%+v want=%+v", flyoutFrame.scene.reserve, baseFrame.scene.reserve)
+	}
 }

@@ -395,7 +395,6 @@ func renderComposerTabSlot(s *chatState, threadID string, items []QueuedFollowUp
 }
 
 func renderComposerTabSlotWithDock(s *chatState, threadID string, items []QueuedFollowUp, isRunning bool, capsules []composerCapsule, docked bool) bool {
-	sortableScope := fmt.Sprintf("%p/%s/queue", s, threadID)
 	// 浮动面板里嵌入的 composer 不显示改动统计标签，只保留排队消息。
 	if !s.embeddedBee {
 		s.ensureThreadChangeStats(threadID, isRunning)
@@ -415,7 +414,12 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 		}
 		return false
 	}
+	renderComposerQueueTabSlot(s, threadID, items, isRunning, recalling, docked)
+	return false
+}
 
+func renderComposerQueueTabSlot(s *chatState, threadID string, items []QueuedFollowUp, isRunning, recalling, docked bool) {
+	sortableScope := fmt.Sprintf("%p/%s/queue", s, threadID)
 	isEditing := s.editingQueuedID() != ""
 	// 插入按钮只在 provider 明确支持 steer 时显示；provider 尚未确定（空串）时保持原行为，
 	// 点击后由 steerQueued 再给出明确提示。
@@ -741,7 +745,6 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 				})
 		})
 	})
-	return false
 }
 
 // planFeedbackTarget 仅在当前会话的全部待办都是计划时，将发送改为驳回并附意见。
@@ -1408,14 +1411,40 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 					defer s.mu.Unlock()
 					return s.recallAllInflight
 				})
-				// 输入区状态胶囊与 Tab 槽位：用结构指纹去重，避免日志刷新或无关无效化反复销毁胶囊锚点。
-				tabCapsKey := ui.NewMemo(func() string {
+				capsulesMemo := ui.NewMemoFunc(func() []composerCapsule {
+					if s == nil {
+						return nil
+					}
 					snap := snapMemo.Get()
 					pillKind := continuePillNone
 					if snap.canShowContinue {
 						pillKind = snap.continueKind
 					}
-					caps := composerCapsulesForKey(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
+					return composerCapsulesForKeyWithContext(c, s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
+				}, nil)
+				type changesRowKey struct {
+					show     bool
+					threadID string
+					docked   bool
+				}
+				changesRowMemo := ui.NewMemo(func() changesRowKey {
+					if s == nil || s.embeddedBee {
+						return changesRowKey{}
+					}
+					snap := snapMemo.Get()
+					if len(snap.queueItems) > 0 || queueRecalling.Get() {
+						return changesRowKey{}
+					}
+					_, _, files, ok := threadChangeStatsFor(s, snap.currentThreadID)
+					if !ok || files <= 0 {
+						return changesRowKey{}
+					}
+					return changesRowKey{show: true, threadID: snap.currentThreadID, docked: snap.docked}
+				})
+				// 输入区状态胶囊与 Tab 槽位：用结构指纹去重，避免改动数字或胶囊文字刷新反复重建整块区域。
+				tabCapsKey := ui.NewMemo(func() string {
+					snap := snapMemo.Get()
+					caps := capsulesMemo.Get()
 					var b strings.Builder
 					fmt.Fprintf(&b, "%s|%v|%v|%d|%v|%v", snap.currentThreadID, snap.isRunning, snap.docked, len(snap.queueItems), queueRecalling.Get(), snap.sending)
 					if len(snap.queueItems) > 0 {
@@ -1424,34 +1453,38 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 							fmt.Fprintf(&b, "|q:%s:%s:%s:%v:%d", q.ID, q.Intent, q.Text, q.System, q.AttachmentCount)
 						}
 					}
-					if add, del, files, ok := threadChangeStatsFor(s, snap.currentThreadID); ok && files > 0 {
-						fmt.Fprintf(&b, "|ch:%d:%d:%d", add, del, files)
+					if _, _, files, ok := threadChangeStatsFor(s, snap.currentThreadID); ok && files > 0 {
+						b.WriteString("|ch:1")
 					}
 					for _, cap := range caps {
-						if cap.TextFunc != nil {
-							fmt.Fprintf(&b, "|c:%s:%s:%s:%v:dyn", cap.Key, cap.Label, cap.Text, cap.Live)
-						} else {
-							fmt.Fprintf(&b, "|c:%s:%s:%v", cap.Key, cap.Text, cap.Live)
-						}
+						fmt.Fprintf(&b, "|c:%s:%v", cap.Key, cap.Live)
 					}
 					return b.String()
 				})
-				ui.DynamicOn(tabCapsKey.Get, func(_ string) {
-					if composerPanelRenderHook != nil {
-						composerPanelRenderHook()
-					}
-					snap := ui.Untrack(snapMemo.Get)
-					pillKind := continuePillNone
-					if snap.canShowContinue {
-						pillKind = snap.continueKind
-					}
-					capsules := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
-					// 无 key 包装列隔离新旧交替，避免 composer-tab-slot / composer-capsule-row 同父重复 key。
-					ui.Column().Style(style.Width(style.Fill)).PassThrough(true).Children(func() {
-						merged := renderComposerTabSlotWithDock(s, snap.currentThreadID, snap.queueItems, snap.isRunning, capsules, snap.docked)
-						if !merged {
-							renderComposerCapsuleRow(s, capsules)
+				ui.Column().Style(style.Width(style.Fill)).PassThrough(true).Children(func() {
+					ui.DynamicOn(tabCapsKey.Get, func(_ string) {
+						if composerPanelRenderHook != nil {
+							composerPanelRenderHook()
 						}
+						snap := ui.Untrack(snapMemo.Get)
+						if s != nil && !s.embeddedBee {
+							s.ensureThreadChangeStats(snap.currentThreadID, snap.isRunning)
+						}
+						recalling := ui.Untrack(queueRecalling.Get)
+						if len(snap.queueItems) > 0 || recalling {
+							renderComposerQueueTabSlot(s, snap.currentThreadID, snap.queueItems, snap.isRunning, recalling, snap.docked)
+						}
+					})
+					ui.DynamicOn(changesRowMemo.Get, func(rk changesRowKey) {
+						if !rk.show {
+							return
+						}
+						renderThreadChangesRowReactive(s, rk.threadID, rk.docked, capsulesMemo.Get)
+					})
+					ui.Show(func() bool {
+						return !changesRowMemo.Get().show && len(capsulesMemo.Get()) > 0
+					}, func() {
+						renderComposerCapsuleRowStore(s, capsulesMemo.Get)
 					})
 				})
 

@@ -1037,6 +1037,22 @@ func (s *chatState) uiContext() *ui.Context {
 	return uiCtx
 }
 
+// hostUIContext 返回主窗口上下文：当前处于普通窗口上下文时直接返回 ui.Current()，
+// 处于原生浮层上下文时退回主窗口上下文 s.uiCtx；s 为 nil 时返回 ui.Current()。
+func (s *chatState) hostUIContext() *ui.Context {
+	c := ui.Current()
+	if s == nil {
+		return c
+	}
+	if c != nil && !isAppFlyoutServices(c) {
+		return c
+	}
+	s.uiContextMu.Lock()
+	uiCtx := s.uiCtx
+	s.uiContextMu.Unlock()
+	return uiCtx
+}
+
 // enqueueAction 把菜单派发的动作追加到待执行队列，并请求重绘让根视图出队执行。
 func (s *chatState) enqueueAction(id string, index int) {
 	s.mu.Lock()

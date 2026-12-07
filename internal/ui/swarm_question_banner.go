@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,35 +35,158 @@ func swarmQuestionBannerKey(leadID, beeID string) string {
 	return leadID + "/" + beeID
 }
 
+// swarmQuestionBannerRenderHook 在提问提示条实际重建时供测试统计次数，正式运行始终为 nil。
+var swarmQuestionBannerRenderHook func()
+
+type swarmQuestionBannerSnap struct {
+	key          string
+	leadID       string
+	shown        []SwarmBee
+	hidden       int
+	answeredKeys []string
+	loaded       bool
+}
+
+func existingEmbeddedBee(parent *chatState, threadID string) *chatState {
+	if parent == nil || threadID == "" {
+		return nil
+	}
+	embeddedMu.Lock()
+	entry := embeddedBees[embeddedBeeKey{parent, threadID}]
+	var child *chatState
+	if entry != nil {
+		child = entry.state
+	}
+	embeddedMu.Unlock()
+	return child
+}
+
+func swarmQuestionBannerFingerprint(leadID string, f swarmFloatFrame, shown []SwarmBee, hidden int) string {
+	var b strings.Builder
+	writeField := func(v string) {
+		b.WriteString(strconv.Itoa(len(v)))
+		b.WriteByte(':')
+		b.WriteString(v)
+		b.WriteByte('|')
+	}
+	writeBool := func(v bool) {
+		if v {
+			b.WriteByte('1')
+		} else {
+			b.WriteByte('0')
+		}
+		b.WriteByte('|')
+	}
+
+	writeField(leadID)
+	b.WriteString(strconv.Itoa(hidden))
+	b.WriteByte('|')
+
+	// 横幅布局（是否被浮窗接管）用到的浮窗帧字段。
+	writeField(f.leadID)
+	writeBool(f.scene.has())
+	writeBool(f.scene.showsTeam)
+	b.WriteString(strconv.Itoa(len(f.scene.autoBees)))
+	b.WriteByte('|')
+	for _, ab := range f.scene.autoBees {
+		writeField(ab.ThreadID)
+	}
+	if f.scene.showsTeam {
+		if cur := getSelectedSwarmBee(f.leadID, f.scene.teamBees); cur != nil {
+			writeField(cur.ThreadID)
+		} else {
+			writeField("")
+		}
+	}
+
+	b.WriteString(strconv.Itoa(len(shown)))
+	b.WriteByte('|')
+	for _, h := range shown {
+		writeField(h.ThreadID)
+		writeField(h.Name)
+		rec := swarmQuestionBannerKey(leadID, h.ThreadID)
+		swarmQuestionBannerMu.Lock()
+		forwarding := swarmQuestionForwarding[rec]
+		errText := swarmQuestionForwardErrs[rec]
+		swarmQuestionBannerMu.Unlock()
+		writeBool(forwarding)
+		writeField(errText)
+
+		if q := h.PendingQuestion; q != nil {
+			writeField(q.RequestID)
+			writeBool(q.Forwarded)
+			if !q.AutoForwardAt.IsZero() {
+				b.WriteString(strconv.FormatInt(q.AutoForwardAt.UnixNano(), 10))
+			}
+			b.WriteByte('|')
+			b.WriteString(strconv.Itoa(len(q.Questions)))
+			b.WriteByte('|')
+			for _, qq := range q.Questions {
+				writeField(qq.ID)
+				writeField(qq.Prompt)
+				writeField(qq.Header)
+				writeBool(qq.AllowsMultiple)
+				writeBool(qq.AllowsOther)
+				writeBool(qq.IsSecret)
+				b.WriteString(strconv.Itoa(len(qq.Choices)))
+				b.WriteByte('|')
+				for _, ch := range qq.Choices {
+					writeField(ch.Label)
+					writeField(ch.Detail)
+				}
+			}
+		} else {
+			writeField("")
+		}
+	}
+	return b.String()
+}
+
 // renderSwarmQuestionBanner 渲染主线程输入框上方的子线程提问提示条；
 // 没有待回答提问（或当前本身就是嵌入的子线程输入框）时不占布局。
 func renderSwarmQuestionBanner(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
-	ui.Dynamic(func() {
-		_ = swarmStateSignal(s).Get()
+	c := ui.Current()
+	sig := swarmStateSignal(s)
+	childCheckSig := ui.NewSignal(uint64(0))
+	var trackedChild *chatState
+
+	buildSnap := func(trackSignals bool) swarmQuestionBannerSnap {
+		if trackSignals {
+			_ = sig.Get()
+			_ = childCheckSig.Get()
+		}
 		hp := getSwarmPanelState(s)
 		if hp == nil {
-			return
+			return swarmQuestionBannerSnap{}
 		}
 		// 有效子线程列表读派生视图（状态变化时只算一次），不再每帧重建一份 bee 切片。
 		view := swarmStateViewFor(s)
 		if view == nil {
-			return
+			return swarmQuestionBannerSnap{}
 		}
 
 		leadID := strings.TrimSpace(view.leadID)
 		if leadID == "" {
-			return
+			return swarmQuestionBannerSnap{}
 		}
 		bees := swarmBeesWithPendingQuestion(view.active)
 		if len(bees) == 0 {
-			return
+			return swarmQuestionBannerSnap{}
+		}
+
+		if trackSignals {
+			for _, h := range bees {
+				if child := existingEmbeddedBee(s, h.ThreadID); child != nil {
+					_ = child.timelineSignal().Get()
+				}
+			}
 		}
 
 		f := swarmFloatFrameFor(s)
-		pending := bees[:0]
+		pending := make([]SwarmBee, 0, len(bees))
 		var answeredKeys []string
 		for _, h := range bees {
 			if beeQuestionAnsweredInChild(s, h) {
@@ -76,16 +200,15 @@ func renderSwarmQuestionBanner(s *chatState) {
 			}
 			pending = append(pending, h)
 		}
-		if len(answeredKeys) > 0 {
-			swarmPanelMu.Lock()
-			loaded := hp.loaded
-			swarmPanelMu.Unlock()
-			if loaded {
-				maybeRefreshSwarmForAnsweredBees(s, answeredKeys)
-			}
-		}
+		swarmPanelMu.Lock()
+		loaded := hp.loaded
+		swarmPanelMu.Unlock()
+
 		if len(pending) == 0 {
-			return
+			return swarmQuestionBannerSnap{
+				answeredKeys: answeredKeys,
+				loaded:       loaded,
+			}
 		}
 
 		shown := pending
@@ -94,11 +217,51 @@ func renderSwarmQuestionBanner(s *chatState) {
 			hidden = len(shown) - swarmQuestionBannerMaxRows
 			shown = shown[:swarmQuestionBannerMaxRows]
 		}
+		if trackSignals {
+			trackedChild = existingEmbeddedBee(s, shown[0].ThreadID)
+		}
 
-		firstChild := beeChatState(s, shown[0])
+		return swarmQuestionBannerSnap{
+			key:          swarmQuestionBannerFingerprint(leadID, f, shown, hidden),
+			leadID:       leadID,
+			shown:        shown,
+			hidden:       hidden,
+			answeredKeys: answeredKeys,
+			loaded:       loaded,
+		}
+	}
+
+	bannerKey := ui.NewMemo(func() string {
+		return buildSnap(true).key
+	})
+	ui.DynamicOn(bannerKey.Get, func(k string) {
+		snap := ui.Untrack(func() swarmQuestionBannerSnap {
+			return buildSnap(false)
+		})
+		if len(snap.answeredKeys) > 0 && snap.loaded {
+			maybeRefreshSwarmForAnsweredBees(s, snap.answeredKeys)
+		}
+		if k == "" || len(snap.shown) == 0 {
+			return
+		}
+		if swarmQuestionBannerRenderHook != nil {
+			swarmQuestionBannerRenderHook()
+		}
+
+		firstChild := beeChatState(s, snap.shown[0])
 		if firstChild != nil {
-			ui.OnCleanup(retainEmbeddedBee(s, shown[0].ThreadID))
-			_ = firstChild.timelineSignal().Get()
+			ui.OnCleanup(retainEmbeddedBee(s, snap.shown[0].ThreadID))
+			if trackedChild != firstChild && c != nil {
+				mounted := false
+				ui.Watch(func() uint64 {
+					return firstChild.timelineSignal().Get().rev
+				}, func(_, _ uint64) {
+					if mounted {
+						c.Post(func() { childCheckSig.Set(childCheckSig.Peek() + 1) })
+					}
+					mounted = true
+				})
+			}
 		}
 
 		ui.Row().Key("swarm-question-banner-container").
@@ -112,15 +275,15 @@ func renderSwarmQuestionBanner(s *chatState) {
 			Children(func() {
 				ui.Column().Key("swarm-question-banner-stack").Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(composerDockMaxWidth), style.Gap(Space2)).PassThrough(true).Children(func() {
 					accent := ThemeWarning()
-					for i, h := range shown {
+					for i, h := range snap.shown {
 						if i == 0 {
-							renderSwarmQuestionBannerInline(s, leadID, h, accent, firstChild)
+							renderSwarmQuestionBannerInline(s, snap.leadID, h, accent, firstChild)
 						} else {
-							renderSwarmQuestionBannerRow(s, leadID, h, accent)
+							renderSwarmQuestionBannerRow(s, snap.leadID, h, accent)
 						}
 					}
-					if hidden > 0 {
-						ui.Text(locale.T("swmQuestionMoreBees", "count", hidden)).
+					if snap.hidden > 0 {
+						ui.Text(locale.T("swmQuestionMoreBees", "count", snap.hidden)).
 							Style(style.Dynamic(func() style.Attr {
 								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})).
@@ -137,13 +300,7 @@ func beeQuestionAnsweredInChild(parent *chatState, h SwarmBee) bool {
 	if parent == nil || h.PendingQuestion == nil || strings.TrimSpace(h.PendingQuestion.RequestID) == "" {
 		return false
 	}
-	embeddedMu.Lock()
-	entry := embeddedBees[embeddedBeeKey{parent, h.ThreadID}]
-	var child *chatState
-	if entry != nil {
-		child = entry.state
-	}
-	embeddedMu.Unlock()
+	child := existingEmbeddedBee(parent, h.ThreadID)
 	if child == nil {
 		return false
 	}
@@ -179,13 +336,7 @@ func beeQuestionShownInFloat(s *chatState, f swarmFloatFrame, h SwarmBee) bool {
 		return false
 	}
 
-	embeddedMu.Lock()
-	entry := embeddedBees[embeddedBeeKey{s, h.ThreadID}]
-	var child *chatState
-	if entry != nil {
-		child = entry.state
-	}
-	embeddedMu.Unlock()
+	child := existingEmbeddedBee(s, h.ThreadID)
 	if child == nil {
 		return false
 	}

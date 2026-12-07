@@ -10,6 +10,8 @@ import (
 	"mcode/internal/locale"
 )
 
+var kanbanDetailMorePopoverBuildHook func()
+
 func (s *chatState) openTaskDetail(task KanbanTask) {
 	s.openTaskDetailFromGoal(task, false)
 }
@@ -264,143 +266,129 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 					return task != nil
 				}, func() {
-					type taskHeaderKey struct {
-						id, status, column, origin, projectID, threadID, goalBack, badgeLabel string
-						revision                                                              int
-					}
-					ui.DynamicOn(func() taskHeaderKey {
-						kanbanStateSignal(s).Get()
-						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, _, task := kanbanDetailTaskSnapshot(s, ks)
-						if task == nil {
-							return taskHeaderKey{}
-						}
-						return taskHeaderKey{
-							id:         task.ID,
-							status:     task.Status,
-							column:     task.Column,
-							origin:     task.Origin,
-							projectID:  task.ProjectID,
-							threadID:   task.ThreadID,
-							goalBack:   goalBack,
-							badgeLabel: kanbanTaskBadgeLabel(*task),
-							revision:   task.Revision,
-						}
-					}, func(k taskHeaderKey) {
-						if k.id == "" {
-							return
-						}
-						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
-						if task == nil {
-							return
-						}
-						var onOpenThread func()
-						if task.ThreadID != "" {
-							curTask := *task
-							onOpenThread = func() { openExecutionThread(curTask) }
-						}
-						renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-							Key:           "kanban-detail-header",
-							Leading:       headerLeading(goalBack, goals),
-							OriginSteward: isStewardTaskOrigin(task.Origin),
-							StatusLabel:   k.badgeLabel,
-							StatusColor:   kanbanStatusColor(task.Status),
-							ProjectName:   projectNameFor(s, task.ProjectID),
-							ThreadID:      task.ThreadID,
-							OnOpenThread:  onOpenThread,
-							ExtraActions: func() {
-								if s.tasksWindowView == "" && s.openTasksWindowTargetFn != nil {
-									curTask := *task
-									Button(ButtonOpts{
-										Text:    locale.T("swmKanbanOpenInTasksWindow"),
-										Label:   locale.T("swmKanbanOpenInTasksWindow"),
-										Variant: ButtonGhost,
-										Size:    ControlSM,
-										OnClick: func() {
-											s.closeTaskDetail()
-											s.openTasksWindowTarget(taskCenterTarget{
-												Kind:      "task",
-												ID:        curTask.ID,
-												ProjectID: curTask.ProjectID,
-												Title:     curTask.Title,
-											})
-										},
-									})
+					renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
+						Key: "kanban-detail-header",
+						Dynamic: func() taskDetailDrawerHeaderOpts {
+							kanbanStateSignal(s).Get()
+							_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
+							if task == nil {
+								return taskDetailDrawerHeaderOpts{}
+							}
+							var onOpenThread func()
+							if task.ThreadID != "" {
+								curTask := *task
+								onOpenThread = func() { openExecutionThread(curTask) }
+							}
+							return taskDetailDrawerHeaderOpts{
+								Leading:       headerLeading(goalBack, goals),
+								OriginSteward: isStewardTaskOrigin(task.Origin),
+								StatusLabel:   kanbanTaskBadgeLabel(*task),
+								StatusColor:   kanbanStatusColor(task.Status),
+								ProjectName:   projectNameFor(s, task.ProjectID),
+								ThreadID:      task.ThreadID,
+								OnOpenThread:  onOpenThread,
+							}
+						},
+						ExtraActions: func() {
+							if s.tasksWindowView == "" && s.openTasksWindowTargetFn != nil {
+								Button(ButtonOpts{
+									Text:    locale.T("swmKanbanOpenInTasksWindow"),
+									Label:   locale.T("swmKanbanOpenInTasksWindow"),
+									Variant: ButtonGhost,
+									Size:    ControlSM,
+									OnClick: func() {
+										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+										if curTask == nil {
+											return
+										}
+										t := *curTask
+										s.closeTaskDetail()
+										s.openTasksWindowTarget(taskCenterTarget{
+											Kind:      "task",
+											ID:        t.ID,
+											ProjectID: t.ProjectID,
+											Title:     t.Title,
+										})
+									},
+								})
+							}
+							more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmKanbanMoreA11y"), Variant: ButtonGhost, OnClick: func() {
+								togglePopoverOpen(moreOpen)
+							}})
+							appPopover(more, moreOpen, nil, func() {
+								if kanbanDetailMorePopoverBuildHook != nil {
+									kanbanDetailMorePopoverBuildHook()
 								}
-								more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmKanbanMoreA11y"), Variant: ButtonGhost, OnClick: func() {
-									moreOpen.Set(true)
-								}})
-								appPopover(more, moreOpen, nil, func() {
-									type taskMoreMenuKey struct {
-										id, status, column string
-										canStart, busy     bool
+								type taskMoreMenuKey struct {
+									id, status, column string
+									canStart, busy     bool
+								}
+								ui.DynamicOn(func() taskMoreMenuKey {
+									kanbanStateSignal(s).Get()
+									_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+									if curTask == nil {
+										return taskMoreMenuKey{}
 									}
-									ui.DynamicOn(func() taskMoreMenuKey {
+									return taskMoreMenuKey{
+										id:       curTask.ID,
+										status:   curTask.Status,
+										column:   curTask.Column,
+										canStart: curTask.CanStart,
+										busy:     kanbanTaskBusy(ks, curTask.ID),
+									}
+								}, func(mk taskMoreMenuKey) {
+									if mk.id == "" {
+										return
+									}
+									_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+									if curTask == nil {
+										return
+									}
+									curBusy := func() bool {
 										kanbanStateSignal(s).Get()
-										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
-										if curTask == nil {
-											return taskMoreMenuKey{}
-										}
-										return taskMoreMenuKey{
-											id:       curTask.ID,
-											status:   curTask.Status,
-											column:   curTask.Column,
-											canStart: curTask.CanStart,
-											busy:     kanbanTaskBusy(ks, curTask.ID),
-										}
-									}, func(mk taskMoreMenuKey) {
-										if mk.id == "" {
-											return
-										}
-										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
-										if curTask == nil {
-											return
-										}
-										curBusy := func() bool {
-											kanbanStateSignal(s).Get()
-											return kanbanTaskBusy(ks, mk.id)
-										}
-										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
-											for _, opt := range kanbanActions(*curTask, mk.busy).menu {
-												opt := opt
-												if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
-													continue
-												}
-												t := *curTask
-												Button(ButtonOpts{Text: locale.T("swmKanbanMoveTo", "target", opt.label), Label: "kanban-detail-move-" + opt.status, Variant: ButtonGhost, OnClick: func() {
-													moreOpen.Set(false)
-													s.performKanbanTarget(t, opt.status)
-												}})
+										return kanbanTaskBusy(ks, mk.id)
+									}
+									popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
+										for _, opt := range kanbanActions(*curTask, mk.busy).menu {
+											opt := opt
+											if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
+												continue
 											}
 											t := *curTask
-											Button(ButtonOpts{Text: locale.T("swmKanbanCopyID"), Variant: ButtonGhost, OnClick: func() {
-												c.WriteClipboard(t.ID)
+											Button(ButtonOpts{Text: locale.T("swmKanbanMoveTo", "target", opt.label), Label: "kanban-detail-move-" + opt.status, Variant: ButtonGhost, OnClick: func() {
 												moreOpen.Set(false)
+												s.performKanbanTarget(t, opt.status)
 											}})
-											if kanbanTaskCanCancel(curTask.Status) {
-												Button(ButtonOpts{Text: locale.T("swmKanbanCancelTask"), Label: "kanban-detail-cancel", Variant: ButtonGhost, Disabled: curBusy, OnClick: func() {
-													moreOpen.Set(false)
-													kanbanMu.Lock()
-													ks.detailCancelOpen = true
-													kanbanMu.Unlock()
-													cancelOpen.Set(true)
-												}})
-											}
-											Button(ButtonOpts{Text: locale.T("commonDelete"), Label: "kanban-detail-delete", Variant: ButtonDanger, Disabled: curBusy, OnClick: func() {
+										}
+										t := *curTask
+										Button(ButtonOpts{Text: locale.T("swmKanbanCopyID"), Variant: ButtonGhost, OnClick: func() {
+											c.WriteClipboard(t.ID)
+											moreOpen.Set(false)
+										}})
+										if kanbanTaskCanCancel(curTask.Status) {
+											Button(ButtonOpts{Text: locale.T("swmKanbanCancelTask"), Label: "kanban-detail-cancel", Variant: ButtonGhost, Disabled: curBusy, OnClick: func() {
 												moreOpen.Set(false)
 												kanbanMu.Lock()
-												ks.detailDeleteOpen = true
+												ks.detailCancelOpen = true
 												kanbanMu.Unlock()
-												deleteOpen.Set(true)
+												cancelOpen.Set(true)
 											}})
-										})
+										}
+										Button(ButtonOpts{Text: locale.T("commonDelete"), Label: "kanban-detail-delete", Variant: ButtonDanger, Disabled: curBusy, OnClick: func() {
+											moreOpen.Set(false)
+											kanbanMu.Lock()
+											ks.detailDeleteOpen = true
+											kanbanMu.Unlock()
+											deleteOpen.Set(true)
+										}})
 									})
 								})
-							},
-							CloseKey:     "kanban-task-detail-close",
-							CloseLabel:   "kanban-task-detail-close",
-							CloseTooltip: locale.T("swmKanbanDetailCloseA11y"),
-							OnClose:      closeDetail,
-						})
+							})
+						},
+						CloseKey:     "kanban-task-detail-close",
+						CloseLabel:   "kanban-task-detail-close",
+						CloseTooltip: locale.T("swmKanbanDetailCloseA11y"),
+						OnClose:      closeDetail,
 					})
 
 					ui.Show(func() bool {

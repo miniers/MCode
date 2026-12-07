@@ -130,7 +130,6 @@ type automationState struct {
 	originFilter         string
 	unreadOnly           bool
 	narrowDetail         bool
-	moreOpen             bool
 	detailWidth          float32
 }
 

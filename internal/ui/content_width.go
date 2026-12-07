@@ -129,7 +129,7 @@ func clampSidebarWidthForWindow(winW, sidebarW float32) float32 {
 // chatAreaWidth 是聊天区与子代理浮窗共用的主区宽度口径：窗口宽度先扣掉左侧边栏，
 // 再按 inspectorLayout 扣掉右侧分栏（内联模式扣实际宽度与手柄；浮层模式不扣减）。
 func chatAreaWidth(s *chatState) float32 {
-	c := ui.Current()
+	c := s.hostUIContext()
 	if s == nil || c == nil {
 		return 0
 	}
@@ -152,7 +152,7 @@ func chatAreaWidth(s *chatState) float32 {
 // updateChatPaneWidth 在渲染入口记录聊天区可用宽度，口径见 chatAreaWidth。
 // 调用方已在 ui.Effect 中追踪状态与窗口尺寸变化。
 func updateChatPaneWidth(s *chatState) {
-	c := ui.Current()
+	c := s.hostUIContext()
 	if s == nil || c == nil {
 		return
 	}

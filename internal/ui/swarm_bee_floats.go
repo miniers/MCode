@@ -1026,7 +1026,7 @@ func appendKeptOpenClearedBees(s *chatState, leadID string, active []SwarmBee) [
 // 主区宽度与聊天区共用 chatAreaWidth 的口径（左右分栏都扣掉），
 // 主聊天区与面板渲染各调用一次，结果只取决于这些输入，两处自然一致。
 func swarmFloatFrameFor(s *chatState) swarmFloatFrame {
-	c := ui.Current()
+	c := s.hostUIContext()
 	var f swarmFloatFrame
 	if s == nil {
 		return f
