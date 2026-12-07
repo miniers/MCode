@@ -537,19 +537,7 @@ func renderChatHeaderTitleReactive(s *chatState, threadMemo *ui.Memo[headerThrea
 			})
 		in := ti.Key("chat-header-title-input").
 			Label(locale.T("cmpHeaderChatTitle")).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.FontSize(uiFont(TypeTitle)),
-					style.TextColor(ThemePrimaryText()),
-					style.Background(ThemeHover().Alpha(0.25)),
-					style.BorderColor(ThemeAccent()),
-					style.BorderWidth(1),
-					style.Radius(RadiusSM),
-					style.Padding(Space0, Space3),
-					style.Grow(1),
-					style.MinWidth(0),
-				)
-			})).
+			Style(style.FontSize(uiFontBind(TypeTitle)), style.TextColor(style.Palette.Text), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.25)), style.BorderColor(style.Palette.Accent), style.BorderWidth(1), style.Radius(RadiusSM), style.Padding(Space0, Space3), style.Grow(1), style.MinWidth(0)).
 			AutoFocus()
 
 		// 失焦提交：获得过焦点后又失去才算失焦，避免 AutoFocus 生效前的首帧误提交
@@ -662,20 +650,15 @@ func renderChatHeaderTitleReactive(s *chatState, threadMemo *ui.Memo[headerThrea
 				}
 				return title
 			}).
-				Style(style.Dynamic(func() style.Attr {
-					textColor := ThemePrimaryText()
-					if strings.TrimSpace(threadMemo.Get().title) == "" {
-						textColor = ThemeSecondaryText()
-					}
-					return style.Of(
-						style.TextColor(textColor),
-						style.FontSize(uiFont(TypeTitle)),
-						style.FontWeight(600),
-						style.MinWidth(0),
-						style.SingleLine(true),
-						style.Ellipsis("…"),
-					)
-				}))
+				Style(
+					style.TextColor(style.Palette.Text),
+					style.When(func() bool { return strings.TrimSpace(threadMemo.Get().title) == "" }, style.TextColor(style.Palette.TextMuted)),
+					style.FontSize(uiFontBind(TypeTitle)),
+					style.FontWeight(600),
+					style.MinWidth(0),
+					style.SingleLine(true),
+					style.Ellipsis("…"),
+				)
 		})
 	})
 }
@@ -729,20 +712,16 @@ func renderChatHeaderParentChip(s *chatState) {
 		chip := ui.ButtonBase().Key("chat-header-parent-chip").
 			Label(locale.T("cmpHeaderBackToMainChat")).
 			Tooltip(locale.T("cmpHeaderBackToMainChat")).
-			Style(style.Dynamic(func() style.Attr {
-				st := style.Of(
-					style.Gap(Space1),
-					style.Padding(Space1, Space3),
-					style.Radius(RadiusXL),
-					style.MaxWidth(180),
-					style.Background(ThemeAccent().Alpha(0.12)),
-					style.Hover(style.Background(ThemeAccent().Alpha(0.18))), motionPressStyle,
-				)
-				if !reduceMotionPeek() {
-					st = style.Of(st, style.Pressed(style.Scale(0.975)))
-				}
-				return st
-			}))
+			Style(
+				style.Gap(Space1),
+				style.Padding(Space1, Space3),
+				style.Radius(RadiusXL),
+				style.MaxWidth(180),
+				style.Background(style.Palette.Accent.Alpha(0.12)),
+				style.Hover(style.Background(style.Palette.Accent.Alpha(0.18))),
+				motionPressStyle,
+				style.When(func() bool { return !reduceMotion() }, style.Pressed(style.Scale(0.975))),
+			)
 		focusRing(chip)
 		chip.OnClick(func() {
 			if parent, ok := s.headerParentThread(); ok {
@@ -750,15 +729,11 @@ func renderChatHeaderParentChip(s *chatState) {
 			}
 		})
 		chip.Children(func() {
-			ui.Icon(IconArrowLeft()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(chatHeaderParentIconSize), style.Height(chatHeaderParentIconSize), style.TextColor(ThemeAccent()))
-			}))
+			ui.Icon(IconArrowLeft()).Style(style.Width(chatHeaderParentIconSize), style.Height(chatHeaderParentIconSize), style.TextColor(style.Palette.Accent))
 			ui.Text(func() string {
 				return truncateParentThreadTitle(parentMemo.Get().title)
 			}).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-				}))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
 		})
 	})
 }
@@ -1254,7 +1229,6 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 		return
 	}
 	openSig := syncMuBoolSignal(s, &chatHeaderMu, &hs.initConfirmOpen)
-	hovered := ui.NewSignal(false)
 	initBusyMemo := ui.NewMemo(func() bool {
 		tid := tidFn()
 		if tid == "" {
@@ -1281,54 +1255,48 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 
 	const initBtnBorderStrongOpacity = 0.22
 	fgColor := func() style.Color {
-		disabled := disabledFn()
-		if openSig.Get() || (!disabled && hovered.Get()) {
+		if openSig.Get() {
 			return ThemePrimaryText()
 		}
-		if disabled {
+		if disabledFn() {
 			return ThemeTertiaryText()
 		}
 		return ThemeSecondaryText()
 	}
 
 	trigger := ui.ButtonBase().Key("chat-header-git-init-btn").
+		Group().
 		Label(locale.T("cmpHeaderInitGit")).
-		Style(style.Dynamic(func() style.Attr {
-			disabled := disabledFn()
-			bg := style.Transparent
-			borderColor := ThemeBorder()
-			borderStyle := style.Dashed
-			switch {
-			case openSig.Get():
-				bg = ThemeOverlaySelected()
-				borderColor = ThemeOverlay(initBtnBorderStrongOpacity)
-				borderStyle = style.Solid
-			case !disabled && hovered.Get():
-				bg = ThemeOverlayHover()
-				borderColor = ThemeOverlay(initBtnBorderStrongOpacity)
-				borderStyle = style.Solid
-			case disabled:
-				borderColor = ThemeHairline()
-			}
-			st := style.Of(
-				style.Height(ControlMD),
-				style.Padding(0, Space2),
-				style.Radius(RadiusMD),
-				style.Gap(Space2),
-				style.Align(style.Center),
-				style.NoShrink(true),
-				style.Background(bg),
-				style.BorderWidth(Hairline),
-				style.BorderColor(borderColor),
-				style.BorderStyle(borderStyle), motionCapsule(),
-			)
-			if !disabled && !reduceMotionPeek() {
-				st = style.Of(st, style.Pressed(style.Scale(0.975)))
-			}
-			return st
-		})).
+		Style(
+			style.Height(ControlMD),
+			style.Padding(0, Space2),
+			style.Radius(RadiusMD),
+			style.Gap(Space2),
+			style.Align(style.Center),
+			style.NoShrink(true),
+			style.Background(style.Transparent),
+			style.BorderWidth(Hairline),
+			style.BorderColor(style.Palette.Border),
+			style.BorderStyle(style.Dashed),
+			motionCapsule(),
+			style.Hover(style.Of(
+				style.Background(style.Palette.Text.Alpha(0.05)),
+				style.BorderColor(style.Palette.Text.Alpha(initBtnBorderStrongOpacity)),
+				style.BorderStyle(style.Solid),
+			)),
+			style.When(openSig.Get, style.Of(
+				style.Background(style.Palette.Text.Alpha(0.10)),
+				style.BorderColor(style.Palette.Text.Alpha(initBtnBorderStrongOpacity)),
+				style.BorderStyle(style.Solid),
+			)),
+			style.When(disabledFn, style.Of(
+				style.Background(style.Transparent),
+				style.BorderColor(style.Palette.Text.Alpha(0.10)),
+				style.BorderStyle(style.Dashed),
+			)),
+			style.When(func() bool { return !disabledFn() && !reduceMotion() }, style.Pressed(style.Scale(0.975))),
+		).
 		Disabled(disabledFn).
-		OnHover(func(in bool) { hovered.Set(in) }).
 		Tooltip(func() string {
 			if threadRunningMemo.Get() {
 				return locale.T("cmpHeaderInitGitBusy")
@@ -1356,16 +1324,21 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 	trigger.Children(func() {
 		ui.Show(initBusyFn, func() {
 			renderHeaderLoadingIcon(IconSM, fgColor)
-			ui.Text(locale.T("cmpHeaderInitializing")).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true))
-			}))
+			ui.Text(locale.T("cmpHeaderInitializing")).Style(
+				style.FontSize(uiFontBind(TypeFootnote)),
+				style.FontWeight(500),
+				style.TextColor(fgColor),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.SingleLine(true),
+			)
 		}, func() {
-			ui.Icon(IconGitBranch()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
-			}))
-			ui.Text(locale.T("cmpHeaderInitGit")).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true))
-			}))
+			ui.Icon(IconGitBranch()).Style(
+				style.Width(IconSM),
+				style.Height(IconSM),
+				style.TextColor(fgColor),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+			)
+			ui.Text(locale.T("cmpHeaderInitGit")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(func() style.Color { return fgColor() }), style.SingleLine(true))
 		})
 	})
 
@@ -1394,19 +1367,21 @@ func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func(
 			Style(style.Width(248), style.Padding(Space3), style.Gap(Space3)).
 			Children(func() {
 				ui.Text(locale.T("cmpHeaderInitGitRepo")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-					}))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				ui.Show(func() bool { return dirMemo.Get() != "" }, func() {
 					ui.Row().Key("chat-header-git-init-path").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(style.Fill), style.MinWidth(0), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(ThemeOverlayHover()))
-						})).
+						Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Background(style.Palette.SurfaceHover)).
 						Children(func() {
 							ui.Text(dirMemo).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Font(monoFontFn()), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-								}))
+								Style(
+									style.Font(monoFontFn),
+									style.FontSize(uiFontBind(TypeCode)),
+									style.TextColor(style.Palette.TextMuted),
+									style.Grow(1),
+									style.MinWidth(0),
+									style.SingleLine(true),
+									style.Ellipsis("…"),
+								)
 						})
 				})
 				ui.Row().Key("chat-header-git-init-actions").
@@ -1566,58 +1541,38 @@ func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn fun
 	})
 
 	openSig := syncMuBoolSignal(s, &chatHeaderMu, &hs.branchMenuOpen)
-	hovered := ui.NewSignal(false)
-	pressed := ui.NewSignal(false)
 	fgColor := func() style.Color {
-		if pressed.Get() || openSig.Get() || hovered.Get() {
+		if openSig.Get() {
 			return ThemePrimaryText()
 		}
 		return ThemeSecondaryText()
 	}
 
 	capsule := ui.ButtonBase().Key("chat-header-git-capsule").
+		Group().
 		Label(locale.T("cmpHeaderBranchSync")).
-		Style(style.Dynamic(func() style.Attr {
-			bg := style.Transparent
-			borderColor := ThemeHairline()
-			switch {
-			case pressed.Get():
-				bg = ThemeOverlayPressed()
-				borderColor = ThemeBorder()
-			case openSig.Get():
-				bg = ThemeOverlaySelected()
-				borderColor = ThemeBorder()
-			case hovered.Get():
-				bg = ThemeOverlayHover()
-				borderColor = ThemeBorder()
-			}
-			st := style.Of(
-				style.Height(ControlMD),
-				style.Padding(0, Space1, 0, Space2),
-				style.Radius(RadiusMD),
-				style.Gap(Space2),
-				style.Align(style.Center),
-				style.MaxWidth(240),
-				style.MinWidth(0),
-				style.Overflow(style.Clip),
-				style.Background(bg),
-				style.BorderWidth(Hairline),
-				style.BorderColor(borderColor), motionCapsule(),
-			)
-			if !reduceMotionPeek() {
-				st = style.Of(st, motionPressScale(pressed.Get()))
-			}
-			return st
-		})).
-		OnHover(func(in bool) { hovered.Set(in) }).
-		OnPointer(func(ev ui.PointerEvent) {
-			switch ev.Kind {
-			case ui.PointerPress:
-				pressed.Set(true)
-			case ui.PointerRelease, ui.PointerCancel:
-				pressed.Set(false)
-			}
-		}).
+		Style(
+			style.Height(ControlMD),
+			style.Padding(0, Space1, 0, Space2),
+			style.Radius(RadiusMD),
+			style.Gap(Space2),
+			style.Align(style.Center),
+			style.MaxWidth(240),
+			style.MinWidth(0),
+			style.Overflow(style.Clip),
+			style.Background(style.Transparent),
+			style.BorderWidth(Hairline),
+			style.BorderColor(style.Palette.Text.Alpha(0.10)),
+			motionCapsule(),
+			style.Hover(style.Of(style.Background(style.Palette.Text.Alpha(0.05)), style.BorderColor(style.Palette.Border))),
+			style.Pressed(style.Of(style.Background(style.Palette.Text.Alpha(0.14)), style.BorderColor(style.Palette.Border))),
+			style.When(openSig.Get, style.Of(style.Background(style.Palette.Text.Alpha(0.10)), style.BorderColor(style.Palette.Border))),
+			style.When(func() bool { return !reduceMotion() }, style.Of(
+				motionPressStyle,
+				style.Pose(style.Transform{Scale: 1}),
+				style.Pressed(style.Scale(0.975)),
+			)),
+		).
 		OnClick(func() {
 			tid := headerCurrentThreadIDLocked(s, tidFn())
 			opened := togglePopoverOpen(openSig)
@@ -1649,48 +1604,50 @@ func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn fun
 		ui.Show(syncingFn, func() {
 			renderHeaderLoadingIcon(IconSM, fgColor)
 		}, func() {
-			ui.Icon(IconGitBranch()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
-			}))
+			ui.Icon(IconGitBranch()).Style(
+				style.Width(IconSM),
+				style.Height(IconSM),
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.GroupPressed(style.TextColor(style.Palette.Text)),
+				style.When(openSig.Get, style.TextColor(style.Palette.Text)),
+			)
 		})
-		ui.Text(func() string { return branchViewMemo.Get().label }).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fgColor()), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(112), style.MinWidth(0))
-		}))
+		ui.Text(func() string { return branchViewMemo.Get().label }).Style(
+			style.FontSize(uiFontBind(TypeFootnote)),
+			style.FontWeight(500),
+			style.TextColor(style.Palette.TextMuted),
+			style.GroupHover(style.TextColor(style.Palette.Text)),
+			style.GroupPressed(style.TextColor(style.Palette.Text)),
+			style.When(openSig.Get, style.TextColor(style.Palette.Text)),
+			style.SingleLine(true),
+			style.Ellipsis("…"),
+			style.MaxWidth(112),
+			style.MinWidth(0),
+		)
 		ui.Show(func() bool {
 			v := branchViewMemo.Get()
 			return v.changes > 0 && v.showChanges
 		}, func() {
 			ui.Row().Key("chat-header-git-dirty-pill").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Height(IconMD), style.Padding(0, Space1), style.Gap(Space0), style.Radius(RadiusPill), style.Background(ThemeOverlayHover()), style.Align(style.Center), style.NoShrink(true))
-				})).
+				Style(style.Height(IconMD), style.Padding(0, Space1), style.Gap(Space0), style.Radius(RadiusPill), style.Background(style.Palette.SurfaceHover), style.Align(style.Center), style.NoShrink(true)).
 				Tooltip(func() string { return locale.T("cmpHeaderUncommittedChanges", "count", branchViewMemo.Get().changes) }).
 				Children(func() {
 					ui.Box().Key("chat-header-git-dirty-dot").
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(ThemeWarning()), style.NoShrink(true))
-						}))
+						Style(style.Width(Space1), style.Height(Space1), style.Radius(RadiusPill), style.Background(style.Palette.Warning), style.NoShrink(true))
 					ui.Text(func() string { return strconv.Itoa(branchViewMemo.Get().changes) }).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-						}))
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				})
 		})
 		ui.Show(func() bool { return branchViewMemo.Get().ahead > 0 }, func() {
 			ui.Text(func() string { return fmt.Sprintf("↑%d", branchViewMemo.Get().ahead) }).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.NoShrink(true))
-				}))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Success), style.NoShrink(true))
 		})
 		ui.Show(func() bool { return branchViewMemo.Get().behind > 0 }, func() {
 			ui.Text(func() string { return fmt.Sprintf("↓%d", branchViewMemo.Get().behind) }).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.NoShrink(true))
-				}))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Warning), style.NoShrink(true))
 		})
-		ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
-		}))
+		ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(func() style.Color { return fgColor() }))
 	})
 
 	appPopover(capsule, openSig, func() {
@@ -1746,23 +1703,20 @@ func renderGitPRHeaderChipReactive(s *chatState, hs *chatHeaderState, tidFn func
 		chip := ui.ButtonBase().Key("chat-header-pr-chip").
 			Label(func() string { return fmt.Sprintf("PR #%d", prMemo.Get().num) }).
 			Tooltip(func() string { return prMemo.Get().title }).
-			Style(style.Dynamic(func() style.Attr {
-				chipStyle := style.Of(
-					style.Height(ControlSM),
-					style.Padding(0, Space3),
-					style.Radius(RadiusPill),
-					style.Gap(Space2),
-					style.Align(style.Center),
-					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()),
-					style.Background(ThemeOverlay(OverlaySubtle)),
-					style.Hover(style.Background(ThemeHover())), motionFeedback(), motionPressStyle,
-				)
-				if !reduceMotionPeek() {
-					chipStyle = style.Of(chipStyle, style.Pressed(style.Scale(0.975)))
-				}
-				return chipStyle
-			})).
+			Style(
+				style.Height(ControlSM),
+				style.Padding(0, Space3),
+				style.Radius(RadiusPill),
+				style.Gap(Space2),
+				style.Align(style.Center),
+				style.BorderWidth(Hairline),
+				style.BorderColor(style.Palette.Border),
+				style.Background(style.Palette.Text.Alpha(OverlaySubtle)),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+				motionFeedback(),
+				motionPressStyle,
+				style.When(func() bool { return !reduceMotion() }, style.Pressed(style.Scale(0.975))),
+			).
 			OnClick(func() {
 				tid := headerCurrentThreadIDLocked(s, tidFn())
 				pr, ok := s.headerGitPR(tid)
@@ -1791,38 +1745,36 @@ func renderGitPRHeaderChipReactive(s *chatState, hs *chatHeaderState, tidFn func
 
 		chip.Children(func() {
 			ui.Box().Key("chat-header-pr-dot").
-				Style(style.Dynamic(func() style.Attr {
-					pk := prMemo.Get()
-					state := strings.ToLower(strings.TrimSpace(pk.state))
-					dotColor := ThemeSecondaryText()
-					switch {
-					case state == "merged":
-						dotColor = ThemePlan()
-					case pk.draft || state == "closed" || state == "locked":
-						dotColor = ThemeSecondaryText()
-					case state == "open" || state == "opened":
-						dotColor = ThemeSuccess()
-					}
-					return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(dotColor), style.NoShrink(true))
-				}))
+				Style(
+					style.Width(Space2),
+					style.Height(Space2),
+					style.Radius(RadiusPill),
+					style.Background(func() style.Color {
+						pk := prMemo.Get()
+						state := strings.ToLower(strings.TrimSpace(pk.state))
+						switch {
+						case state == "merged":
+							return ThemePlan()
+						case pk.draft || state == "closed" || state == "locked":
+							return ThemeSecondaryText()
+						case state == "open" || state == "opened":
+							return ThemeSuccess()
+						default:
+							return ThemeSecondaryText()
+						}
+					}),
+					style.NoShrink(true),
+				)
 			ui.Text(func() string { return fmt.Sprintf("#%d", prMemo.Get().num) }).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-				}))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
 			ui.Show(func() bool { return prMemo.Get().checks == "success" }, func() {
-				ui.Icon(IconCircleCheck()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
-				}))
+				ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
 			})
 			ui.Show(func() bool { return prMemo.Get().checks == "failure" }, func() {
-				ui.Icon(IconCircleX()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
-				}))
+				ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger))
 			})
 			ui.Show(func() bool { return prMemo.Get().checks == "pending" }, func() {
-				ui.Icon(IconClock()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
-				}))
+				ui.Icon(IconClock()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Warning))
 			})
 		})
 	})
@@ -1836,9 +1788,7 @@ func renderGitCountBadge(key string, count int) {
 
 func renderGitCountBadgeReactive(key string, countFn func() int) {
 	ui.Row().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Position(style.Absolute), style.Top(-2), style.Right(-4), style.Height(IconSM), style.MinWidth(14), style.Padding(0, Space1), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeAccent()))
-		})).
+		Style(style.Position(style.Absolute), style.Top(-2), style.Right(-4), style.Height(IconSM), style.MinWidth(14), style.Padding(0, Space1), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent)).
 		Children(func() {
 			ui.Text(func() string {
 				count := countFn()
@@ -1847,19 +1797,17 @@ func renderGitCountBadgeReactive(key string, countFn func() int) {
 				}
 				return strconv.Itoa(count)
 			}).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeMicro)), style.FontWeight(600), style.TextColor(ThemeOnAccent()), style.SingleLine(true), motionFeedback())
-				}))
+				Style(style.FontSize(uiFontBind(TypeMicro)), style.FontWeight(600), style.TextColor(style.Palette.AccentText), style.SingleLine(true), motionFeedback())
 		})
 }
 
 // renderGitError 渲染 Popover 内的错误提示。
 func renderGitError(key, msg string) {
 	ui.Row().Key(key).
-		Style(style.Padding(Space2, Space3), style.Radius(RadiusSM), style.MaxWidth(320), style.Background(ThemeDanger().Alpha(0.12))).
+		Style(style.Padding(Space2, Space3), style.Radius(RadiusSM), style.MaxWidth(320), style.Background(style.Palette.Danger.Alpha(0.12))).
 		Children(func() {
 			ui.Text(msg).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 		})
 }
 
@@ -1889,7 +1837,7 @@ func renderGitPushPRConfirm(s *chatState, st GitState) {
 		Style(style.Width(style.Fill), style.Gap(Space2), style.Padding(Space0, Space3)).
 		Children(func() {
 			ui.Text(locale.T("cmpHeaderMergeBeePRPrompt")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Key("chat-header-push-pr-confirm-actions").
 				Style(style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
@@ -1938,7 +1886,7 @@ const gitMenuWidth = 320
 // gitMenuDivider 是 Git 菜单内的水平分隔线。
 func gitMenuDivider() {
 	ui.Box().
-		Style(style.Height(Hairline), style.Width(style.Fill), style.Margin(4, 0, 4, 0), style.Background(ThemeBorder()))
+		Style(style.Height(Hairline), style.Width(style.Fill), style.Margin(4, 0, 4, 0), style.Background(style.Palette.Border))
 }
 
 // normalizeGitRemoteURL 将 ssh 或 https 格式的 Git remote URL 规范化为 https 网页仓库地址。
@@ -2575,47 +2523,52 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 	slot := getSidePaneHeaderSlot()
 	floatingRight := func() bool { return slot != nil && titleBarInsetsFor(c).Trailing > 0 }
 
-	header := ui.Row().Key("chat-header").DragWindow().Style(style.Dynamic(func() style.Attr {
-		tid := curThreadID()
-		var inspectorOpen, collapsedFlag bool
-		if s != nil {
-			sb := s.sidebarLayoutSignal().Get()
-			collapsedFlag = sb.sidebarCollapsed
-			_ = hs.inspectorSignal().Get()
-			s.mu.Lock()
-			inspector := inspectorExistingSessionLocked(s, tid)
-			inspectorOpen = inspector != nil && inspector.Open
-			s.mu.Unlock()
-		}
-		collapsed := collapsedFn()
-		rightInset := chatHeaderBaseInset
-		if floatingRight() {
-			effectiveRightSpace := slot.rightColumnWidth.Get()
-			if stewardSelected(s, tid) {
-				_ = hs.stewardSignal().Get()
-				if stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
-					effectiveRightSpace += stewardBoardWidth
+	header := ui.Row().Key("chat-header").DragWindow().Style(
+		style.Width(style.Fill),
+		style.MinWidth(0),
+		style.Height(HeaderHeight),
+		style.Padding(func() style.Edges {
+			tid := curThreadID()
+			var inspectorOpen, collapsedFlag bool
+			if s != nil {
+				sb := s.sidebarLayoutSignal().Get()
+				collapsedFlag = sb.sidebarCollapsed
+				_ = hs.inspectorSignal().Get()
+				s.mu.Lock()
+				inspector := inspectorExistingSessionLocked(s, tid)
+				inspectorOpen = inspector != nil && inspector.Open
+				s.mu.Unlock()
+			}
+			collapsed := collapsedFn()
+			rightInset := chatHeaderBaseInset
+			if floatingRight() {
+				effectiveRightSpace := slot.rightColumnWidth.Get()
+				if stewardSelected(s, tid) {
+					_ = hs.stewardSignal().Get()
+					if stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
+						effectiveRightSpace += stewardBoardWidth
+					}
 				}
+				neededRight := slot.lastRightWidth.Get()
+				if neededRight <= 0 {
+					neededRight = estimateChatHeaderRightWidth(s, tid, collapsed) + chatHeaderBaseInset + titleBarInsetsFor(c).Trailing
+				}
+				rightInset = max(chatHeaderBaseInset, neededRight+Space2-effectiveRightSpace)
+			} else if !inspectorOpen {
+				rightInset += titleBarInsetsFor(c).Trailing
 			}
-			neededRight := slot.lastRightWidth.Get()
-			if neededRight <= 0 {
-				neededRight = estimateChatHeaderRightWidth(s, tid, collapsed) + chatHeaderBaseInset + titleBarInsetsFor(c).Trailing
+			return style.Edges{
+				Top:    Space3,
+				Right:  rightInset,
+				Bottom: Space3,
+				Left:   chatHeaderLeadingInsetFrom(titleBarInsetsFor(c).Leading, effectiveSlide(collapsedFlag)),
 			}
-			rightInset = max(chatHeaderBaseInset, neededRight+Space2-effectiveRightSpace)
-		} else if !inspectorOpen {
-			rightInset += titleBarInsetsFor(c).Trailing
-		}
-		return style.Of(
-			style.Width(style.Fill),
-			style.MinWidth(0),
-			style.Height(HeaderHeight),
-			style.Padding(Space3, rightInset, Space3, chatHeaderLeadingInsetFrom(titleBarInsetsFor(c).Leading, effectiveSlide(collapsedFlag))),
-			style.BorderColor(ThemeBorder()),
-			style.Align(style.Center),
-			style.Gap(Space2),
-			style.BorderWidth(0, 0, 1, 0),
-		)
-	}))
+		}),
+		style.BorderColor(style.Palette.Border),
+		style.Align(style.Center),
+		style.Gap(Space2),
+		style.BorderWidth(0, 0, 1, 0),
+	)
 
 	ui.Effect(func() {
 		_ = hs.menuSignal().Get()
@@ -2871,14 +2824,10 @@ func renderHeaderLoadingIcon(size float32, fgColor func() style.Color) {
 		ui.Box().Style(style.Width(size), style.Height(size), style.Justify(style.Center), style.Align(style.Center)).
 			Label(locale.T("miscLoadingLabel")).
 			Children(func() {
-				ui.Box().Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(size/3), style.Height(size/3), style.Radius(size/6), style.Background(fgColor()))
-				}))
+				ui.Box().Style(style.Width(size/3), style.Height(size/3), style.Radius(size/6), style.Background(func() style.Color { return fgColor() }))
 			})
 	}, func() {
-		ui.Spinner().Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(size), style.Height(size), style.TextColor(fgColor()))
-		})).Label(locale.T("miscLoadingLabel"))
+		ui.Spinner().Style(style.Width(size), style.Height(size), style.TextColor(func() style.Color { return fgColor() })).Label(locale.T("miscLoadingLabel"))
 	})
 }
 
@@ -3290,7 +3239,7 @@ func renderChatHeaderInspectorButtonReactive(s *chatState, changesFn func() int)
 		inspector := inspectorSession(s)
 		return inspector != nil && inspector.Open
 	}
-	ui.Box().Key("chat-header-inspector-sep").Style(style.Width(Hairline), style.Height(IconMD), style.Margin(0, Space1), style.Background(ThemeHairline()), style.NoShrink(true))
+	ui.Box().Key("chat-header-inspector-sep").Style(style.Width(Hairline), style.Height(IconMD), style.Margin(0, Space1), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
 	ui.Row().Key("chat-header-inspector-wrap").Style(style.Align(style.Center)).Children(func() {
 		IconButton(IconButtonProps{
 			Key:     "chat-header-inspector-btn",
@@ -3308,17 +3257,7 @@ func renderChatHeaderInspectorButtonReactive(s *chatState, changesFn func() int)
 		}, func() {
 			ui.Box().Key("chat-header-inspector-dot").
 				Label(func() string { return locale.T("cmpHeaderFilesChanged", "count", changesFn()) }).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Position(style.Absolute),
-						style.Top(Space1),
-						style.Right(Space1),
-						style.Width(Space2),
-						style.Height(Space2),
-						style.Radius(RadiusPill),
-						style.Background(ThemeWarning()),
-					)
-				}))
+				Style(style.Position(style.Absolute), style.Top(Space1), style.Right(Space1), style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Warning))
 		})
 	})
 }

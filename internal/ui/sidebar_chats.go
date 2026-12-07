@@ -224,17 +224,17 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 		// 一级标题行：气泡图标 + 「临时会话」（与项目标题行同字号字重），右侧是会话计数与常驻「+」图标按钮。
 		headerRow := ui.Row().Key("chats-section-header").
-			Style(style.Dynamic(func() style.Attr {
-				hm := headerMemo.Get()
-				return style.Of(
-					style.Height(hm.rowHeight),
-					style.Padding(0, hm.padX),
-					style.Margin(1, ListInset, 1, ListInset),
-					style.Radius(RowCornerRadius),
-					style.Align(style.Center),
-					style.Hover(style.Background(ThemeOverlayHover())),
-				)
-			}))
+			Style(
+				style.Height(func() float32 { return headerMemo.Get().rowHeight }),
+				style.Padding(func() style.Edges {
+					px := headerMemo.Get().padX
+					return style.Edges{Left: px, Right: px}
+				}),
+				style.Margin(1, ListInset, 1, ListInset),
+				style.Radius(RowCornerRadius),
+				style.Align(style.Center),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
+			)
 
 		headerRow.ContextMenu(func(menu *ui.Menu) {
 			menu.Item(locale.T("sideChatsNewChat")).OnClick(func() {
@@ -273,22 +273,16 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 			titleArea.Children(func() {
 				ui.Icon(IconMessageCircle()).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(sidebarChatsPinIconSize), style.Height(sidebarChatsPinIconSize), style.TextColor(ThemeSecondaryText()))
-					}))
+					Style(style.Width(sidebarChatsPinIconSize), style.Height(sidebarChatsPinIconSize), style.TextColor(style.Palette.TextMuted))
 
 				ui.Text(locale.T("sideChatsTitle")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
-					}))
+					Style(style.FontSize(sidebarFontBind(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 			})
 
 			ui.Show(hasCountMemo, func() {
 				ui.Text(func() string {
 					return "(" + strconv.Itoa(headerMemo.Get().totalCount) + ")"
-				}).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Margin(0, Space1, 0, 0))
-				}))
+				}).Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.Margin(0, Space1, 0, 0))
 			})
 
 			IconButton(IconButtonProps{
@@ -505,13 +499,18 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 		})
 
 		ui.Box().Key("chats-section-divider").
-			Style(style.Dynamic(func() style.Attr {
-				dividerPadY := Space2
-				if headerMemo.Get().compact {
-					dividerPadY = Space1
-				}
-				return style.Of(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(dividerPadY, ListInset, dividerPadY, ListInset))
-			}))
+			Style(
+				style.Width(style.Fill),
+				style.Height(Hairline),
+				style.Background(style.Palette.Text.Alpha(0.10)),
+				style.Margin(func() style.Edges {
+					dividerPadY := Space2
+					if headerMemo.Get().compact {
+						dividerPadY = Space1
+					}
+					return style.Edges{Top: dividerPadY, Right: ListInset, Bottom: dividerPadY, Left: ListInset}
+				}),
+			)
 	})
 }
 

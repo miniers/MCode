@@ -123,13 +123,13 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 					for i, line := range lines {
 						rowStyle := s.Width(s.Fill)
 						if first > 0 && start+i >= first && start+i <= last {
-							rowStyle = s.Of(rowStyle, s.Background(ThemeAccentSubtle()))
+							rowStyle = s.Of(rowStyle, s.Background(s.Palette.Selection))
 						}
 						ui.Row().Style(rowStyle).Children(func() {
 							// 按字符截到 72 仍可能比卡片宽（中文与 ASCII 宽度不同），
 							// SingleLine 在布局宽度处再截一次并补省略号。
 							ui.Text(line).
-								Style(s.Font("monospace"), s.FontSize(codeFontSize()), s.SingleLine(true), s.TextColor(ThemePrimaryText()))
+								Style(s.Font("monospace"), s.FontSize(codeFontSize), s.SingleLine(true), s.TextColor(s.Palette.Text))
 						})
 					}
 				})
@@ -146,9 +146,9 @@ func localPreviewCard(tip ui.Element) ui.Element {
 		s.Padding(Space2),
 		s.Gap(Space2),
 		s.Radius(RadiusSM),
-		s.Background(ThemeSurfacePopover()),
+		s.Background(s.Palette.Inverse),
 		s.BorderWidth(Hairline),
-		s.BorderColor(ThemeBorder()),
+		s.BorderColor(s.Palette.Border),
 		elevationShadowAttr(ElevPopover),
 	)
 }
@@ -157,7 +157,7 @@ func localPreviewCard(tip ui.Element) ui.Element {
 func localPreviewPathText(card ui.Element, path string) {
 	card.Children(func() {
 		ui.Text(path).
-			Style(s.MaxWidth(localPreviewMaxWidth-2*Space2), s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+			Style(s.MaxWidth(localPreviewMaxWidth-2*Space2), s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 	})
 }
 

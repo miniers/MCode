@@ -361,9 +361,9 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 				style.Padding(Space4, Space5, Space4, Space5),
 				style.Gap(Space3),
 				style.Radius(RadiusLG),
-				style.Background(ThemeSurface()),
+				style.Background(style.Palette.Surface),
 				style.BorderWidth(Hairline),
-				style.BorderColor(ThemeBorder()),
+				style.BorderColor(style.Palette.Border),
 				elevationShadowAttr(ElevPopover),
 			)
 		card.Children(func() {
@@ -380,12 +380,12 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 				digest := mentionPreviewDigestOf(seg.ThreadID)
 				switch {
 				case !st.exists || (digest != nil && digest.missing):
-					ui.Text(locale.T("tlMentionChatMissing")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("tlMentionChatMissing")).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				case digest == nil || digest.loading:
 					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
 				case digest.err != "":
 					ui.Text(locale.T("tlMentionLoadFailed", "err", digest.err)).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemeDanger()))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(style.Palette.Danger))
 				default:
 					renderMentionPreviewBody(key, digest, maxHFn)
 				}
@@ -414,33 +414,31 @@ func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
 		}
 		return title
 	}).
-		Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+		Style(style.FontSize(scaledFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。
 func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxHFn func() float32) {
 	if strings.TrimSpace(digest.goal) == "" && strings.TrimSpace(digest.conclusion) == "" && len(digest.recent) == 0 {
-		ui.Text(locale.T("tlMentionEmpty")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+		ui.Text(locale.T("tlMentionEmpty")).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 		return
 	}
-	ui.ScrollView().Key("mention-preview-scroll-" + key).Style(style.Dynamic(func() style.Attr {
-		return style.Of(style.Width(style.Fill), style.MaxHeight(maxHFn()))
-	})).Children(func() {
+	ui.ScrollView().Key("mention-preview-scroll-"+key).Style(style.Width(style.Fill), style.MaxHeight(func() float32 { return float32(maxHFn()) })).Children(func() {
 		ui.Column().Key("mention-preview-body-"+key).Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			renderMentionPreviewSection(key+"-goal", locale.T("tlMentionGoal"), digest.goal)
 			if len(digest.recent) > 0 {
 				ui.Text(locale.T("tlMentionRecent")).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeAccent()))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.Accent))
 				ui.Column().Key("mention-preview-recent-"+key).Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 					for i, line := range digest.recent {
 						ui.Column().Key(fmt.Sprintf("mention-preview-recent-%s-%d", key, i)).
 							Style(style.Width(style.Fill), style.Gap(Space0)).
 							Children(func() {
 								ui.Text(line.role).
-									Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 								ui.Text(line.text).
 									Selectable().
-									Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemePrimaryText().Alpha(0.9)))
+									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(style.Palette.Text.Alpha(0.9)))
 							})
 					}
 				})
@@ -457,10 +455,10 @@ func renderMentionPreviewSection(key, label, text string) {
 	}
 	ui.Column().Key("mention-preview-"+key).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
 		ui.Text(label).
-			Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeAccent()))
+			Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.Accent))
 		ui.Text(text).
 			Selectable().
-			Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
+			Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.45), style.TextColor(style.Palette.Text))
 	})
 }
 
@@ -471,8 +469,8 @@ func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJu
 		Style(
 			style.Radius(RadiusSM),
 			style.Padding(Space1, Space3),
-			style.Background(ThemeAccent().Alpha(0.14)),
-			style.Hover(style.Background(ThemeAccent().Alpha(0.24))),
+			style.Background(style.Palette.Accent.Alpha(0.14)),
+			style.Hover(style.Background(style.Palette.Accent.Alpha(0.24))),
 		)
 	btn.OnClick(func() {
 		if onJumped != nil {
@@ -482,7 +480,7 @@ func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJu
 	})
 	btn.Children(func() {
 		ui.Text(locale.T("tlMentionJump")).
-			Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeAccent()))
+			Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Accent))
 	})
 }
 
@@ -506,12 +504,12 @@ func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegme
 			ui.Text(seg.Text).
 				Style(
 					style.Padding(Hairline, Space1),
-					style.TextColor(ThemeAccent()),
+					style.TextColor(style.Palette.Accent),
 					style.FontWeight(500),
-					style.Background(ThemeAccent().Alpha(0.18)),
+					style.Background(style.Palette.Accent.Alpha(0.18)),
 					style.Radius(RadiusSM),
 					style.Cursor(style.CursorPointer),
-					style.Hover(style.Background(ThemeAccent().Alpha(0.24))),
+					style.Hover(style.Background(style.Palette.Accent.Alpha(0.24))),
 				).
 				OnClick(func() {
 					open, dismissed := mentionPreviewState(key)
@@ -525,7 +523,7 @@ func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegme
 					s.invalidate()
 				})
 		}
-	}).Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
+	}).Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.Text))
 
 	for i, seg := range segments {
 		if seg.ThreadID == "" {

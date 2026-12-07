@@ -1449,7 +1449,7 @@ func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, 
 			Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(secondaryText))
 
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(secondaryText), style.Grow(1), style.SingleLine(true))
+			Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(secondaryText), style.Grow(1), style.SingleLine(true))
 	})
 }
 
@@ -2454,7 +2454,7 @@ func renderSidebar(s *chatState) {
 
 	ui.Column().Key("sidebar-column").Style(
 		style.Width(style.Fill), style.Height(style.Fill),
-		style.Dynamic(func() style.Attr { return style.Of(style.Background(ThemeSidebarBg())) }),
+		style.Background(style.Palette.Background),
 	).Children(func() {
 		// 1. 顶部避让系统窗口按钮：macOS 在交通灯占位基础上额外加 Space2 留白，Windows 按钮在右侧，占位为 0。
 		topOffset := titleBarTopOffset()
@@ -2648,19 +2648,20 @@ func renderSidebarActivityMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 			}{title: title, first: idx == 0, padX: f.metrics.padX}
 		})
 		ui.Row().Key("activity-header-" + keyID).
-			Style(style.Dynamic(func() style.Attr {
-				hm := headerMemo.Get()
-				top := Space4
-				if hm.first {
-					top = Space0
-				}
-				return style.Of(style.Padding(top, hm.padX, Space1, hm.padX), style.Align(style.Center))
-			})).
+			Style(
+				style.Padding(func() style.Edges {
+					hm := headerMemo.Get()
+					top := Space4
+					if hm.first {
+						top = Space0
+					}
+					return style.Edges{Top: top, Right: hm.padX, Bottom: Space1, Left: hm.padX}
+				}),
+				style.Align(style.Center),
+			).
 			Children(func() {
 				ui.Text(func() string { return headerMemo.Get().title }).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
-					}))
+					Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MaxLines(1))
 			})
 
 		threadIDsMemo := ui.NewMemoFunc(func() []string {
@@ -2771,18 +2772,18 @@ func renderSidebarTreeMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) 
 
 	ui.Show(hasDormantProjectsMemo, func() {
 		toggleRow := ui.Row().Key("sidebar-dormant-projects-toggle").
-			Style(style.Dynamic(func() style.Attr {
-				tm := dormantToggleMemo.Get()
-				return style.Of(
-					style.Height(tm.rowHeight),
-					style.Padding(tm.padY, tm.padX),
-					style.Margin(1, ListInset, 1, ListInset),
-					style.Gap(Space2),
-					style.Align(style.Center),
-					style.Radius(RowCornerRadius),
-					style.Hover(style.Background(ThemeHover())),
-				)
-			})).
+			Style(
+				style.Height(func() float32 { return dormantToggleMemo.Get().rowHeight }),
+				style.Padding(func() style.Edges {
+					tm := dormantToggleMemo.Get()
+					return style.Edges{Top: tm.padY, Right: tm.padX, Bottom: tm.padY, Left: tm.padX}
+				}),
+				style.Margin(1, ListInset, 1, ListInset),
+				style.Gap(Space2),
+				style.Align(style.Center),
+				style.Radius(RowCornerRadius),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			).
 			Label(func() string {
 				if dormantOpenMemo.Get() {
 					return locale.T("sideSidebarCollapseMoreProjects")
@@ -2799,22 +2800,16 @@ func renderSidebarTreeMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) 
 		toggleRow.Children(func() {
 			ui.Show(dormantOpenMemo, func() {
 				ui.Icon(IconChevronDown()).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(ThemeSecondaryText()))
-					}))
+					Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(style.Palette.TextMuted))
 			})
 			ui.Show(func() bool { return !dormantOpenMemo.Get() }, func() {
 				ui.Icon(IconChevronRight()).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(ThemeSecondaryText()))
-					}))
+					Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(style.Palette.TextMuted))
 			})
 			ui.Text(func() string {
 				return locale.T("sideSidebarMoreProjectsCount", "count", dormantToggleMemo.Get().count)
 			}).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
-				}))
+				Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 		})
 		motionUnfoldBody("sidebar-dormant-projects-body", dormantOpenMemo, func() {
 			ui.For(dormantProjIDsMemo, func(pid string) string { return pid }, func(pid string) {
@@ -2899,22 +2894,18 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 			hasThreadsMemo := ui.NewMemo(func() bool { return headerMemo.Get().threadCount > 0 })
 
 			headerRow := ui.Row().Key(keyPrefix + "proj-header-" + projectID).
-				Style(style.Dynamic(func() style.Attr {
-					h := headerMemo.Get()
-					st := style.Of(
-						style.Height(h.rowHeight),
-						style.Padding(0, h.padX),
-						style.Margin(1, ListInset, 1, ListInset),
-						style.Radius(RowCornerRadius),
-						style.Align(style.Center),
-					)
-					if h.holdsSelection {
-						st = style.Of(st, style.Background(ThemeSelected()))
-					} else {
-						st = style.Of(st, style.Hover(style.Background(ThemeOverlayHover())))
-					}
-					return st
-				}))
+				Style(
+					style.Height(func() float32 { return headerMemo.Get().rowHeight }),
+					style.Padding(func() style.Edges {
+						px := headerMemo.Get().padX
+						return style.Edges{Left: px, Right: px}
+					}),
+					style.Margin(1, ListInset, 1, ListInset),
+					style.Radius(RowCornerRadius),
+					style.Align(style.Center),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
+					style.When(func() bool { return headerMemo.Get().holdsSelection }, style.Background(style.Palette.Text.Alpha(0.12))),
+				)
 
 			headerRow.ContextMenu(func(m *ui.Menu) {
 				f := frameMemo.Peek()
@@ -3049,27 +3040,28 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 					ui.Show(customIconMemo, func() {
 						ui.Image(func() ui.ImageSource {
 							return frameMemo.Get().snap.projectIcons[projectID]
-						}).Fit(ui.Contain).Style(style.Dynamic(func() style.Attr {
-							st := style.Of(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize))
-							if !headerMemo.Get().active {
-								st = style.Of(st, style.Opacity(0.5))
-							}
-							return st
-						}))
+						}).Fit(ui.Contain).Style(
+							style.Width(sidebarRowActionIconSize),
+							style.Height(sidebarRowActionIconSize),
+							style.When(func() bool { return !headerMemo.Get().active }, style.Opacity(0.5)),
+						)
 					})
-					iconStyle := func() style.Attr {
-						h := headerMemo.Get()
-						iconColor := ThemeSecondaryText()
-						if !h.active {
-							iconColor = iconColor.Alpha(0.5)
-						}
-						return style.Of(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(iconColor))
-					}
+					iconStyle := style.Of(
+						style.Width(sidebarRowActionIconSize),
+						style.Height(sidebarRowActionIconSize),
+						style.TextColor(func() style.Color {
+							iconColor := ThemeSecondaryText()
+							if !headerMemo.Get().active {
+								iconColor = iconColor.Alpha(0.5)
+							}
+							return iconColor
+						}),
+					)
 					ui.Show(folderOpenMemo, func() {
-						ui.Icon(IconFolderOpen()).Style(style.Dynamic(iconStyle))
+						ui.Icon(IconFolderOpen()).Style(iconStyle)
 					})
 					ui.Show(folderClosedMemo, func() {
-						ui.Icon(IconFolder()).Style(style.Dynamic(iconStyle))
+						ui.Icon(IconFolder()).Style(iconStyle)
 					})
 
 					ui.Text(func() string {
@@ -3078,26 +3070,29 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 							return locale.T("sideProjUnnamed")
 						}
 						return name
-					}).Style(style.Dynamic(func() style.Attr {
-						h := headerMemo.Get()
-						nameColor := ThemePrimaryText()
-						if h.missingPath {
-							nameColor = ThemeSecondaryText()
-						}
-						if !h.active {
-							nameColor = ThemeSecondaryText().Alpha(0.5)
-						}
-						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(nameColor), style.Grow(1), style.SingleLine(true))
-					}))
+					}).Style(
+						style.FontSize(sidebarFontBind(FontSizeThreadTitle)),
+						style.FontWeight(500),
+						style.TextColor(func() style.Color {
+							h := headerMemo.Get()
+							if !h.active {
+								return ThemeSecondaryText().Alpha(0.5)
+							}
+							if h.missingPath {
+								return ThemeSecondaryText()
+							}
+							return ThemePrimaryText()
+						}),
+						style.Grow(1),
+						style.SingleLine(true),
+					)
 				})
 
 				// 右侧：会话计数（次要色、小号） + 新建会话 "+" 图标按钮（始终可点）
 				ui.Show(hasThreadsMemo, func() {
 					ui.Text(func() string {
 						return "(" + strconv.Itoa(headerMemo.Get().threadCount) + ")"
-					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Margin(0, Space1, 0, 0))
-					}))
+					}).Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.Margin(0, Space1, 0, 0))
 				})
 
 				IconButton(IconButtonProps{
@@ -3139,9 +3134,7 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 							return locale.T("sideProjNoMatchingChats")
 						}
 						return locale.T("sideProjNoChats")
-					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.TextColor(ThemeSecondaryText()), style.FontSize(sidebarFont(TypeFootnote)), style.Padding(Space1, Space8))
-					}))
+					}).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(sidebarFontBind(TypeFootnote)), style.Padding(Space1, Space8))
 				})
 
 				visibleThreadIDsMemo := ui.NewMemoFunc(func() []string {
@@ -3285,25 +3278,13 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 
 			// 项目行之间的间距（紧凑模式 6，常规模式 10）
 			ui.Box().Key(keyPrefix + "proj-gap-" + projectID).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Height(headerMemo.Get().projectGap)
-				}))
+				Style(style.Height(func() float32 { return float32(headerMemo.Get().projectGap) }))
 		})
 }
 
 func renderSidebarFoldRowReactive(m sidebarMetrics, key string, label, accessibleLabel func() string, open func() bool, onToggle func()) {
 	row := ui.Row().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Height(m.rowHeight),
-				style.Padding(m.padY, m.padX),
-				style.Margin(1, ListInset, 1, ListInset+m.folderIndent),
-				style.Gap(Space2),
-				style.Align(style.Center),
-				style.Radius(RowCornerRadius),
-				style.Hover(style.Background(ThemeHover())),
-			)
-		})).
+		Style(style.Height(m.rowHeight), style.Padding(m.padY, m.padX), style.Margin(1, ListInset, 1, ListInset+m.folderIndent), style.Gap(Space2), style.Align(style.Center), style.Radius(RowCornerRadius), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
 		Label(accessibleLabel).
 		Focusable()
 	focusRing(row)
@@ -3317,21 +3298,15 @@ func renderSidebarFoldRowReactive(m sidebarMetrics, key string, label, accessibl
 	row.Children(func() {
 		ui.Show(open, func() {
 			ui.Icon(IconChevronDown()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(ThemeSecondaryText()))
-				}))
+				Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Show(func() bool { return !open() }, func() {
 			ui.Icon(IconChevronRight()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(ThemeSecondaryText()))
-				}))
+				Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(style.Palette.TextMuted))
 		})
 
 		ui.Text(label).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
-			}))
+			Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MaxLines(1))
 	})
 }
 
@@ -3356,12 +3331,7 @@ func renderSidebarFocusZone(s *chatState, frameMemo *ui.Memo[*sidebarFrameData])
 		}
 		return ids
 	}, slices.Equal[[]string])
-	collapseMotion := style.Dynamic(func() style.Attr {
-		if reduceMotion() {
-			return style.Attr{}
-		}
-		return motionCollapseStyle
-	})
+	collapseMotion := style.When(func() bool { return !reduceMotion() }, motionCollapseStyle)
 
 	ui.Show(showFocusZoneMemo, func() {
 		ui.Column().Key("sidebar-focus-zone").
@@ -3427,9 +3397,7 @@ func renderSidebarFocusZone(s *chatState, frameMemo *ui.Memo[*sidebarFrameData])
 			})
 
 		ui.Box().Key("sidebar-focus-zone-divider").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(0, 0, Space1, 0))
-			}))
+			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.Margin(0, 0, Space1, 0))
 	})
 }
 
@@ -3534,28 +3502,23 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 	})
 
 	row := ui.Row().Key(o.keyPrefix + "th-" + o.projectID + "-" + thID).
-		Style(style.Dynamic(func() style.Attr {
-			cur := getOpt()
-			selected := selectedMemo.Get()
-			highlighted := highlightedMemo.Get()
-			hoverBg := ThemeHover()
-			st := style.Of(
-				style.MinHeight(cur.rowHeight),
-				style.Padding(cur.padY, cur.padX),
-				style.Margin(1, ListInset, 1, ListInset+cur.indent),
-				style.Gap(Space3),
-				style.Align(style.Center),
-				style.Radius(RowCornerRadius),
-			)
-			if selected {
-				st = style.Of(st, style.Background(ThemeSelected()))
-			} else if highlighted {
-				st = style.Of(st, style.Background(hoverBg))
-			} else {
-				st = style.Of(st, style.Hover(style.Background(hoverBg)))
-			}
-			return st
-		})).
+		Style(
+			style.MinHeight(func() float32 { return getOpt().rowHeight }),
+			style.Padding(func() style.Edges {
+				cur := getOpt()
+				return style.Edges{Top: cur.padY, Right: cur.padX, Bottom: cur.padY, Left: cur.padX}
+			}),
+			style.Margin(func() style.Edges {
+				cur := getOpt()
+				return style.Edges{Top: 1, Right: ListInset, Bottom: 1, Left: ListInset + cur.indent}
+			}),
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Radius(RowCornerRadius),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.When(highlightedMemo.Get, style.Background(style.Palette.Text.Alpha(0.08))),
+			style.When(selectedMemo.Get, style.Background(style.Palette.Text.Alpha(0.12))),
+		).
 		Label(func() string {
 			var f *sidebarFrameData
 			if o.frameMemo != nil {
@@ -3672,9 +3635,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		// 来源标识：转发或分支会话在标题左侧展示来源类型小图标
 		if originIcon := threadOriginIcon(thVal); originIcon != nil {
 			ui.Icon(originIcon).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.NoShrink(true), style.TextColor(ThemeSecondaryText().Alpha(0.65)), style.Margin(0, -3, 0, 0))
-				}))
+				Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.NoShrink(true), style.TextColor(style.Palette.TextMuted.Alpha(0.65)), style.Margin(0, -3, 0, 0))
 		}
 
 		// 会话标题：紧凑模式单行展示，常规模式最多两行，已休眠/已归档使用次要灰度色（12pt），活跃选中时 500 Medium（13pt）
@@ -3740,18 +3701,15 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		})
 		ui.Show(func() bool { return !compactMemo.Get() }, func() {
 			ui.Text(func() string { return titleMemo.Get().title }).
-				Style(style.Dynamic(func() style.Attr {
-					ts := titleMemo.Get()
-					return style.Of(
-						style.Grow(1),
-						style.MinWidth(0),
-						style.MaxLines(2),
-						style.Ellipsis("…"),
-						style.FontSize(sidebarFont(ts.size)),
-						style.FontWeight(style.Weight(ts.weight)),
-						style.TextColor(ts.color),
-					)
-				})).
+				Style(
+					style.Grow(1),
+					style.MinWidth(0),
+					style.MaxLines(2),
+					style.Ellipsis("…"),
+					style.FontSize(func() float32 { return sidebarFont(titleMemo.Get().size) }),
+					style.FontWeight(func() style.Weight { return style.Weight(titleMemo.Get().weight) }),
+					style.TextColor(func() style.Color { return titleMemo.Get().color }),
+				).
 				Tooltip(func() string { return titleMemo.Get().title })
 		})
 
@@ -3759,9 +3717,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		projNameMemo := ui.NewMemo(func() string { return getOpt().projectName })
 		ui.Show(func() bool { return projNameMemo.Get() != "" }, func() {
 			ui.Text(projNameMemo.Get).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-				}))
+				Style(style.FontSize(sidebarFontBind(FontSizeProjectName)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 
 		// 当前会话开启 Swarm 时，标题旁展示一个小 Swarm 标识。
@@ -3770,9 +3726,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			return selectedMemo.Get() && swarmPanelEnabled(s)
 		}, func() {
 			ui.Icon(IconSwarm()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
-				}))
+				Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent))
 		})
 
 		// AI 自建 worktree 标识：会话实际写在一个自己建的 worktree 里，悬停可看路径
@@ -3783,9 +3737,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		})
 		ui.Show(func() bool { return worktreeMemo.Get() != "" }, func() {
 			ui.Icon(IconGitBranch()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
-				})).
+				Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent)).
 				Tooltip(func() string { return "AI Worktree\n" + worktreeMemo.Get() })
 		})
 
@@ -3793,9 +3745,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		if stewardID := s.stewardThreadID(); stewardID != "" && stewardID == thID {
 			nickname, _ := s.stewardIdentity()
 			ui.Icon(IconSparkles()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
-				})).
+				Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent)).
 				Tooltip(stewardName(nickname))
 		}
 
@@ -3816,9 +3766,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			return !selected && !s.sidebarThreadBusy(f, live) && hasDraft
 		}, func() {
 			ui.Icon(IconSquarePen()).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent().Alpha(0.75)))
-				})).
+				Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent.Alpha(0.75))).
 				Label(locale.T("sideThreadDraft")).
 				Tooltip(locale.T("sideThreadDraftTooltip"))
 		})
@@ -3826,13 +3774,10 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		// 状态内容始终占位，悬停或聚焦操作覆盖在行尾，避免标题宽度跳变与行高撑大。
 		ui.Row().Key(o.keyPrefix+"th-slot-"+thID).Style(style.MinWidth(ControlMD), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 			ui.Row().Key(o.keyPrefix + "th-status-" + thID).
-				Style(style.Dynamic(func() style.Attr {
-					st := style.Align(style.Center)
-					if showRowActions() {
-						st = style.Of(st, style.Opacity(0))
-					}
-					return st
-				})).
+				Style(
+					style.Align(style.Center),
+					style.When(showRowActions, style.Opacity(0)),
+				).
 				Disabled(showRowActions).
 				Children(func() {
 					statusMemo := ui.NewMemo(func() sidebarStatusSlotKey {
@@ -3875,10 +3820,8 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 				})
 		})
 		// 菜单选中项只交给下一帧仍构建的按钮，指针移进菜单后行不再悬停，因此常驻构建并用 Hidden 隐藏。
-		ui.Row().Key(o.keyPrefix + "th-actions-" + thID).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Position(style.Absolute), style.Right(getOpt().padX), style.Top(0), style.Bottom(0), style.Align(style.Center))
-			})).
+		ui.Row().Key(o.keyPrefix+"th-actions-"+thID).
+			Style(style.Position(style.Absolute), style.Right(func() float32 { return float32(getOpt().padX) }), style.Top(0), style.Bottom(0), style.Align(style.Center)).
 			Hidden(func() bool { return !showRowActions() }).
 			Children(func() {
 				renderThreadRowHoverActions(s, o, thVal).OnPointer(func(ev ui.PointerEvent) {
@@ -3955,13 +3898,13 @@ func renderSidebarStatusSlotFromKey(keyPrefix, thID string, sk sidebarStatusSlot
 			Label(locale.T("sideThreadNeedsApproval")).
 			Children(func() {
 				ui.Icon(IconAlertTriangle()).
-					Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(ThemeWarning()))
+					Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(style.Palette.Warning))
 				ui.Text(locale.T("sideThreadNeedsApproval")).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeWarning()), style.MaxLines(1))
+					Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(style.Palette.Warning), style.MaxLines(1))
 			})
 	case sidebarStatusRunning:
 		ui.Text(sk.runningLabel).
-			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText), style.MaxLines(1))
+			Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(secondaryText), style.MaxLines(1))
 	case sidebarStatusWaiting:
 		label := locale.T("sideThreadBg")
 		if sk.backgroundTasks > 1 {
@@ -3973,19 +3916,19 @@ func renderSidebarStatusSlotFromKey(keyPrefix, thID string, sk sidebarStatusSlot
 			Tooltip(locale.T("sideThreadWaitingBgTip", "count", sk.backgroundTasks)).
 			Children(func() {
 				ui.Icon(IconClock()).
-					Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
+					Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent))
 				ui.Text(label).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeAccent()), style.MaxLines(1))
+					Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(style.Palette.Accent), style.MaxLines(1))
 			})
 	case sidebarStatusUnread:
 		ui.Box().Key(keyPrefix+"unread-dot-"+thID).
-			Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.Margin(0, 2, 0, 2))
+			Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.Margin(0, 2, 0, 2))
 	case sidebarStatusPinned:
 		ui.Icon(IconPin()).
 			Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(secondaryText), style.Margin(0, 2, 0, 0))
 	case sidebarStatusTime:
 		ui.Text(sk.relTime).
-			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText))
+			Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(secondaryText))
 	}
 }
 
@@ -4061,14 +4004,14 @@ func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Col
 			Label(locale.T("sideThreadNeedsApproval")).
 			Children(func() {
 				ui.Icon(IconAlertTriangle()).
-					Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(ThemeWarning()))
+					Style(style.Width(sidebarRowActionIconSize), style.Height(sidebarRowActionIconSize), style.TextColor(style.Palette.Warning))
 				ui.Text(locale.T("sideThreadNeedsApproval")).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeWarning()), style.SingleLine(true))
+					Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(style.Palette.Warning), style.SingleLine(true))
 			})
 	case sidebarStatusRunning:
 		// 运行中用相对时长说明这一轮已经跑了多久；同一时间只占行尾，不再显示相对时间。
 		ui.Text(sidebarRunningLabel(thVal, time.Now())).
-			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText), style.SingleLine(true))
+			Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(secondaryText), style.SingleLine(true))
 	case sidebarStatusWaiting:
 		// 回合已结束但仍有后台任务在跑：强调色时钟加「后台 N」，与运行中的时长文案区分开。
 		label := locale.T("sideThreadBg")
@@ -4081,20 +4024,20 @@ func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Col
 			Tooltip(locale.T("sideThreadWaitingBgTip", "count", thVal.BackgroundTasks)).
 			Children(func() {
 				ui.Icon(IconClock()).
-					Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(ThemeAccent()))
+					Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(style.Palette.Accent))
 				ui.Text(label).
-					Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(ThemeAccent()), style.SingleLine(true))
+					Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(style.Palette.Accent), style.SingleLine(true))
 			})
 	case sidebarStatusUnread:
 		// 仍在忙的会话不算未读，见 hasThreadUnread。
 		ui.Box().Key("unread-dot-"+thVal.ID).
-			Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.Margin(0, 2, 0, 2))
+			Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.Margin(0, 2, 0, 2))
 	case sidebarStatusPinned:
 		ui.Icon(IconPin()).
 			Style(style.Width(sidebarRowMetaIconSize), style.Height(sidebarRowMetaIconSize), style.TextColor(secondaryText), style.Margin(0, 2, 0, 0))
 	case sidebarStatusTime:
 		ui.Text(formatRelativeTime(threadActivityTime(thVal))).
-			Style(style.FontSize(sidebarFont(FontSizeRelativeTime)), style.TextColor(secondaryText))
+			Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.TextColor(secondaryText))
 	}
 }
 
@@ -4369,25 +4312,29 @@ func renderRenameThreadModal(s *chatState) {
 	modalDragModal(modalDragRenameThread, openSig, func() {
 		ui.Column().Key("modal-rename-card").
 			Label("modal-rename-card").
-			Style(style.Dynamic(func() style.Attr {
-				sz := winSize.Get()
-				width, height := modalResizeSize(modalDragRenameThread, 380, renameModalHeight, 360, 160, sz.Width, sz.Height)
-				return style.Of(
-					style.Width(width),
-					style.Height(height),
-					style.Background(ThemeSurface()),
-					style.BorderColor(ThemeBorder()),
-					style.BorderWidth(1),
-					style.Radius(RadiusLG),
-					style.Padding(Space5),
-					style.Gap(Space4),
-				)
-			})).
+			Style(
+				style.Width(func() float32 {
+					sz := winSize.Get()
+					width, _ := modalResizeSize(modalDragRenameThread, 380, renameModalHeight, 360, 160, sz.Width, sz.Height)
+					return width
+				}),
+				style.Height(func() float32 {
+					sz := winSize.Get()
+					_, height := modalResizeSize(modalDragRenameThread, 380, renameModalHeight, 360, 160, sz.Width, sz.Height)
+					return height
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(1),
+				style.Radius(RadiusLG),
+				style.Padding(Space5),
+				style.Gap(Space4),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(modalDragRenameThread, ui.Row().Key("modal-rename-title-row").Style(style.Width(style.Fill), modalDragHandleStyle).Children(func() {
 					ui.Text(locale.T("sideThreadRenameTitle")).
-						Style(style.FontSize(sidebarFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(sidebarFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				}))
 
 				ui.TextInput(titleSig).
@@ -4406,7 +4353,7 @@ func renderRenameThreadModal(s *chatState) {
 						return false
 					}).
 					Key("modal-rename-input").
-					Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover().Alpha(0.25)), style.BorderColor(ThemeBorder()), style.BorderWidth(1), style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Width(style.Fill)).
+					Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.25)), style.BorderColor(style.Palette.Border), style.BorderWidth(1), style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Width(style.Fill)).
 					AutoFocus()
 
 				ui.Row().Key("modal-rename-actions").
@@ -5013,25 +4960,29 @@ func renderWorktreeManageModal(s *chatState) {
 	winSize := c.Size()
 	modalDragModal(modalDragWorktreeManage, openSig, func() {
 		ui.Column().Key("modal-worktree-card").
-			Style(style.Dynamic(func() style.Attr {
-				sz := winSize.Get()
-				width, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
-				return style.Of(
-					style.Width(width),
-					style.Height(height),
-					style.Background(ThemeSurface()),
-					style.BorderColor(ThemeBorder()),
-					style.BorderWidth(1),
-					style.Radius(RadiusLG),
-					style.Padding(Space5),
-					style.Gap(Space4),
-				)
-			})).
+			Style(
+				style.Width(func() float32 {
+					sz := winSize.Get()
+					width, _ := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+					return width
+				}),
+				style.Height(func() float32 {
+					sz := winSize.Get()
+					_, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+					return height
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(1),
+				style.Radius(RadiusLG),
+				style.Padding(Space5),
+				style.Gap(Space4),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(modalDragWorktreeManage, ui.Row().Key("modal-worktree-title-row").Style(style.Width(style.Fill), modalDragHandleStyle).Children(func() {
 					ui.Text(locale.T("sideWorktreeManageTitle")).
-						Style(style.FontSize(sidebarFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(sidebarFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				}))
 
 				ui.DynamicOn(bodyMemo.Get, func(rev uint64) {
@@ -5057,14 +5008,14 @@ func renderWorktreeManageModal(s *chatState) {
 							Children(func() {
 								LoadingIndicator(nil, "", IconSM, ThemeAccent())
 								ui.Text(locale.T("sideWorktreeScanning")).
-									Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 							})
 					case scanErr != "":
 						ui.Row().Key("modal-worktree-error").
 							Style(style.Gap(Space3), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(scanErr).
-									Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemeDanger()))
+									Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.Danger))
 								Button(ButtonOpts{
 									Key:     "modal-worktree-retry",
 									Text:    locale.T("commonRetry"),
@@ -5076,14 +5027,17 @@ func renderWorktreeManageModal(s *chatState) {
 							})
 					case len(items) == 0:
 						ui.Text(locale.T("sideWorktreeNone")).
-							Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 					default:
 						ui.ScrollView().Key("modal-worktree-scroll").
-							Style(style.Dynamic(func() style.Attr {
-								sz := winSize.Get()
-								_, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
-								return style.Of(style.MaxHeight(max(0, height-180)), style.Grow(1))
-							})).
+							Style(
+								style.MaxHeight(func() float32 {
+									sz := winSize.Get()
+									_, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+									return max(0, height-180)
+								}),
+								style.Grow(1),
+							).
 							Children(func() {
 								ui.Column().Key("modal-worktree-list").
 									Style(style.Width(style.Fill), style.Gap(Space0)).
@@ -5143,13 +5097,13 @@ func renderWorktreeRow(it WorktreeInfo) {
 		Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(filepath.Base(it.Path)).
-				Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+				Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 			ui.Text(it.Branch).
-				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1))
+				Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
 			ui.Text(formatFileSize(it.SizeBytes)).
-				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			ui.Text(locale.T("sideWorktreeAgeDays", "days", it.AgeDays)).
-				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			if it.Merged {
 				renderWorktreeTag(key+"-merged", locale.T("sideWorktreeMerged"), ThemeAccent())
 			}
@@ -5164,7 +5118,7 @@ func renderWorktreeTag(key, text string, color style.Color) {
 		Style(style.Padding(Hairline, Space2), style.Radius(RadiusXS), style.Background(color.Alpha(0.15))).
 		Children(func() {
 			ui.Text(text).
-				Style(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(color))
+				Style(style.FontSize(sidebarFontBind(TypeCaption)), style.TextColor(color))
 		})
 }
 
@@ -5229,25 +5183,29 @@ func renderWorktreeMoveModal(s *chatState) {
 	modalDragModal(modalDragWorktreeMove, openSig, func() {
 		ui.Column().Key("modal-worktree-move-card").
 			Label("modal-worktree-move-card").
-			Style(style.Dynamic(func() style.Attr {
-				sz := winSize.Get()
-				width, height := modalResizeSize(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, sz.Width, sz.Height)
-				return style.Of(
-					style.Width(width),
-					style.Height(height),
-					style.Background(ThemeSurface()),
-					style.BorderColor(ThemeBorder()),
-					style.BorderWidth(1),
-					style.Radius(RadiusLG),
-					style.Padding(Space5),
-					style.Gap(Space4),
-				)
-			})).
+			Style(
+				style.Width(func() float32 {
+					sz := winSize.Get()
+					width, _ := modalResizeSize(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, sz.Width, sz.Height)
+					return width
+				}),
+				style.Height(func() float32 {
+					sz := winSize.Get()
+					_, height := modalResizeSize(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, sz.Width, sz.Height)
+					return height
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(1),
+				style.Radius(RadiusLG),
+				style.Padding(Space5),
+				style.Gap(Space4),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(modalDragWorktreeMove, ui.Row().Key("modal-worktree-move-title-row").Style(style.Width(style.Fill), modalDragHandleStyle).Children(func() {
 					ui.Text(locale.T("sideWorktreeMoveTitle")).
-						Style(style.FontSize(sidebarFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						Style(style.FontSize(sidebarFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				}))
 
 				ui.TextInput(branchSig).
@@ -5264,7 +5222,7 @@ func renderWorktreeMoveModal(s *chatState) {
 						return false
 					}).
 					Key("modal-worktree-move-input").
-					Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover().Alpha(0.25)), style.BorderColor(ThemeBorder()), style.BorderWidth(1), style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Width(style.Fill)).
+					Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.25)), style.BorderColor(style.Palette.Border), style.BorderWidth(1), style.Radius(RadiusSM), style.Padding(Space2, Space4), style.Width(style.Fill)).
 					AutoFocus()
 
 				ui.Row().Key("modal-worktree-move-transfer").
@@ -5272,7 +5230,7 @@ func renderWorktreeMoveModal(s *chatState) {
 					Children(func() {
 						ui.Toggle(transferSig, locale.T("sideWorktreeMoveTransfer")).Key("modal-worktree-move-transfer-check")
 						ui.Text(locale.T("sideWorktreeMoveTransfer")).
-							Style(style.FontSize(sidebarFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+							Style(style.FontSize(sidebarFontBind(TypeBody)), style.TextColor(style.Palette.Text))
 					})
 
 				ui.Row().Key("modal-worktree-move-actions").

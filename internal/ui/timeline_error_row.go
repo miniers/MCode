@@ -128,14 +128,14 @@ func renderErrorMessage(s *chatState, m Message) ui.Element {
 
 	return ui.Row().Key("msg-err-" + m.ID).Style(style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
 		ui.Column().Key("err-card-"+m.ID).
-			Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Gap(Space2), style.Background(ThemeDanger().Alpha(0.07)), style.BorderWidth(Hairline), style.BorderColor(ThemeDanger().Alpha(0.26))).
+			Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Gap(Space2), style.Background(style.Palette.Danger.Alpha(0.07)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Danger.Alpha(0.26))).
 			Children(func() {
 				ui.Row().Key("err-head-"+m.ID).
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
-						ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
+						ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger))
 						ui.Text(summary).
-							Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Grow(1))
+							Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(style.Palette.Danger), style.SingleLine(true), style.Grow(1))
 						if errorNeedsDetailToggle(m.Text) {
 							ui.DynamicOn(expanded, func(open bool) {
 								label := locale.T("tlDetails")
@@ -171,12 +171,12 @@ func renderErrorMessage(s *chatState, m Message) ui.Element {
 // renderErrorDetail 渲染展开后的完整错误文本：等宽小字、限高滚动、可选中。
 func renderErrorDetail(m Message, fontFam string, codeSz float32) {
 	ui.ScrollView().Key("err-detail-"+m.ID).
-		Style(style.Width(style.Fill), style.MaxHeight(errorDetailMaxHeight), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
+		Style(style.Width(style.Fill), style.MaxHeight(errorDetailMaxHeight), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).
 		Selectable().
 		Children(func() {
 			ui.Column().Key("err-detail-body-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
 				ui.Text(strings.TrimSpace(m.Text)).
-					Style(style.Font(fontFam), style.FontSize(codeSz), style.LineHeight(1.4), style.TextColor(ThemePrimaryText())).
+					Style(style.Font(fontFam), style.FontSize(codeSz), style.LineHeight(1.4), style.TextColor(style.Palette.Text)).
 					Selectable()
 			})
 		})

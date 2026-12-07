@@ -233,38 +233,27 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 		hdrBtn := ui.ButtonBase().Key("composer-downloads-header-btn").
 			Label(locale.T("cmpDownloadsRecent")).
 			Expanded(expandedSig.Get).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill),
-					style.Height(ControlSM),
-					style.Radius(RadiusXS),
-					style.Padding(0, Space2),
-					style.Align(style.Center),
-					style.Justify(style.SpaceBetween), composerHoverBgStyle(false, false),
-				)
-			})).
+			Style(
+				style.Width(style.Fill),
+				style.Height(ControlSM),
+				style.Radius(RadiusXS),
+				style.Padding(0, Space2),
+				style.Align(style.Center),
+				style.Justify(style.SpaceBetween),
+				composerHoverBgStyle(false, false),
+			).
 			OnClick(toggleExpanded)
 		focusRing(hdrBtn)
 		hdrBtn.Children(func() {
 			ui.Text(locale.T("cmpDownloadsRecent")).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.FontSize(uiFont(TypeCaption)),
-						style.FontWeight(style.Weight(weightFor(500))),
-						style.TextColor(ThemeSecondaryText()),
-					)
-				}))
+				Style(
+					style.FontSize(uiFontBind(TypeCaption)),
+					style.FontWeight(style.Weight(weightFor(500))),
+					style.TextColor(style.Palette.TextMuted),
+				)
 
 			ui.Icon(IconChevronDown()).Key("composer-downloads-chevron").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Width(IconSM),
-						style.Height(IconSM),
-						style.TextColor(ThemeSecondaryText()),
-						style.NoShrink(true),
-						style.Rotate(rotAnim.Get()),
-					)
-				}))
+				Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.Rotate(func() float32 { return float32(rotAnim.Get()) }))
 		})
 
 		type downloadsSnap struct {
@@ -310,26 +299,14 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 			ui.Column().Style(style.Width(style.Fill)).Children(func() {
 				ui.Show(func() bool { return snapMemo.Get().errText != "" }, func() {
 					ui.Text(func() string { return snapMemo.Get().errText }).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.FontSize(uiFont(TypeFootnote)),
-								style.TextColor(ThemeDanger()),
-								style.Padding(Space2, Space2, Space2, Space2),
-							)
-						}))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.Padding(Space2, Space2, Space2, Space2))
 				})
 				ui.Show(func() bool {
 					st := snapMemo.Get()
 					return st.errText == "" && len(st.items) == 0
 				}, func() {
 					ui.Text(locale.T("cmpDownloadsEmpty")).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.FontSize(uiFont(TypeFootnote)),
-								style.TextColor(ThemeSecondaryText()),
-								style.Padding(Space2, Space2, Space2, Space2),
-							)
-						}))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space2, Space2, Space2, Space2))
 				})
 				ui.Show(func() bool {
 					st := snapMemo.Get()
@@ -346,14 +323,13 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 										rowKey := "composer-download-row-" + item.Path
 
 										rowBtn := ui.ButtonBase().Key(rowKey).
-											Style(style.Dynamic(func() style.Attr {
-												return style.Of(
-													style.Width(style.Fill),
-													style.Height(RowHeight),
-													style.Radius(RadiusSM),
-													style.Padding(0, Space3), composerHoverBgStyle(false, false),
-												)
-											})).
+											Style(
+												style.Width(style.Fill),
+												style.Height(RowHeight),
+												style.Radius(RadiusSM),
+												style.Padding(0, Space3),
+												composerHoverBgStyle(false, false),
+											).
 											OnClick(func() {
 												if s != nil {
 													s.addAttachmentFiles([]string{item.Path})
@@ -368,19 +344,13 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 												Style(style.Width(style.Fill), style.Height(RowHeight), style.Align(style.Center), style.Gap(Space2)).
 												Children(func() {
 													ui.Icon(IconFile()).
-														Style(style.Dynamic(func() style.Attr {
-															return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
-														}))
+														Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 
 													ui.Text(item.Name).
-														Style(style.Dynamic(func() style.Attr {
-															return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-														})).TruncateMiddle()
+														Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).TruncateMiddle()
 
 													ui.Text(formatFileSize(item.Size)).
-														Style(style.Dynamic(func() style.Attr {
-															return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
-														}))
+														Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 												})
 										})
 									})
@@ -390,12 +360,7 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 			})
 		}
 		ui.Show(expandedSig, func() {
-			ui.Column().Key("composer-downloads-body").Style(style.Width(style.Fill), style.NoShrink(true), style.Dynamic(func() style.Attr {
-				if reduceMotion() {
-					return style.Attr{}
-				}
-				return motionUnfoldStyle
-			})).Children(list)
+			ui.Column().Key("composer-downloads-body").Style(style.Width(style.Fill), style.NoShrink(true), style.When(func() bool { return !reduceMotion() }, motionUnfoldStyle)).Children(list)
 		})
 	})
 }

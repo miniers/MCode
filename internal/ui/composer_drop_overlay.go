@@ -236,65 +236,25 @@ func renderComposerDropOverlay(s *chatState) {
 
 	ui.Show(st.fileDragOverSig, func() {
 		ui.Column().Key("composer-drop-overlay").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Position(style.Absolute),
-					style.Left(composerDropOverlayInset),
-					style.Top(composerDropOverlayInset),
-					style.Right(composerDropOverlayInset),
-					style.Bottom(composerDropOverlayInset),
-					style.Radius(composerDropOverlayRadius),
-					style.Background(ThemeAccent().Alpha(composerDropOverlayFillA)),
-					style.BorderWidth(composerDropOverlayBorder),
-					style.BorderColor(ThemeAccent().Alpha(composerDropOverlayBorderA)),
-					style.Justify(style.Center),
-					style.Align(style.Center),
-					style.Gap(Space3), fadeMotion,
-				)
-			})).
+			Style(style.Position(style.Absolute), style.Left(composerDropOverlayInset), style.Top(composerDropOverlayInset), style.Right(composerDropOverlayInset), style.Bottom(composerDropOverlayInset), style.Radius(composerDropOverlayRadius), style.Background(style.Palette.Accent.Alpha(composerDropOverlayFillA)), style.BorderWidth(composerDropOverlayBorder), style.BorderColor(style.Palette.Accent.Alpha(composerDropOverlayBorderA)), style.Justify(style.Center), style.Align(style.Center), style.Gap(Space3), fadeMotion).
 			// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
 			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {
 				ui.Row().Key("composer-drop-overlay-pill").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Height(composerDropOverlayPillHeight),
-							style.Radius(RadiusPill),
-							style.Padding(0, Space4),
-							style.Gap(Space2),
-							style.Align(style.Center),
-							style.Background(ThemeSurface()),
-							style.BorderWidth(Hairline),
-							style.BorderColor(ThemeBorder()),
-						)
-					})).
+					Style(style.Height(composerDropOverlayPillHeight), style.Radius(RadiusPill), style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).
 					Children(func() {
 						ui.Icon(iconPaperclip).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
-							}))
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Accent))
 						ui.Text(locale.T("cmpDropReleaseToAttach")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
-							}))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
 					})
 
 				ui.Row().Key("composer-drop-overlay-rules").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Padding(Space1, Space3),
-							style.Radius(RadiusPill),
-							style.Background(ThemeSurface().Alpha(0.85)),
-							style.BorderWidth(Hairline),
-							style.BorderColor(ThemeHairline()),
-						)
-					})).
+					Style(style.Padding(Space1, Space3), style.Radius(RadiusPill), style.Background(style.Palette.Surface.Alpha(0.85)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 					Children(func() {
 						ui.Text(composerDropRulesText()).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-							}))
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					})
 			})
 	})
@@ -311,7 +271,7 @@ func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
 	})
 	grip.Children(func() {
 		ui.Icon(iconQueueGrip).
-			Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+			Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -319,18 +279,18 @@ func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
 // 排队数据里只有附件数量、没有附件字节，因此这里用纸夹占位而不是真实图片。
 func renderQueueAttachmentThumb(item QueuedFollowUp) {
 	thumb := ui.Row().Key("composer-queue-thumb-"+item.ID).
-		Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusXS), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Justify(style.Center), style.Align(style.Center)).
+		Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Justify(style.Center), style.Align(style.Center)).
 		Tooltip(locale.T("cmpAttachmentsCount", "count", item.AttachmentCount))
 	thumb.Children(func() {
 		ui.Icon(iconPaperclip).
-			Style(style.Width(composerQueueThumbIconSize), style.Height(composerQueueThumbIconSize), style.TextColor(ThemeSecondaryText()))
+			Style(style.Width(composerQueueThumbIconSize), style.Height(composerQueueThumbIconSize), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 // renderQueueDropLine 在目标行上沿画 2pt accent 插入线，提示松手后的落点。
 func renderQueueDropLine(itemID string) {
 	ui.Box().Key("composer-queue-drop-line-"+itemID).
-		Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-3), style.Height(Space0), style.Radius(RadiusPill), style.Background(ThemeAccent()))
+		Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-3), style.Height(Space0), style.Radius(RadiusPill), style.Background(style.Palette.Accent))
 }
 
 // queueCollapsedSummary 返回折叠行里的首条排队消息摘要（12pt 单行）。

@@ -716,17 +716,16 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 	secondaryText := ThemeSecondaryText()
 
 	btn := ui.ButtonBase().Key(keyPrefix + "-btn-" + o.projectID + "-" + parentID).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Margin(Space0, ListInset, Space1, ListInset+o.indent+10),
-				style.Padding(Space0, Space1),
-				style.Radius(RadiusXS),
-				style.Justify(style.Start),
-				style.Align(style.Center),
-				style.Hover(style.Background(ThemeHover())),
-				style.Pressed(style.Scale(buttonPressScale)), motionStyle(buttonMotionStyle),
-			)
-		})).
+		Style(
+			style.Margin(Space0, ListInset, Space1, ListInset+o.indent+10),
+			style.Padding(Space0, Space1),
+			style.Radius(RadiusXS),
+			style.Justify(style.Start),
+			style.Align(style.Center),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.Pressed(style.Scale(buttonPressScale)),
+			motionStyle(buttonMotionStyle),
+		).
 		Label(label).
 		Tooltip(tooltip).
 		Focusable()
@@ -746,7 +745,7 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 				ui.Icon(IconChevronRight()).
 					Style(style.Width(Space3), style.Height(Space3), style.TextColor(secondaryText))
 				ui.Text(label).
-					Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(secondaryText), style.SingleLine(true))
+					Style(style.FontSize(sidebarFontBind(FontSizeProjectName)), style.TextColor(secondaryText), style.SingleLine(true))
 				if hasRunning {
 					renderRunningGlyph(keyPrefix+"-run-"+o.projectID+"-"+parentID, 10, ThemeAccent())
 				}
@@ -823,24 +822,22 @@ func renderSidebarSettledBeeGlyph(key string) {
 
 // renderSidebarBeeActionChip 渲染子代理容器末尾的紧凑胶囊按钮（如 "+N" 与 "收起子会话"）。
 func renderSidebarBeeActionChip(s *chatState, key, text, label, tooltip string, onClick func()) {
-	hovered := ui.NewSignal(false)
 	btn := ui.ButtonBase().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Height(ControlKbd),
-				style.MinWidth(18),
-				style.Padding(0, Space1),
-				style.Radius(RadiusPill),
-				style.Justify(style.Center),
-				style.Align(style.Center),
-				style.Background(ThemeOverlayHover()),
-				style.Hover(style.Background(ThemeHover())),
-				style.Pressed(style.Scale(buttonPressScale)), motionStyle(buttonMotionStyle),
-			)
-		})).
+		Group().
+		Style(
+			style.Height(ControlKbd),
+			style.MinWidth(18),
+			style.Padding(0, Space1),
+			style.Radius(RadiusPill),
+			style.Justify(style.Center),
+			style.Align(style.Center),
+			style.Background(style.Palette.Text.Alpha(0.05)),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.Pressed(style.Scale(buttonPressScale)),
+			motionStyle(buttonMotionStyle),
+		).
 		Label(label).
-		Focusable().
-		OnHover(hovered.Set)
+		Focusable()
 	if tooltip != "" && tooltip != label && tooltip != text {
 		btn.Tooltip(tooltip)
 	}
@@ -855,13 +852,12 @@ func renderSidebarBeeActionChip(s *chatState, key, text, label, tooltip string, 
 	})
 	btn.Children(func() {
 		ui.Text(text).
-			Style(style.Dynamic(func() style.Attr {
-				c := ThemeSecondaryText()
-				if hovered.Get() {
-					c = ThemePrimaryText()
-				}
-				return style.Of(style.FontSize(sidebarFont(TypeMicro)), style.TextColor(c), style.SingleLine(true))
-			}))
+			Style(
+				style.FontSize(sidebarFontBind(TypeMicro)),
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.SingleLine(true),
+			)
 	})
 }
 
@@ -948,27 +944,29 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 	const avatarSize float32 = IconSM
 	const btnSize float32 = 18
 
-	hovered := ui.NewSignal(false)
 	btnKey := fmt.Sprintf("bee-avatar-btn-%s-%s", parentID, bee.ID)
+	btnStyle := style.Of(
+		style.Width(btnSize),
+		style.Height(btnSize),
+		style.Radius(btnSize/2),
+		style.Justify(style.Center),
+		style.Align(style.Center),
+		style.Pressed(style.Scale(buttonPressScale)),
+		motionStyle(buttonMotionStyle),
+	)
+	if isSelected {
+		btnStyle = style.Of(
+			btnStyle,
+			style.Background(style.Palette.Accent.Alpha(0.24)),
+			style.BorderWidth(1.2),
+			style.BorderColor(style.Palette.Accent),
+		)
+	} else {
+		btnStyle = style.Of(btnStyle, style.Hover(style.Background(persona.Color.Alpha(0.20))))
+	}
+	hovered := ui.NewSignal(false)
 	btn := ui.ButtonBase().Key(btnKey).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Width(btnSize),
-				style.Height(btnSize),
-				style.Radius(btnSize/2),
-				style.Justify(style.Center),
-				style.Align(style.Center),
-				style.Pressed(style.Scale(buttonPressScale)),
-			)
-			if isSelected {
-				st = style.Of(st, style.Background(ThemeAccent().Alpha(0.24)))
-				st = style.Of(st, style.BorderWidth(1.2))
-				st = style.Of(st, style.BorderColor(ThemeAccent()))
-			} else {
-				st = style.Of(st, style.Hover(style.Background(persona.Color.Alpha(0.20))))
-			}
-			return style.Of(st, motionStyle(buttonMotionStyle))
-		})).
+		Style(btnStyle).
 		Label(persona.Name).
 		Tooltip(fmt.Sprintf("%s · %s", persona.Name, bee.Title)).
 		OnHover(hovered.Set)
@@ -1018,7 +1016,7 @@ func renderSidebarBeeBadge(keyPrefix string, status string) {
 		style.Height(badgeSize),
 		style.Radius(badgeSize/2),
 		style.BorderWidth(1),
-		style.BorderColor(ThemeSurface()),
+		style.BorderColor(style.Palette.Surface),
 		style.Justify(style.Center),
 		style.Align(style.Center),
 	)
@@ -1026,44 +1024,44 @@ func renderSidebarBeeBadge(keyPrefix string, status string) {
 	switch status {
 	case swarmStatusRunning:
 		// 运行中：深色底与描边，内部点阵动画（自绘，200ms 一帧，不用 ui.Spinner）
-		st = style.Of(st, style.Background(ThemeSurface()))
+		st = style.Of(st, style.Background(style.Palette.Surface))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			renderRunningGlyph(badgeKey+"-run", badgeSize-1, ThemeAccent())
 		})
 	case swarmStatusCompleted:
 		// 绿底白勾表示完成
-		st = style.Of(st, style.Background(ThemeSuccess()))
+		st = style.Of(st, style.Background(style.Palette.Success))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			ui.Icon(IconCheck()).
-				Style(style.Width(sidebarBeeBadgeIconSize), style.Height(sidebarBeeBadgeIconSize), style.TextColor(ThemeOnAccent()))
+				Style(style.Width(sidebarBeeBadgeIconSize), style.Height(sidebarBeeBadgeIconSize), style.TextColor(style.Palette.AccentText))
 		})
 	case swarmStatusWaitingReview:
 		// 黄底白点表示等待人工审查
-		st = style.Of(st, style.Background(ThemeWarning()))
+		st = style.Of(st, style.Background(style.Palette.Warning))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			ui.Box().Key(badgeKey+"-review-dot").
-				Style(style.Width(sidebarBeeBadgeDotSize), style.Height(sidebarBeeBadgeDotSize), style.Radius(RadiusPill), style.Background(ThemeOnAccent()))
+				Style(style.Width(sidebarBeeBadgeDotSize), style.Height(sidebarBeeBadgeDotSize), style.Radius(RadiusPill), style.Background(style.Palette.AccentText))
 		})
 	case swarmStatusErrored:
 		// 红底白叉表示失败
-		st = style.Of(st, style.Background(ThemeDanger()))
+		st = style.Of(st, style.Background(style.Palette.Danger))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			ui.Icon(IconCircleX()).
-				Style(style.Width(sidebarBeeBadgeIconSize), style.Height(sidebarBeeBadgeIconSize), style.TextColor(ThemeOnAccent()))
+				Style(style.Width(sidebarBeeBadgeIconSize), style.Height(sidebarBeeBadgeIconSize), style.TextColor(style.Palette.AccentText))
 		})
 	case swarmStatusIdle:
 		// 灰底白方块表示空闲或已停止
-		st = style.Of(st, style.Background(ThemeSecondaryText().Alpha(0.75)))
+		st = style.Of(st, style.Background(style.Palette.TextMuted.Alpha(0.75)))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			ui.Box().Key(badgeKey+"-stop-sq").
-				Style(style.Width(sidebarBeeBadgeStopSize), style.Height(sidebarBeeBadgeStopSize), style.Radius(sidebarBeeGlyphRadius), style.Background(ThemeOnAccent()))
+				Style(style.Width(sidebarBeeBadgeStopSize), style.Height(sidebarBeeBadgeStopSize), style.Radius(sidebarBeeGlyphRadius), style.Background(style.Palette.AccentText))
 		})
 	default:
 		// 未知状态：更淡的灰底白方块
-		st = style.Of(st, style.Background(ThemeSecondaryText().Alpha(0.60)))
+		st = style.Of(st, style.Background(style.Palette.TextMuted.Alpha(0.60)))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
 			ui.Box().Key(badgeKey+"-idle-sq").
-				Style(style.Width(sidebarBeeBadgeDotSize), style.Height(sidebarBeeBadgeDotSize), style.Radius(sidebarBeeGlyphRadius), style.Background(ThemeOnAccent()))
+				Style(style.Width(sidebarBeeBadgeDotSize), style.Height(sidebarBeeBadgeDotSize), style.Radius(sidebarBeeGlyphRadius), style.Background(style.Palette.AccentText))
 		})
 	}
 }

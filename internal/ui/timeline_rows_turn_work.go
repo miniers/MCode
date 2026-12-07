@@ -131,7 +131,7 @@ func runningTurnHasRunningTool(s *chatState, item timelineItem) bool {
 // renderTurnWorkHeaderText 渲染折叠组头的摘要文字：结束态只显示用时，组头的计数与完成明细
 // 已经移到 Tooltip 与展开体尾部，这里不再需要滚动数字。
 func renderTurnWorkHeaderText(item timelineItem, counts toolGroupCounts, color style.Color) {
-	ui.Text(turnWorkHeaderLabel(item, counts)).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(color), style.SingleLine(true))
+	ui.Text(turnWorkHeaderLabel(item, counts)).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(color), style.SingleLine(true))
 }
 
 // turnWorkSummaryTools 返回用于组头计数的消息：关闭「显示思考过程」时不再统计思考次数，
@@ -261,7 +261,6 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).
 		Children(func() {
 			renderHeader := func() {
-				hovered := ui.NewSignal(false)
 				headerBase := style.Of(
 					style.Gap(Space2),
 					style.Align(style.Center),
@@ -270,25 +269,25 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 					style.MinHeight(ControlSM),
 				)
 				if canToggleFold {
-					headerBase = style.Of(headerBase, style.Cursor(style.CursorPointer))
-					headerBase = style.Of(headerBase, style.Hover(style.Background(ThemeOverlayHover())))
-					headerBase = style.Of(headerBase, motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{}))
+					headerBase = style.Of(
+						headerBase,
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(style.Palette.SurfaceHover)),
+						motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{}),
+					)
 				}
 				header := ui.Row().Key("turnwork-header-" + item.id).
 					Style(headerBase).
 					Label(headerLabelFn).
 					Tooltip(tooltipFn)
 				if canToggleFold {
-					header = header.Role(ui.RoleButton).Focusable().
-						OnHover(func(in bool) { hovered.Set(in) }).
+					header = header.Group().Role(ui.RoleButton).Focusable().
 						OnClick(func() { s.setToolGroupOpen(item.id, !openFn()) })
 					focusRing(header)
 				}
-				textColorFn := func() style.Color {
-					if canToggleFold && hovered.Get() {
-						return ThemePrimaryText()
-					}
-					return ThemeSecondaryText()
+				hoverTextAttr := style.Attr{}
+				if canToggleFold {
+					hoverTextAttr = style.GroupHover(style.TextColor(style.Palette.Text))
 				}
 				chevronAnim := motionAnimateTo(func() float32 {
 					if openFn() {
@@ -298,28 +297,30 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 				}, motionFast, motionEaseStandard)
 				header.Children(func() {
 					if item.workAttention {
-						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger())).Label(locale.T("tlToolExecFailed"))
+						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger)).Label(locale.T("tlToolExecFailed"))
 					}
 					if running {
 						// 运行中的头只扫一道光；本回合已有工具胶囊在扫光时让位，避免同一屏两处同步高光。
 						renderShimmerTitle(item.id+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
 							!runningTurnHasRunningTool(s, item), func() ui.Element {
-								return ui.Text(runningLabelFn).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(textColorFn()), style.SingleLine(true))
-								}))
+								return ui.Text(runningLabelFn).Style(
+									style.FontSize(scaledFontBind(TypeBody)),
+									style.TextColor(style.Palette.TextMuted),
+									hoverTextAttr,
+									style.SingleLine(true),
+								)
 							})
 						return
 					}
 					renderTurnWorkHeaderText(item, counts, ThemeSecondaryText())
 					if canToggleFold {
-						ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Width(IconSM),
-								style.Height(IconSM),
-								style.TextColor(textColorFn()),
-								style.Rotate(chevronAnim.Get()),
-							)
-						})).Label(locale.T("tlCollapseArrow"))
+						ui.Icon(IconChevronRight()).Style(
+							style.Width(IconSM),
+							style.Height(IconSM),
+							style.TextColor(style.Palette.TextMuted),
+							hoverTextAttr,
+							style.Rotate(func() float32 { return float32(chevronAnim.Get()) }),
+						).Label(locale.T("tlCollapseArrow"))
 					}
 				})
 			}
@@ -365,25 +366,21 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 		return locale.T("tlChecklistA11y", "action", action, "done", done, "total", total)
 	}
 
-	hovered := ui.NewSignal(false)
 	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{})
 	btn := ui.Row().Key("turnwork-todo-toggle-" + m.ID).
-		Style(style.Dynamic(func() style.Attr {
-			bg := ThemeOverlayHover()
-			if hovered.Get() || expandedFn() {
-				bg = ThemeOverlaySelected()
-			}
-			return style.Of(
-				style.Gap(Space2),
-				style.Align(style.Center),
-				style.Padding(Space0, Space3, Space0, Space2),
-				style.Radius(RadiusPill),
-				style.Height(ControlXS),
-				style.Background(bg),
-				style.Cursor(style.CursorPointer), toggleMotion,
-			)
-		})).
-		OnHover(func(in bool) { hovered.Set(in) }).
+		Group().
+		Style(
+			style.Gap(Space2),
+			style.Align(style.Center),
+			style.Padding(Space0, Space3, Space0, Space2),
+			style.Radius(RadiusPill),
+			style.Height(ControlXS),
+			style.Background(style.Palette.Text.Alpha(0.05)),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.10))),
+			style.When(expandedFn, style.Background(style.Palette.Text.Alpha(0.10))),
+			style.Cursor(style.CursorPointer),
+			toggleMotion,
+		).
 		Focusable().
 		Role(ui.RoleButton).
 		Label(labelFn).
@@ -392,15 +389,9 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 			s.toggleTodoCard(m.ID, !expandedFn())
 		})
 	focusRing(btn)
-	textColorFn := func() style.Color {
-		if hovered.Get() || expandedFn() {
-			return ThemePrimaryText()
-		}
-		return ThemeSecondaryText()
-	}
 	btn.Children(func() {
 		if allDone {
-			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
+			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
 		} else {
 			arc := ThemeSecondaryText()
 			if running {
@@ -408,9 +399,14 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 			}
 			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(style.Width(IconSM), style.Height(IconSM))
 		}
-		ui.Textf("%d/%d", done, total).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontFeatures("tnum"), style.TextColor(textColorFn()), style.SingleLine(true))
-		}))
+		ui.Textf("%d/%d", done, total).Style(
+			style.FontSize(scaledFontBind(TypeBody)),
+			style.FontFeatures("tnum"),
+			style.TextColor(style.Palette.TextMuted),
+			style.GroupHover(style.TextColor(style.Palette.Text)),
+			style.When(expandedFn, style.TextColor(style.Palette.Text)),
+			style.SingleLine(true),
+		)
 	})
 }
 
@@ -471,7 +467,7 @@ func renderTurnWorkFooter(s *chatState, item timelineItem, usage TokenUsage, has
 		return
 	}
 	ui.Text(text).
-		Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Margin(4, 0, 0, 0))
+		Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
 }
 
 // turnWorkFooterText 拼装展开体尾部的完成详情：模型、用时、工具数、改动、token 与输出速度，
@@ -620,7 +616,7 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 				live := ui.Row().Key("tool-beat-think-live-" + m.ID).Style(style.Align(style.Center))
 				live.Children(func() {
 					ui.Text(reasoningHeaderLabel(true)).
-						Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				})
 			}
 
@@ -639,7 +635,7 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 
 			ui.Show(func() bool { return !full.Get() }, func() {
 				ui.Text(strings.TrimSpace(m.Text)).
-					Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
+					Style(style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.MaxLines(2), style.Ellipsis("…"))
 				renderToolBeatReasoningToggle(s, m, false)
 			}, func() {
 				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
@@ -672,6 +668,6 @@ func renderToolBeatReasoningToggle(s *chatState, m Message, expanded bool) {
 	focusRing(btn)
 	btn.Children(func() {
 		ui.Text(text).
-			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.75)))
+			Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.75)))
 	})
 }

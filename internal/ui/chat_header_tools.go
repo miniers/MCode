@@ -136,7 +136,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 
 				if loaded && len(scripts) == 0 {
 					ui.Text(locale.T("cmpToolsNoScripts")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space1, Space3))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space1, Space3))
 				}
 				visible := scripts
 				if len(scripts) > headerScriptsCollapseThreshold && !mn.expanded {
@@ -169,7 +169,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 
 				if len(scripts) > 0 {
 					ui.Box().Key("chat-header-scripts-divider").
-						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(4, 4, 4, 4))
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong), style.Margin(4, 4, 4, 4))
 				}
 
 				// 只有项目脚本能在弹窗里编辑，package.json 脚本只读展示。
@@ -203,7 +203,7 @@ func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total in
 		style.Padding(Space2, Space3),
 		style.Radius(RadiusPill),
 		style.Width(style.Fill),
-		style.Hover(style.Background(ThemeHover())), motionPressStyle,
+		style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionPressStyle,
 	)
 	if !reduceMotionPeek() {
 		st = style.Of(st, style.Pressed(style.Scale(0.975)))
@@ -224,8 +224,8 @@ func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total in
 				if mn.expanded {
 					chevron = IconChevronDown()
 				}
-				ui.Icon(chevron).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-				ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+				ui.Icon(chevron).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
+				ui.Text(label).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
 			})
 	})
 }
@@ -513,7 +513,7 @@ func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
 		})
 	})
 	ui.Box().Key("chat-header-open-in-unified-divider").
-		Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(4, 4, 4, 4))
+		Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong), style.Margin(4, 4, 4, 4))
 	menuRow(menuRowProps{
 		Key:   "chat-header-open-in-unified-copy-path",
 		Label: locale.T("cmpToolsCopyPath"),

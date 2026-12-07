@@ -102,35 +102,25 @@ func renderComposerCapsuleStore(s *chatState, capsule *ui.Store[composerCapsule]
 	openSigMemo := capsule.Select(func(c *composerCapsule) *ui.Signal[bool] { return c.PopoverOpen })
 
 	btn := ui.ButtonBase().Key(initial.Key).
+		Group().
 		Label(labelMemo)
-	btn.Style(style.Dynamic(func() style.Attr {
-		// 弹层展开时保持高亮，避免指针移进浮层后胶囊看起来被选中又落空。
-		openSig := openSigMemo.Get()
-		open := openSig != nil && openSig.Get()
-		surface := ThemeSurface()
-		hoverBg := buttonOverlay(surface, ThemeHover())
-		bg := surface
-		if open {
-			bg = hoverBg
-		}
-		borderColor := ThemeBorder()
-		if liveMemo.Get() {
-			borderColor = ThemeAccent()
-		}
-		st := style.Of(
-			style.Height(composerCapsuleHeight),
-			style.Radius(composerCapsuleRadius),
-			style.Padding(0, Space3),
-			style.Background(bg),
-			style.BorderWidth(Hairline),
-			style.BorderColor(borderColor),
-			style.Hover(style.Background(hoverBg)),
-		)
-		if mw := maxWidthMemo.Get(); mw > 0 {
-			st = style.Of(st, style.MaxWidth(mw))
-		}
-		return style.Of(st, composerPressStyle(true), feedbackMotion)
-	}))
+	btn.Style(
+		style.Height(composerCapsuleHeight),
+		style.Radius(composerCapsuleRadius),
+		style.Padding(0, Space3),
+		style.Background(style.Palette.Surface),
+		style.BorderWidth(Hairline),
+		style.BorderColor(style.Palette.Border),
+		style.When(liveMemo.Get, style.BorderColor(style.Palette.Accent)),
+		style.MaxWidth(func() style.Length {
+			if mw := maxWidthMemo.Get(); mw > 0 {
+				return style.Px(mw)
+			}
+			return style.Auto
+		}),
+		composerPressStyle(true),
+		feedbackMotion,
+	)
 	btn.Tooltip(tooltipMemo)
 	if initial.OnClick != nil {
 		btn.OnClick(func() {
@@ -140,6 +130,10 @@ func renderComposerCapsuleStore(s *chatState, capsule *ui.Store[composerCapsule]
 		})
 	}
 	btn.Children(func() {
+		composerFloatingOverlay(initial.Key+"-hover", composerCapsuleRadius, func() bool {
+			openSig := openSigMemo.Get()
+			return openSig != nil && openSig.Get()
+		})
 		ui.Row().Key(initial.Key+"-content").
 			Style(style.Gap(composerCapsuleGap), style.Align(style.Center)).
 			Children(func() {
@@ -148,14 +142,10 @@ func renderComposerCapsuleStore(s *chatState, capsule *ui.Store[composerCapsule]
 				}, func() {
 					if initial.Icon != nil {
 						ui.Icon(initial.Icon).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
-							}))
+							Style(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 					}
 				})
-				textStyle := style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-				})
+				textStyle := style.Of(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				hasTick := capsule.Select(func(c *composerCapsule) bool { return c.TextTick != nil })
 				hasTextFunc := capsule.Select(func(c *composerCapsule) bool { return c.TextFunc != nil })
 				staticText := capsule.Select(func(c *composerCapsule) string { return c.Text })
@@ -227,18 +217,10 @@ func renderComposerCapsuleDismissStore(key string, dismissLabel func() string, o
 	closeBtn = ui.ButtonBase().Key(key + "-dismiss").
 		Label(dismissLabel).
 		OnClick(onDismiss)
-	closeBtn.Style(style.Dynamic(func() style.Attr {
-		return style.Of(
-			style.Width(composerCapsuleDismissSize),
-			style.Height(composerCapsuleDismissSize),
-			style.Radius(RadiusPill), composerHoverBgStyle(false, false), composerPressStyle(true),
-		)
-	}))
+	closeBtn.Style(style.Width(composerCapsuleDismissSize), style.Height(composerCapsuleDismissSize), style.Radius(RadiusPill), composerHoverBgStyle(false, false), composerPressStyle(true))
 	closeBtn.Children(func() {
 		ui.Icon(IconX()).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(ThemeSecondaryText()))
-			}))
+			Style(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

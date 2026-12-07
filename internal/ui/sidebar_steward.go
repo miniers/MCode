@@ -92,17 +92,15 @@ func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	label := locale.T("sideStewardDisabledLabel", "name", stewardLabel(nickname))
 
 	row := ui.Row().Key("sidebar-steward-disabled").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.MinHeight(HeightThreadRow),
-				style.Padding(Space1, ListInset, Space1, ListInset),
-				style.Margin(Space0, ListInset, 0, ListInset),
-				style.Gap(Space3),
-				style.Align(style.Center),
-				style.Radius(RowCornerRadius),
-				style.Hover(style.Background(ThemeHover())),
-			)
-		})).
+		Style(
+			style.MinHeight(HeightThreadRow),
+			style.Padding(Space1, ListInset, Space1, ListInset),
+			style.Margin(Space0, ListInset, 0, ListInset),
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Radius(RowCornerRadius),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+		).
 		Label(label).
 		Focusable()
 	focusRing(row)
@@ -114,7 +112,7 @@ func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	row.Children(func() {
 		renderStewardSectionAvatar("sidebar-steward-avatar-disabled", avatar)
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.SingleLine(true))
+			Style(style.FontSize(sidebarFontBind(FontSizeThreadTitle)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 	})
 }
 
@@ -183,22 +181,16 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 
 	label := stewardLabel(nickname)
 	row := ui.Row().Key("sidebar-steward").
-		Style(style.Dynamic(func() style.Attr {
-			rs := style.Of(
-				style.MinHeight(HeightThreadRow),
-				style.Padding(Space1, ListInset, Space1, ListInset),
-				style.Margin(Space0, ListInset, 0, ListInset),
-				style.Gap(Space3),
-				style.Align(style.Center),
-				style.Radius(RowCornerRadius),
-			)
-			if selected.Get() || attnOpen.Get() {
-				rs = style.Of(rs, style.Background(ThemeSelected()))
-			} else {
-				rs = style.Of(rs, style.Hover(style.Background(ThemeHover())))
-			}
-			return rs
-		})).
+		Style(
+			style.MinHeight(HeightThreadRow),
+			style.Padding(Space1, ListInset, Space1, ListInset),
+			style.Margin(Space0, ListInset, 0, ListInset),
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Radius(RowCornerRadius),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.When(func() bool { return selected.Get() || attnOpen.Get() }, style.Background(style.Palette.Text.Alpha(0.12))),
+		).
 		Label(label).
 		Focusable()
 	focusRing(row)
@@ -218,7 +210,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
 		})
 		ui.Text(label).
-			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.SingleLine(true))
+			Style(style.FontSize(sidebarFontBind(FontSizeThreadTitle)), style.TextColor(style.Palette.Text.Alpha(0.92)), style.Grow(1), style.SingleLine(true))
 		// 未读点与普通会话行同款：总管回复完而用户没看时能一眼看出来（可与待处理徽标共存）。
 		ui.Show(func() bool {
 			_ = catalogSig.Get()
@@ -226,7 +218,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			return !selected.Get() && s.stewardThreadUnread(threadID)
 		}, func() {
 			StatusDot("unread-dot-"+threadID, StatusIdle, locale.T("sideStewardUnreadMsg")).
-				Style(style.Background(ThemeAccent()), style.Margin(0, Space0, 0, Space0))
+				Style(style.Background(style.Palette.Accent), style.Margin(0, Space0, 0, Space0))
 		})
 		decisionCountMemo := ui.NewMemo(func() int {
 			_ = stewardStateSignal(s).Get()

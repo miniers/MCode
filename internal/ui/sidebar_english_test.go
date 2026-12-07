@@ -75,6 +75,7 @@ func TestSidebarEnglishActivityCacheLocaleSwitch(t *testing.T) {
 	testLocale.Store("en")
 	bumpSidebarSettingsSignal(state)
 	tt.SetLocale("en")
+	t.Cleanup(func() { tt.SetLocale("") })
 	state.invalidate()
 	tt.Frame()
 

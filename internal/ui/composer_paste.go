@@ -219,49 +219,47 @@ func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bo
 		OnClick(func() {
 			openAttachmentPreviewForComposer(s, "", sn.ID)
 		})
-	chip.Style(style.Dynamic(func() style.Attr {
-		surface := ThemeSurface()
-		hoverBg := buttonOverlay(surface, ThemeBorder())
-		bg := buttonOverlay(surface, ThemeHover())
-		if previewOpen {
-			bg = hoverBg
-		}
-		return style.Of(
-			style.Padding(Space0, Space3, Space0, Space3),
-			style.Radius(RadiusLG),
-			style.BorderWidth(Hairline),
-			style.BorderColor(ThemeBorder()),
-			style.Background(bg),
-			style.Hover(style.Background(hoverBg)), composerPressStyle(true), listMotion,
-		)
-	}))
+	chipStyle := style.Of(
+		style.Padding(Space0, Space3, Space0, Space3),
+		style.Radius(RadiusLG),
+		style.BorderWidth(Hairline),
+		style.BorderColor(style.Palette.Border),
+		style.Background(func() style.Color {
+			surface := ThemeSurface()
+			if previewOpen {
+				return buttonOverlay(surface, ThemeBorder())
+			}
+			return buttonOverlay(surface, ThemeHover())
+		}),
+		composerPressStyle(true),
+		listMotion,
+	)
+	if !previewOpen {
+		chip.Group()
+	}
+	chip.Style(chipStyle)
 	chip.Children(func() {
+		if !previewOpen {
+			ui.Box().Key(key + "-hover").IgnoreInput(true).Style(
+				style.Position(style.Absolute),
+				style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.Radius(RadiusLG),
+				style.GroupHover(style.Background(style.Palette.Border)),
+			)
+		}
 		ui.Row().Key(key+"-content").
 			Style(style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
-				ui.Icon(IconFile()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-				}))
-				ui.Text(title).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-				}))
+				ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
+				ui.Text(title).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				var removeBtn ui.Element
 				removeBtn = ui.ButtonBase().Key(key + "-remove").
 					Label(locale.T("cmpPasteRemoveLabel", "title", title)).
 					Disabled(sending).
 					OnClick(func() { s.removeSnippet(sn.ID) })
-				removeBtn.Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Width(IconMD),
-						style.Height(IconMD),
-						style.Radius(RadiusMD),
-						style.Background(style.Transparent), composerPressStyle(!sending),
-					)
-				}))
+				removeBtn.Style(style.Width(IconMD), style.Height(IconMD), style.Radius(RadiusMD), style.Background(style.Transparent), composerPressStyle(!sending))
 				removeBtn.Children(func() {
-					ui.Text("×").Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-					}))
+					ui.Text("×").Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 	})

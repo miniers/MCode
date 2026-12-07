@@ -1376,7 +1376,8 @@ func renderAttachmentSpinner(key string, size float32, color style.Color, label 
 
 // renderAttachmentRemoveButton 渲染附件卡片上的 × 删除按钮；overlay 为 true 时叠放在图片缩略图右上角，
 // 平时透明、卡片悬停或按钮获得键盘焦点时淡入（透明时仍可点击与聚焦）。
-func renderAttachmentRemoveButton(s *chatState, a composerAttachment, sending, overlay bool, reveal func() bool, fade func() float32) ui.Element {
+func renderAttachmentRemoveButton(s *chatState, a composerAttachment, sending, overlay bool) ui.Element {
+	fadeAnim := ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Opacity: true})
 	btn := ui.ButtonBase().Key("composer-attach-remove-" + a.LocalID).
 		Label(locale.T("cmpAttachRemoveItem", "name", a.Name)).
 		Disabled(sending).
@@ -1387,72 +1388,66 @@ func renderAttachmentRemoveButton(s *chatState, a composerAttachment, sending, o
 	if overlay {
 		// 叠在缩略图上时用半透明深色底，保证 × 在任何图片上都可见。
 		// 淡入进度挂在按钮自身上：透明不影响命中检测与焦点顺序，键盘与 a11y 照常可用。
-		op := motionAnimateTo(func() float32 {
-			if (reveal != nil && reveal()) || btn.Focused() || sending {
-				return 1
-			}
-			return 0
-		}, DurFast, EaseOut)
-		btn.Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(ControlSM),
-				style.Height(ControlSM),
-				style.Padding(0),
-				style.Radius(RadiusPill),
-				style.Position(style.Absolute),
-				style.Top(-Space1),
-				style.Right(-Space1),
-				style.Opacity(op.Get()),
-				style.Background(style.Transparent),
-				style.Align(style.Center),
-				style.Justify(style.Center), composerPressStyle(!sending),
-			)
-		})).
+		btn.Style(
+			style.Width(ControlSM),
+			style.Height(ControlSM),
+			style.Padding(0),
+			style.Radius(RadiusPill),
+			style.Position(style.Absolute),
+			style.Top(-Space1),
+			style.Right(-Space1),
+			style.Opacity(0),
+			style.GroupHover(style.Opacity(1)),
+			style.GroupFocusWithin(style.Opacity(1)),
+			style.When(func() bool { return sending || a.Err != "" }, style.Opacity(1)),
+			fadeAnim,
+			style.Background(style.Transparent),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			composerPressStyle(!sending),
+		).
 			Children(func() {
 				ui.Box().Key("composer-attach-remove-pill-"+a.LocalID).
 					Style(style.Width(ControlKbd), style.Height(ControlKbd), style.Radius(RadiusPill), style.Background(composerAttachScrim), style.Align(style.Center), style.Justify(style.Center)).
 					Children(func() {
-						ui.Text("×").Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
+						ui.Text("×").Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.AccentText))
 					})
 			})
 		return btn
 	}
-	hovered := ui.NewSignal(false)
-	btn.OnHover(func(in bool) { hovered.Set(in) }).
-		Style(style.Dynamic(func() style.Attr {
-			bg := style.Transparent
-			if hovered.Get() {
-				bg = ThemeHover()
-			}
-			opVal := float32(1)
-			if fade != nil {
-				opVal = fade()
-			}
-			return style.Of(
-				style.Width(ControlSM),
-				style.Height(ControlSM),
-				style.Radius(RadiusXS),
-				style.Position(style.Absolute),
-				style.Top(0),
-				style.Right(0),
-				style.Opacity(opVal),
-				style.Background(bg), composerPressStyle(!sending),
-			)
-		})).
+	wrap := ui.Box().Key("composer-attach-remove-wrap-"+a.LocalID).
+		Style(
+			style.Width(ControlSM),
+			style.Height(ControlSM),
+			style.Position(style.Absolute),
+			style.Top(0),
+			style.Right(0),
+			style.Opacity(0),
+			style.GroupHover(style.Opacity(1)),
+			style.GroupFocusWithin(style.Opacity(1)),
+			style.When(func() bool { return sending }, style.Opacity(1)),
+			fadeAnim,
+		).
 		Children(func() {
-			ui.Text("×").
-				Style(style.Dynamic(func() style.Attr {
-					fg := ThemeSecondaryText()
-					if hovered.Get() {
-						fg = ThemePrimaryText()
-					}
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg))
-				}))
+			btn.Group().
+				Style(
+					style.Width(ControlSM),
+					style.Height(ControlSM),
+					style.Radius(RadiusXS),
+					style.Background(style.Transparent),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+					composerPressStyle(!sending),
+				).
+				Children(func() {
+					ui.Text("×").
+						Style(
+							style.FontSize(uiFontBind(TypeFootnote)),
+							style.TextColor(style.Palette.TextMuted),
+							style.GroupHover(style.TextColor(style.Palette.Text)),
+						)
+				})
 		})
-	if a.Err != "" && reveal != nil {
-		btn.IgnoreInput(func() bool { return !reveal() })
-	}
-	return btn
+	return wrap
 }
 
 // renderAttachmentUploadBar 渲染图片卡片底部的 3px 上传进度条：
@@ -1476,13 +1471,13 @@ func renderAttachmentUploadBar(a composerAttachment) {
 	)
 	if progress <= 0 {
 		// 上传是一次 RPC，拿不到中间进度：画不定比例填充条，并标为加载中供辅助功能识别。
-		barStyle = style.Of(barStyle, style.Background(ThemeOnAccent().Alpha(0.25)))
+		barStyle = style.Of(barStyle, style.Background(style.Palette.AccentText.Alpha(0.25)))
 		ui.Row().Key("composer-attach-progress-" + a.LocalID).
 			Label(locale.T("cmpAttachLoading")).
 			Style(barStyle).
 			Children(func() {
 				ui.Box().Key("composer-attach-progress-indet-"+a.LocalID).
-					Style(style.Height(railHeight), style.Grow(0.38), style.Background(ThemeAccent()))
+					Style(style.Height(railHeight), style.Grow(0.38), style.Background(style.Palette.Accent))
 				ui.Box().Style(style.Height(railHeight), style.Grow(0.62))
 			})
 		return
@@ -1509,29 +1504,29 @@ func renderImageAttachmentCard(s *chatState, a composerAttachment, sending bool)
 	}
 
 	capMotion := motionCapsule()
-	cardHovered := ui.NewSignal(false)
+	cardStyle := style.Of(
+		style.Width(composerAttachThumbSize),
+		style.Height(composerAttachThumbSize),
+		style.Radius(RadiusMD),
+		style.Background(ThemeSurfaceRaised),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		capMotion,
+	)
+	if a.Err != "" {
+		cardStyle = style.Of(cardStyle, style.BorderWidth(composerAttachErrorBorder), style.BorderColor(style.Palette.Danger))
+	} else {
+		cardStyle = style.Of(
+			cardStyle,
+			style.BorderWidth(Hairline),
+			style.BorderColor(style.Palette.Border),
+			style.Hover(style.BorderColor(style.Palette.TextMuted.Alpha(0.35))),
+		)
+	}
 	var card ui.Element
 	card = ui.Row().Key("composer-attach-" + a.LocalID).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Width(composerAttachThumbSize),
-				style.Height(composerAttachThumbSize),
-				style.Radius(RadiusMD),
-				style.Background(ThemeSurfaceRaised()),
-				style.Align(style.Center),
-				style.Justify(style.Center), capMotion,
-			)
-			switch {
-			case a.Err != "":
-				st = style.Of(st, style.BorderWidth(composerAttachErrorBorder), style.BorderColor(ThemeDanger()))
-			case cardHovered.Get():
-				st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeSecondaryText().Alpha(0.35)))
-			default:
-				st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()))
-			}
-			return st
-		})).
-		OnHover(func(in bool) { cardHovered.Set(in) }).
+		Group().
+		Style(cardStyle).
 		Tooltip(tip)
 
 	card.Children(func() {
@@ -1542,18 +1537,9 @@ func renderImageAttachmentCard(s *chatState, a composerAttachment, sending bool)
 				if a.Thumb != nil {
 					// 点击缩略图放大：与消息内图片共用同一个浮层。× 删除按钮是后绘制的兄弟节点，
 					// 命中检测自顶向下，点 × 只删除附件不会触发这里的放大。
-					previewBtn := ui.ButtonBase().Key("composer-attach-preview-" + a.LocalID).
+					previewBtn := ui.ButtonBase().Key("composer-attach-preview-"+a.LocalID).
 						Label(locale.T("cmpAttachZoomPreview", "name", a.Name)).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.Padding(0),
-								style.Width(composerAttachThumbSize),
-								style.Height(composerAttachThumbSize),
-								style.Radius(RadiusMD),
-								style.Background(style.Transparent),
-								style.Cursor(style.CursorPointer), composerPressStyle(true),
-							)
-						})).
+						Style(style.Padding(0), style.Width(composerAttachThumbSize), style.Height(composerAttachThumbSize), style.Radius(RadiusMD), style.Background(style.Transparent), style.Cursor(style.CursorPointer), composerPressStyle(true)).
 						Tooltip(locale.T("cmpAttachClickToZoomTip", "tip", tip)).
 						OnClick(func() {
 							openComposerAttachmentPreview(s, a)
@@ -1564,14 +1550,12 @@ func renderImageAttachmentCard(s *chatState, a composerAttachment, sending bool)
 							Style(style.Width(composerAttachThumbSize), style.Height(composerAttachThumbSize))
 					})
 				} else {
-					ui.Icon(IconPaperclip()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+					ui.Icon(IconPaperclip()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 				}
 			})
 
 		// 删除按钮随卡片悬停、获得焦点或失败时淡入，平时透明但仍可点击与聚焦。
-		renderAttachmentRemoveButton(s, a, sending, true, func() bool {
-			return cardHovered.Get() || card.FocusWithin() || a.Err != ""
-		}, nil)
+		renderAttachmentRemoveButton(s, a, sending, true)
 	})
 	return card
 }
@@ -1658,7 +1642,7 @@ func renderAttachmentExtBadge(key string, cat attCategory, tag string, catCol st
 		Style(style.Height(ControlKbd), style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(bg), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).
 		Children(func() {
 			ui.Text(tag).
-				Style(style.FontSize(uiFont(TypeMicro)), style.FontWeight(style.Weight(
+				Style(style.FontSize(uiFontBind(TypeMicro)), style.FontWeight(style.Weight(
 					weightFor(600))), style.TextColor(catCol), style.SingleLine(true))
 		})
 }
@@ -1686,60 +1670,59 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 	label := locale.T("cmpAttachCardLabel", "name", a.Name)
 
 	capMotion := motionCapsule()
-	hovered := ui.NewSignal(false)
 	card := ui.ButtonBase().Key("composer-attach-" + a.LocalID).
+		Group().
 		Label(label).
 		Tooltip(tip).
-		OnHover(func(in bool) { hovered.Set(in) }).
 		OnClick(func() {
 			openComposerAttachmentPreview(s, a)
 		})
 
-	card.Style(style.Dynamic(func() style.Attr {
-		st := style.Of(
-			style.Height(ControlLG),
-			style.MaxWidth(composerFileChipMaxWidth),
-			style.Padding(0, Space2, 0, Space2),
-			style.Radius(RadiusMD),
-			style.Cursor(style.CursorPointer), composerPressStyle(true), capMotion,
+	cardStyle := style.Of(
+		style.Height(ControlLG),
+		style.MaxWidth(composerFileChipMaxWidth),
+		style.Padding(0, Space2, 0, Space2),
+		style.Radius(RadiusMD),
+		style.BorderWidth(Hairline),
+		style.Cursor(style.CursorPointer),
+		composerPressStyle(true),
+		capMotion,
+	)
+	if a.Err != "" {
+		cardStyle = style.Of(
+			cardStyle,
+			style.BorderColor(style.Palette.Danger),
+			style.Background(func() style.Color { return buttonOverlay(ThemeSurface(), ThemeDanger().Alpha(0.07)) }),
 		)
-		switch {
-		case a.Err != "":
-			st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeDanger()), style.Background(buttonOverlay(ThemeSurface(), ThemeDanger().Alpha(0.07))))
-		case hovered.Get():
-			st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeSecondaryText().Alpha(0.35)), style.Background(buttonOverlay(ThemeSurface(), ThemeHover())))
-		default:
-			st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Background(buttonOverlay(ThemeSurface(), ThemeHover())))
-		}
-		return st
-	}))
+	} else {
+		cardStyle = style.Of(
+			cardStyle,
+			style.BorderColor(style.Palette.Border),
+			style.Hover(style.BorderColor(style.Palette.TextMuted.Alpha(0.35))),
+			style.Background(func() style.Color { return buttonOverlay(ThemeSurface(), ThemeHover()) }),
+		)
+	}
+	card.Style(cardStyle)
 	focusRing(card)
 
-	reveal := func() bool { return hovered.Get() || card.FocusWithin() }
-	fade := motionAnimateTo(func() float32 {
-		if reveal() {
-			return 1
-		}
-		return 0
-	}, DurFast, EaseOut)
-
-	card.Children(func() {
+	fadeAnim := ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Opacity: true})
+	_ = card.Children(func() {
 		ui.Row().Key("composer-attach-content-"+a.LocalID).
 			Style(style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
 				if cat == categoryDir {
 					ui.Icon(IconFolder()).
-						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 				} else {
 					renderAttachmentExtBadge("composer-attach-badge-"+a.LocalID, cat, tag, catCol)
 				}
 
-				nameColor := ThemePrimaryText()
+				nameColor := style.Palette.Text
 				if a.Err != "" {
-					nameColor = ThemeDanger()
+					nameColor = style.Palette.Danger
 				}
 				ui.Text(a.Name).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(nameColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).
 					TruncateMiddle()
 
 				if a.Err != "" {
@@ -1747,25 +1730,27 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 					ui.Row().Key("composer-attach-err-slot-"+a.LocalID).
 						Style(style.Align(style.Center), style.Gap(Space0), style.NoShrink(true)).
 						Children(func() {
-							ui.Row().Key("composer-attach-err-reason-" + a.LocalID).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.MinWidth(shift),
-										style.MaxWidth(composerAttachErrReasonMaxW),
-										style.Justify(style.End),
-										style.Align(style.Center),
-										style.Opacity(1-fade.Get()),
-									)
-								})).
+							ui.Row().Key("composer-attach-err-reason-"+a.LocalID).
+								Style(
+									style.MinWidth(shift),
+									style.MaxWidth(composerAttachErrReasonMaxW),
+									style.Justify(style.End),
+									style.Align(style.Center),
+									style.Opacity(1),
+									style.GroupHover(style.Opacity(0)),
+									style.GroupFocusWithin(style.Opacity(0)),
+									style.When(func() bool { return sending }, style.Opacity(0)),
+									fadeAnim,
+								).
 								PassThrough(true).
 								Children(func() {
 									ui.Text(a.Err).
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+										Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 								})
 							ui.Box().Key("composer-attach-err-actions-"+a.LocalID).
 								Style(style.Width(ControlSM), style.Height(ControlSM), style.Align(style.Center), style.Justify(style.Center)).
 								Children(func() {
-									renderAttachmentRemoveButton(s, a, sending, false, reveal, fade.Get)
+									renderAttachmentRemoveButton(s, a, sending, false)
 								})
 						})
 					return
@@ -1780,11 +1765,18 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 					Children(func() {
 						if sizeStr != "" {
 							ui.Text(sizeStr).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Opacity(1-fade.Get()))
-								}))
+								Style(
+									style.FontSize(uiFontBind(TypeCaption)),
+									style.TextColor(ThemeTertiaryText),
+									style.SingleLine(true),
+									style.Opacity(1),
+									style.GroupHover(style.Opacity(0)),
+									style.GroupFocusWithin(style.Opacity(0)),
+									style.When(func() bool { return sending }, style.Opacity(0)),
+									fadeAnim,
+								)
 						}
-						renderAttachmentRemoveButton(s, a, sending, false, reveal, fade.Get)
+						renderAttachmentRemoveButton(s, a, sending, false)
 					})
 			})
 	})
@@ -1912,32 +1904,24 @@ func renderAttachmentNoticeBar(key, closeLabel, text string, onClose func()) {
 			style.Gap(Space2),
 			style.Padding(Space1, Space3, Space1, Space3),
 			style.Radius(RadiusMD),
-			style.Background(buttonOverlay(ThemeSurface(), ThemeWarning().Alpha(0.09))),
+			style.Background(func() style.Color { return buttonOverlay(ThemeSurface(), ThemeWarning().Alpha(0.09)) }),
 			style.BorderWidth(Hairline),
-			style.BorderColor(ThemeWarning().Alpha(0.35)),
+			style.BorderColor(style.Palette.Warning.Alpha(0.35)),
 			style.Align(style.Center), collapseMotion,
 		).
 		Children(func() {
-			ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
+			ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Warning))
 			ui.Text(text).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Grow(1), style.MinWidth(0))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning), style.Grow(1), style.MinWidth(0))
 
-			closeBtn := ui.ButtonBase().Key(key + "-close").
+			closeBtn := ui.ButtonBase().Key(key+"-close").
 				Label(closeLabel).
 				Tooltip(locale.T("cmpAttachDismissNotice")).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Width(ControlXS),
-						style.Height(ControlXS),
-						style.Radius(RadiusXS),
-						style.Background(style.Transparent),
-						style.Hover(style.Background(ThemeHover())), composerPressStyle(true),
-					)
-				})).
+				Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusXS), style.Background(style.Transparent), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), composerPressStyle(true)).
 				OnClick(onClose)
 			focusRing(closeBtn)
 			closeBtn.Children(func() {
-				ui.Text("×").Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()))
+				ui.Text("×").Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning))
 			})
 		})
 }
@@ -1985,32 +1969,29 @@ func renderAttachmentManageModal(s *chatState) {
 			style.Justify(style.Center),
 			style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
 		)
-		panel.Style(style.Dynamic(func() style.Attr {
-			sz := c.Size().Get()
-			return style.Of(
-				style.MaxWidth(sz.Width-Space8),
-				style.MaxHeight(sz.Height-Space8),
-				style.Padding(0),
-			)
-		}))
+		panel.Style(
+			style.MaxWidth(func() float32 { return c.Size().Get().Width - Space8 }),
+			style.MaxHeight(func() float32 { return c.Size().Get().Height - Space8 }),
+			style.Padding(0),
+		)
 
 		dialogMotion := motionDialog()
 		ui.Column().Key("composer-attach-manage-modal").
 			Label(locale.T("cmpAttachAll")).
-			Style(style.Dynamic(func() style.Attr {
-				sz := c.Size().Get()
-				cardW := min(composerAttachManageWidth, max(composerContextDraftModalMinWidth, sz.Width-Space8))
-				cardH := min(composerAttachManageMaxH, max(composerContextDraftModalMinHeight, sz.Height-Space8))
-				return style.Of(
-					style.Width(cardW),
-					style.Height(cardH),
-					style.Background(ThemeSurface()),
-					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()),
-					style.Radius(RadiusLG),
-					style.Overflow(style.Clip), dialogMotion,
-				)
-			})).
+			Style(
+				style.Width(func() float32 {
+					return min(composerAttachManageWidth, max(composerContextDraftModalMinWidth, c.Size().Get().Width-Space8))
+				}),
+				style.Height(func() float32 {
+					return min(composerAttachManageMaxH, max(composerContextDraftModalMinHeight, c.Size().Get().Height-Space8))
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderWidth(Hairline),
+				style.BorderColor(style.Palette.Border),
+				style.Radius(RadiusLG),
+				style.Overflow(style.Clip),
+				dialogMotion,
+			).
 			Children(func() {
 				type attachManageSnap struct {
 					attachments []composerAttachment
@@ -2047,13 +2028,13 @@ func renderAttachmentManageModal(s *chatState) {
 
 				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 					ui.Row().Key("composer-attach-manage-header").
-						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
+						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, Hairline, 0)).
 						Children(func() {
 							ui.Text(func() string {
 								snap := manageSnapMemo.Get()
 								return locale.T("cmpAttachAllCount", "count", len(snap.attachments)+len(snap.snippets))
 							}).
-								Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.Grow(1))
+								Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(style.Palette.Text), style.Grow(1))
 							IconButton(IconButtonProps{
 								Key:     "composer-attach-manage-header-close",
 								Icon:    IconX(),
@@ -2079,16 +2060,16 @@ func renderAttachmentManageModal(s *chatState) {
 									ui.For(snippetsMemo, func(sn composerSnippet) int { return sn.ID }, func(snVal composerSnippet) {
 										title := snippetChipTitle(snVal.Text)
 										ui.Row().Key(fmt.Sprintf("composer-attach-manage-sn-%d", snVal.ID)).
-											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
+											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Align(style.Center)).
 											Children(func() {
 												renderAttachmentExtBadge(fmt.Sprintf("composer-attach-manage-sn-badge-%d", snVal.ID), categoryMDText, locale.T("cmpAttachBadgeLongText"), ThemeSecondaryText())
 												ui.Column().Key(fmt.Sprintf("composer-attach-manage-sn-meta-%d", snVal.ID)).
 													Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 													Children(func() {
 														ui.Text(title).
-															Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
+															Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 														ui.Text(formatContextTextStats(snVal.Text)).
-															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+															Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 													})
 												Button(ButtonOpts{
 													Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
@@ -2114,11 +2095,11 @@ func renderAttachmentManageModal(s *chatState) {
 										}
 										rowKey := "composer-attach-manage-att-" + a.LocalID
 										ui.Row().Key(rowKey).
-											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center)).
+											Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Align(style.Center)).
 											Children(func() {
 												if cat == categoryDir {
 													ui.Icon(IconFolder()).
-														Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+														Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 												} else {
 													renderAttachmentExtBadge(rowKey+"-badge", cat, tag, catCol)
 												}
@@ -2126,14 +2107,14 @@ func renderAttachmentManageModal(s *chatState) {
 													Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 													Children(func() {
 														ui.Text(a.Name).
-															Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
+															Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 														if sub != "" {
 															subColor := ThemeSecondaryText()
 															if a.Err != "" {
 																subColor = ThemeDanger()
 															}
 															ui.Text(sub).
-																Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
+																Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
 														}
 													})
 												Button(ButtonOpts{
@@ -2153,7 +2134,7 @@ func renderAttachmentManageModal(s *chatState) {
 						})
 
 					ui.Row().Key("composer-attach-manage-footer").
-						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space2), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).
+						Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space2), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline, 0, 0, 0)).
 						Children(func() {
 							ui.Box().Style(style.Grow(1))
 							Button(ButtonOpts{
@@ -2317,7 +2298,7 @@ func renderAttachments(s *chatState) {
 					style.Width(style.Fill),
 					style.Padding(Space3, Space4, Space2, Space4),
 					style.Gap(Space2),
-					style.BorderColor(ThemeHairline()),
+					style.BorderColor(style.Palette.Text.Alpha(0.10)),
 					style.BorderWidth(0, 0, Hairline, 0),
 				).
 				PassThrough(true).
@@ -2439,18 +2420,7 @@ func renderAttachments(s *chatState) {
 											moreCapMotion := motionCapsule()
 											moreBtn := ui.ButtonBase().Key("composer-attachments-more").
 												Label(locale.T("cmpAttachViewAllLabel", "count", len(items))).
-												Style(style.Dynamic(func() style.Attr {
-													return style.Of(
-														style.Height(ControlLG),
-														style.Padding(0, Space3),
-														style.Radius(RadiusMD),
-														style.BorderWidth(Hairline),
-														style.BorderColor(ThemeBorder()),
-														style.Background(ThemeHover().Alpha(0.45)),
-														style.Hover(style.Background(ThemeHover())),
-														style.Cursor(style.CursorPointer), composerPressStyle(true), moreCapMotion,
-													)
-												})).
+												Style(style.Height(ControlLG), style.Padding(0, Space3), style.Radius(RadiusMD), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.45)), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), style.Cursor(style.CursorPointer), composerPressStyle(true), moreCapMotion).
 												Tooltip(locale.T("cmpAttachViewAllTip")).
 												OnClick(func() {
 													s.composerView.setAttachManageOpen(true)
@@ -2461,7 +2431,7 @@ func renderAttachments(s *chatState) {
 											focusRing(moreBtn)
 											moreBtn.Children(func() {
 												ui.Text(locale.T("cmpAttachMoreCount", "count", hiddenCount)).
-													Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+													Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 											})
 										}
 
@@ -2482,39 +2452,32 @@ func renderAttachments(s *chatState) {
 
 									if showClearBtn {
 										clearCapMotion := motionCapsule()
-										clearHovered := ui.NewSignal(false)
 										clearBtn := ui.ButtonBase().Key("composer-attachments-clear").
+											Group().
 											Label(locale.T("cmpAttachClearLabel")).
 											Disabled(sending).
-											Style(style.Dynamic(func() style.Attr {
-												bg := style.Transparent
-												if clearHovered.Get() && !sending {
-													bg = ThemeHover()
-												}
-												return style.Of(
-													style.Height(ControlSM),
-													style.Padding(0, Space2),
-													style.Margin(Space1, 0, 0, 0),
-													style.Radius(RadiusSM),
-													style.Cursor(style.CursorPointer),
-													style.Background(bg), composerPressStyle(!sending), clearCapMotion,
-												)
-											})).
-											OnHover(func(in bool) { clearHovered.Set(in) }).
+											Style(
+												style.Height(ControlSM),
+												style.Padding(0, Space2),
+												style.Margin(Space1, 0, 0, 0),
+												style.Radius(RadiusSM),
+												style.Cursor(style.CursorPointer),
+												style.Background(style.Transparent),
+												style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+												composerPressStyle(!sending),
+												clearCapMotion,
+											).
 											OnClick(func() {
 												s.clearContextDrafts()
 												s.clearAttachmentNotice()
 											})
 										focusRing(clearBtn)
 										clearBtn.Children(func() {
-											ui.Text(locale.T("cmpAttachClearText")).
-												Style(style.Dynamic(func() style.Attr {
-													fg := ThemeTertiaryText()
-													if clearHovered.Get() && !sending {
-														fg = ThemeDanger()
-													}
-													return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.SingleLine(true))
-												}))
+											clearTextStyle := style.Of(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
+											if !sending {
+												clearTextStyle = style.Of(clearTextStyle, style.GroupHover(style.TextColor(style.Palette.Danger)))
+											}
+											ui.Text(locale.T("cmpAttachClearText")).Style(clearTextStyle)
 										})
 									}
 								})

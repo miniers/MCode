@@ -734,17 +734,9 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 		querySig := ui.NewSignal(f.query)
 
 		ui.Row().Key("chat-find-bar").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Position(style.Absolute), style.Right(minimapRailWidth+12), style.Top(8), style.Width(248),
-					style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space2), style.Gap(Space2),
-					style.Align(style.Center), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), reactiveMotionPopover(-motionRiseOffset),
-				)
-			})).
+			Style(style.Position(style.Absolute), style.Right(minimapRailWidth+12), style.Top(8), style.Width(248), style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space2), style.Gap(Space2), style.Align(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), reactiveMotionPopover(-motionRiseOffset)).
 			Children(func() {
-				ui.Icon(IconSearch()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-				}))
+				ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 
 				in := ui.TextInputBase(querySig).
 					Placeholder(locale.T("cmpFindInChat")).
@@ -781,12 +773,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 					})
 				in.Key("chat-find-input").
 					Label(locale.T("cmpFindInChat")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemePrimaryText()),
-							style.Background(style.Transparent), style.Padding(0), style.Grow(1),
-						)
-					}))
+					Style(style.FontSize(uiFontBind(FontSizeCapsuleText)), style.TextColor(style.Palette.Text), style.Background(style.Transparent), style.Padding(0), style.Grow(1))
 				ui.Watch(querySig.Get, func(q, _ string) {
 					if q != f.query {
 						f.query = q
@@ -851,9 +838,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						_ = s.timelineSignal().Get()
 						_ = chatFindSignal(s).Get()
 						return chatFindCounterText(f)
-					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-					}))
+					}).Style(style.FontSize(uiFontBind(FontSizeCapsuleText)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				})
 
 				// 上一个 / 下一个命中

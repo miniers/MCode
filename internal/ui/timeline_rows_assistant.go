@@ -80,11 +80,11 @@ func renderContextCompactedDivider(m Message) ui.Element {
 		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3), style.Margin(0, 0, 10, 0)).
 		Children(func() {
 			ui.Box().Key("context-compacted-left-"+m.ID).
-				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
+				Style(style.Height(Hairline), style.Grow(1), style.Background(style.Palette.BorderStrong))
 			ui.Text(text).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			ui.Box().Key("context-compacted-right-"+m.ID).
-				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
+				Style(style.Height(Hairline), style.Grow(1), style.Background(style.Palette.BorderStrong))
 		})
 }
 
@@ -153,7 +153,7 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 	enter := s.beginMessageEnter(m, isStreamingNow, c.Now()) && m.ID != lastLiveID
 
 	baseColStyle := style.Of(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Gap(Space1))
-	col := ui.Column().Key("msg-md-" + m.ID).
+	col := ui.Column().Key("msg-md-"+m.ID).
 		Style(baseColStyle, motionMessageEnterAttr(messageEnterShift, enter)).
 		Group().
 		Selectable()
@@ -189,7 +189,7 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 				}
 				return copyFeedbackActive(copyKey, time.Now())
 			}
-			bar := ui.Row().Key("msg-actions-" + m.ID).
+			bar := ui.Row().Key("msg-actions-"+m.ID).
 				Style(assistantActionBarStyle, style.When(copyActiveFn, style.Opacity(1)))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
@@ -243,12 +243,12 @@ func renderCodeBlockContainer(s *chatState, b *markdown.CodeBlockView) {
 
 	ui.Column().Key(key).
 		Direction(ui.LeftToRight).
-		Style(style.AlignSelf(style.Stretch), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusLG), style.Overflow(style.Clip)).
+		Style(style.AlignSelf(style.Stretch), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusLG), style.Overflow(style.Clip)).
 		Children(func() {
 			ui.Row().Key(key+"-header").
-				Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Background(ThemeHover()), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
+				Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
-					ui.Text(lang).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText())).Unselectable()
+					ui.Text(lang).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).Unselectable()
 					ui.Spacer()
 					copyKey := key + "-copy"
 					CopyButton(CopyButtonProps{
@@ -342,7 +342,7 @@ func renderAssistantHeader(s *chatState, m Message) {
 				renderProviderIcon(provider, 11)
 			}
 			if meta != "" {
-				ui.Text(meta).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				ui.Text(meta).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	})
@@ -498,20 +498,10 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 			focusRing(header)
 		}
 		header.Children(func() {
-			ui.Icon(IconBrain()).Style(style.Width(timelineThinkingBrainIconSize), style.Height(timelineThinkingBrainIconSize), style.TextColor(ThemeSecondaryText()))
+			ui.Icon(IconBrain()).Style(style.Width(timelineThinkingBrainIconSize), style.Height(timelineThinkingBrainIconSize), style.TextColor(style.Palette.TextMuted))
 			// 摘要只占一行，超出宽度尾端省略：不抢正文的垂直空间。
-			ui.Text(headerText).Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.FontSize(scaledFont(TypeFootnote)), style.MaxLines(1), style.Ellipsis("…"),
-					style.MinWidth(0), style.TextColor(ThemeSecondaryText()),
-				)
-			}))
-			ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(timelineThinkingChevronSize), style.Height(timelineThinkingChevronSize), style.TextColor(ThemeSecondaryText()),
-					style.Rotate(chevronRotation.Get()),
-				)
-			}))
+			ui.Text(headerText).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(style.Palette.TextMuted))
+			ui.Icon(IconChevronRight()).Style(style.Width(timelineThinkingChevronSize), style.Height(timelineThinkingChevronSize), style.TextColor(style.Palette.TextMuted), style.Rotate(func() float32 { return float32(chevronRotation.Get()) }))
 		})
 
 		// 展开后正文左侧加发丝导引线并留出内边距，与助手正文一样走 Markdown 渲染（字号 12、次要文本色）；

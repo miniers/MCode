@@ -184,10 +184,7 @@ func motionPopover(offsetY float32) s.Attr {
 }
 
 func reactiveMotionPopover(offsetY float32) s.Attr {
-	if reduceMotion() {
-		return s.Attr{}
-	}
-	return popoverTransition(offsetY)
+	return s.When(func() bool { return !reduceMotion() }, popoverTransition(offsetY))
 }
 
 func popoverTransition(offsetY float32) s.Attr {

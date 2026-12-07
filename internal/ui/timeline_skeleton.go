@@ -119,16 +119,7 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 
 	ui.Show(func() bool { return isVisible() || alphaAnim.Get() > 0.01 }, func() {
 		ui.Column().Key("timeline-skeleton-layer").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Position(style.Absolute),
-					style.Left(0),
-					style.Top(0),
-					style.Right(0),
-					style.Padding(Space5, Space7),
-					style.Opacity(alphaAnim.Get()),
-				)
-			})).
+			Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Padding(Space5, Space7), style.Opacity(func() float32 { return float32(alphaAnim.Get()) })).
 			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {

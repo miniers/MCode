@@ -85,7 +85,7 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
 			ui.Box().Key("sys-rule-left-"+m.ID).Label("sys-rule-left-"+m.ID).
-				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(ThemeDivider()))
+				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(style.Palette.BorderStrong))
 			// 药丸要能被压缩到行宽以内：MinWidth(0) 让自动最小宽度不再等于整段文本的宽度，
 			// MinWidth: 0 与自动收缩让它与两条发丝线一起分配剩余空间；文本单行截断，完整内容放进 tooltip。
 			// 药丸必须在行的 Children 里创建：mygo 在元素创建那一刻就把它挂到当前父节点，
@@ -97,7 +97,7 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 				style.Padding(0, Space4),
 				style.Radius(RadiusLG),
 				style.BorderWidth(1),
-				style.BorderColor(ThemeBorder()),
+				style.BorderColor(style.Palette.Border),
 				style.MinWidth(0),
 				style.Background(systemNoticePillBackground(kind, false)),
 			)
@@ -111,10 +111,10 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 				Tooltip(m.Text)
 			pill.Children(func() {
 				ui.Icon(icon).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(fg))
-				ui.Text(m.Text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0)).Selectable()
+				ui.Text(m.Text).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0)).Selectable()
 			})
 			ui.Box().Key("sys-rule-right-"+m.ID).Label("sys-rule-right-"+m.ID).
-				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(ThemeDivider()))
+				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(style.Palette.BorderStrong))
 		})
 }
 
@@ -315,9 +315,9 @@ func renderTurnFinishedBlockWithDuration(s *chatState, m Message, usage TokenUsa
 		row = row.Tooltip(tooltip)
 	}
 	row.Children(func() {
-		ui.Box().Key("turn-finished-line-"+m.ID).Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeBorder()))
-		ui.Icon(IconCheck()).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(ThemeSuccess()))
-		ui.Text(text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+		ui.Box().Key("turn-finished-line-"+m.ID).Style(style.Height(Hairline), style.Grow(1), style.Background(style.Palette.Border))
+		ui.Icon(IconCheck()).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(style.Palette.Success))
+		ui.Text(text).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 	})
 	// 「已完成」行下面补一张本回合改动文件卡片，没有改动时它什么都不画。
 	renderTurnFilesCard(s, m)

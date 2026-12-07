@@ -726,24 +726,24 @@ func renderInlineToolDiff(s *chatState, m Message) {
 				return
 			case entry.err != "":
 				ui.Row().Key("tool-diff-error-"+m.ID).
-					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeDanger().Alpha(0.12))).
+					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Danger.Alpha(0.12))).
 					Children(func() {
 						ui.Text(locale.T("tlDiffReadFailed", "err", entry.err)).
-							Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeDanger())).
+							Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger)).
 							Selectable()
 					})
 				return
 			case entry.failure != "":
 				ui.Row().Key("tool-diff-failure-"+m.ID).
-					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeHover())).
+					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08))).
 					Children(func() {
 						ui.Text(entry.failure).
-							Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 					})
 				return
 			case len(data.files) == 0:
 				ui.Text(locale.T("tlDiffEmptyStep")).
-					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space2, Space3))
+					Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space2, Space3))
 				return
 			}
 
@@ -757,7 +757,7 @@ func renderInlineToolDiff(s *chatState, m Message) {
 			}
 			if entry.truncated {
 				ui.Text(locale.T("tlDiffTruncated")).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeWarning()))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Warning))
 			}
 		})
 }
@@ -1036,18 +1036,18 @@ func renderInlineToolDiffFileData(s *chatState, msgID string, fileIdx int, file 
 	adds, dels := stats.adds, stats.dels
 
 	ui.Column().Key("tool-diff-file-"+fileKey).
-		Style(style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Overflow(style.Clip), style.Width(style.Fill)).
+		Style(style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip), style.Width(style.Fill)).
 		Children(func() {
 			ui.Row().Key("tool-diff-file-hdr-"+fileKey).
 				Style(style.Gap(Space2), style.Align(style.Center), style.Width(style.Fill), style.Padding(Space2, Space3)).
 				Children(func() {
-					ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+					ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 					ui.Text(filePath).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 					ui.Textf("+%d", adds).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Success))
 					ui.Textf("-%d", dels).
-						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Danger))
 				})
 
 			renderPatchSummary("tool-patch-"+fileKey, file)

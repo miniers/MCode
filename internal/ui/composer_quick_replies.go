@@ -193,25 +193,20 @@ func renderQuickReplies(s *chatState) {
 						OnClick(func() {
 							s.applyQuickReply(item.Message)
 						})
-					btn.Style(style.Dynamic(func() style.Attr {
-						surface := ThemeSurface()
-						hoverBg := buttonOverlay(surface, ThemeHover())
-						return style.Of(
-							style.Height(ControlLG),
-							style.Radius(RadiusPill),
-							style.Padding(0, Space4),
-							style.MaxWidth(composerQuickReplyMaxWidth),
-							style.Background(surface),
-							style.BorderWidth(Hairline),
-							style.BorderColor(ThemeBorder()),
-							style.Hover(style.Background(hoverBg)), composerPressStyle(true),
-						)
-					}))
+					btn.Group().Style(
+						style.Height(ControlLG),
+						style.Radius(RadiusPill),
+						style.Padding(0, Space4),
+						style.MaxWidth(composerQuickReplyMaxWidth),
+						style.Background(style.Palette.Surface),
+						style.BorderWidth(Hairline),
+						style.BorderColor(style.Palette.Border),
+						composerPressStyle(true),
+					)
 					btn.Children(func() {
+						composerFloatingOverlay(fmt.Sprintf("composer-quick-reply-%d-hover", entry.idx), RadiusPill, nil)
 						ui.Text(item.Label).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
-							}))
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.MaxLines(1), style.TextColor(style.Palette.TextMuted))
 					})
 				})
 			})

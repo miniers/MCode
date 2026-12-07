@@ -236,40 +236,41 @@ func renderThreadChangesTabButton(s *chatState, stats func() threadChangeStatsSn
 		OnClick(func() {
 			s.toggleGitTabScope("session")
 		})
-	tab.Style(style.Dynamic(func() style.Attr {
-		return style.Of(
-			style.Height(ControlSM),
-			style.Radius(RadiusLG),
-			style.Padding(Space0, Space3),
-			style.BorderWidth(Hairline),
-			style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(false, floating), composerPressStyle(true),
-		)
-	}))
+	tabStyle := style.Of(
+		style.Height(ControlSM),
+		style.Radius(RadiusLG),
+		style.Padding(Space0, Space3),
+		style.BorderWidth(Hairline),
+		style.BorderColor(style.Palette.Border),
+		composerPressStyle(true),
+	)
+	if floating {
+		tab.Group().Style(tabStyle, style.Background(style.Palette.Surface))
+	} else {
+		tab.Style(tabStyle, composerHoverBgStyle(false, false))
+	}
 	tab.Children(func() {
+		if floating {
+			composerFloatingOverlay("composer-changes-tab-hover", RadiusLG, nil)
+		}
 		ui.Row().Key("composer-changes-tab-content").
 			Style(style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(func() string {
 					return locale.T("cmpFilesCount", "count", stats().files)
 				}).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
-					}))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Text))
 				ui.Show(func() bool { return stats().add > 0 }, func() {
 					ui.Text(func() string {
 						return fmt.Sprintf("+%d", stats().add)
 					}).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Success))
 				})
 				ui.Show(func() bool { return stats().del > 0 }, func() {
 					ui.Text(func() string {
 						return fmt.Sprintf("-%d", stats().del)
 					}).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Danger))
 				})
 			})
 	})

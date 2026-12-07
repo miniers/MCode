@@ -498,30 +498,18 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 	groupAt := toolGroupStartTime(tools)
 
 	return ui.Column().Key("msg-group-"+groupID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
-		hovered := ui.NewSignal(false)
-		textColorFn := func() style.Color {
-			if hovered.Get() {
-				return ThemePrimaryText()
-			}
-			return ThemeSecondaryText()
-		}
 		header := ui.Row().Key("group-header-" + groupID).
-			Style(style.Dynamic(func() style.Attr {
-				bg := style.Transparent
-				if hovered.Get() {
-					bg = ThemeHover().Alpha(0.35)
-				}
-				return style.Of(
-					style.Gap(Space2),
-					style.Align(style.Center),
-					style.Padding(Space0, Space2),
-					style.Radius(RadiusSM),
-					style.MinHeight(24),
-					style.Cursor(style.CursorPointer),
-					style.Background(bg),
-				)
-			})).
-			OnHover(func(in bool) { hovered.Set(in) }).
+			Group().
+			Style(
+				style.Gap(Space2),
+				style.Align(style.Center),
+				style.Padding(Space0, Space2),
+				style.Radius(RadiusSM),
+				style.MinHeight(24),
+				style.Cursor(style.CursorPointer),
+				style.Background(style.Transparent),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08*0.35))),
+			).
 			Focusable().
 			Role(ui.RoleButton).
 			Label(btnLabel).
@@ -538,7 +526,7 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 			return 0
 		}, motionFast, motionEaseStandard)
 		revealAnim := motionAnimateTo(func() float32 {
-			if hovered.Get() || open() {
+			if open() {
 				return 1
 			}
 			return 0
@@ -550,30 +538,30 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 				renderRunningGlyph("tool-group-run-"+tools[0].ID, 12, ThemeSecondaryText())
 			}
 			// 摘要已带上“工作中 · / 用时 Xs · ”前缀，耗时不再单独显示一次
-			ui.Text(headerText).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(textColorFn()))
-			}))
-			ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(timelineToolGroupIconSize),
-					style.Height(timelineToolGroupIconSize),
-					style.TextColor(textColorFn()),
-					style.Rotate(iconAnim.Get()),
-				)
-			}))
+			ui.Text(headerText).Style(
+				style.FontSize(scaledFontBind(TypeBody)),
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+			)
+			ui.Icon(IconChevronRight()).Style(
+				style.Width(timelineToolGroupIconSize),
+				style.Height(timelineToolGroupIconSize),
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+				style.Rotate(func() float32 { return float32(iconAnim.Get()) }),
+			)
 			// 右侧时刻位：默认透明，组头 hover 或展开时淡入；组内没有时间戳就不画。
 			if clock := toolGroupClock(groupAt); clock != "" {
 				ui.Spacer()
-				ui.Text(clock).Key("group-time-" + groupID).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.FontSize(scaledFont(TypeCaption)),
-							style.TextColor(ThemeSecondaryText()),
-							style.Width(44),
-							style.TextAlign(style.End),
-							style.Opacity(revealAnim.Get()),
-						)
-					}))
+				ui.Text(clock).Key("group-time-"+groupID).
+					Style(
+						style.FontSize(scaledFontBind(TypeCaption)),
+						style.TextColor(style.Palette.TextMuted),
+						style.Width(44),
+						style.TextAlign(style.End),
+						style.Opacity(func() float32 { return float32(revealAnim.Get()) }),
+						style.GroupHover(style.Opacity(1)),
+					)
 			}
 		})
 		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
@@ -673,11 +661,11 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 		style.Height(toolChipHeight),
 		style.Radius(toolChipHeight/2),
 		style.Padding(0, Space3),
-		style.Background(ThemeSecondaryText().Alpha(0.06)),
+		style.Background(style.Palette.TextMuted.Alpha(0.06)),
 	)
 	if isToolFailed(m) {
 		chipStyle = style.Of(chipStyle, style.BorderWidth(1))
-		chipStyle = style.Of(chipStyle, style.BorderColor(ThemeDanger()))
+		chipStyle = style.Of(chipStyle, style.BorderColor(style.Palette.Danger))
 	}
 	chip := ui.Row().Key("tool-chip-preview-" + m.ID).
 		Style(chipStyle).Label(label).
@@ -686,14 +674,14 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 	chip.Children(func() {
 		renderToolChipStatus(m)
 		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
-		titleStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+		titleStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		if cmdInfo.IsCommand && toolChipDescription(m) == "" {
 			titleStyle = style.Of(titleStyle, style.Font(fontFam))
 		}
 		ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)
 		if duration != "" {
 			ui.Text(duration).
-				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.85)))
+				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
 		}
 	})
 }

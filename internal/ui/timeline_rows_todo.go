@@ -511,7 +511,7 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 
 	motionUnfoldBody("todo-body-"+m.ID, expandedFn, func() {
 		ui.Column().Key("msg-todo-"+m.ID).
-			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
+			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 			Children(func() {
 				for i, it := range items {
 					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
@@ -519,7 +519,7 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 						Children(func() {
 							renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
 							ui.Text(it.Text).
-								Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemePrimaryText()))
+								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(style.Palette.Text))
 						})
 				}
 			})
@@ -532,7 +532,7 @@ func renderTodoStatusIcon(key, status string, run bool) {
 	switch status {
 	case "completed":
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Icon(IconCircleCheck()).Style(style.Width(timelineTodoIconBoxWidth), style.Height(timelineTodoIconBoxWidth), style.TextColor(ThemeSuccess()))
+			ui.Icon(IconCircleCheck()).Style(style.Width(timelineTodoIconBoxWidth), style.Height(timelineTodoIconBoxWidth), style.TextColor(style.Palette.Success))
 		})
 	case "in_progress":
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -540,11 +540,11 @@ func renderTodoStatusIcon(key, status string, run bool) {
 				renderRunningGlyph(key+"-run", timelineTodoDotSize, ThemeAccent())
 				return
 			}
-			ui.Box().Key(key+"-dot").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.Background(ThemeAccent()))
+			ui.Box().Key(key+"-dot").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.Background(style.Palette.Accent))
 		})
 	default:
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Box().Key(key+"-ring").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.BorderWidth(1.5), style.BorderColor(ThemeBorder()))
+			ui.Box().Key(key+"-ring").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.BorderWidth(1.5), style.BorderColor(style.Palette.Border))
 		})
 	}
 }

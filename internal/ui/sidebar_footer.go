@@ -92,7 +92,7 @@ func sidebarKanbanCountReader(s *chatState, fs *sidebarFooterState) func() int {
 // renderUnreadDot 渲染 6x6 的强调色圆点；样式与侧边栏会话行的未读点一致，返回元素以便调用方继续定位。
 func renderUnreadDot(key string) ui.Element {
 	return ui.Box().Key(key).
-		Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(ThemeAccent()))
+		Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(style.Palette.Accent))
 }
 
 // renderSidebarBottomBar 渲染底部常驻工具栏：
@@ -113,7 +113,7 @@ func renderSidebarBottomBar(s *chatState) {
 	}
 
 	ui.Row().Key("sidebar-bottom-bar").
-		Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(Space2, ListInset), style.BorderColor(ThemeHairline()), style.Gap(Space2), style.Align(style.Center), style.BorderWidth(Hairline, 0, 0, 0)).
+		Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(Space2, ListInset), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Gap(Space2), style.Align(style.Center), style.BorderWidth(Hairline, 0, 0, 0)).
 		Children(func() {
 			// 点击展开「选择文件夹 / 从 GitHub 克隆」浮层。
 			ui.DynamicOn(localeKey, func(string) {
@@ -160,12 +160,12 @@ func renderSidebarBottomBar(s *chatState) {
 								return readKanbanCount() > 0
 							}, func() {
 								ui.Row().Key("sidebar-kanban-review-dot").
-									Style(style.Height(IconSM), style.MinWidth(IconSM), style.Padding(0, Space1), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeAccent()), style.Attach(
+									Style(style.Height(IconSM), style.MinWidth(IconSM), style.Padding(0, Space1), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent), style.Attach(
 
 										style.AnchorTopRight, style.AnchorCenter)).
 									Children(func() {
 										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), readKanbanCount).
-											Style(style.FontSize(sidebarFont(TypeMicro)), style.FontWeight(600), style.TextColor(ThemeOnAccent()))
+											Style(style.FontSize(sidebarFontBind(TypeMicro)), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
 									})
 							})
 						})

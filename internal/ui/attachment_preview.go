@@ -1220,13 +1220,10 @@ func renderAttachmentPreviewModal(s *chatState) {
 			style.Justify(style.Center),
 			style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
 		)
-		panel.Style(style.Dynamic(func() style.Attr {
-			sz := winSize.Get()
-			return style.Of(
-				style.MaxWidth(sz.Width-Space8),
-				style.MaxHeight(sz.Height-Space8),
-			)
-		}))
+		panel.Style(
+			style.MaxWidth(func() float32 { return winSize.Get().Width - Space8 }),
+			style.MaxHeight(func() float32 { return winSize.Get().Height - Space8 }),
+		)
 		panel.OverlayShortcut(0, ui.KeyLeft, func() {
 			_, snap, _, _ := readState()
 			if len(snap.items) > 1 && !c.FocusTakesText() {
@@ -1304,20 +1301,22 @@ func renderAttachmentPreviewModal(s *chatState) {
 		}
 		card := ui.Column().Key("attach-preview-modal").
 			Label(locale.T("cmpAttachPreviewTitle", "name", initName)).
-			Style(style.Dynamic(func() style.Attr {
-				sz := winSize.Get()
-				cardW := min(attachPreviewModalWidth, max(attachPreviewModalMinWidth, sz.Width-Space8))
-				cardH := min(attachPreviewModalHeight, max(attachPreviewModalMinHeight, sz.Height-Space8))
-				return style.Of(
-					style.Width(cardW),
-					style.Height(cardH),
-					style.Background(ThemeSurface()),
-					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()),
-					style.Radius(RadiusLG),
-					style.Overflow(style.Clip), motionDialog(),
-				)
-			}))
+			Style(
+				style.Width(func() float32 {
+					sz := winSize.Get()
+					return min(attachPreviewModalWidth, max(attachPreviewModalMinWidth, sz.Width-Space8))
+				}),
+				style.Height(func() float32 {
+					sz := winSize.Get()
+					return min(attachPreviewModalHeight, max(attachPreviewModalMinHeight, sz.Height-Space8))
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderWidth(Hairline),
+				style.BorderColor(style.Palette.Border),
+				style.Radius(RadiusLG),
+				style.Overflow(style.Clip),
+				motionDialog(),
+			)
 		card.Children(func() {
 			ui.Dynamic(func() {
 				s.attachmentSignal().Get()
@@ -1330,11 +1329,11 @@ func renderAttachmentPreviewModal(s *chatState) {
 
 				// 标题栏：名称、← / → 计数导航、关闭
 				ui.Row().Key("attach-preview-head").
-					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
+					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space3), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, Hairline, 0)).
 					Children(func() {
 						ui.Text(item.Name).
-							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(style.Weight(
-								weightFor(600))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
+							Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(style.Weight(
+								weightFor(600))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
 						if len(snap.items) > 1 {
 							ui.Row().Key("attach-preview-nav-group").
 								Style(style.Gap(Space1), style.Align(style.Center), style.NoShrink(true)).
@@ -1349,7 +1348,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 										OnClick: func() { stepAttachmentPreview(s, -1) },
 									})
 									ui.Textf("%d / %d", snap.index+1, len(snap.items)).
-										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+										Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 									Button(ButtonOpts{
 										Key:     "attach-preview-next",
 										Text:    "→",
@@ -1378,7 +1377,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 						Children(func() {
 							renderAttachmentSpinner("attach-preview-spinner", IconMD, ThemeAccent(), locale.T("cmpAttachReadingLabel"))
 							ui.Text(locale.T("cmpAttachReadingText")).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 					renderAttachPreviewFooter(s, nil)
 					return
@@ -1389,7 +1388,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 						Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space4), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Text(locale.T("cmpAttachReadFailedWithErr", "err", item.LoadErr)).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 						})
 					renderAttachPreviewFooter(s, nil)
 					return
@@ -1405,18 +1404,15 @@ func renderAttachmentPreviewModal(s *chatState) {
 // 后续新增分类（如压缩包清单）在此函数内扩展分支。
 func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, snap attachPreviewSnapshot, item attachPreviewItem, sending bool, bodyOp, mdOp *ui.Animated) {
 	bodyWrap := ui.Column().Key("attach-preview-body").
-		Style(style.Dynamic(func() style.Attr {
-			op := bodyOp.Get()
-			return style.Of(
-				style.Grow(1),
-				style.MinHeight(0),
-				style.Width(style.Fill),
-				style.Padding(Space4),
-				style.Gap(Space3),
-				style.Opacity(op),
-				style.Y((1-op)*motionRiseOffset),
-			)
-		}))
+		Style(
+			style.Grow(1),
+			style.MinHeight(0),
+			style.Width(style.Fill),
+			style.Padding(Space4),
+			style.Gap(Space3),
+			style.Opacity(func() float32 { return float32(bodyOp.Get()) }),
+			style.Y(func() float32 { return float32((1 - bodyOp.Get()) * motionRiseOffset) }),
+		)
 
 	switch item.Kind {
 	case attachPreviewImage:
@@ -1440,7 +1436,7 @@ func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, sna
 
 func renderAttachPreviewFooter(s *chatState, leftActions func()) {
 	ui.Row().Key("attach-preview-foot").
-		Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2), style.Align(style.Center), style.Justify(style.End), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2), style.Align(style.Center), style.Justify(style.End), style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline, 0, 0, 0)).
 		Children(func() {
 			if leftActions != nil {
 				leftActions()
@@ -1525,7 +1521,7 @@ func renderAttachPreviewImage(s *chatState, bodyWrap ui.Element, item attachPrev
 
 	bodyWrap.Children(func() {
 		stage := ui.Column().Key("attach-preview-img-stage").
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center), style.Justify(style.Center))
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Align(style.Center), style.Justify(style.Center))
 		stage.Children(func() {
 			if src != nil {
 				dispW, dispH := previewFitSize(460, 340, src)
@@ -1534,7 +1530,7 @@ func renderAttachPreviewImage(s *chatState, bodyWrap ui.Element, item attachPrev
 				return
 			}
 			if loadErr != nil {
-				ui.Text(locale.T("cmpAttachImageLoadFailed")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				ui.Text(locale.T("cmpAttachImageLoadFailed")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 				return
 			}
 			renderAttachmentSpinner("attach-preview-img-spinner", IconMD, ThemeAccent(), locale.T("cmpAttachLoadingImage"))
@@ -1573,16 +1569,16 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 					hint = locale.T("cmpAttachLineSelectHint", "summary", hint)
 				}
 				ui.Text(hint).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
 				renderAttachPreviewInspectorOpenButton(s, item, snap.threadID)
 			})
 
 		viewer := ui.Column().Key("attach-preview-code-viewer").
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Padding(Space1, 0), style.Overflow(style.Clip))
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Padding(Space1, 0), style.Overflow(style.Clip))
 		viewer.Children(func() {
 			if len(lines) == 0 {
 				ui.Box().Key("attach-preview-code-empty").Style(style.Padding(Space3)).Children(func() {
-					ui.Text(locale.T("cmpAttachNoTextContent")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("cmpAttachNoTextContent")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 				return
 			}
@@ -1614,7 +1610,7 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 					style.Align(style.Start),
 				)
 				if selected {
-					rowStyle = style.Of(rowStyle, style.Background(ThemeAccentSubtle()))
+					rowStyle = style.Of(rowStyle, style.Background(style.Palette.Selection))
 				}
 				row := ui.Row().Key(fmt.Sprintf("attach-preview-code-row-%d-%d", snap.index, lineNum)).
 					Style(rowStyle)
@@ -1640,7 +1636,7 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 							Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(lnCol), style.SingleLine(true))
 					})
 					ui.Text(lineText).
-						Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+						Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
 				})
 			}).Key(fmt.Sprintf("attach-preview-code-list-%d", snap.index)).
 				Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).
@@ -1697,7 +1693,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Textf("Markdown · %s", attachPreviewSizeLabel(item)).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				renderAttachPreviewInspectorOpenButton(s, item, snap.threadID)
 				Button(ButtonOpts{
 					Key:     "attach-preview-md-toggle",
@@ -1719,23 +1715,16 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			})
 
 		mdPanel := ui.Column().Key("attach-preview-md-panel").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Grow(1),
-					style.MinHeight(0),
-					style.Width(style.Fill),
-					style.Opacity(mdOp.Get()),
-				)
-			}))
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Opacity(func() float32 { return float32(mdOp.Get()) }))
 
 		mdPanel.Children(func() {
 			if !snap.mdRawMode {
 				ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-scroll-%d", snap.index)).
-					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline())).
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 					TrackScroll(ensureScrollState(&st.bodyScroll)).
 					Children(func() {
 						if item.Text == "" {
-							ui.Text(locale.T("cmpAttachNoMarkdown")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+							ui.Text(locale.T("cmpAttachNoMarkdown")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 							return
 						}
 						themedMarkdownBlock(func() {
@@ -1750,16 +1739,16 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			if editable {
 				ui.TextArea(draftSig).Key(fmt.Sprintf("attach-preview-md-editor-%d", snap.index)).
 					Label(locale.T("cmpAttachEditMarkdown")).
-					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(ThemePrimaryText()), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Radius(RadiusMD), style.Padding(Space3))
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(style.Palette.Text), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Padding(Space3))
 				return
 			}
 
 			ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-raw-scroll-%d", snap.index)).
-				Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline())).
+				Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 				TrackScroll(ensureScrollState(&st.bodyScroll)).
 				Children(func() {
 					ui.Text(item.Text).
-						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(ThemePrimaryText())).
+						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 						Selectable()
 				})
 		})
@@ -1812,16 +1801,16 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 			Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(locale.T("cmpAttachLogErrors", "count", item.ErrorCount)).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				renderAttachPreviewInspectorOpenButton(s, item, snap.threadID)
 			})
 
 		viewer := ui.Column().Key("attach-preview-log-viewer").
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Padding(Space1, 0), style.Overflow(style.Clip))
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Padding(Space1, 0), style.Overflow(style.Clip))
 		viewer.Children(func() {
 			if len(lines) == 0 {
 				ui.Box().Key("attach-preview-log-empty").Style(style.Padding(Space3)).Children(func() {
-					ui.Text(locale.T("cmpAttachLogEmpty")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("cmpAttachLogEmpty")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 				return
 			}
@@ -1852,7 +1841,7 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 					style.Align(style.Start),
 				)
 				if isErr {
-					rowStyle = style.Of(rowStyle, style.Background(ThemeDanger().Alpha(0.12)))
+					rowStyle = style.Of(rowStyle, style.Background(style.Palette.Danger.Alpha(0.12)))
 				}
 				row := ui.Row().Key(fmt.Sprintf("attach-preview-log-row-%d-%d", snap.index, lineNum)).
 					Style(rowStyle)
@@ -1926,14 +1915,14 @@ func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWr
 
 	bodyWrap.Children(func() {
 		ui.Text(locale.T("cmpAttachSnippetStats", "stats", formatContextTextStats(item.Text))).
-			Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+			Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 		ui.ScrollView().Key(fmt.Sprintf("attach-preview-snippet-scroll-%d", snap.index)).
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline())).
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 			TrackScroll(ensureScrollState(&st.bodyScroll)).
 			Children(func() {
 				ui.Text(item.Text).
-					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(ThemePrimaryText())).
+					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 					Selectable()
 			})
 	})
@@ -1993,7 +1982,7 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 
 	bodyWrap.Children(func() {
 		ui.Column().Key("attach-preview-doc-card").
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space5), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Justify(style.Center)).
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space5), style.Gap(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Justify(style.Center)).
 			Children(func() {
 				cat := categoryFile
 				if item.Ext == "PDF" {
@@ -2001,10 +1990,10 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 				}
 				renderAttachmentExtBadge("attach-preview-doc-badge", cat, item.Ext, categoryColor(cat))
 				ui.Text(item.Name).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(
-						weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(
+						weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Text(attachPreviewSizeLabel(item)).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 				hint := locale.T("cmpAttachOpenDefaultAppHint")
 				if fileManagerGOOS == "darwin" {
@@ -2014,7 +2003,7 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 					hint = locale.T("cmpAttachMissingLocalPath")
 				}
 				ui.Text(hint).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 
 				ui.Row().Key("attach-preview-doc-actions").
 					Style(style.Gap(Space2), style.Align(style.Center)).
@@ -2067,9 +2056,9 @@ func renderAttachPreviewKVRow(key, label, val, fontFam string, codeSz float32) {
 		Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).
 		Children(func() {
 			ui.Text(label).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			ui.Text(val).
-				Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0)).
+				Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0)).
 				Selectable()
 		})
 }
@@ -2098,7 +2087,7 @@ func renderAttachPreviewBinary(s *chatState, bodyWrap ui.Element, snap attachPre
 
 	bodyWrap.Children(func() {
 		ui.Column().Key("attach-preview-bin-kv").
-			Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline())).
+			Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 			Children(func() {
 				renderAttachPreviewKVRow("attach-preview-kv-path", locale.T("cmpAttachLocalPath"), pathVal, fontFam, codeSz)
 				renderAttachPreviewKVRow("attach-preview-kv-size", locale.T("cmpAttachSize"), attachPreviewSizeLabel(item), fontFam, codeSz)
@@ -2107,10 +2096,10 @@ func renderAttachPreviewBinary(s *chatState, bodyWrap ui.Element, snap attachPre
 			})
 
 		ui.Row().Key("attach-preview-bin-notice").
-			Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Background(ThemeAccentSubtle()), style.Align(style.Center)).
+			Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Selection), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(locale.T("cmpAttachBinaryPathNote")).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Text))
 			})
 	})
 
@@ -2397,19 +2386,19 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 			Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(locale.T("cmpAttachArchiveList", "count", len(item.ArchiveEntries))).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				if !snap.readOnly && selectedCount > 0 {
 					ui.Text(locale.T("cmpAttachArchiveSelected", "count", selectedCount)).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()), style.SingleLine(true), style.NoShrink(true))
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Accent), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
 
 		viewer := ui.Column().Key("attach-preview-archive-viewer").
-			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Padding(Space1, 0), style.Overflow(style.Clip))
+			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.Padding(Space1, 0), style.Overflow(style.Clip))
 		viewer.Children(func() {
 			if len(rows) == 0 {
 				ui.Box().Key("attach-preview-archive-empty").Style(style.Padding(Space3)).Children(func() {
-					ui.Text(locale.T("cmpAttachArchiveEmpty")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(locale.T("cmpAttachArchiveEmpty")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 				return
 			}
@@ -2448,7 +2437,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 							style.Align(style.Center),
 							style.Radius(RadiusSM),
 							style.Cursor(style.CursorPointer),
-							style.Hover(style.Background(ThemeHover())), motionFeedback(),
+							style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionFeedback(),
 						).
 						OnClick(func() {
 							toggleArchiveDirCollapsed(s, st, snap.index, dirPath)
@@ -2462,7 +2451,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 							Style(
 								style.Width(IconSM),
 								style.Height(IconSM),
-								style.TextColor(ThemeSecondaryText()),
+								style.TextColor(style.Palette.TextMuted),
 								style.NoShrink(true),
 								style.Rotate(targetAngle), motionTransition(ui.Transition{
 									Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap},
@@ -2474,10 +2463,10 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 							folderIcon = IconFolder()
 						}
 						ui.Icon(folderIcon).
-							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 						ui.Text(row.Name).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(
-								weightFor(500))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(style.Weight(
+								weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					})
 					return
 				}
@@ -2494,7 +2483,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 					style.Radius(RadiusSM),
 				)
 				if checked {
-					fileStyle = style.Of(fileStyle, style.Background(ThemeAccentSubtle()))
+					fileStyle = style.Of(fileStyle, style.Background(style.Palette.Selection))
 				}
 				fileRow := ui.Row().Key(fileKey).
 					Style(fileStyle, motionFeedback())
@@ -2513,9 +2502,9 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 					cat, tag := classifyAttachment(row.Name, "")
 					renderAttachmentExtBadge(fileKey+"-badge", cat, tag, categoryColor(cat))
 					ui.Text(row.Name).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					ui.Text(formatFileSize(row.Size)).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				})
 			}).Key(fmt.Sprintf("attach-preview-archive-list-%d", snap.index)).
 				Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
@@ -2523,7 +2512,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 
 			if item.ArchiveTruncated {
 				ui.Text(locale.T("cmpAttachArchiveTruncated", "limit", archiveListLimit)).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()), style.Padding(Space1, Space3, Space1, Space3))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Warning), style.Padding(Space1, Space3, Space1, Space3))
 			}
 		})
 	})

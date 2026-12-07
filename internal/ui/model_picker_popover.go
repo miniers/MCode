@@ -50,9 +50,9 @@ func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverK
 			Style(s.Gap(Space1), s.Align(s.Center)).
 			Children(func() {
 				ui.Icon(IconPlus()).
-					Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeAccent()))
+					Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.Accent))
 				ui.Text(locale.T("cmpAddModel")).
-					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent()))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Accent))
 			})
 	})
 	return btn
@@ -146,7 +146,7 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 							Style(
 								s.Width(s.Fill), s.Align(s.Start), s.Padding(Space3, Space3),
 								s.Radius(RadiusXS), s.Background(s.Transparent),
-								s.Hover(s.Background(ThemeHover())),
+								s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 							)
 						btn.OnClick(func() {
 							if c := candMemo.Peek(); c.ok && custom.Add != nil {
@@ -155,15 +155,13 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 						})
 						btn.Children(func() {
 							ui.Text(labelFn).
-								Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent())) }))
+								Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Accent))
 						})
 					})
 				}
 				ui.Show(func() bool { return notice.Get() != "" }, func() {
 					ui.Text(notice).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space1))
-						}))
+						Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.Padding(0, Space1))
 				})
 				entriesMemo := ui.NewMemoFunc(func() []modelPickerFlatEntry {
 					cur := latest.Get()
@@ -401,11 +399,11 @@ func renderModelPickerFlatEntry(st *SettingsState, ps *modelsPageState, popoverK
 					renderProviderRowIcon(e.Section, IconSM)
 				})
 				ui.Text(e.Title).
-					Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.SingleLine(true))
+					Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 	case modelPickerFlatSectionHeader:
 		ui.Text(e.Title).
-			Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.Padding(Space1, Space1, Space0, Space1))
+			Style(s.FontSize(uiFontBind(TypeCaption)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Padding(Space1, Space1, Space0, Space1))
 	case modelPickerFlatFamilyHeader:
 		ui.Row().
 			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, Space1, Space0, Space1)).
@@ -416,13 +414,13 @@ func renderModelPickerFlatEntry(st *SettingsState, ps *modelsPageState, popoverK
 					})
 				}
 				ui.Text(e.Title).
-					Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 			})
 	case modelPickerFlatItem:
 		renderModelPickerRow(st, ps, popoverKey, e.Item, onToggle)
 	case modelPickerFlatEmpty:
 		ui.Text(e.EmptyText).
-			Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space2, Space1))
+			Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.Padding(Space2, Space1))
 	}
 }
 
@@ -473,9 +471,7 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 			cb.Disabled(item.Disabled)
 			if strings.TrimSpace(item.ID) != "" && item.ID != name {
 				ui.Text(item.ID).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-					}))
+					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			}
 		})
 }

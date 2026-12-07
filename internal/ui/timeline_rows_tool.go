@@ -632,7 +632,7 @@ func renderToolChipStatus(m Message) {
 // 搜索用放大镜图标，其余工具用扳手图标。
 func renderToolChipCategoryMark(category toolCategory, isCommand bool, fontFam string) {
 	if isCommand {
-		ui.Text("$").Style(style.Font(fontFam), style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+		ui.Text("$").Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 		return
 	}
 	icon := IconWrench()
@@ -644,7 +644,7 @@ func renderToolChipCategoryMark(category toolCategory, isCommand bool, fontFam s
 	case toolCategorySearch:
 		icon = IconGlobe()
 	}
-	ui.Icon(icon).Style(style.Width(timelineToolRowIconSize), style.Height(timelineToolRowIconSize), style.TextColor(ThemeSecondaryText()))
+	ui.Icon(icon).Style(style.Width(timelineToolRowIconSize), style.Height(timelineToolRowIconSize), style.TextColor(style.Palette.TextMuted))
 }
 
 // renderToolChipTitle 渲染工具胶囊的标题：运行中时在标题上扫一道高光。扫光动画与常量
@@ -742,46 +742,32 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 	}
 	fontFam := codeFontFamily(appCfg)
 
-	hovered := ui.NewSignal(false)
-	pressed := ui.NewSignal(false)
+	chipStyle := style.Of(
+		style.Gap(Space2),
+		style.Height(toolChipHeight),
+		style.Radius(toolChipHeight/2),
+		style.Padding(0, Space3),
+		style.Cursor(style.CursorPointer),
+		style.Background(func() style.Color {
+			if openFn() {
+				return ThemeSurfaceRaised()
+			}
+			return ThemeSurfaceCard()
+		}),
+		style.When(func() bool { return !openFn() }, style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.14)))),
+		style.When(func() bool { return !reduceMotion() }, style.Of(
+			motionPressStyle,
+			style.Pose(style.Transform{Scale: 1}),
+			style.Pressed(style.Scale(0.975)),
+		)),
+	)
+	if failed {
+		chipStyle = style.Of(chipStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Danger))
+	} else if toolMessageState(m) == ToolPending {
+		chipStyle = style.Of(chipStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Text.Alpha(toolPendingBorderOpacity)))
+	}
 	chip := ui.ButtonBase().Key("tool-chip-" + m.ID).
-		Style(style.Dynamic(func() style.Attr {
-			bg := ThemeSurfaceCard()
-			switch {
-			case openFn():
-				bg = ThemeSurfaceRaised()
-			case hovered.Get():
-				bg = ThemeSecondaryText().Alpha(0.14)
-			}
-			st := style.Of(
-				style.Gap(Space2),
-				style.Height(toolChipHeight),
-				style.Radius(toolChipHeight/2),
-				style.Padding(0, Space3),
-				style.Cursor(style.CursorPointer),
-				style.Background(bg),
-			)
-			if failed {
-				st = style.Of(st, style.BorderWidth(1))
-				st = style.Of(st, style.BorderColor(ThemeDanger()))
-			} else if toolMessageState(m) == ToolPending {
-				st = style.Of(st, style.BorderWidth(1))
-				st = style.Of(st, style.BorderColor(ThemeOverlay(toolPendingBorderOpacity)))
-			}
-			if !reduceMotionPeek() {
-				st = style.Of(st, motionPressScale(pressed.Get()))
-			}
-			return st
-		})).
-		OnHover(func(in bool) { hovered.Set(in) }).
-		OnPointer(func(ev ui.PointerEvent) {
-			switch ev.Kind {
-			case ui.PointerPress:
-				pressed.Set(true)
-			case ui.PointerRelease, ui.PointerCancel:
-				pressed.Set(false)
-			}
-		}).
+		Style(chipStyle).
 		Label(labelFn).
 		Tooltip(toolCallRowLabel(verb, target, detail)).
 		OnClick(func() {
@@ -803,11 +789,11 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 			ui.Row().Key("tool-chip-diff-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
 				if adds > 0 {
 					ui.Textf("+%d", adds).
-						Style(style.Font(fontFam), style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
+						Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Success))
 				}
 				if dels > 0 {
 					ui.Textf("−%d", dels).
-						Style(style.Font(fontFam), style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
+						Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(style.Palette.Danger))
 				}
 			})
 		}
@@ -818,14 +804,11 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 			ui.Text(func() string {
 				d, _ := computeDuration()
 				return d
-			}).Style(style.Dynamic(func() style.Attr {
-				_, stalled := computeDuration()
-				color := ThemeSecondaryText().Alpha(0.85)
-				if stalled {
-					color = ThemeWarning()
-				}
-				return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color))
-			}))
+			}).Style(
+				style.FontSize(scaledFontBind(TypeCaption)),
+				style.TextColor(style.Palette.TextMuted.Alpha(0.85)),
+				style.When(func() bool { _, stalled := computeDuration(); return stalled }, style.TextColor(style.Palette.Warning)),
+			)
 		})
 	})
 }
@@ -834,7 +817,7 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 // 竖线与正文之间留 Space3 内边距，外侧按 marginLeft 与折叠头对齐。
 func timelineGutter(e ui.Element, marginLeft float32) ui.Element {
 	st := style.Of(
-		style.BorderColor(ThemeBorder()),
+		style.BorderColor(style.Palette.Border),
 		style.Padding(0, 0, 0, Space3),
 		style.BorderWidth(0, 0, 0, Hairline),
 	)
@@ -886,10 +869,10 @@ func renderToolDetail(s *chatState, m Message) {
 	timelineGutter(ui.Column().Key("tool-detail-wrap-"+m.ID).Style(style.Width(style.Fill)), Space3).
 		Children(func() {
 			ui.Column().Key("tool-detail-"+m.ID).
-				Style(style.Width(style.Fill), style.Padding(detailPad), style.Radius(RadiusMD), style.Background(ThemeHover()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
+				Style(style.Width(style.Fill), style.Padding(detailPad), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 				Children(func() {
 					if toolMessageState(m) == ToolPending && strings.TrimSpace(m.ToolInput) != "" {
-						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.TextColor(ThemeSecondaryText())).Selectable()
+						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.TextColor(style.Palette.TextMuted)).Selectable()
 					}
 					// 编辑类工具：胶囊展开后直接看到这次改动的行级 diff，顶部保留收起入口
 					if diffOpen {
@@ -906,7 +889,7 @@ func renderToolDetail(s *chatState, m Message) {
 							}).
 							Children(func() {
 								ui.Text(locale.T("tlHideChanges")).
-									Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeAccent()))
+									Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Accent))
 							})
 						if _, ok := s.client.(reviewClient); ok && (m.TurnID != "" || toolEmbeddedDiff(m.Text) == "") {
 							renderTimelineReview(s, m)
@@ -952,7 +935,7 @@ func renderToolDetail(s *chatState, m Message) {
 						}
 						ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
 							ui.ScrollView().Key("tool-output-scroll-"+m.ID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(st).Children(func() {
-								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.LineHeight(1.4), style.TextColor(ThemeSecondaryText())).Selectable()
+								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
 							})
 							ui.Show(foldedFn, func() {
 								color := ThemeHover()

@@ -646,17 +646,7 @@ func renderComposerPlanBar(s *chatState, threadID string) {
 			).
 			Children(func() {
 				ui.Column().Key("composer-plan-bar-strip").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(style.Fill),
-							style.NoShrink(true),
-							style.Padding(0, 0, planBarOverlap, 0),
-							style.BorderWidth(Hairline), style.BorderWidth(Hairline, Hairline, 0, Hairline),
-							style.BorderColor(ThemeBorder()),
-							style.Background(buttonOverlay(ThemeSurface(), ThemeOverlayHover())),
-							style.Radius(RadiusLG, RadiusLG, 0, 0),
-						)
-					})).
+					Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, 0, planBarOverlap, 0), style.BorderWidth(Hairline), style.BorderWidth(Hairline, Hairline, 0, Hairline), style.BorderColor(style.Palette.Border), style.Background(func() style.Color { return buttonOverlay(ThemeSurface(), ThemeOverlayHover()) }), style.Radius(RadiusLG, RadiusLG, 0, 0)).
 					Children(func() {
 						ui.Show(func() bool { return planMemo.Get().ok }, func() {
 							ui.Column().Style(style.Width(style.Fill)).Children(func() {
@@ -690,16 +680,15 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 			view := planMemo.Get().view
 			return locale.T("cmpPlanProgress", "done", view.Done, "total", view.Total)
 		}).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(style.Fill),
-				style.Height(ControlLG),
-				style.Padding(0, Space3, 0, Space4),
-				style.Background(style.Transparent),
-				style.Hover(style.Background(ThemeOverlayHover())),
-				style.Radius(RadiusLG, RadiusLG, 0, 0), headMotion,
-			)
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.Height(ControlLG),
+			style.Padding(0, Space3, 0, Space4),
+			style.Background(style.Transparent),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
+			style.Radius(RadiusLG, RadiusLG, 0, 0),
+			headMotion,
+		).
 		OnClick(func() {
 			v.planPillOpen = !v.planPillOpen
 			openSig.Set(v.planPillOpen)
@@ -717,7 +706,7 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 			Children(func() {
 				ui.Show(func() bool { return planMemo.Get().view.Complete }, func() {
 					ui.Box().Key("composer-plan-bar-done").Style(style.Width(planPillBadgeSize), style.Height(planPillBadgeSize), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
-						ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
+						ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
 					})
 				}, func() {
 					// 进度环复用输入框底栏上下文用量表的圆弧画法，尺寸缩到 16pt。
@@ -731,7 +720,7 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 					view := planMemo.Get().view
 					return fmt.Sprintf("%d/%d", view.Done, view.Total)
 				}).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				ui.Text(func() string {
 					view := planMemo.Get().view
 					if view.Complete {
@@ -739,17 +728,9 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 					}
 					return view.Current
 				}).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0), style.Ellipsis("…"))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Grow(1), style.MinWidth(0), style.Ellipsis("…"))
 				ui.Icon(IconChevronDown()).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(IconSM),
-							style.Height(IconSM),
-							style.TextColor(ThemeSecondaryText()),
-							style.NoShrink(true),
-							style.Rotate(180*turn.Get()),
-						)
-					}))
+					Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.Rotate(func() float32 { return float32(180 * turn.Get()) }))
 			})
 	})
 }
@@ -865,23 +846,16 @@ func renderPlanBarRow(s *chatState, rowStore *ui.Store[planBarRowItem]) {
 	row := ui.ButtonBase().Key(fmt.Sprintf("composer-plan-bar-row-%d", i)).
 		Label(text).
 		Tooltip(text).
-		Style(style.Dynamic(func() style.Attr {
-			bg := style.Transparent
-			var hover style.Attr
-			if doing.Get() {
-				bg = ThemeAccentSubtle()
-			} else {
-				hover = style.Background(ThemeOverlayHover())
-			}
-			return style.Of(
-				style.Width(style.Fill),
-				style.MinHeight(RowHeight),
-				style.Padding(Space1, Space3),
-				style.Radius(RadiusSM),
-				style.Background(bg),
-				style.Hover(hover), rowMotion,
-			)
-		})).
+		Style(
+			style.Width(style.Fill),
+			style.MinHeight(RowHeight),
+			style.Padding(Space1, Space3),
+			style.Radius(RadiusSM),
+			style.Background(style.Transparent),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
+			style.When(doing.Get, style.Background(style.Palette.Selection)),
+			rowMotion,
+		).
 		OnClick(func() {
 			if v.planBarRowOpen == nil {
 				v.planBarRowOpen = map[int]bool{}
@@ -904,22 +878,26 @@ func renderPlanBarRow(s *chatState, rowStore *ui.Store[planBarRowItem]) {
 				})
 				ui.Column().Key(fmt.Sprintf("composer-plan-bar-text-%d", i)).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 					ui.Text(text).
-						Style(style.Dynamic(func() style.Attr {
-							textColor := ThemeSecondaryText()
-							switch status.Get() {
-							case "completed":
-								textColor = ThemeTertiaryText()
-							case "in_progress":
-								textColor = ThemePrimaryText()
-							}
-							st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor), style.MinWidth(0))
-							if !expandedSig.Get() {
-								st = style.Of(st, style.SingleLine(true))
-								st = style.Of(st, style.NoWrap(true))
-								st = style.Of(st, style.Ellipsis("…"))
-							}
-							return st
-						}))
+						Style(
+							style.FontSize(uiFontBind(TypeFootnote)),
+							style.LineHeight(1.4),
+							style.TextColor(func() style.Color {
+								switch status.Get() {
+								case "completed":
+									return ThemeTertiaryText()
+								case "in_progress":
+									return ThemePrimaryText()
+								default:
+									return ThemeSecondaryText()
+								}
+							}),
+							style.MinWidth(0),
+							style.When(func() bool { return !expandedSig.Get() }, style.Of(
+								style.SingleLine(true),
+								style.NoWrap(true),
+								style.Ellipsis("…"),
+							)),
+						)
 					ui.For(ops, func(e planBarOpEntry) string {
 						return fmt.Sprintf("%d:%s:%s", e.idx, e.op.Name, e.op.Target)
 					}, func(e planBarOpEntry) {
@@ -938,7 +916,7 @@ func renderPlanBarStatusIcon(key, status string, run bool) {
 		return
 	}
 	ui.Box().Key(key+"-box").Style(style.Width(planPillStatusIconSize), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		ui.Icon(IconCheck()).Style(style.Width(planPillStatusIconSize), style.Height(planPillStatusIconSize), style.TextColor(ThemeSuccess()))
+		ui.Icon(IconCheck()).Style(style.Width(planPillStatusIconSize), style.Height(planPillStatusIconSize), style.TextColor(style.Palette.Success))
 	})
 }
 
@@ -952,14 +930,14 @@ func renderPlanBarOp(idx int, op planOpItem) {
 			renderToolChipCategoryMark(op.Category, op.Command, "monospace")
 			if op.Name != "" && !op.Command {
 				ui.Text(op.Name).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			}
 			if op.Target != "" {
 				ui.Row().Key(fmt.Sprintf("composer-plan-bar-op-target-%d", idx)).
 					Label(op.Target).
-					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlayHover()), style.MinWidth(0)).
+					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(style.Palette.SurfaceHover), style.MinWidth(0)).
 					Children(func() {
-						st := style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
+						st := style.Of(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 						if op.Command {
 							st = style.Of(st, style.Font("monospace"))
 						}

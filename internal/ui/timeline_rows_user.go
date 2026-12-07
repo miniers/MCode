@@ -20,8 +20,8 @@ const (
 )
 
 var (
-	userRowBaseStyle    = style.Of(style.Width(style.Fill), style.Justify(style.End))
-	userActionBarStyle  = style.Of(
+	userRowBaseStyle   = style.Of(style.Width(style.Fill), style.Justify(style.End))
+	userActionBarStyle = style.Of(
 		style.Align(style.Center),
 		style.Gap(Space3),
 		style.MaxWidth(style.Percent(100)),
@@ -201,7 +201,7 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 						style.MaxHeight(160),
 						style.Radius(RadiusMD),
 						style.BorderWidth(1),
-						style.BorderColor(ThemeBorder()),
+						style.BorderColor(style.Palette.Border),
 						style.Cursor(style.CursorPointer),
 					)
 					if w > 0 && h > 0 {
@@ -271,9 +271,9 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 				style.Radius(RadiusMD),
 				style.Justify(style.Center),
 				style.Align(style.Center),
-				style.Background(ThemeDanger().Alpha(0.06)),
+				style.Background(style.Palette.Danger.Alpha(0.06)),
 				style.BorderWidth(1),
-				style.BorderColor(ThemeDanger()),
+				style.BorderColor(style.Palette.Danger),
 				style.Cursor(style.CursorPointer),
 			).
 			Label(locale.T("tlImageRetryLabel")).
@@ -287,11 +287,11 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 				ui.Column().Key(key+"-failed").
 					Style(style.Align(style.Center), style.Gap(Space0)).
 					Children(func() {
-						ui.Icon(IconAlertTriangle()).Style(style.Width(timelineUserWarnIconSize), style.Height(timelineUserWarnIconSize), style.TextColor(ThemeDanger()))
+						ui.Icon(IconAlertTriangle()).Style(style.Width(timelineUserWarnIconSize), style.Height(timelineUserWarnIconSize), style.TextColor(style.Palette.Danger))
 						ui.Text(locale.T("tlImageLoadFailed")).
-							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
+							Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 						ui.Text(locale.T("tlClickToRetry")).
-							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					})
 			})
 		return
@@ -305,9 +305,9 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 			style.Radius(RadiusMD),
 			style.Justify(style.Center),
 			style.Align(style.Center),
-			style.Background(ThemeHover()),
+			style.Background(style.Palette.Text.Alpha(0.08)),
 			style.BorderWidth(1),
-			style.BorderColor(ThemeBorder()),
+			style.BorderColor(style.Palette.Border),
 		).
 		Label(name).
 		Tooltip(name).
@@ -329,7 +329,7 @@ func renderUserMessageFileCapsule(s *chatState, threadID string, m Message, idx 
 		label = locale.T("tlOpenFolder", "name", name)
 	}
 	row := ui.Row().Key(fmt.Sprintf("msg-user-attach-%s-%d", m.ID, idx)).
-		Style(style.Gap(Space2), style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.Background(ThemeHover()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Cursor(style.CursorPointer)).Label(label).
+		Style(style.Gap(Space2), style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center), style.Cursor(style.CursorPointer)).Label(label).
 		Tooltip(name).
 		OnClick(func() {
 			if isDir {
@@ -344,9 +344,9 @@ func renderUserMessageFileCapsule(s *chatState, threadID string, m Message, idx 
 		if isDir {
 			icon = IconFolder()
 		}
-		ui.Icon(icon).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(icon).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(style.Palette.TextMuted))
 		ui.Text(truncateAttachmentName(name, 18)).
-			Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+			Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.Text))
 	})
 }
 
@@ -443,7 +443,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 		return isUserMessageExpanded(m.ID)
 	}
 
-	row := ui.Row().Key("msg-user-" + m.ID).
+	row := ui.Row().Key("msg-user-"+m.ID).
 		Style(userRowBaseStyle, motionMessageEnterAttr(messageEnterShift, enter)).
 		Group().
 		ContextMenu(messageContextMenu(s, m))
@@ -478,7 +478,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 							renderUserMentionParagraph(s, m, segments)
 						} else {
 							ui.Text(displayText).
-								Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
+								Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.Text))
 						}
 					}
 					if !collapsible {
@@ -521,7 +521,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 				}
 				return copyFeedbackActive(copyKey, time.Now())
 			}
-			bar := ui.Row().Key("msg-user-actions-" + m.ID).
+			bar := ui.Row().Key("msg-user-actions-"+m.ID).
 				Style(userActionBarStyle, style.When(copyActiveFn, style.Opacity(1)))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
@@ -556,8 +556,8 @@ func renderUserMessageToggle(s *chatState, m Message, expandedFn func() bool, hi
 		Style(
 			style.Padding(Space0, Space3),
 			style.Radius(RadiusMD),
-			style.Background(ThemePrimaryText().Alpha(0.06)),
-			style.Hover(style.Background(ThemePrimaryText().Alpha(0.12))),
+			style.Background(style.Palette.Text.Alpha(0.06)),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.12))),
 			style.Cursor(style.CursorPointer),
 		).
 		OnClick(func() {
@@ -566,11 +566,11 @@ func renderUserMessageToggle(s *chatState, m Message, expandedFn func() bool, hi
 		Children(func() {
 			ui.Row().Key("msg-user-toggle-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
 				ui.Text(labelFn).
-					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				ui.Icon(IconChevronDown()).Style(
 					style.Width(timelineUserExpandChevronSize),
 					style.Height(timelineUserExpandChevronSize),
-					style.TextColor(ThemeSecondaryText()),
+					style.TextColor(style.Palette.TextMuted),
 					style.Rotate(func() float32 {
 						if expandedFn() {
 							return 180
@@ -587,14 +587,14 @@ func renderUserMessageCollapseButton(s *chatState, m Message) {
 	ui.ButtonBase().Key("msg-user-collapse-"+m.ID).
 		Label(locale.T("tlCollapse")).
 		Tooltip(locale.T("tlCollapsePromptTooltip")).
-		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover())).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).
 		OnClick(func() {
 			toggleUserMessageExpanded(s, m.ID)
 		}).
 		Children(func() {
 			ui.Row().Key("msg-user-collapse-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
-				ui.Icon(IconChevronDown()).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(ThemeSecondaryText()), style.Rotate(180))
-				ui.Text(locale.T("tlCollapse")).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				ui.Icon(IconChevronDown()).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(style.Palette.TextMuted), style.Rotate(180))
+				ui.Text(locale.T("tlCollapse")).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 }
@@ -642,12 +642,12 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 				}).
 				Key("msg-user-edit-input-"+m.ID).
 				Style(
-					style.FontSize(scaledFont(TypeBody)),
+					style.FontSize(scaledFontBind(TypeBody)),
 					style.LineHeight(1.45),
-					style.TextColor(ThemePrimaryText()),
-					style.Background(ThemeSurface()),
+					style.TextColor(style.Palette.Text),
+					style.Background(style.Palette.Surface),
 					style.BorderWidth(1),
-					style.BorderColor(ThemeBorder()),
+					style.BorderColor(style.Palette.Border),
 					style.Radius(RadiusLG),
 					style.Padding(Space3, Space4),
 					style.Width(style.Fill),
@@ -657,7 +657,7 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 				AutoFocus()
 
 			ui.Row().Key("msg-user-edit-actions-"+m.ID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
-				ui.Text(locale.T("tlInlineEditHint", "shortcut", shortcutDisplay("⌘Enter"))).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				ui.Text(locale.T("tlInlineEditHint", "shortcut", shortcutDisplay("⌘Enter"))).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				ui.Spacer()
 				Button(ButtonOpts{
 					Key:     "msg-user-edit-cancel-" + m.ID,

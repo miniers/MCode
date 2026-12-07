@@ -288,12 +288,12 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 		return v
 	}
 	ui.Column().Key(key).
-		Style(style.Overflow(style.Clip), style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.MaxWidth(timelineContentMaxWidth(s))).
+		Style(style.Overflow(style.Clip), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.MaxWidth(timelineContentMaxWidth(s))).
 		Children(func() {
 			switch {
 			case q.Skip:
 				renderAnsweredQuestionHead(key, IconCircleEllipsis(), ThemeSecondaryText(), func() {
-					ui.Text(locale.T("tlQuestionSkipped")).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
+					ui.Text(locale.T("tlQuestionSkipped")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
 				})
 			case many:
 				renderAnsweredQuestionToggle(s, key, id, len(q.Items), ui.Untrack(openFn))
@@ -311,7 +311,7 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 				}
 				renderAnsweredQuestionHead(key, IconCircleCheck(), ThemeSuccess(), func() {
 					if len(q.Items) == 0 {
-						ui.Text(locale.T("tlApprovalQuestion")).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText())).Selectable()
+						ui.Text(locale.T("tlApprovalQuestion")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text)).Selectable()
 						return
 					}
 					renderAnsweredQuestionSummary(key, item)
@@ -335,13 +335,13 @@ func renderAnsweredQuestionSummary(key string, item answeredQuestionItem) {
 	full := strings.TrimSpace(item.Prompt + " " + answer)
 	ui.Row().Key(key+"-summary").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space2)).Tooltip(full).Children(func() {
 		if item.Prompt != "" {
-			ui.Text(item.Prompt).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
+			ui.Text(item.Prompt).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
 		}
 		if answer == "" {
-			ui.Text(locale.T("tlQuestionUnanswered")).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
+			ui.Text(locale.T("tlQuestionUnanswered")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 			return
 		}
-		ui.Text(answer).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
+		ui.Text(answer).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
 	})
 }
 
@@ -362,7 +362,7 @@ func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool
 		style.Width(style.Fill),
 		style.MinHeight(ControlLG+Space2),
 		style.Padding(Space3, Space4),
-		style.Hover(style.Background(ThemeOverlayHover())),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
 	)
 	if !reduceMotionPeek() {
 		headStyle = style.Of(headStyle, ui.Animate(&ui.Transition{Animation: questionAnim(DurFast), Colors: true}))
@@ -386,17 +386,9 @@ func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool
 	})
 	head.Children(func() {
 		ui.Row().Key(key+"-head-row").Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
-			ui.Icon(IconCircleCheck()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSuccess()), style.NoShrink(true))
-			ui.Text(label).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
-			ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(IconMD),
-					style.Height(IconMD),
-					style.TextColor(ThemeTertiaryText()),
-					style.NoShrink(true),
-					style.Rotate(chevronAnim.Get()),
-				)
-			}))
+			ui.Icon(IconCircleCheck()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.Success), style.NoShrink(true))
+			ui.Text(label).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
+			ui.Icon(IconChevronDown()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeTertiaryText), style.NoShrink(true), style.Rotate(func() float32 { return float32(chevronAnim.Get()) }))
 		})
 	})
 }
@@ -406,11 +398,11 @@ func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool
 func renderAnsweredQuestionEntry(cardID string, idx int, item answeredQuestionItem) {
 	key := fmt.Sprintf("%s-%d", cardID, idx)
 	ui.Column().Key("answered-question-entry-"+key).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
-		ui.Text(item.Prompt).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(answeredQuestionAnswerLimit), style.Ellipsis("…")).Selectable()
+		ui.Text(item.Prompt).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.MaxLines(answeredQuestionAnswerLimit), style.Ellipsis("…")).Selectable()
 		if answer := answeredQuestionAnswerText(item.Answers); answer != "" {
-			ui.Text(answer).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(answeredQuestionAnswerLimit), style.Ellipsis("…")).Selectable()
+			ui.Text(answer).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.MaxLines(answeredQuestionAnswerLimit), style.Ellipsis("…")).Selectable()
 			return
 		}
-		ui.Text(locale.T("tlQuestionUnanswered")).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeTertiaryText()))
+		ui.Text(locale.T("tlQuestionUnanswered")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(ThemeTertiaryText))
 	})
 }

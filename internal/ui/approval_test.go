@@ -1296,6 +1296,7 @@ func TestApprovalCardSurfaceBackground(t *testing.T) {
 		Options:   allowDenyOptions(),
 	}
 	tt := ui.NewTester(func() {
+		applyAppTheme()
 		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			ui.Row().Style(style.Gap(Space3)).Children(func() {
 				ui.Box().Key("surface-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurfaceCard())).Label("surface-swatch")
@@ -1658,6 +1659,7 @@ func TestApprovalRiskGrading(t *testing.T) {
 	}
 	s.approvals = []Approval{highAppr, netAppr, fileAppr, roAppr}
 	tt := ui.NewTester(func() {
+		applyAppTheme()
 		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			ui.Row().Style(style.Gap(Space3)).Children(func() {
 				ui.Box().Key("danger-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeDanger())).Label("danger-swatch")

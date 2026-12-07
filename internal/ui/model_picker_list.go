@@ -654,7 +654,7 @@ func renderModelPickerGroupedListReactive(
 						return locale.T("cmpModelNoneMatching")
 					}
 					return locale.T("cmpModelNoneAvailable")
-				}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(modelPickerTextSecondary()), s.Padding(Space2, Space3))
+				}).Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(modelPickerTextSecondary()), s.Padding(Space2, Space3))
 			})
 		})
 }
@@ -688,7 +688,7 @@ func renderModelPickerQuotaPercent(quotaUsed func(string) (float64, bool), provi
 		return
 	}
 	ui.Text(text).
-		Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(clamped)), s.SingleLine(true), s.NoShrink(true)).Tooltip(tooltip)
+		Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(quotaPercentColor(clamped)), s.SingleLine(true), s.NoShrink(true)).Tooltip(tooltip)
 
 }
 
@@ -703,7 +703,7 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, open fu
 				}
 			})
 		ui.Text(title).
-			Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(600), s.TextColor(modelPickerTextPrimary()), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), s.Grow(1))
+			Style(s.FontSize(uiFontBind(TypeBody)), s.FontWeight(600), s.TextColor(modelPickerTextPrimary()), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), s.Grow(1))
 
 		if trailing != nil {
 			trailing()
@@ -713,12 +713,15 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, open fu
 				s.Width(modelPickerMiniIconSize), s.Height(modelPickerMiniIconSize), s.TextColor(modelPickerTextSecondary()), s.NoShrink(true),
 				motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, s.Attr{}, s.Attr{}),
 			)
-			ui.Icon(IconChevronRight()).Key(key+"-arrow").Style(arrowStyle, s.Dynamic(func() s.Attr {
-				if open() {
-					return s.Rotate(90)
-				}
-				return s.Rotate(0)
-			}))
+			ui.Icon(IconChevronRight()).Key(key+"-arrow").Style(
+				arrowStyle,
+				s.Rotate(func() float32 {
+					if open() {
+						return 90
+					}
+					return 0
+				}),
+			)
 		}
 	}
 
@@ -740,7 +743,7 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, open fu
 		Tooltip(label).
 		Style(
 			s.Height(ControlMD), s.Padding(Space0, Space3), s.Radius(RadiusMD), s.Width(s.Fill),
-			s.Background(s.Transparent), s.Hover(s.Background(ThemeOverlay(0.04))),
+			s.Background(s.Transparent), s.Hover(s.Background(s.Palette.Text.Alpha(0.04))),
 		)
 	btn.OnClick(onToggle)
 	btn.Children(func() {
@@ -823,7 +826,7 @@ func renderModelPickerBackButton(keyPrefix string, onBack func()) {
 		Style(
 			s.Width(ControlMD), s.Height(ControlMD), s.Radius(RadiusSM), s.NoShrink(true),
 			s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
-			s.Hover(s.Background(ThemeHover())),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.08))),
 		)
 	btn.OnClick(onBack)
 	btn.Children(func() {
@@ -961,18 +964,12 @@ func renderModelPickerListRowStyled(rowKey, providerID, name, displayName, group
 			Style(baseStyle, s.Opacity(0.45), s.Background(s.Transparent)).
 			Tooltip(tip)
 	} else {
-		btn.Style(s.Dynamic(func() s.Attr {
-			bg := s.Transparent
-			checked := isChecked()
-			if checked {
-				bg = ThemeSelected()
-			}
-			st := s.Of(baseStyle, s.Background(bg))
-			if !checked {
-				st = s.Of(st, s.Hover(s.Background(ThemeOverlay(0.04))))
-			}
-			return st
-		})).OnClick(onClick)
+		btn.Style(
+			baseStyle,
+			s.Background(s.Transparent),
+			s.Hover(s.Background(s.Palette.Text.Alpha(0.04))),
+			s.When(isChecked, s.Background(s.Palette.Text.Alpha(0.12))),
+		).OnClick(onClick)
 	}
 	btn.Children(func() {
 		ui.Row().Key(rowKey+"-content").
@@ -996,11 +993,11 @@ func renderModelPickerListRowStyled(rowKey, providerID, name, displayName, group
 					Style(s.Align(s.Center), s.Gap(Space1), s.Grow(1), s.MinWidth(0)).
 					Children(func() {
 						ui.Text(displayName).
-							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(modelPickerTextPrimary()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+							Style(s.FontSize(uiFontBind(TypeBody)), s.TextColor(modelPickerTextPrimary()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 
 						if groupName != "" {
 							ui.Text("· "+groupName).
-								Style(s.FontSize(uiFont(TypeMicro)), s.TextColor(modelPickerTextSecondary()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+								Style(s.FontSize(uiFontBind(TypeMicro)), s.TextColor(modelPickerTextSecondary()), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 						}
 					})
 				ui.Show(isChecked, func() {

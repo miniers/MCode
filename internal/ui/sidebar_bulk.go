@@ -121,15 +121,15 @@ func renderBulkPopover(s *chatState, projectID string) {
 	}
 
 	card := ui.Column().Key("bulk-popover-card").
-		Style(style.Width(320), style.Padding(Space4), style.Gap(Space3), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusMD)).
+		Style(style.Width(320), style.Padding(Space4), style.Gap(Space3), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD)).
 		Children(func() {
 			// 标题
 			ui.Text(locale.T("sideBulkTitle")).
-				Style(style.FontSize(sidebarFont(TypeProse)), style.FontWeight(600), style.TextColor(primaryText))
+				Style(style.FontSize(sidebarFontBind(TypeProse)), style.FontWeight(600), style.TextColor(primaryText))
 
 			// 时间范围分段选择器
 			ui.Text(locale.T("sideBulkLastActive")).
-				Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText))
+				Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(secondaryText))
 
 			segments := make([]Segment, len(ranges))
 			for i, r := range ranges {
@@ -156,7 +156,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 								style.Gap(Space3),
 								style.Align(style.Center),
 								style.Radius(RadiusXS),
-								style.Hover(style.Background(ThemeHover().Alpha(0.2))),
+								style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.2))),
 							).
 							Label(label).
 							Role(ui.RoleCheckBox).
@@ -167,26 +167,28 @@ func renderBulkPopover(s *chatState, projectID string) {
 							toggle()
 						})
 						checkRow.Children(func() {
-							ui.Box().Key(key + "-box").
-								Style(style.Dynamic(func() style.Attr {
-									st := style.Of(style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusXS), style.Align(style.Center), style.Justify(style.Center))
-									if checked() {
-										st = style.Of(st, style.Background(ThemeAccent()))
-									} else {
-										st = style.Of(st, style.BorderWidth(1))
-										st = style.Of(st, style.BorderColor(ThemeBorder()))
-										st = style.Of(st, style.Background(ThemeHover().Alpha(0.1)))
-									}
-									return st
-								})).
+							ui.Box().Key(key+"-box").
+								Style(
+									style.Width(IconSM),
+									style.Height(IconSM),
+									style.Radius(RadiusXS),
+									style.Align(style.Center),
+									style.Justify(style.Center),
+									style.When(checked, style.Background(style.Palette.Accent)),
+									style.When(func() bool { return !checked() }, style.Of(
+										style.BorderWidth(1),
+										style.BorderColor(style.Palette.Border),
+										style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.1)),
+									)),
+								).
 								Children(func() {
 									ui.Show(checked, func() {
 										ui.Icon(IconCheck()).
-											Style(style.Width(sidebarBulkCheckIconSize), style.Height(sidebarBulkCheckIconSize), style.TextColor(ThemeOnAccent()))
+											Style(style.Width(sidebarBulkCheckIconSize), style.Height(sidebarBulkCheckIconSize), style.TextColor(style.Palette.AccentText))
 									})
 								})
 							ui.Text(label).
-								Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(primaryText))
+								Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(primaryText))
 						})
 					}
 
@@ -227,7 +229,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 				}
 				return locale.T("sideBulkPreview", "count", len(preview.affected))
 			}).
-				Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText), style.Padding(Space0, 0))
+				Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(secondaryText), style.Padding(Space0, 0))
 
 			// 底部操作按钮：标为已读与归档
 			ui.Row().Key("bulk-popover-actions").
@@ -324,10 +326,10 @@ func renderBulkUndoNotice(s *chatState) {
 		}
 
 		ui.Row().Key("sidebar-bulk-undo-notice").
-			Style(style.Height(ControlLG), style.Margin(Space0, ListInset, Space1, ListInset), style.Padding(0, Space3), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusSM), style.Align(style.Center)).
+			Style(style.Height(ControlLG), style.Margin(Space0, ListInset, Space1, ListInset), style.Padding(0, Space3), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(noticeText).
-					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+					Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 
 				ui.Show(func() bool {
 					lb := sig.Get()

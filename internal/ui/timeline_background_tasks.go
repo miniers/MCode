@@ -270,7 +270,7 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 				style.Align(style.Center),
 				style.Justify(style.Start),
 				style.Cursor(style.CursorPointer),
-				style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.5))),
 			).
 			Label(locale.T("tlBgTasksWaitLabel")).
 			Tooltip(locale.T("tlBgTasksViewTooltip"))
@@ -330,18 +330,18 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 				Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space3), style.Align(style.Center), style.Justify(style.Start)).
 				Children(func() {
 					// 浮层存在就说明至少有一项在跑，状态点与标题扫光常驻；减少动效时只显示静态标题。
-					ui.Box().Key(key+"/dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(ThemeAccent()))
+					ui.Box().Key(key+"/dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(style.Palette.Accent))
 					renderShimmerTitle(key+"/shimmer", locale.T("tlBgTasksShimmer"), true, func() ui.Element {
 						return ui.Text(locale.T("tlBgTasks")).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 					})
 					ui.Row().Key(key+"/count").
-						Style(style.Padding(Space0, Space2), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.6))).
+						Style(style.Padding(Space0, Space2), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.6))).
 						Children(func() {
 							ui.Text(locale.T("tlBgTasksRunningCount", "count", data.total())).
-								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+								Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 						})
 				})
-			ui.Box().Key(key+"/divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder().Alpha(0.6)))
+			ui.Box().Key(key+"/divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Border.Alpha(0.6)))
 			ui.Column().Key(key+"/body").Style(style.Width(style.Fill), style.Padding(Space1, Space2, Space2, Space2)).Children(func() {
 				shown := 0
 				for _, m := range data.tasks {
@@ -368,7 +368,7 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 				if rest := data.total() - shown; rest > 0 {
 					ui.Row().Key(key + "/more").Style(style.Padding(Space1, Space3)).Children(func() {
 						ui.Text(locale.T("tlMoreCount", "count", rest)).
-							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					})
 				}
 			})
@@ -516,12 +516,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 		return s.composerView.backgroundTaskExpanded == m.ID
 	}
 	base := style.Of(style.Width(style.Fill), style.Overflow(style.Clip))
-	row := ui.Column().Key(rowKey).Style(style.Dynamic(func() style.Attr {
-		if reduceMotion() {
-			return base
-		}
-		return style.Of(base, backgroundTaskExit)
-	}))
+	row := ui.Column().Key(rowKey).Style(base, style.When(func() bool { return !reduceMotion() }, backgroundTaskExit))
 	row.Children(func() {
 		ui.Row().Key(rowKey+"/header").Style(style.Width(style.Fill), style.Height(ControlMD), style.Align(style.Center)).Children(func() {
 			btn := ui.ButtonBase().Key(rowKey+"/button").Style(
@@ -534,7 +529,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 				style.Align(style.Center),
 				style.Justify(style.Start),
 				style.Cursor(style.CursorPointer),
-				style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.5))),
 			).Label(backgroundTaskDisplayTitle(m))
 			focusRing(btn)
 			btn.OnClick(func() {
@@ -563,20 +558,18 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 				return 0
 			}, DurFast, ui.EaseOut)
 			btn.Children(func() {
-				ui.Row().Key(rowKey+"/icon").Style(style.Width(bgTaskIconBoxSize), style.Height(bgTaskIconBoxSize), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6)), style.Justify(style.Center), style.Align(style.Center)).
+				ui.Row().Key(rowKey+"/icon").Style(style.Width(bgTaskIconBoxSize), style.Height(bgTaskIconBoxSize), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.6)), style.Justify(style.Center), style.Align(style.Center)).
 					Children(func() {
-						ui.Icon(IconTerminal()).Style(style.Width(bgTaskTermIconSize), style.Height(bgTaskTermIconSize), style.TextColor(ThemeSecondaryText()))
+						ui.Icon(IconTerminal()).Style(style.Width(bgTaskTermIconSize), style.Height(bgTaskTermIconSize), style.TextColor(style.Palette.TextMuted))
 					})
 				ui.Row().Key(rowKey+"/title").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center)).Children(func() {
-					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				})
 				if start, ok := parseRFC3339Time(m.CreatedAt); ok {
 					tick := timelineSecond(c)
-					ui.Text(func() string { return formatDuration(max(0, tick.Get().Sub(start))) }).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+					ui.Text(func() string { return formatDuration(max(0, tick.Get().Sub(start))) }).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				}
-				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(arrowAnim.Get()))
-				}))
+				ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(style.Palette.TextMuted), style.Rotate(func() float32 { return float32(arrowAnim.Get()) }))
 			})
 			if canStop {
 				IconButton(IconButtonProps{
@@ -610,7 +603,7 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 			})
 			ui.Column().Key(rowKey+"/content").Style(style.Width(style.Fill), style.Padding(0, Space3, Space2, Space3), style.Gap(Space2)).Children(func() {
 				if command, ok := toolFieldString(toolCallFields(m), "command"); ok && command != "" {
-					ui.Text(command).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(3)).Selectable()
+					ui.Text(command).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.MaxLines(3)).Selectable()
 				}
 				renderCommandGauge(rowKey+"/gauge", func() commandActivityState {
 					_ = tick.Get()
@@ -640,7 +633,7 @@ func renderBackgroundTaskLog(s *chatState, id, key string) {
 		scroll := s.composerView.backgroundTaskScrollState()
 		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(backgroundTaskLogMaxLines*scaledFont(TypeCaption)*backgroundTaskLogLineHeight)).Label(locale.T("tlBgTasksLogLabel", "id", id)).
 			TrackScroll(scroll).Children(func() {
-			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(ThemeSecondaryText())).Selectable()
+			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(style.Palette.TextMuted)).Selectable()
 		})
 		ui.Watch(log.Get, func(text, _ string) {
 			if text != "" && text != s.composerView.backgroundTaskScrolledLog {
@@ -674,7 +667,7 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 			style.Align(style.Center),
 			style.Justify(style.Start),
 			style.Cursor(style.CursorPointer),
-			style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.5))),
 		).
 		Label(backgroundTasksBeeLabel(name)).
 		Tooltip(name + " · " + status)
@@ -690,9 +683,9 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 	})
 	btn.Children(func() {
 		renderSwarmPersonaIcon(beeKey+"-avatar", name, 18)
-		ui.Text(name).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+		ui.Text(name).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 		ui.Row().Key(beeKey+"/status").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Start)).Children(func() {
-			ui.Text(status).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+			ui.Text(status).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 		if !h.StartedAt.IsZero() {
 			tick := timelineSecond(ui.Current())
@@ -700,9 +693,9 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 				// StartedAt 来自服务端，窗口时钟只驱动刷新。
 				_ = tick.Get()
 				return formatSwarmShortDurationAt(h.StartedAt, nil, time.Now())
-			}).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+			}).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
-		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

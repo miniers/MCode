@@ -269,12 +269,7 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 		// 主操作：选择文件或文件夹…
 		pickBtn := ui.ButtonBase().Key("composer-attach-pick-files").
 			Label(locale.T("cmpAttachPickFiles")).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusSM),
-					style.Padding(0, Space3), style.Justify(style.Start), composerHoverBgStyle(false, false),
-				)
-			})).
+			Style(style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusSM), style.Padding(0, Space3), style.Justify(style.Start), composerHoverBgStyle(false, false)).
 			OnClick(func() {
 				promptChooseFiles(s)
 				if onClose != nil {
@@ -287,21 +282,16 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Icon(iconAttachUpload).
-						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeAccent()), style.NoShrink(true))
+						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.Accent), style.NoShrink(true))
 					ui.Text(locale.T("cmpAttachPickFiles")).
-						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 				})
 		})
 
 		// 次操作：粘贴剪贴板内容（与 ⌘V 走相同的剪贴板附件入口）
 		pasteBtn := ui.ButtonBase().Key("composer-attach-paste-clipboard").
 			Label(locale.T("cmpAttachPasteClipboard")).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusSM),
-					style.Padding(0, Space3), style.Justify(style.Start), composerHoverBgStyle(false, false),
-				)
-			})).
+			Style(style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusSM), style.Padding(0, Space3), style.Justify(style.Start), composerHoverBgStyle(false, false)).
 			OnClick(func() {
 				if s != nil {
 					if !s.tryPasteImage() {
@@ -318,24 +308,24 @@ func renderAttachPrimaryMenuBody(s *chatState, threadID string, onClose func()) 
 				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Icon(iconAttachClipboard).
-						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 					ui.Text(locale.T("cmpAttachPasteClipboard")).
-						Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
+						Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 					ui.Text(shortcutDisplay("⌘V")).
-						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 				})
 		})
 
 		// 分隔线
 		ui.Row().Key("composer-attach-divider-top").
-			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(Space1, 0, Space1, 0))
+			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong), style.Margin(Space1, 0, Space1, 0))
 
 		// 可折叠的「最近下载」分组
 		renderDownloadsPanel(s, onClose)
 
 		// 分隔线
 		ui.Row().Key("composer-attach-divider-bottom").
-			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(Space1, 0, Space1, 0))
+			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong), style.Margin(Space1, 0, Space1, 0))
 
 		// 底部：MCP 服务器二级页入口
 		renderMCPMenuEntry(s, threadID)
@@ -450,19 +440,13 @@ func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 					Label(locale.T("cmpBack")).
 					Tooltip(locale.T("cmpBack")).
 					OnClick(onBack)
-				pressButton0.Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Height(ControlXS), style.Radius(RadiusPill), style.Padding(0, Space3),
-						style.Background(style.Transparent),
-						style.Hover(style.Background(ThemeHover())), composerPressStyle(true),
-					)
-				}))
+				pressButton0.Style(style.Height(ControlXS), style.Radius(RadiusPill), style.Padding(0, Space3), style.Background(style.Transparent), style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), composerPressStyle(true))
 				pressButton0.Children(func() {
 					ui.Text(locale.T("cmpBackChevron")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.Text(locale.T("cmpMCPTitle")).
-					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+					Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 			})
 
 		ui.Show(supportedMemo, func() {
@@ -484,11 +468,11 @@ func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 						})
 				}, func() {
 					ui.Text(locale.T("cmpMCPNoneFound")).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space3, 0, Space3, 0))
 				})
 			}, func() {
 				ui.Text(locale.T("cmpMCPLoading")).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3, 0, Space3, 0))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space3, 0, Space3, 0))
 			})
 
 			// 底部应用条：下发中置灰，避免重复提交。
@@ -502,20 +486,21 @@ func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 						OnClick(func() {
 							s.applyThreadMCPDisabled(threadID, mcpDisabledKeys(s.composerView.mcpPendingDisabled))
 						})
-					applyBtn.Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Height(ControlSM), style.Radius(RadiusLG), style.Padding(0, Space4),
-							style.Background(ThemeAccent()), composerPressStyle(!savingMemo.Get()),
-						)
-					}))
+					applyBtn.Style(
+						style.Height(ControlSM),
+						style.Radius(RadiusLG),
+						style.Padding(0, Space4),
+						style.Background(style.Palette.Accent),
+						composerPressStyleBind(func() bool { return !savingMemo.Get() }),
+					)
 					applyBtn.Children(func() {
 						ui.Text(locale.T("cmpApply")).
-							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.AccentText))
 					})
 				})
 		}, func() {
 			ui.Text(locale.T("cmpMCPAgentUnsupportedPeriod")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space1, 0, Space1, 0))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Padding(Space1, 0, Space1, 0))
 		})
 	})
 }

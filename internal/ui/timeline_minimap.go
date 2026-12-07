@@ -504,14 +504,17 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 		})
 
 		ui.Column().Key("timeline-minimap-wrap").
-			Style(style.Dynamic(func() style.Attr {
-				_ = s.timelineSignal().Get()
-				bottomInset := s.chatBottomDockHeight()
-				return style.Of(
-					style.Position(style.Absolute), style.Right(6), style.Top(0), style.Bottom(bottomInset),
-					style.Width(minimapRailWidth), style.Justify(style.Center),
-				)
-			})).
+			Style(
+				style.Position(style.Absolute),
+				style.Right(6),
+				style.Top(0),
+				style.Bottom(func() float32 {
+					_ = s.timelineSignal().Get()
+					return s.chatBottomDockHeight()
+				}),
+				style.Width(minimapRailWidth),
+				style.Justify(style.Center),
+			).
 			PassThrough(true).
 			Children(func() {
 				rail := ui.Column().Key("timeline-minimap").
@@ -569,15 +572,8 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 // 当前条目用强调色满宽高亮，指针进入轨道后其余刻度变亮加宽，悬停的那根最宽也最亮。
 // dim 是变淡时乘进不透明度的系数，指针下的那根始终清晰。
 func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig ui.Reader[float32], activeID ui.Reader[string], hoveredID *ui.Signal[string], railHovered *ui.Signal[bool], dimSig ui.Reader[float32]) ui.Element {
-	el := ui.Row().Key("timeline-minimap-row-" + entry.ID).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(minimapRailWidth-2*minimapRailPadX),
-				style.Height(minimapTickHeight+spacingSig.Get()),
-				style.Align(style.Center),
-				style.Justify(style.End),
-			)
-		})).
+	el := ui.Row().Key("timeline-minimap-row-"+entry.ID).
+		Style(style.Width(minimapRailWidth-2*minimapRailPadX), style.Height(func() float32 { return float32(minimapTickHeight + spacingSig.Get()) }), style.Align(style.Center), style.Justify(style.End)).
 		Label(minimapTickLabel(entry)).
 		Description(minimapTickTooltip(entry))
 
@@ -585,39 +581,47 @@ func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig ui.Re
 
 	el.Children(func() {
 		ui.Box().Key("timeline-minimap-tick-" + entry.ID).
-			Style(style.Dynamic(func() style.Attr {
-				hovered := hoveredID.Get() == entry.ID
-				isActive := activeID.Get() == entry.ID
-				rail := railHovered.Get()
-				dim := dimSig.Get()
-
-				width := base
-				alpha := float32(0.28)
-				accent := false
-				switch {
-				case hovered:
-					// 悬停优先于当前条目的强调色
-					width = minimapTickWidthMax
-					alpha = 0.95
-				case isActive:
-					width = minimapTickWidthMax
-					alpha = 1
-					accent = true
-				case rail:
-					// 指针在轨道上时其余刻度也稍微变亮加宽，方便扫读
-					width = min(minimapTickWidthMax, base+2)
-					alpha = 0.4
-				}
-				if !hovered {
-					// 空闲变淡时整体降透明度，指针下的那根刻度不跟着淡
-					alpha *= dim
-				}
-				color := ThemePrimaryText().Alpha(alpha)
-				if accent {
-					color = ThemeAccent().Alpha(alpha)
-				}
-				return style.Of(style.Width(width), style.Height(minimapTickHeight), style.Radius(RadiusPill), style.Background(color))
-			}))
+			Style(
+				style.Width(func() float32 {
+					hovered := hoveredID.Get() == entry.ID
+					isActive := activeID.Get() == entry.ID
+					rail := railHovered.Get()
+					switch {
+					case hovered, isActive:
+						return minimapTickWidthMax
+					case rail:
+						return min(minimapTickWidthMax, base+2)
+					default:
+						return base
+					}
+				}),
+				style.Height(minimapTickHeight),
+				style.Radius(RadiusPill),
+				style.Background(func() style.Color {
+					hovered := hoveredID.Get() == entry.ID
+					isActive := activeID.Get() == entry.ID
+					rail := railHovered.Get()
+					dim := dimSig.Get()
+					alpha := float32(0.28)
+					accent := false
+					switch {
+					case hovered:
+						alpha = 0.95
+					case isActive:
+						alpha = 1
+						accent = true
+					case rail:
+						alpha = 0.4
+					}
+					if !hovered {
+						alpha *= dim
+					}
+					if accent {
+						return ThemeAccent().Alpha(alpha)
+					}
+					return ThemePrimaryText().Alpha(alpha)
+				}),
+			)
 	})
 
 	index := entry.Index
@@ -648,33 +652,36 @@ func renderTimelineMinimapMore(s *chatState, row minimapRow, plusCount ui.Reader
 				hoveredID.Set("")
 			}
 		})
-	textStyle := func() style.Attr {
-		hovered := hoveredID.Get() == plusHoverKey
-		active := plusActive.Get()
-		dim := dimSig.Get()
-		alpha := float32(0.55)
-		switch {
-		case hovered:
-			alpha = 0.95
-		case active:
-			alpha = 1
-		}
-		if !hovered {
-			alpha *= dim
-		}
-		color := ThemePrimaryText().Alpha(alpha)
-		if active {
-			color = ThemeAccent().Alpha(alpha)
-		}
-		return style.Of(style.FontSize(scaledFont(minimapPlusFontSize)), style.TextColor(color), style.SingleLine(true))
-	}
+	textStyle := style.Of(
+		style.FontSize(scaledFontBind(minimapPlusFontSize)),
+		style.TextColor(func() style.Color {
+			hovered := hoveredID.Get() == plusHoverKey
+			active := plusActive.Get()
+			dim := dimSig.Get()
+			alpha := float32(0.55)
+			switch {
+			case hovered:
+				alpha = 0.95
+			case active:
+				alpha = 1
+			}
+			if !hovered {
+				alpha *= dim
+			}
+			if active {
+				return ThemeAccent().Alpha(alpha)
+			}
+			return ThemePrimaryText().Alpha(alpha)
+		}),
+		style.SingleLine(true),
+	)
 	el.Children(func() {
 		// 「+」固定不动，只让数字滚动：隐藏条数变化时先右对齐再逐位滚动，
 		// 位数不变的那几位原地不动。字号与颜色由父元素透给数字（rollingNumber 内部的
 		// 文本不单独设字体，靠 mygo 的文字样式继承）。
-		ui.Text("+").Style(style.Dynamic(textStyle))
+		ui.Text("+").Style(textStyle)
 		// rollingNumber 内部自带 Style/Label，在容器上设置文字样式以透传字号与颜色。
-		ui.Box().Style(style.Dynamic(textStyle)).Children(func() {
+		ui.Box().Style(textStyle).Children(func() {
 			rollingNumber("timeline-minimap-more/plus", plusCount.Get)
 		})
 	})
@@ -695,14 +702,10 @@ func renderTimelineMinimapCard(entry minimapEntry, row ui.Element) {
 			Style(style.Width(minimapCardWidth), style.Padding(Space3, Space4), style.Gap(Space0)).
 			Children(func() {
 				ui.Text(entry.Title).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"))
-					}))
+					Style(style.FontSize(scaledFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 				if entry.Snippet != "" {
 					ui.Text(entry.Snippet).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(3), style.Ellipsis("…"))
-						}))
+						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.MaxLines(3), style.Ellipsis("…"))
 				}
 			})
 	})

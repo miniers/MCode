@@ -647,9 +647,7 @@ func renderChatEmpty(s *chatState) {
 
 	ui.Column().Key("chat-empty").Style(style.Grow(1), style.Height(style.Fill), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
 		ui.Show(hasProjects, func() {
-			ui.Text(locale.T("cmpChatSelectOrNew")).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.TextColor(ThemeSecondaryText()), style.FontSize(TypePageTitle))
-			}))
+			ui.Text(locale.T("cmpChatSelectOrNew")).Style(style.TextColor(style.Palette.TextMuted), style.FontSize(TypePageTitle))
 			Button(ButtonOpts{Key: "chat-onboarding", Text: locale.T("cmpChatOnboarding"), Variant: ButtonSecondary, OnClick: func() { openOnboarding(s) }})
 		}, func() {
 			btn := Button(ButtonOpts{
@@ -1062,12 +1060,14 @@ func renderChatActive(s *chatState) {
 
 			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
 			chatBody := ui.Column().Key("chat-body-container").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Grow(1), style.MinHeight(0), style.Width(style.Fill),
-						style.Padding(0, reserveTrailing.Get(), 0, reserveLeading.Get()),
-					)
-				})).
+				Style(
+					style.Grow(1),
+					style.MinHeight(0),
+					style.Width(style.Fill),
+					style.Padding(func() style.Edges {
+						return style.Edges{Right: reserveTrailing.Get(), Left: reserveLeading.Get()}
+					}),
+				).
 				OnFileDragOver(func(over bool) {
 					setComposerFileDragOver(s, over)
 				}).
@@ -1163,12 +1163,15 @@ func renderChatActive(s *chatState) {
 								ui.Column().Style(style.Width(style.Fill)).Children(func() {
 									mountTimelineRow(s, rowSig)
 									// 锚定期间在末行底部垫出空白，把刚发出的消息顶到视口顶部；不改变 List 视口高度。
-									ui.Box().Style(style.Dynamic(func() style.Attr {
-										if r.Index() != len(rowIDsSig.Get())-1 {
-											return style.Attr{}
-										}
-										return style.Of(style.Height(anchorPad.Get()), style.NoShrink(true))
-									}))
+									ui.Box().Style(
+										style.NoShrink(true),
+										style.Height(func() float32 {
+											if r.Index() != len(rowIDsSig.Get())-1 {
+												return 0
+											}
+											return anchorPad.Get()
+										}),
+									)
 								})
 							})
 							listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
@@ -1186,12 +1189,15 @@ func renderChatActive(s *chatState) {
 							})
 							listEl.Key("message-list").
 								TrackScroll(s.chatScroll).
-								Style(style.Dynamic(func() style.Attr {
-									_ = paletteOf()
-									dens := currentDensity(s)
-									listPadBottom := dens.PadY + dockHeightSig.Get()
-									return style.Of(style.Grow(1), style.MinHeight(0), style.Padding(dens.PadY, 0, listPadBottom, 0))
-								}))
+								Style(
+									style.Grow(1),
+									style.MinHeight(0),
+									style.Padding(func() style.Edges {
+										_ = paletteOf()
+										dens := currentDensity(s)
+										return style.Edges{Top: dens.PadY, Bottom: dens.PadY + dockHeightSig.Get()}
+									}),
+								)
 							s.chatList.attach(listEl)
 							ui.OnCleanup(func() {
 								s.chatList.detach(listEl)
@@ -1324,14 +1330,12 @@ func renderChatActive(s *chatState) {
 						})
 						ui.Show(func() bool { return jumpState.Get().show }, func() {
 							ui.Box().Key("chat-jump-latest-wrap").
-								Style(style.Dynamic(func() style.Attr {
-									dockPad := dockHeightSig.Get()
-									return style.Of(
-										style.Position(style.Absolute),
-										style.Right(24),
-										style.Bottom(10+dockPad), motionPopover(motionRiseOffset),
-									)
-								})).
+								Style(
+									style.Position(style.Absolute),
+									style.Right(24),
+									style.Bottom(func() float32 { return 10 + dockHeightSig.Get() }),
+									motionPopover(motionRiseOffset),
+								).
 								Children(func() {
 									ui.Dynamic(func() {
 										st := jumpState.Get()
@@ -1362,17 +1366,11 @@ func renderChatActive(s *chatState) {
 					)
 					dock := ui.Column().Key("chat-bottom-dock").PassThrough(true)
 					dockMoving := dock.Transitioning()
-					dock.Style(style.Dynamic(func() style.Attr {
-						docked := isDockedSig.Get()
-						if docked {
-							st := style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0))
-							if dockPromoteSig.Get() || dockMoving.Get() {
-								st = style.Of(st, dockMoveStyle)
-							}
-							return st
-						}
-						return style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())
-					}))
+					dock.Style(
+						style.When(isDockedSig.Get, style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0))),
+						style.When(func() bool { return isDockedSig.Get() && (dockPromoteSig.Get() || dockMoving.Get()) }, dockMoveStyle),
+						style.When(func() bool { return !isDockedSig.Get() }, style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())),
+					)
 					dockEl = dock
 					dock.Children(func() {
 						ui.Show(isDockedSig, func() {
@@ -1584,10 +1582,10 @@ func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 
 	ui.Column().Key("chat-compact-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center), motionCollapse()).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-compact-offer-card").
-			Style(style.Align(style.End), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
+			Style(style.Align(style.End), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
 			Children(func() {
 				ui.Text(locale.T("cmpChatCompactPrompt")).
-					Style(style.FontSize(TypeBody), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(TypeBody), style.TextColor(style.Palette.TextMuted))
 
 				ui.Row().Key("chat-compact-offer-actions").Style(style.Gap(Space3)).Children(func() {
 					Button(ButtonOpts{
@@ -1657,10 +1655,10 @@ func renderForwardSuggestionCard(s *chatState, threadID string, running bool) {
 
 	ui.Column().Key("chat-forward-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center)).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-forward-offer-card").
-			Style(style.Align(style.End), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
+			Style(style.Align(style.End), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
 			Children(func() {
 				ui.Text(locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))).
-					Style(style.FontSize(TypeBody), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(TypeBody), style.TextColor(style.Palette.TextMuted))
 
 				ui.Row().Key("chat-forward-offer-actions").Style(style.Gap(Space3)).Children(func() {
 					Button(ButtonOpts{
@@ -1772,7 +1770,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 				ui.Image(bmp).Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize))
 			} else {
 				ui.Icon(IconBoxes()).
-					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(ThemeSecondaryText().Alpha(0.55)))
+					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(style.Palette.TextMuted.Alpha(0.55)))
 			}
 
 			ui.Row().Key("chat-new-thread-question-"+selectedID).
@@ -1780,12 +1778,12 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 				Children(func() {
 					if projectName == "" {
 						ui.Text(locale.T("cmpChatWhatToBuild")).
-							Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+							Style(style.FontSize(chatHeroFontSize), style.TextColor(style.Palette.Text), style.SingleLine(true))
 						return
 					}
 
 					ui.Text(locale.T("cmpChatBuildInPrefix")).
-						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(style.Palette.Text), style.SingleLine(true))
 
 					us := getChatUIState(s)
 					projectOpen := ui.NewSignal(us.projectPopoverOpen)
@@ -1793,17 +1791,17 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 						us.projectPopoverOpen = on
 					})
 
-					triggerHovered := ui.NewSignal(false)
 					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn-" + selectedID).
+						Group().
 						Label(locale.T("cmpChatSwitchProject")).
-						Style(style.Dynamic(func() style.Attr {
-							pressed := motionPressScale(true)
-							return style.Of(
-								style.Padding(0),
-								style.Pressed(pressed), motionPressScale(false),
-							)
-						})).
-						OnHover(func(in bool) { triggerHovered.Set(in) }).
+						Style(
+							style.Padding(0),
+							style.When(func() bool { return !reduceMotion() }, style.Of(
+								motionPressStyle,
+								style.Pose(style.Transform{Scale: 1}),
+								style.Pressed(style.Scale(0.975)),
+							)),
+						).
 						OnClick(func() {
 							on := togglePopoverOpen(projectOpen)
 							us.projectPopoverOpen = on
@@ -1813,13 +1811,13 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 						})
 					trigger.Children(func() {
 						ui.Text(projectName).
-							Style(style.Dynamic(func() style.Attr {
-								nameColor := ThemeSecondaryText()
-								if triggerHovered.Get() {
-									nameColor = ThemeAccent()
-								}
-								return style.Of(style.FontSize(chatHeroFontSize), style.TextColor(nameColor), style.Underline(true), style.SingleLine(true))
-							}))
+							Style(
+								style.FontSize(chatHeroFontSize),
+								style.TextColor(style.Palette.TextMuted),
+								style.GroupHover(style.TextColor(style.Palette.Accent)),
+								style.Underline(true),
+								style.SingleLine(true),
+							)
 					})
 					background := ThemeSurfacePopover()
 					native := flyoutHostWindow(c) != nil
@@ -1830,7 +1828,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					})
 
 					ui.Text(locale.T("cmpChatBuildInSuffix")).
-						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				})
 		})
 }
@@ -1848,14 +1846,14 @@ func renderStewardEmptyPrompt(s *chatState) {
 				ui.Image(bmp).Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize))
 			} else {
 				ui.Icon(IconBoxes()).
-					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(ThemeSecondaryText().Alpha(0.55)))
+					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(style.Palette.TextMuted.Alpha(0.55)))
 			}
 
 			ui.Text(locale.T("cmpChatStewardHere", "name", stewardName(nickname))).
-				Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Margin(20, 0, 0, 0))
+				Style(style.FontSize(chatHeroFontSize), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Margin(20, 0, 0, 0))
 
 			ui.Text(locale.T("cmpChatStewardCapabilities")).
-				Style(style.FontSize(TypeProse), style.TextColor(ThemeSecondaryText()), style.MaxWidth(420), style.Margin(8, 0, 0, 0))
+				Style(style.FontSize(TypeProse), style.TextColor(style.Palette.TextMuted), style.MaxWidth(420), style.Margin(8, 0, 0, 0))
 		})
 }
 
@@ -1918,7 +1916,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 			})
 
 			ui.Box().Key("chat-new-thread-project-divider").
-				Style(style.Height(DividerWidth), style.Width(style.Fill), style.Background(ThemeBorder()), style.Margin(4, 4))
+				Style(style.Height(DividerWidth), style.Width(style.Fill), style.Background(style.Palette.Border), style.Margin(4, 4))
 
 			menuRow(menuRowProps{
 				Key:   "chat-new-thread-add-project-btn",
@@ -1940,14 +1938,17 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 
 			cloneBtn := ui.ButtonBase().Key("chat-new-thread-clone-github-btn").
 				Label(locale.T("cmpChatCloneGitHub")).
-				Style(style.Dynamic(func() style.Attr {
-					pressed := motionPressScale(true)
-					return style.Of(
-						style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Width(style.Fill),
-						style.Hover(style.Background(ThemeHover())),
-						style.Pressed(pressed), motionPressScale(false),
-					)
-				}))
+				Style(
+					style.Padding(Space2, Space3),
+					style.Radius(RadiusSM),
+					style.Width(style.Fill),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+					style.When(func() bool { return !reduceMotion() }, style.Of(
+						motionPressStyle,
+						style.Pose(style.Transform{Scale: 1}),
+						style.Pressed(style.Scale(0.975)),
+					)),
+				)
 			cloneBtn.OnClick(func() {
 				closeAppFlyoutPopover(c, "chat-new-thread-project-popover")
 				if open != nil {
@@ -1963,9 +1964,9 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 				ui.Row().Key("chat-new-thread-clone-github-row").
 					Style(style.Gap(Space3), style.Align(style.Center)).
 					Children(func() {
-						ui.Icon(IconGitFork()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+						ui.Icon(IconGitFork()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 						ui.Text(locale.T("cmpChatCloneGitHub")).
-							Style(style.FontSize(TypeBody), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+							Style(style.FontSize(TypeBody), style.TextColor(style.Palette.Text), style.SingleLine(true))
 					})
 			})
 		})

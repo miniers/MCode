@@ -898,13 +898,13 @@ func renderComposerCreditsRow(key string, credits ProviderCredits) {
 		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 		Children(func() {
 			ui.Text(locale.T("cmpBalance")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 			ui.Box().Key(key + "-spacer").Style(style.Grow(1))
 			ui.Text(amount).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(creditsAmountColor(credits)), style.SingleLine(true))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(creditsAmountColor(credits)), style.SingleLine(true))
 			if depleted {
 				ui.Text(locale.T("cmpBalanceInsufficient")).
-					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.SingleLine(true))
 			}
 		})
 }
@@ -915,7 +915,7 @@ func renderComposerCreditsErrRow(key, errText string) {
 		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 		Children(func() {
 			ui.Text(errText).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		})
 }
 
@@ -996,18 +996,7 @@ func renderUsagePanel(s *chatState, th *Thread) {
 	}
 	ui.Column().Key("composer-usage-panel").
 		Label(locale.T("cmpUsagePanelLabel")).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(clampPopoverWidth(c, usagePopoverWidth)),
-				style.Padding(Space4, Space5, Space4, Space5),
-				style.Gap(Space4),
-				style.Radius(RadiusMD),
-				style.Background(ThemeSurface()),
-				style.BorderWidth(Hairline),
-				style.BorderColor(ThemeBorder()),
-				elevationShadowAttr(ElevPopover),
-			)
-		})).
+		Style(style.Width(func() float32 { return float32(clampPopoverWidth(c, usagePopoverWidth)) }), style.Padding(Space4, Space5, Space4, Space5), style.Gap(Space4), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), elevationShadowAttr(ElevPopover)).
 		Children(func() {
 			if s == nil {
 				return
@@ -1110,7 +1099,7 @@ func renderUsagePanel(s *chatState, th *Thread) {
 							Style(style.Width(style.Fill), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(locale.T("cmpUsageContextWindow")).
-									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+									Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 
 								ui.Box().Key("composer-usage-context-spacer").Style(style.Grow(1))
 
@@ -1119,53 +1108,56 @@ func renderUsagePanel(s *chatState, th *Thread) {
 										st := snapMemo.Get()
 										return fmt.Sprintf("%s / %s (%d%%)", formatTokenCount(st.used), formatTokenCount(st.limit), st.pct)
 									}).
-										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+										Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 								})
 							})
 
 						ui.Show(func() bool { return snapMemo.Get().hasContextData }, func() {
 							ui.Row().Key("composer-usage-context-bar").
-								Style(style.Width(style.Fill), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeOverlay(0.1)), style.Overflow(style.Clip)).
+								Style(style.Width(style.Fill), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Text.Alpha(0.1)), style.Overflow(style.Clip)).
 								Children(func() {
 									ui.Show(func() bool { return snapMemo.Get().ratio > 0 }, func() {
 										ui.Box().Key("composer-usage-context-bar-fill").
-											Style(style.Dynamic(func() style.Attr {
-												st := snapMemo.Get()
-												barColor := ThemeAccent()
-												if st.fraction > 0.85 {
-													barColor = ThemeWarning()
-												}
-												if st.fraction > 0.95 {
-													barColor = ThemeDanger()
-												}
-												return style.Of(style.Height(style.Fill), style.Width(0), style.Grow(st.ratio), style.Radius(RadiusPill), style.Background(barColor))
-											}))
+											Style(
+												style.Height(style.Fill),
+												style.Width(0),
+												style.Grow(func() float32 { return float32(snapMemo.Get().ratio) }),
+												style.Radius(RadiusPill),
+												style.Background(func() style.Color {
+													f := snapMemo.Get().fraction
+													if f > 0.95 {
+														return ThemeDanger()
+													}
+													if f > 0.85 {
+														return ThemeWarning()
+													}
+													return ThemeAccent()
+												}),
+											)
 									})
 									ui.Show(func() bool { return snapMemo.Get().ratio < 1 }, func() {
 										ui.Box().Key("composer-usage-context-bar-empty").
-											Style(style.Dynamic(func() style.Attr {
-												return style.Of(style.Width(0), style.Grow(1-snapMemo.Get().ratio))
-											}))
+											Style(style.Width(0), style.Grow(func() float32 { return float32(1 - snapMemo.Get().ratio) }))
 									})
 								})
 						}, func() {
 							ui.Text(locale.T("cmpUsageNoContextData")).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 
 						ui.Show(func() bool { return snapMemo.Get().tokensSummary != "" }, func() {
 							ui.Text(func() string { return snapMemo.Get().tokensSummary }).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 
 						ui.Show(func() bool { return snapMemo.Get().costLine != "" }, func() {
 							ui.Text(func() string { return snapMemo.Get().costLine }).
-								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 						})
 
 						ui.Show(func() bool { return snapMemo.Get().canForward }, func() {
 							ui.Row().Key("composer-usage-forward-divider").
-								Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
+								Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong))
 
 							fwdBtn := ui.ButtonBase().Key("composer-usage-forward-btn").
 								Label(func() string {
@@ -1175,22 +1167,19 @@ func renderUsagePanel(s *chatState, th *Thread) {
 									return locale.T("cmpChatForwardToNew")
 								}).
 								Disabled(func() bool { return snapMemo.Get().forwarding }).
-								Style(style.Dynamic(func() style.Attr {
-									forwarding := snapMemo.Get().forwarding
-									st := style.Of(
-										style.Width(style.Fill),
-										style.Height(ControlMD),
-										style.Padding(0, Space2),
-										style.Radius(RadiusSM),
-										style.Cursor(style.CursorPointer),
-									)
-									if forwarding {
-										st = style.Of(st, style.Opacity(0.55))
-									} else {
-										st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-									}
-									return style.Of(st, composerPressStyle(!forwarding))
-								})).
+								Style(
+									style.Width(style.Fill),
+									style.Height(ControlMD),
+									style.Padding(0, Space2),
+									style.Radius(RadiusSM),
+									style.Cursor(style.CursorPointer),
+									style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+									style.When(func() bool { return snapMemo.Get().forwarding }, style.Of(
+										style.Opacity(0.55),
+										style.Background(style.Transparent),
+									)),
+									composerPressStyleBind(func() bool { return !snapMemo.Get().forwarding }),
+								).
 								OnClick(func() {
 									s.composerView.setUsageOpen(false)
 									s.invalidate()
@@ -1200,17 +1189,17 @@ func renderUsagePanel(s *chatState, th *Thread) {
 								ui.Row().Key("composer-usage-forward-row").
 									Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 									Children(func() {
-										ui.Icon(IconForward()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+										ui.Icon(IconForward()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 										ui.Text(func() string {
 											if snapMemo.Get().forwarding {
 												return locale.T("cmpUsageForwarding")
 											}
 											return locale.T("cmpChatForwardToNew")
 										}).
-											Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
+											Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 										ui.Spacer()
 										ui.Text(shortcutKeysDisplay("forward-thread", "⇧⌘D")).
-											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+											Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 									})
 							})
 						})
@@ -1222,7 +1211,7 @@ func renderUsagePanel(s *chatState, th *Thread) {
 					return st.creditsErr != "" || st.hasCredits
 				}, func() {
 					ui.Row().Key("composer-usage-credits-divider").
-						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()))
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.BorderStrong))
 					ui.Show(func() bool { return snapMemo.Get().creditsErr != "" }, func() {
 						ui.DynamicOn(func() string { return snapMemo.Get().creditsErr }, func(errText string) {
 							renderComposerCreditsErrRow("composer-usage-credits-err", errText)
@@ -1688,7 +1677,7 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 								return len(items) > 0 && !slices.ContainsFunc(items, quotaStripDisplayPlan.visible)
 							}, func() {
 								ui.Text(locale.T("cmpUsageNoData")).
-									Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+									Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 							})
 							ui.ForStore(func() []quotaStripDisplayPlan {
 								return slices.DeleteFunc(slices.Clone(plans.Get()), func(p quotaStripDisplayPlan) bool { return !p.visible() })
@@ -1716,7 +1705,7 @@ func renderComposerQuotaStripStatus(s *chatState, provider string, tier composer
 				ui.Icon(IconOctagonAlert()).
 					Style(style.Width(usageStripSmallSize), style.Height(usageStripSmallSize), style.TextColor(usageStatusColor(stripStatus)))
 				ui.Text(usageStatusStripLabel(stripStatus)).
-					Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(usageStatusColor(stripStatus)))
+					Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(usageStatusColor(stripStatus)))
 			})
 	case loading:
 		ui.Row().Key("composer-quota-status").
@@ -1730,7 +1719,7 @@ func renderComposerQuotaStripStatus(s *chatState, provider string, tier composer
 				}
 				renderRunningGlyph("quota-loading", usageStripSmallSize, ThemeSecondaryText())
 				ui.Text(locale.T("commonLoading")).
-					Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 			})
 	}
 }
@@ -2346,7 +2335,7 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 			Style(style.Margin(0, Space2), style.Align(style.Center)).
 			Children(func() {
 				ui.Text("｜").
-					Style(style.FontSize(uiFont(FontSizeProjectName)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+					Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
 			})
 	})
 
@@ -2383,21 +2372,19 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 		Label(func() string { return locale.T("cmpUsageItemLabel", "name", s.providerDisplayName(provider)) }).
 		Tooltip(groupTooltip).
 		// 纵向与横向都取半格间距：额度条在输入框上方的行高里只占一行，保持紧凑。
-		Style(style.Dynamic(func() style.Attr {
-			bg := style.Transparent
-			if quotaOpenSig != nil {
-				snap := quotaOpenSig.Get()
-				if snap.open && snap.key == keySuffix {
-					bg = ThemeHover()
+		Style(
+			style.Padding(Space0, Space0, Space0, Space0),
+			style.Radius(RadiusXS),
+			style.Background(style.Transparent),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.When(func() bool {
+				if quotaOpenSig == nil {
+					return false
 				}
-			}
-			return style.Of(
-				style.Padding(Space0, Space0, Space0, Space0),
-				style.Radius(RadiusXS),
-				style.Background(bg),
-				style.Hover(style.Background(ThemeHover())),
-			)
-		})).
+				snap := quotaOpenSig.Get()
+				return snap.open && snap.key == keySuffix
+			}, style.Background(style.Palette.Text.Alpha(0.08))),
+		).
 		OnClick(func() {
 			if s.composerView.quotaOpen && s.composerView.quotaPopoverKey == keySuffix {
 				s.composerView.setQuotaOpen(false, "")
@@ -2453,11 +2440,11 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 					outer, inner := quotaRingWindows(provider, item.windows)
 					if tier < composerChinIcons && accountLabel != "" {
 						ui.Text(accountLabel).
-							Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(120))
+							Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(120))
 					}
 					if len(item.windows) == 0 {
 						ui.Text(locale.T("cmpUsageUnknown")).
-							Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+							Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 						return
 					}
 					if tier >= composerChinIcons && outer != nil {
@@ -2471,7 +2458,7 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 								used = inner.used
 							}
 							ringPct := int(math.Round(used))
-							ui.Row().Key("composer-quota-ring-percent-"+keySuffix).Label(fmt.Sprintf("%d%%", ringPct)).Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText())).Children(func() {
+							ui.Row().Key("composer-quota-ring-percent-"+keySuffix).Label(fmt.Sprintf("%d%%", ringPct)).Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted)).Children(func() {
 								rollingNumber("composer-quota-ring-number-"+keySuffix, func() int { return ringPct })
 								ui.Text("%")
 							})
@@ -2482,7 +2469,7 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 						r := r
 						if r.text != "" {
 							ui.Text(r.text).
-								Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+								Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 							continue
 						}
 						// 每个窗口自己一组：短标签、迷你进度条、已用百分比，窗口之间靠外层 Gap 留白。
@@ -2491,13 +2478,13 @@ func renderComposerQuotaProviderGroup(s *chatState, thread func() *Thread, plan 
 							Children(func() {
 								if tier != composerChinNarrow {
 									ui.Text(r.label).
-										Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+										Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 									if tier < composerChinIcons {
 										renderComposerQuotaMiniGauge(keySuffix+"-"+r.label, r.used, r.resetsAt, r.minutes)
 									}
 								}
 								pctVal := int(math.Round(r.used))
-								ui.Row().Key("composer-quota-percent-"+keySuffix+"-"+r.label).Label(fmt.Sprintf("%d%%", pctVal)).Style(style.FontSize(uiFont(FontSizeProjectName)), style.FontWeight(500), style.TextColor(ThemeSecondaryText())).Children(func() {
+								ui.Row().Key("composer-quota-percent-"+keySuffix+"-"+r.label).Label(fmt.Sprintf("%d%%", pctVal)).Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted)).Children(func() {
 									rollingNumber("composer-quota-number-"+keySuffix+"-"+r.label, func() int { return pctVal })
 									ui.Text("%")
 								})
@@ -2552,7 +2539,7 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 	contentWidth := float32(width - markerWidth)
 	ui.Row().Key("composer-quota-gauge-"+key).
 		Label("composer-quota-gauge-"+key).
-		Style(style.Width(width), style.Height(height), style.Radius(RadiusPill), style.Background(ThemeBorder()), style.Overflow(style.Clip), style.Align(style.Center)).
+		Style(style.Width(width), style.Height(height), style.Radius(RadiusPill), style.Background(style.Palette.Border), style.Overflow(style.Clip), style.Align(style.Center)).
 		Children(func() {
 			if !hasElapsed {
 				// 零填充也保留一个等高的空盒，保证进度条元素始终存在。
@@ -2570,7 +2557,7 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 				if seg.kind == quotaBarSegmentMarker {
 					ui.Box().Key(segKey).
 						Label("composer-quota-gauge-"+key+"-marker").
-						Style(style.Width(markerWidth), style.Height(height), style.Background(ThemePrimaryText()))
+						Style(style.Width(markerWidth), style.Height(height), style.Background(style.Palette.Text))
 					continue
 				}
 				var bg style.Color
@@ -3019,7 +3006,7 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 		style.Padding(Space0),
 		style.Gap(Space0),
 		style.Radius(RadiusPill),
-		style.Background(ThemeHover()),
+		style.Background(style.Palette.Text.Alpha(0.08)),
 		style.Align(style.Center),
 		style.NoShrink(true),
 	)
@@ -3066,70 +3053,60 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 	track.Children(func() {
 		for _, seg := range segments {
 			seg := seg
-			hovered := ui.NewSignal(false)
+			itemStyle := style.Of(
+				style.Height(ControlXS),
+				style.Padding(0, Space2),
+				style.Radius(RadiusPill),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.NoShrink(true),
+				motionFeedback(),
+			)
+			textStyle := style.Of(
+				style.FontSize(uiFontBind(TypeFootnote)),
+				style.FontWeight(style.Weight(weightFor(500))),
+				style.SingleLine(true),
+				motionFeedback(),
+			)
+			if seg.selected {
+				itemStyle = style.Of(itemStyle, style.Background(style.Palette.Surface))
+				textStyle = style.Of(textStyle, style.TextColor(style.Palette.Text))
+			} else if !acct.locked {
+				itemStyle = style.Of(itemStyle, style.Background(style.Transparent), style.Hover(style.Background(style.Palette.Text.Alpha(OverlayFaint))))
+				textStyle = style.Of(textStyle, style.TextColor(style.Palette.TextMuted), style.GroupHover(style.TextColor(style.Palette.Text)))
+			} else {
+				itemStyle = style.Of(itemStyle, style.Background(style.Transparent))
+				textStyle = style.Of(textStyle, style.TextColor(style.Palette.TextMuted))
+			}
 			item := ui.ButtonBase().Key("composer-quota-route-" + seg.key).
+				Group().
 				Label(seg.label).
 				Checked(seg.selected).
 				Disabled(acct.locked).
-				Style(style.Dynamic(func() style.Attr {
-					bg := style.Transparent
-					if seg.selected {
-						bg = ThemeSurface()
-					} else if hovered.Get() && !acct.locked {
-						bg = ThemeOverlay(OverlayFaint)
-					}
-					return style.Of(
-						style.Height(ControlXS),
-						style.Padding(0, Space2),
-						style.Radius(RadiusPill),
-						style.Align(style.Center),
-						style.Justify(style.Center),
-						style.NoShrink(true),
-						style.Background(bg), motionFeedback(),
-					)
-				})).
-				OnHover(func(in bool) { hovered.Set(in) }).
+				Style(itemStyle).
 				OnClick(seg.onClick)
 			item.Children(func() {
-				ui.Text(seg.label).
-					Style(style.Dynamic(func() style.Attr {
-						textColor := ThemeSecondaryText()
-						if seg.selected || (hovered.Get() && !acct.locked) {
-							textColor = ThemePrimaryText()
-						}
-						return style.Of(
-							style.FontSize(uiFont(TypeFootnote)),
-							style.FontWeight(style.Weight(weightFor(500))),
-							style.TextColor(textColor),
-							style.SingleLine(true), motionFeedback(),
-						)
-					}))
+				ui.Text(seg.label).Style(textStyle)
 			})
 		}
 	})
 }
 
 func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStripGroup) {
-	hovered := ui.NewSignal(false)
 	refresh := ui.ButtonBase().Key("composer-quota-refresh").
+		Group().
 		Label(locale.T("cmpUsageRefresh")).
 		Tooltip(locale.T("cmpUsageRefresh")).
-		Style(style.Dynamic(func() style.Attr {
-			bg := style.Transparent
-			if hovered.Get() {
-				bg = ThemeHover()
-			}
-			return style.Of(
-				style.Width(ControlSM),
-				style.Height(ControlSM),
-				style.Align(style.Center),
-				style.Justify(style.Center),
-				style.Radius(RadiusSM),
-				style.NoShrink(true),
-				style.Background(bg),
-			)
-		})).
-		OnHover(func(in bool) { hovered.Set(in) }).
+		Style(
+			style.Width(ControlSM),
+			style.Height(ControlSM),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.Radius(RadiusSM),
+			style.NoShrink(true),
+			style.Background(style.Transparent),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+		).
 		OnClick(func() {
 			// 先让网关重新向厂商读取，结束后无论成败都会重新拉额度与余额。
 			s.refreshComposerQuotaForProvider(provider, g.threadID, g.model)
@@ -3151,11 +3128,11 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 				ui.Box().Key("composer-quota-refresh-spin").
 					Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true)).
 					Draw(func(p *ui.Painter, r ui.Rect) {
+						color := secondaryColor
+						if p.Hovered() {
+							color = primaryColor
+						}
 						if reduceMotionPeek() || p.ReduceMotion() {
-							color := secondaryColor
-							if ui.Untrack(hovered.Get) {
-								color = primaryColor
-							}
 							p.Icon(IconRefreshCw(), r, color)
 							return
 						}
@@ -3163,23 +3140,18 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 						ms := int(p.Now().UnixMilli() % periodMs)
 						p.AnimationFrameRate(30)
 						angle := float32(ms) / float32(periodMs) * 360
-						color := secondaryColor
-						if ui.Untrack(hovered.Get) {
-							color = primaryColor
-						}
 						p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 							p.Icon(IconRefreshCw(), r, color)
 						})
 					})
 				return
 			}
-			ui.Icon(IconRefreshCw()).Style(style.Dynamic(func() style.Attr {
-				color := ThemeSecondaryText()
-				if hovered.Get() {
-					color = ThemePrimaryText()
-				}
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
-			}))
+			ui.Icon(IconRefreshCw()).Style(
+				style.Width(IconSM),
+				style.Height(IconSM),
+				style.TextColor(style.Palette.TextMuted),
+				style.GroupHover(style.TextColor(style.Palette.Text)),
+			)
 		})
 	})
 }
@@ -3267,7 +3239,7 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 					}
 					return title
 				}).
-					Style(style.FontSize(uiFont(FontSizeTitle3)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
+					Style(style.FontSize(uiFontBind(FontSizeTitle3)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 
 				ui.Show(func() bool {
 					groups := models.Get()
@@ -3280,7 +3252,7 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 						}
 						return ""
 					}).
-						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				})
 				ui.Spacer()
 				type routeSegKey struct {
@@ -3359,22 +3331,25 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 			listView := make(map[string]quotaGroupExpansion)
 			ui.ScrollView().Key("composer-quota-popover-scroll").
 				Label(locale.T("cmpUsageList")).
-				Style(style.Dynamic(func() style.Attr {
-					_ = s.composerQuotaDataSignal().Get()
-					listStyle := style.Of(style.Width(style.Fill), style.Grow(1))
-					if maxHeight <= 0 {
-						return listStyle
-					}
-					listMax := maxHeight - Space4*2 - ControlSM - Space4
-					_, hasCredits := getChatCreditsForProvider(s, provider)
-					if hasCredits || getChatCreditsErrForProvider(s, provider) != "" {
-						listMax -= ControlXS + Space4
-					}
-					if composerQuotaRefreshErr(s, provider) != "" {
-						listMax -= ControlXS + Space4
-					}
-					return style.Of(listStyle, style.MaxHeight(max(listMax, 40)))
-				})).
+				Style(
+					style.Width(style.Fill),
+					style.Grow(1),
+					style.MaxHeight(func() style.Length {
+						_ = s.composerQuotaDataSignal().Get()
+						if maxHeight <= 0 {
+							return style.Auto
+						}
+						listMax := maxHeight - Space4*2 - ControlSM - Space4
+						_, hasCredits := getChatCreditsForProvider(s, provider)
+						if hasCredits || getChatCreditsErrForProvider(s, provider) != "" {
+							listMax -= ControlXS + Space4
+						}
+						if composerQuotaRefreshErr(s, provider) != "" {
+							listMax -= ControlXS + Space4
+						}
+						return style.Px(max(listMax, 40))
+					}),
+				).
 				ScrollbarInsets(style.Pad(4, 0, 4, 0)).
 				Children(func() {
 					ui.Dynamic(func() {
@@ -3440,12 +3415,12 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 						Children(func() {
 							renderRunningGlyph("quota-popover-loading", IconSM, ThemeSecondaryText())
 							ui.Text(locale.T("cmpUsageLoading")).
-								Style(style.FontSize(uiFont(FontSizeCallout)), style.TextColor(ThemeSecondaryText()))
+								Style(style.FontSize(uiFontBind(FontSizeCallout)), style.TextColor(style.Palette.TextMuted))
 						})
 				default:
 					ui.Row().Key("composer-quota-popover-empty").Style(style.Width(style.Fill), style.Padding(0, Space4)).Children(func() {
 						ui.Text(locale.T("cmpUsageNoData")).
-							Style(style.FontSize(uiFont(FontSizeCallout)), style.TextColor(ThemeSecondaryText()))
+							Style(style.FontSize(uiFontBind(FontSizeCallout)), style.TextColor(style.Palette.TextMuted))
 					})
 				}
 			})
