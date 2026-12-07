@@ -3580,7 +3580,7 @@ func shouldKeepSwarmReportOpen(opened, dismissed bool) bool {
 // renderSwarmReportCapsule 渲染汇报行中的一枚胶囊及其详情浮窗。
 // key 同时用作控件 key 后缀与 reportOpen/reportDismissed 的 map 键，
 // view 描述胶囊内容，body 在浮窗打开时渲染浮窗里的内容。
-func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, view swarmCapsuleView, body func()) {
+func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, view swarmCapsuleView, body func(closePopover func())) {
 	swarmPanelMu.Lock()
 	opened := false
 	if hp != nil {
@@ -3610,7 +3610,7 @@ func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, vie
 	}
 
 	// 胶囊外观由 renderSwarmCapsuleButton 统一负责，与运行中的子线程胶囊完全一致。
-	renderSwarmCapsuleButton(key, view, openSig, func() {
+	renderSwarmCapsuleButton(s, key, view, openSig, func() {
 		if hp != nil {
 			swarmPanelMu.Lock()
 			if hp.reportOpen != nil {
@@ -3622,7 +3622,11 @@ func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, vie
 			hp.reportDismissed[key] = true
 			swarmPanelMu.Unlock()
 		}
-	}, body)
+	}, func() {
+		if body != nil {
+			body(func() { openSig.Set(false) })
+		}
+	})
 }
 
 // swarmReportStatusColor 返回汇报条目状态点的颜色，与详情卡片里的状态色保持一致。
@@ -3817,7 +3821,7 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 			Name:        label,
 			Text:        label,
 			StatusColor: ThemeSecondaryText(),
-		}, func() {
+		}, func(_ func()) {
 			ui.Column().Key("swarm-report-fallback-"+m.ID).
 				Style(style.Width(style.Fill), style.Padding(Space4, Space5)).
 				Children(func() {
@@ -3851,8 +3855,8 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 			TierName:     chipName,
 			TierColor:    chipColor,
 			TierReadOnly: chipReadOnly,
-		}, func() {
-			renderSwarmReportEntryCard(s, hp, m.ID, entryIdx, entry)
+		}, func(closePopover func()) {
+			renderSwarmReportEntryCardWithClose(s, hp, m.ID, entryIdx, entry, closePopover)
 		})
 	}
 }
@@ -4143,7 +4147,7 @@ func swarmReportPopoverScrollMaxHeight(winH float32) float32 {
 // (a) 顶栏与正文共用的滚动区；(b) Hairline 分隔线；(c) 固定在底部的操作栏。
 func renderSwarmReportPopoverLayout(keyPrefix, scrollKey string, renderTopAndBody, renderActions func()) {
 	c := ui.Current()
-	native := flyoutHostWindow(c) != nil
+	inFlyout := isAppFlyoutServices(c)
 	winSize := c.Size()
 	ui.Column().Key(keyPrefix).
 		Style(style.Width(style.Fill), style.MaxHeight(style.Percent(100))).
@@ -4152,7 +4156,7 @@ func renderSwarmReportPopoverLayout(keyPrefix, scrollKey string, renderTopAndBod
 				Label(scrollKey).
 				Style(style.Dynamic(func() style.Attr {
 					st := style.Of(style.Width(style.Fill), style.MinHeight(0))
-					if !native {
+					if !inFlyout {
 						st = style.Of(st, style.MaxHeight(swarmReportPopoverScrollMaxHeight(winSize.Get().Height)))
 					}
 					return st
@@ -4171,7 +4175,10 @@ func renderSwarmReportPopoverLayout(keyPrefix, scrollKey string, renderTopAndBod
 
 // renderSwarmReportEntryCard 渲染单个 bee 的汇报详情。
 func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string, idx int, e swarmReportEntry) {
-	c := ui.Current()
+	renderSwarmReportEntryCardWithClose(s, hp, msgID, idx, e, nil)
+}
+
+func renderSwarmReportEntryCardWithClose(s *chatState, hp *swarmPanelState, msgID string, idx int, e swarmReportEntry, onClose func()) {
 	cardKey := fmt.Sprintf("swarm-report-card-%s-%d", msgID, idx)
 
 	matchedBee := matchSwarmReportBee(s, hp, e)
@@ -4240,9 +4247,10 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 	var renderActions func()
 	if beeThreadID != "" || hasSummary {
 		reportKey := fmt.Sprintf("%s#%d", msgID, idx)
-		popoverKey := "swarm-capsule-popover-" + reportKey
-		host := c
 		closeReportPopover := func() {
+			if onClose != nil {
+				onClose()
+			}
 			if hp != nil {
 				swarmPanelMu.Lock()
 				if hp.reportOpen != nil {
@@ -4250,7 +4258,6 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 				}
 				swarmPanelMu.Unlock()
 			}
-			closeAppFlyoutPopover(host, popoverKey)
 			if s != nil {
 				invalidateSwarmState(s)
 			}

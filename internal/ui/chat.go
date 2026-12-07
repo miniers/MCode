@@ -1440,6 +1440,9 @@ func renderChatActive(s *chatState) {
 								postFileManagerUI(s, c, func() { dockHeightSig.Set(0) })
 								s.invalidate()
 							}
+							if vpSig := s.timelineViewportSignal(); vpSig.Peek() != (ui.Rect{}) {
+								postFileManagerUI(s, c, func() { vpSig.Set(ui.Rect{}) })
+							}
 							return
 						}
 						// 滑动结束时重测卡片收缩后的高度，供时间线保留底距。
@@ -1450,7 +1453,8 @@ func renderChatActive(s *chatState) {
 						if timelineEl.Valid() {
 							tlBounds = timelineEl.Bounds()
 						}
-						if s.setChatBottomDockMetrics(roundedDockH, tlBounds, s.chatList.Bounds(), dockBounds) {
+						listBounds := s.chatList.Bounds()
+						if s.setChatBottomDockMetrics(roundedDockH, tlBounds, listBounds, dockBounds) {
 							postFileManagerUI(s, c, func() { dockHeightSig.Set(roundedDockH) })
 							s.invalidate()
 						} else if dockBounds.H == 0 && c != nil && winH > 0 {
@@ -1465,6 +1469,10 @@ func renderChatActive(s *chatState) {
 									dockMeasureTick.Set(dockMeasureTick.Peek() + 1)
 								})
 							})
+						}
+						netViewport := timelineNetViewportRect(tlBounds, listBounds, roundedDockH)
+						if vpSig := s.timelineViewportSignal(); vpSig.Peek() != netViewport {
+							postFileManagerUI(s, c, func() { vpSig.Set(netViewport) })
 						}
 					})
 				})
@@ -2140,6 +2148,19 @@ func (s *chatState) chatTimelineHeight() float32 {
 	h := s.chatTimelineBounds.H
 	s.mu.Unlock()
 	return h
+}
+
+func timelineNetViewportRect(tlBounds, listBounds ui.Rect, dockH float32) ui.Rect {
+	base := listBounds
+	if base.H <= 0 {
+		base = tlBounds
+	}
+	if base.H <= 0 {
+		return ui.Rect{}
+	}
+	visTop := base.Y
+	visBottom := max(visTop, base.Y+base.H-max(float32(0), dockH))
+	return ui.Rect{X: base.X, Y: visTop, W: base.W, H: visBottom - visTop}
 }
 
 func (s *chatState) setChatBottomDockMetrics(dockH float32, timelineBounds, listBounds, dockBounds ui.Rect) bool {

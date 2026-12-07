@@ -451,11 +451,11 @@ func renderSwarmCapsuleFlow(key string, children func()) ui.Element {
 		Children(children)
 }
 
-// renderSwarmCapsuleButton 用统一的外观渲染一枚时间线胶囊，并挂上它的详情浮窗。
+// renderSwarmCapsuleButton 用统一的外观渲染一枚时间线胶囊，并挂上应用内详情浮窗。
+// 浮窗随时间线滚动同帧跟随，并在胶囊超出时间线净可视区超过一半时自动收起。
 // open 由调用方持有并在浮窗开关时更新，body 在浮窗打开时渲染浮窗正文。
-func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal[bool], onDismiss func(), body func()) {
+func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, open *ui.Signal[bool], onDismiss func(), body func()) {
 	c := ui.Current()
-	native := flyoutHostWindow(c) != nil
 	btn := ui.ButtonBase().Key("swarm-capsule-" + key).
 		Label(view.Label).
 		Style(style.Dynamic(func() style.Attr {
@@ -481,7 +481,7 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 				st = style.Of(st, style.Background(ThemeSurface()))
 				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 			}
-			if !native && !reduceMotion() {
+			if !reduceMotion() {
 				st = style.Of(st, motionStyle(buttonMotionStyle))
 				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
@@ -530,26 +530,78 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 			})
 	})
 
-	winSize := c.Size()
-	popoverMaxH := 0
-	if sz := winSize.Peek(); sz.Height > 0 {
-		popoverMaxH = int(max(1, (sz.Height-Space8)*3/4))
+	type swarmCapsuleViewportWatchKey struct {
+		open       bool
+		scrollY    float32
+		scrollMaxY float32
+		tlRev      uint64
+		viewport   ui.Rect
+		winSize    ui.Size
 	}
-	background := ThemeSurface()
-	appFlyoutPopover("swarm-capsule-popover-"+key, btn, open, onDismiss, appFlyoutProps{
-		Width:         int(swarmCapsulePopoverWidth),
-		MaxHeight:     popoverMaxH,
-		Background:    &background,
-		DisableScroll: true,
-	}, func() {
-		if native {
-			body()
+	ui.Watch(func() swarmCapsuleViewportWatchKey {
+		k := swarmCapsuleViewportWatchKey{
+			open: open != nil && open.Get(),
+		}
+		if c != nil {
+			k.winSize = c.Size().Get()
+		}
+		if !k.open || s == nil {
+			return k
+		}
+		if s.chatScroll != nil {
+			k.scrollY = s.chatScroll.Y()
+			k.scrollMaxY = s.chatScroll.MaxY()
+		}
+		k.tlRev = s.timelineSignal().Get().rev
+		k.viewport = s.timelineViewportSignal().Get()
+		return k
+	}, func(v, prev swarmCapsuleViewportWatchKey) {
+		if !v.open || !prev.open || open == nil || s == nil {
 			return
 		}
-		card := popoverCard(ui.Column().Key("swarm-capsule-popover-card-" + key)).
-			Style(style.Width(swarmCapsulePopoverWidth))
+		visTop, visBottom, ok := swarmCapsuleNetViewport(s, v.viewport)
+		if !ok {
+			return
+		}
+		btnRect := btn.Bounds()
+		if btnRect.H <= 0 {
+			return
+		}
+		overlap := min(btnRect.Y+btnRect.H, visBottom) - max(btnRect.Y, visTop)
+		if overlap < btnRect.H*0.5 {
+			open.Set(false)
+		}
+	})
+
+	anchoredPopover(btn, anchoredPopoverProps{
+		Key:       "swarm-capsule-popover-" + key,
+		Open:      open,
+		MaxWidth:  swarmCapsulePopoverWidth,
+		OnDismiss: onDismiss,
+	}, func(panel ui.Element) {
+		holdPopoverShortcuts(panel)
+		panel.Style(style.FontFeatures("tnum"))
+		card := popoverCard(ui.Column().Key("swarm-capsule-popover-card-"+key)).
+			Style(style.Width(swarmCapsulePopoverWidth), style.MaxWidth(style.Percent(100)), style.MaxHeight(style.Percent(100)))
 		card.Children(body)
 	})
+}
+
+// swarmCapsuleNetViewport 返回时间线扣除顶栏与底部悬浮输入区后的净可视纵坐标区间。
+func swarmCapsuleNetViewport(s *chatState, vp ui.Rect) (top, bottom float32, ok bool) {
+	if vp.H > 0 {
+		return vp.Y, vp.Y + vp.H, true
+	}
+	if s == nil {
+		return 0, 0, false
+	}
+	lr := s.chatList.Bounds()
+	if lr.H <= 0 {
+		return 0, 0, false
+	}
+	top = lr.Y
+	bottom = max(top, lr.Y+lr.H-max(float32(0), s.chatBottomDockHeight()))
+	return top, bottom, bottom > top
 }
 
 // renderSwarmTimelineCapsules 渲染一条子线程胶囊行：每枚胶囊对应一个子线程，
@@ -664,7 +716,7 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		} else {
 			elapsed = swarmCapsuleElapsed(cur)
 		}
-		renderSwarmCapsuleButton(key, swarmCapsuleView{
+		renderSwarmCapsuleButton(s, key, swarmCapsuleView{
 			Label:        locale.T("swmCapsuleLabel", "name", swarmCapsuleName(cur), "status", swarmStatusLabel(beeStatus)),
 			Name:         swarmCapsuleName(cur),
 			Text:         swarmCapsuleTitle(cur),
@@ -717,7 +769,6 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 					swarmFloatMu.Lock()
 					swarmCapsuleOpen[key] = false
 					swarmFloatMu.Unlock()
-					closeAppFlyoutPopover(c, "swarm-capsule-popover-"+key)
 					if s != nil {
 						invalidateSwarmState(s)
 					}

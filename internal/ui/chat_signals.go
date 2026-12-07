@@ -294,6 +294,7 @@ type timelineNarrowSignals struct {
 	toolDiff          *ui.Signal[uint64]
 	backgroundTasks   *ui.Signal[uint64]
 	mentionPreview    *ui.Signal[uint64]
+	timelineViewport  *ui.Signal[ui.Rect]
 }
 
 type timelineNarrowSnapshot struct {
@@ -573,6 +574,18 @@ func (s *chatState) timelineBackgroundTasksSignal() *ui.Signal[uint64] {
 
 func (s *chatState) timelineMentionPreviewSignal() *ui.Signal[uint64] {
 	return ensureTimelineNarrowSignal(s, func(ns *timelineNarrowSignals) **ui.Signal[uint64] { return &ns.mentionPreview }, timelineMentionPreviewStamp)
+}
+
+func (s *chatState) timelineViewportSignal() *ui.Signal[ui.Rect] {
+	return ensureTimelineNarrowSignal(s, func(ns *timelineNarrowSignals) **ui.Signal[ui.Rect] { return &ns.timelineViewport }, func() ui.Rect {
+		if s == nil {
+			return ui.Rect{}
+		}
+		s.mu.Lock()
+		tl, list, dockH := s.chatTimelineBounds, s.chatListBounds, s.chatBottomDockH
+		s.mu.Unlock()
+		return timelineNetViewportRect(tl, list, dockH)
+	})
 }
 
 func captureTimelineNarrowLocked(s *chatState) (*timelineNarrowSignals, timelineNarrowSnapshot, bool) {

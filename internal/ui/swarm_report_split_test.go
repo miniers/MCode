@@ -96,7 +96,6 @@ func TestSplitSwarmReport(t *testing.T) {
 
 func TestSwarmReportDetailFold(t *testing.T) {
 	setAppReduceMotion(t, false)
-	entry, _ := setupPopoverFlyoutTest(t)
 	const leadID = "split-fold-lead"
 	const beeID = "split-fold-bee"
 	key := leadID + "|" + beeID
@@ -110,35 +109,32 @@ func TestSwarmReportDetailFold(t *testing.T) {
 
 	report := "## 结论\n第一行结论摘要\n\n## 详情\n这里是默认折叠的详情正文。"
 	host := ui.NewTester(func() {
-		entry.ctx = ui.Current()
 		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
 			Status:   "completed",
 			Summary:  report,
 		}})
-	}, 800, 600)
+	}, 800, 800)
 	if err := host.Click("子线程 Aspen 已完成"); err != nil {
 		t.Fatal(err)
 	}
-
-	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 800)
-	menu.Frame()
-	if !hasText(menu, "第一行结论摘要") {
-		t.Fatalf("浮窗应先显示结论文字: %v", menu.Texts())
+	host.Frame()
+	if !hasText(host, "第一行结论摘要") {
+		t.Fatalf("浮窗应先显示结论文字: %v", host.Texts())
 	}
-	if hasText(menu, "这里是默认折叠的详情正文。") {
-		t.Fatalf("详情文字默认应折叠不可见: %v", menu.Texts())
+	if hasText(host, "这里是默认折叠的详情正文。") {
+		t.Fatalf("详情文字默认应折叠不可见: %v", host.Texts())
 	}
 
-	if err := menu.Click("详情"); err != nil {
+	if err := host.Click("详情"); err != nil {
 		t.Fatalf("点击详情开关失败: %v", err)
 	}
-	menu.Advance(motionUnfold + 40*time.Millisecond)
-	if !hasText(menu, "这里是默认折叠的详情正文。") {
-		t.Fatalf("点击详情后应展开显示详情文字: %v", menu.Texts())
+	host.Advance(motionUnfold + 40*time.Millisecond)
+	if !hasText(host, "这里是默认折叠的详情正文。") {
+		t.Fatalf("点击详情后应展开显示详情文字: %v", host.Texts())
 	}
-	if menu.FrameRequested() {
+	if host.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 }

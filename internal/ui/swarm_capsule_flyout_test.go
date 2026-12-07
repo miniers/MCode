@@ -1,6 +1,8 @@
 package mcodeui
 
 import (
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -28,8 +30,7 @@ func popoverFlyoutTestView(t *testing.T, host *ui.Context, key string) func() {
 	return entry.render
 }
 
-func TestSwarmCapsuleFlyout(t *testing.T) {
-	entry, capture := setupPopoverFlyoutTest(t)
+func TestSwarmCapsulePopover(t *testing.T) {
 	const leadID = "capsule-flyout-lead"
 	const beeID = "capsule-flyout-bee"
 	key := leadID + "|" + beeID
@@ -39,71 +40,56 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 		swarmFloatMu.Unlock()
 	})
 
-	report := strings.Repeat("长汇报正文，用于确认内容按自然高度展开。\n", 100) + "\n自然高度末尾标记"
+	report := strings.Repeat("长汇报正文，用于确认内容在应用内浮窗正确展开。\n", 40) + "\n自然高度末尾标记"
 	host := ui.NewTester(func() {
-		entry.ctx = ui.Current()
 		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
 			Status:   "completed",
 			Summary:  report,
 		}})
-	}, 800, 600)
+	}, 800, 800)
 	if err := host.Click("子线程 Aspen 已完成"); err != nil {
 		t.Fatal(err)
 	}
-	if len(capture.options) != 1 || capture.options[0].Width != int(swarmCapsulePopoverWidth) {
-		t.Fatalf("胶囊浮层参数错误: %+v", capture.options)
+	host.Frame()
+	if !hasText(host, "长汇报正文，用于确认内容在应用内浮窗正确展开。") {
+		t.Fatalf("浮层内容缺失: %v", host.Texts())
 	}
-
-	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 2000)
-	menu.Frame()
-	if !hasText(menu, "长汇报正文，用于确认内容按自然高度展开。") {
-		t.Fatalf("浮层内容缺失: %v", menu.Texts())
-	}
-	if !hasText(menu, "自然高度末尾标记") {
-		t.Fatal("长汇报正文未完整渲染")
-	}
-	if bounds, ok := menu.Find("自然高度末尾标记"); !ok || bounds.Y <= 520 {
-		t.Fatalf("长汇报未按自然高度展开: %+v, found=%v", bounds, ok)
-	}
-	headerBounds, okHeader := menu.Find("Aspen")
-	if bounds, ok := menu.Find("打开浮窗"); !ok || !okHeader || bounds.Y <= headerBounds.Y || bounds.Y+bounds.H > 2000 {
+	headerBounds, okHeader := host.Find("Aspen")
+	if bounds, ok := host.Find("打开浮窗"); !ok || !okHeader || bounds.Y <= headerBounds.Y || bounds.Y+bounds.H > 800 {
 		t.Fatalf("打开浮窗按钮未位于顶栏下方的底部操作栏: header=%+v btn=%+v found=%v", headerBounds, bounds, ok)
 	}
 
-	capture.closed[0]()
+	host.Key(0, ui.KeyEscape)
 	host.Frame()
 	swarmFloatMu.Lock()
 	open := swarmCapsuleOpen[key]
 	swarmFloatMu.Unlock()
-	if open {
-		t.Fatal("系统关闭后胶囊仍处于展开状态")
+	if open || hasText(host, "打开浮窗") {
+		t.Fatal("按 Esc 后胶囊浮层应关闭")
 	}
-	host.Frame()
-	if len(capture.options) != 1 {
-		t.Fatal("系统关闭后浮层不应在后续帧重新打开")
-	}
+
 	if err := host.Click("子线程 Aspen 已完成"); err != nil {
 		t.Fatal(err)
 	}
-	menu = ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 2000)
-	if err := menu.Click("打开浮窗"); err != nil {
+	host.Frame()
+	if err := host.Click("打开浮窗"); err != nil {
 		t.Fatal(err)
 	}
 	host.Frame()
 	swarmFloatMu.Lock()
 	open = swarmCapsuleOpen[key]
 	swarmFloatMu.Unlock()
-	if open || len(capture.destroyedWindows) != 1 {
+	if open || hasText(host, "打开浮窗") {
 		t.Fatal("打开子线程浮窗后胶囊浮层未关闭")
 	}
 }
 
-func TestSwarmReportCapsuleFlyout(t *testing.T) {
-	entry, capture := setupPopoverFlyoutTest(t)
+func TestSwarmReportCapsulePopover(t *testing.T) {
 	fake := NewFakeClient()
 	s := newChatState(fake)
+	t.Cleanup(s.close)
 	s.selectedThreadID = "report-flyout-thread"
 	msg := Message{
 		ID:   "report-flyout-message",
@@ -111,20 +97,15 @@ func TestSwarmReportCapsuleFlyout(t *testing.T) {
 		Text: "[编排] 子代理汇报：Ives 已结束工作。\n\n## Ives：Fix parser (已完成)\n- 合并结果：已合并\n- 汇报总结：解析器已修复。",
 	}
 	host := ui.NewTester(func() {
-		entry.ctx = ui.Current()
 		s.init()
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 	if err := host.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
 	}
-	if len(capture.options) != 1 || capture.options[0].Width != int(swarmCapsulePopoverWidth) {
-		t.Fatalf("汇报胶囊未创建正确浮层: %+v", capture.options)
-	}
-	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-report-flyout-message#0"), swarmCapsulePopoverWidth, 600)
-	menu.Frame()
-	if !hasText(menu, "解析器已修复") {
-		t.Fatalf("汇报浮层内容缺失: %v", menu.Texts())
+	host.Frame()
+	if !hasText(host, "解析器已修复") {
+		t.Fatalf("汇报浮层内容缺失: %v", host.Texts())
 	}
 }
 
@@ -189,7 +170,6 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 	}
 
 	t.Run("时间线胶囊路径", func(t *testing.T) {
-		entry, _ := setupPopoverFlyoutTest(t)
 		const leadID = "footer-layout-lead"
 		const beeID = "footer-layout-bee"
 		key := leadID + "|" + beeID
@@ -204,7 +184,6 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		t.Cleanup(s.close)
 		host := ui.NewTesterWith(func() {
-			entry.ctx = ui.Current()
 			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{{
 				ThreadID:     beeID,
 				Name:         agentName,
@@ -220,16 +199,12 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 				FinishedAt:   &finished,
 				Summary:      longReport,
 			}})
-		}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+		}, 800, constrainedH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		if err := host.Click("子线程 " + agentName + " 已完成"); err != nil {
 			t.Fatal(err)
 		}
-
-		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, constrainedH, ui.TesterOptions{
-			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
-		})
-		menu.Frame()
-		assertLayout(t, menu)
+		host.Frame()
+		assertLayout(t, host)
 	})
 
 	t.Run("汇报条目卡片路径", func(t *testing.T) {
@@ -266,9 +241,8 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 	})
 }
 
-func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
-	t.Run("胶囊按钮与浮窗在轮询更新时保留原生浮窗并刷新正文", func(t *testing.T) {
-		entry, capture := setupPopoverFlyoutTest(t)
+func TestSwarmCapsulePopoverSurvivesSwarmPoll(t *testing.T) {
+	t.Run("胶囊按钮与浮窗在轮询更新时保留浮窗并刷新正文", func(t *testing.T) {
 		const leadID = "poll-flyout-lead"
 		const beeID = "poll-flyout-bee"
 		key := leadID + "|" + beeID
@@ -304,34 +278,14 @@ func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
 		swarmPanelMu.Unlock()
 
 		host := ui.NewTesterWith(func() {
-			entry.ctx = ui.Current()
 			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{initialBee})
 		}, 800, 600, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		if err := host.Click("子线程 Aspen 运行中"); err != nil {
 			t.Fatal(err)
 		}
-		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
-			t.Fatalf("初始打开胶囊浮窗计数异常: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
-		}
-
-		appFlyoutPopoverMu.Lock()
-		popEntry := appFlyoutPopovers[appFlyoutPopoverKey{host: entry.ctx, key: "swarm-capsule-popover-" + key}]
-		var initialWin any
-		if popEntry != nil {
-			initialWin = popEntry.window
-		}
-		appFlyoutPopoverMu.Unlock()
-		if initialWin == nil {
-			t.Fatal("原生浮窗窗口未创建")
-		}
-
-		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 600, ui.TesterOptions{
-			Now:         started,
-			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
-		})
-		menu.Frame()
-		if !hasText(menu, "初始活动：正在读取代码") {
-			t.Fatalf("浮窗初始活动缺失: %v", menu.Texts())
+		host.Frame()
+		if !hasText(host, "初始活动：正在读取代码") {
+			t.Fatalf("浮窗初始活动缺失: %v", host.Texts())
 		}
 
 		const nextActivity = "新活动：正在修改胶囊渲染"
@@ -345,35 +299,19 @@ func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
 		swarmPanelMu.Unlock()
 
 		invalidateSwarmState(s)
-		menu.Frame()
 		host.Frame()
-		menu.Frame()
 
-		appFlyoutPopoverMu.Lock()
-		afterEntry := appFlyoutPopovers[appFlyoutPopoverKey{host: entry.ctx, key: "swarm-capsule-popover-" + key}]
-		var afterWin any
-		if afterEntry != nil {
-			afterWin = afterEntry.window
+		if !hasText(host, nextActivity) {
+			t.Fatalf("浮窗正文未刷新为新活动 %q: %v", nextActivity, host.Texts())
 		}
-		appFlyoutPopoverMu.Unlock()
-
-		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 || afterEntry != popEntry || afterWin != initialWin {
-			t.Fatalf("轮询只改 Activity/ToolCalls 时不应关闭或重建原生浮窗: options=%d destroyed=%d sameEntry=%v sameWin=%v",
-				len(capture.options), len(capture.destroyedWindows), afterEntry == popEntry, afterWin == initialWin)
-		}
-		if !hasText(menu, nextActivity) {
-			t.Fatalf("浮窗正文未刷新为新活动 %q: %v", nextActivity, menu.Texts())
-		}
-		if !hasText(menu, "7 次工具调用") {
-			t.Fatalf("浮窗顶栏未刷新为新工具调用次数: %v", menu.Texts())
+		if !hasText(host, "7 次工具调用") {
+			t.Fatalf("浮窗顶栏未刷新为新工具调用次数: %v", host.Texts())
 		}
 
 		assertReactiveClean(t, host, "swarm_timeline_capsule.go")
-		assertReactiveClean(t, menu, "swarm_timeline_capsule.go")
 	})
 
 	t.Run("时间线行渲染路径只改Activity不重挂载胶囊按钮", func(t *testing.T) {
-		entry, capture := setupPopoverFlyoutTest(t)
 		const leadID = "poll-timeline-lead"
 		const beeID = "poll-timeline-bee"
 		key := leadID + "|" + beeID
@@ -420,7 +358,6 @@ func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
 			item: swarmCapsuleRow(swarmCapsuleRowID, -1, swarmCapsuleTurnSpan{Latest: true}),
 		}, timelineRowDataEqual)
 		host := ui.NewTesterWith(func() {
-			entry.ctx = ui.Current()
 			mountTimelineRow(s, rowSig)
 		}, 800, 600, ui.TesterOptions{Now: started, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		host.Frame()
@@ -430,15 +367,7 @@ func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
 		if err := host.Click("子线程 Birch 运行中"); err != nil {
 			t.Fatal(err)
 		}
-		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
-			t.Fatalf("初始打开胶囊浮窗计数异常: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
-		}
-
-		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 600, ui.TesterOptions{
-			Now:         started,
-			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
-		})
-		menu.Frame()
+		host.Frame()
 
 		const updatedActivity = "更新后时间线活动"
 		swarmPanelMu.Lock()
@@ -450,21 +379,188 @@ func TestSwarmCapsuleFlyoutSurvivesSwarmPoll(t *testing.T) {
 		swarmPanelMu.Unlock()
 
 		invalidateSwarmState(s)
-		menu.Frame()
 		host.Frame()
-		menu.Frame()
 
 		if capsuleRowBuilds != 1 {
 			t.Fatalf("只改 Activity 时时间线胶囊行不应重建: builds=%d, want 1", capsuleRowBuilds)
 		}
-		if len(capture.options) != 1 || len(capture.destroyedWindows) != 0 {
-			t.Fatalf("只改 Activity 时原生浮窗不应关闭或重建: options=%d destroyed=%d", len(capture.options), len(capture.destroyedWindows))
-		}
-		if !hasText(menu, updatedActivity) {
-			t.Fatalf("时间线路径下浮窗正文未显示新活动 %q: %v", updatedActivity, menu.Texts())
+		if !hasText(host, updatedActivity) {
+			t.Fatalf("时间线路径下浮窗正文未显示新活动 %q: %v", updatedActivity, host.Texts())
 		}
 
 		assertReactiveClean(t, host, "swarm_timeline_capsule.go", "timeline_rows_context.go")
-		assertReactiveClean(t, menu, "swarm_timeline_capsule.go")
 	})
+}
+
+func TestSwarmCapsulePopoverFollowsTimelineScrollAndAutoDismisses(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+
+	fake := NewFakeClient()
+	var msgs []Message
+	for i := 0; i < 40; i++ {
+		if i == 25 {
+			msgs = append(msgs, Message{
+				ID:        "report-scroll-msg",
+				Role:      "user",
+				Text:      "[编排] 子代理汇报：Cora 已结束工作。\n\n## Cora：修复时间线重建 (已完成)\n- 合并结果：已合并\n- 汇报总结：这里是滚动测试汇报正文内容。",
+				TurnIndex: i + 1,
+				IsFinal:   true,
+			})
+			continue
+		}
+		msgs = append(msgs, Message{
+			ID:        fmt.Sprintf("m%02d", i),
+			Role:      "assistant",
+			Text:      fmt.Sprintf("时间线消息-%02d，用来撑开滚动高度。", i),
+			TurnIndex: i + 1,
+			IsFinal:   true,
+		})
+	}
+	fake.SetMessages("t1", msgs)
+
+	state, view := buildRoot(fake, WithInitialThread("t1"))
+	t.Cleanup(state.close)
+	tt := ui.NewTesterWith(view, 1200, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+
+	waitFor(t, tt, func() bool {
+		return state.chatBottomDockHeight() > 0 && state.chatList.AtEnd() && hasText(tt, "时间线消息-39")
+	})
+
+	// 滚到让汇报胶囊位于时间线净可视区中部。
+	for step := 0; step < 30; step++ {
+		if r, ok := tt.Find("子代理汇报详情"); ok {
+			vp := state.timelineViewportSignal().Peek()
+			if vp.H > 0 && r.Y > vp.Y+80 && r.Y+r.H < vp.Y+vp.H-80 {
+				break
+			}
+		}
+		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -120)
+		tt.Frame()
+	}
+	waitFor(t, tt, func() bool {
+		r, ok := tt.Find("子代理汇报详情")
+		vp := state.timelineViewportSignal().Peek()
+		return ok && vp.H > 0 && r.Y > vp.Y+80 && r.Y+r.H < vp.Y+vp.H-80
+	})
+
+	// 点开胶囊浮窗。
+	if err := tt.Click("子代理汇报详情"); err != nil {
+		t.Fatalf("点击胶囊失败: %v", err)
+	}
+	tt.Frame()
+	const reportText = "这里是滚动测试汇报正文内容。"
+	if !hasText(tt, reportText) || !hasText(tt, "复制汇报") {
+		t.Fatalf("点击胶囊后未打开汇报浮窗: %v", tt.Texts())
+	}
+	capRect0, okCap0 := tt.Find("子代理汇报详情")
+	popRect0, okPop0 := tt.Find("复制汇报")
+	if !okCap0 || !okPop0 {
+		t.Fatalf("未找到胶囊或浮窗按钮: cap=%v pop=%v", okCap0, okPop0)
+	}
+
+	vp := state.timelineViewportSignal().Peek()
+	scrollPt := ui.Point{X: vp.X + vp.W - 40, Y: vp.Y + vp.H/2}
+
+	// 小幅滚动仍在净可视区内：浮窗不关闭，且随胶囊同帧同向移动。
+	tt.Scroll(scrollPt, 0, 30)
+	tt.Frame()
+	if !hasText(tt, "复制汇报") {
+		t.Fatalf("胶囊仍在可视区内时小幅滚动不应关闭浮窗")
+	}
+	capRect1, okCap1 := tt.Find("子代理汇报详情")
+	popRect1, okPop1 := tt.Find("复制汇报")
+	if !okCap1 || !okPop1 {
+		t.Fatalf("小幅滚动后未找到胶囊或浮窗按钮: cap=%v pop=%v", okCap1, okPop1)
+	}
+	capDelta := capRect1.Y - capRect0.Y
+	popDelta := popRect1.Y - popRect0.Y
+	if math.Abs(float64(capDelta)) < 10 {
+		t.Fatalf("胶囊未随滚动移动: before=%.1f after=%.1f", capRect0.Y, capRect1.Y)
+	}
+	if math.Abs(float64(popDelta-capDelta)) > 2 {
+		t.Fatalf("浮窗未同步跟随胶囊移动: capDelta=%.1f popDelta=%.1f", capDelta, popDelta)
+	}
+
+	// 继续滚动使胶囊向上超出净可视区顶边超过一半：浮窗自动关闭。
+	for step := 0; step < 30 && hasText(tt, "复制汇报"); step++ {
+		tt.Scroll(scrollPt, 0, 60)
+		tt.Frame()
+	}
+	if hasText(tt, "复制汇报") {
+		t.Fatalf("胶囊滚出时间线净可视区后浮窗应自动关闭")
+	}
+
+	// 滚回让胶囊重新出现：浮窗应保持关闭，不会幽灵重开。
+	for step := 0; step < 20; step++ {
+		tt.Scroll(scrollPt, 0, -40)
+		tt.Frame()
+		if r, ok := tt.Find("子代理汇报详情"); ok {
+			if r.Y > vp.Y+80 && r.Y+r.H < vp.Y+vp.H-80 {
+				break
+			}
+		}
+	}
+	if hasText(tt, "复制汇报") {
+		t.Fatalf("胶囊重新滚回可视区后浮窗应保持关闭")
+	}
+
+	// 再次点开后，向顶部回滚使胶囊落入底部悬浮输入区（dockHeight）遮挡超过一半：浮窗同样自动关闭。
+	if err := tt.Click("子代理汇报详情"); err != nil {
+		t.Fatalf("重新点开胶囊失败: %v", err)
+	}
+	tt.Frame()
+	if !hasText(tt, "复制汇报") {
+		t.Fatalf("重新点开胶囊后浮窗未打开")
+	}
+	for step := 0; step < 30 && hasText(tt, "复制汇报"); step++ {
+		tt.Scroll(scrollPt, 0, -50)
+		tt.Frame()
+	}
+	if hasText(tt, "复制汇报") {
+		t.Fatalf("胶囊被底部悬浮输入区遮挡超过一半后浮窗应自动关闭")
+	}
+
+	// 验证 FollowEnd 自动跟底把胶囊顶出净可视区时同样自动关闭浮窗：
+	// 先滚回让胶囊可见并点开，再开启 FollowEnd 追加长消息由 FollowEnd 自动滚动把胶囊顶出视口。
+	for step := 0; step < 20; step++ {
+		tt.Scroll(scrollPt, 0, 60)
+		tt.Frame()
+		if r, ok := tt.Find("子代理汇报详情"); ok {
+			if r.Y > vp.Y+40 && r.Y+r.H < vp.Y+vp.H-40 {
+				break
+			}
+		}
+	}
+	waitFor(t, tt, func() bool {
+		r, ok := tt.Find("子代理汇报详情")
+		vp := state.timelineViewportSignal().Peek()
+		return ok && vp.H > 0 && r.Y > vp.Y+40 && r.Y+r.H < vp.Y+vp.H-40
+	})
+	if err := tt.Click("子代理汇报详情"); err != nil {
+		t.Fatalf("FollowEnd 测试前点开胶囊失败: %v", err)
+	}
+	tt.Frame()
+	if !hasText(tt, "复制汇报") {
+		t.Fatalf("FollowEnd 测试前浮窗未打开")
+	}
+	state.chatList.SetFollowEnd(true)
+	extra := append([]Message(nil), msgs...)
+	for i := 40; i < 65; i++ {
+		extra = append(extra, Message{
+			ID:        fmt.Sprintf("m%02d", i),
+			Role:      "assistant",
+			Text:      fmt.Sprintf("追加流式消息-%02d，用来通过 FollowEnd 把上方胶囊顶出净可视区。", i),
+			TurnIndex: i + 1,
+			IsFinal:   true,
+		})
+	}
+	fake.SetMessages("t1", extra)
+	state.reloadMessagesAfterResync("t1")
+	state.chatList.ScrollToEnd()
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "追加流式消息-64") && !hasText(tt, "复制汇报")
+	})
+
+	assertReactiveClean(t, tt, "swarm_timeline_capsule.go", "chat.go")
 }
