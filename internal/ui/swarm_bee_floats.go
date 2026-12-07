@@ -2227,10 +2227,11 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 			turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
 			isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
 				!turnRunSuppressesEnd(running, latestTurn, item.turnIndex)
+			rowLiveID, rowLastLiveID := rowLiveIDsForItem(item, liveID, lastLiveID)
 			rows[item.id] = timelineRowData{
 				item:            item,
-				liveID:          liveID,
-				lastLiveID:      lastLiveID,
+				liveID:          rowLiveID,
+				lastLiveID:      rowLastLiveID,
 				isLastAssistant: isLastAssistant,
 				hasUsage:        hasUsage,
 				turnUsage:       turnUsage,

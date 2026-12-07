@@ -195,6 +195,39 @@ func timelineRowDataEqual(a, b timelineRowData) bool {
 	return reflect.DeepEqual(a.turnUsage, b.turnUsage) && reflect.DeepEqual(a.item, b.item)
 }
 
+func timelineItemHasMessageID(item timelineItem, id string) bool {
+	if id == "" {
+		return false
+	}
+	if item.msg.ID == id ||
+		containsMessageID(item.tools, id) ||
+		containsMessageID(item.reportMsgs, id) ||
+		containsMessageID(item.beatTools, id) {
+		return true
+	}
+	for _, sub := range item.workItems {
+		if timelineItemHasMessageID(sub, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// rowLiveIDsForItem 只把命中的 liveID/lastLiveID 写入对应行，避免 liveID 变化让无关时间线行重建。
+func rowLiveIDsForItem(item timelineItem, liveID, lastLiveID string) (string, string) {
+	if item.kind == timelineItemSwarmDispatch {
+		return liveID, lastLiveID
+	}
+	var rowLiveID, rowLastLiveID string
+	if timelineItemHasMessageID(item, liveID) {
+		rowLiveID = liveID
+	}
+	if timelineItemHasMessageID(item, lastLiveID) {
+		rowLastLiveID = lastLiveID
+	}
+	return rowLiveID, rowLastLiveID
+}
+
 // newThreadPromptRenderHook 在重建新会话引导区时供测试统计重建次数，正式运行始终为 nil。
 var newThreadPromptRenderHook func()
 
@@ -425,10 +458,12 @@ func buildChatRenderSnap(s *chatState) chatRenderSnap {
 		turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
 		isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
 			!turnRunSuppressesEnd(turnRunning, latestTurn, item.turnIndex)
+		// 只把命中的 liveID/lastLiveID 写入对应行，避免 liveID 变化让无关时间线行重建。
+		rowLiveID, rowLastLiveID := rowLiveIDsForItem(item, liveID, lastLiveID)
 		rows[item.id] = timelineRowData{
 			item:            item,
-			liveID:          liveID,
-			lastLiveID:      lastLiveID,
+			liveID:          rowLiveID,
+			lastLiveID:      rowLastLiveID,
 			isLastAssistant: isLastAssistant,
 			hasUsage:        hasUsage,
 			turnUsage:       turnUsage,
