@@ -333,6 +333,8 @@ func (ed *textEdit) accessEdit(ev platform.SurfaceEvent) {
 	case platform.AccessSelectText:
 		n := ed.n()
 		ed.anchor, ed.caret = max(0, min(ev.From, n)), max(0, min(ev.To, n))
+		ed.vis = visualSel{}
+		ed.goal = false
 		ed.setComposing("")
 		ed.moved()
 	case platform.AccessSetValue:

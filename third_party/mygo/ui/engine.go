@@ -520,6 +520,9 @@ type engine struct {
 	// out of sight, rather than draw frames nobody sees.
 	held    bool
 	inFrame bool
+	// counted says the frame running counted itself in stats.Frames, as
+	// it does before laying out (frameBefore).
+	counted bool
 	// painting says the frame is painting, and paintMarks are the marks
 	// made meanwhile, as by a widget learning the display's scale as it
 	// paints, which go on once it painted: painting clears what it marked.
@@ -891,7 +894,7 @@ func (e *engine) frame(now time.Time) {
 	e.inFrame, e.ahead = true, false
 	defer func() {
 		// The next frame, if this one left something to do.
-		e.inFrame, e.asked = false, false
+		e.inFrame, e.asked, e.counted = false, false, false
 		if e.closing {
 			e.close()
 			return
@@ -950,6 +953,7 @@ func (e *engine) frame(now time.Time) {
 		e.insp.frameStart()
 	}
 	e.stats.Frames++
+	e.counted = true
 	if e.restack {
 		e.moved++
 	}

@@ -862,7 +862,9 @@ func (p *Painter) child(c nodeID, ox, oy float32, clips bool, childPrev, start [
 			m := e.reach(c, false) + 3*max(st.Blur, 0)
 			r = Rect{r.X - m, r.Y - m, r.W + 2*m, r.H + 2*m}
 		}
-		if p.clip.Intersect(r).Empty() {
+		// What reaches out of its box, as a row of a list no higher than
+		// 0 showing what it holds, may show though its box does not.
+		if p.clip.Intersect(r).Empty() && (cn.flags&(flagOverflows|flagPosed|flagMoving) == 0 || p.inkOutOfView(c, ox+cn.x, oy+cn.y)) {
 			// Out of view: it paints when it comes into it.
 			cn.painted = false
 			p.culls++

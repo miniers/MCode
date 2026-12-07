@@ -144,6 +144,16 @@ func (ms *matchState) adjust(s *cstyle, m *motionState) {
 	}
 }
 
+// frameBefore returns the number of the last frame shown: stats.Frames
+// between frames, and one less as a frame lays out and paints, which it
+// counted already, as a List making rows as its items changed does.
+func (e *engine) frameBefore() int {
+	if e.counted {
+		return e.stats.Frames - 1
+	}
+	return e.stats.Frames
+}
+
 // noteMatch has the window note where id, of match, shows after each
 // frame.
 func (e *engine) noteMatch(id nodeID) {
@@ -246,7 +256,7 @@ func (e *engine) matched(id nodeID, b *cstyle, tr *Transition) bool {
 	e.noteMatch(id)
 	t, _ := e.matches.(*matchTable)
 	rec := t.recs[tr.Match]
-	if rec == nil || rec.frame != e.stats.Frames || rec.id == id && rec.gen == e.n(id).gen || e.reduceMotion {
+	if rec == nil || rec.frame != e.frameBefore() || rec.id == id && rec.gen == e.n(id).gen || e.reduceMotion {
 		return false
 	}
 	m := e.motionOf(id)
@@ -387,7 +397,7 @@ func (e *engine) holdForMatch(id nodeID) bool {
 	}
 	might := false
 	for _, rec := range t.recs {
-		if rec.fly && rec.frame == e.stats.Frames && e.alive(rec.id, rec.gen) && e.within(rec.id, id) {
+		if rec.fly && rec.frame == e.frameBefore() && e.alive(rec.id, rec.gen) && e.within(rec.id, id) {
 			might = true
 			break
 		}
