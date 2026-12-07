@@ -597,7 +597,7 @@ func renderArtifactsPane(s *chatState) {
 				renderArtifactsError(s, errMsg)
 			case !loaded || (loading && len(items) == 0 && !loaded):
 				ui.Column().Key("artifacts-loading").Style(style.Margin(style.AutoMargin), style.Align(style.Center), style.Gap(Space3)).Children(func() {
-					renderRunningGlyph("artifacts-loading-glyph", IconMD, ThemeSecondaryText())
+					renderRunningGlyph("artifacts-loading-glyph", IconMD, style.Palette.TextMuted)
 					ui.Text(locale.T("miscArtifactLoading")).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 				})
 			case len(items) == 0:
@@ -785,7 +785,7 @@ func renderArtifactRow(s *chatState, it openartifact.ArtifactSummary, p artifact
 		}
 		ui.Row().Key("artifacts-tail-"+it.ID).Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).Children(func() {
 			if it.Working {
-				renderRunningGlyph("artifacts-working-"+it.ID, Space4, ThemeAccent())
+				renderRunningGlyph("artifacts-working-"+it.ID, Space4, style.Palette.Accent)
 			}
 			if isOpened {
 				renderArtifactOpenDot(it.ID, isActive)

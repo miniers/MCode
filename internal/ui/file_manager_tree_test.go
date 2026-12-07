@@ -702,9 +702,7 @@ func TestQuietChosenRowColor(t *testing.T) {
 	t.Cleanup(s.close)
 	tt := ui.NewTester(func() {
 		root()
-		wantColor = ThemeSelected()
-		wantText = ThemePrimaryText()
-		wantAccent = ThemeAccent()
+		wantColor, wantText, wantAccent = ui.Untrack(ThemeSelected), ui.Untrack(ThemePrimaryText), ui.Untrack(ThemeAccent)
 	}, 1400, 800)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
@@ -736,10 +734,7 @@ func TestQuietChosenRowColor(t *testing.T) {
 	var gitWantColor, gitWantText, gitWindowBg, gitAccent style.Color
 	gtt := ui.NewTester(func() {
 		renderGitPaneHistory(gs, gps.threadID, gps)
-		gitWantColor = ThemeSelected()
-		gitWantText = ThemePrimaryText()
-		gitWindowBg = ThemeWindowBg()
-		gitAccent = ThemeAccent()
+		gitWantColor, gitWantText, gitWindowBg, gitAccent = ui.Untrack(ThemeSelected), ui.Untrack(ThemePrimaryText), ui.Untrack(ThemeWindowBg), ui.Untrack(ThemeAccent)
 	}, 500, 320)
 	gitHistoryWaitLoaded(t, gh)
 	gtt.Frame()

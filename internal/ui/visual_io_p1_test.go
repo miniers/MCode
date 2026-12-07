@@ -34,12 +34,11 @@ func compositeOverOpaque(fg, bg style.Color) style.Color {
 		return fg
 	}
 	a := float64(fg.A) / 255.0
-	return style.Color{
-		R: uint8(math.Round(float64(fg.R)*a + float64(bg.R)*(1-a))),
-		G: uint8(math.Round(float64(fg.G)*a + float64(bg.G)*(1-a))),
-		B: uint8(math.Round(float64(fg.B)*a + float64(bg.B)*(1-a))),
-		A: 255,
-	}
+	return style.RGB(
+		uint8(math.Round(float64(fg.R)*a+float64(bg.R)*(1-a))),
+		uint8(math.Round(float64(fg.G)*a+float64(bg.G)*(1-a))),
+		uint8(math.Round(float64(fg.B)*a+float64(bg.B)*(1-a))),
+	)
 }
 
 func wcagContrastRatio(fg, bg style.Color) float64 {

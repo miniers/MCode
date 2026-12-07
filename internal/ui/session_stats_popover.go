@@ -113,7 +113,7 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 			})
 	})
 
-	background := ThemeSurfacePopover()
+	background := style.Palette.Inverse
 	native := isAppFlyoutServices(c)
 	appFlyoutPopover(key+"-stats-popover", btn, openSig, func() {
 		setSessionStatsOpen(s, false)

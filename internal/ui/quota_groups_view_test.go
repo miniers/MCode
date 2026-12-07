@@ -195,7 +195,7 @@ func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
 	var wantDanger style.Color
 	tt := ui.NewTester(func() {
 		applyAppTheme()
-		wantDanger = ThemeDanger()
+		wantDanger = ui.Untrack(ThemeDanger)
 		renderQuotaGroupList("u26-", model.Groups, quotaGroupListOptions{})
 	}, 360, 200)
 	tt.Frame()
@@ -247,7 +247,7 @@ func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
 	}}
 	ttPct := ui.NewTester(func() {
 		applyAppTheme()
-		scaledWidth = quotaPercentWidth()
+		scaledWidth = ui.Untrack(quotaPercentWidth)
 		renderQuotaGroupList("u26-pct-", pctGroups, quotaGroupListOptions{})
 	}, 440, 200)
 	ttPct.Frame()

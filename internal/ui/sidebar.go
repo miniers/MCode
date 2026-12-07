@@ -2455,18 +2455,21 @@ func renderSidebar(s *chatState) {
 		style.Background(style.Palette.Background),
 	).Children(func() {
 		// 1. 顶部避让系统窗口按钮：macOS 在交通灯占位基础上额外加 Space2 留白，Windows 按钮在右侧，占位为 0。
-		topOffset := titleBarTopOffset()
-		padHeight := topOffset
-		if topOffset > 0 {
-			padHeight = topOffset + Space2
-		}
-		ui.Box().Key("traffic-light-pad").Style(style.Height(padHeight)).DragWindow()
+		ui.Box().Key("traffic-light-pad").Style(style.Height(func() float32 {
+			topOffset := titleBarTopOffset()
+			if topOffset > 0 {
+				return topOffset + Space2
+			}
+			return topOffset
+		})).DragWindow()
 
 		// 2. 顶部工具栏：搜索输入框占满整行，内部右侧嵌入过滤与动态视图按钮，行内空白处仍能拖动窗口。
-		topBarStyle := style.Of(style.Padding(Space1, ListInset, Space1, ListInset), style.Gap(Space2), style.Align(style.Center))
-		if height := sidebarTopBarHeight(topOffset); height > 0 {
-			topBarStyle = style.Of(topBarStyle, style.Height(height))
-		}
+		topBarStyle := style.Of(style.Padding(Space1, ListInset, Space1, ListInset), style.Gap(Space2), style.Align(style.Center), style.Height(func() style.Length {
+			if height := sidebarTopBarHeight(titleBarTopOffset()); height > 0 {
+				return style.Px(height)
+			}
+			return style.Auto
+		}))
 		ui.Row().Key("sidebar-top-bar").
 			DragWindow().
 			Style(topBarStyle).
@@ -3033,7 +3036,7 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 
 				titleArea.Children(func() {
 					ui.Show(runningMemo, func() {
-						renderRunningGlyph(keyPrefix+"proj-run-"+projectID, 12, ThemeAccent())
+						renderRunningGlyph(keyPrefix+"proj-run-"+projectID, 12, style.Palette.Accent)
 					})
 					ui.Show(customIconMemo, func() {
 						ui.Image(func() ui.ImageSource {
@@ -3622,7 +3625,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		})
 		ui.DynamicOn(prefixMemo.Get, func(p prefixKey) {
 			if p.busy {
-				renderRunningGlyph(o.keyPrefix+"th-run-"+o.projectID+"-"+thID, 14, ThemeAccent())
+				renderRunningGlyph(o.keyPrefix+"th-run-"+o.projectID+"-"+thID, 14, style.Palette.Accent)
 			} else if p.turnDone != "" {
 				renderProviderIconDone(o.keyPrefix+"th-done-"+o.projectID+"-"+thID, p.provider, 14, p.turnDone)
 			} else {
@@ -3888,7 +3891,7 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 }
 
 func renderSidebarStatusSlotFromKey(keyPrefix, thID string, sk sidebarStatusSlotKey) {
-	secondaryText := ThemeSecondaryText()
+	secondaryText := style.Palette.TextMuted
 	switch sk.kind {
 	case sidebarStatusPending:
 		ui.Row().Key(keyPrefix+"pending-mark-"+thID).
@@ -4416,7 +4419,7 @@ func renderRenameThreadModal(s *chatState) {
 						})
 					})
 				sz := winSize.Peek()
-				width, height := modalResizeSize(modalDragRenameThread, 380, renameModalHeight, 360, 160, sz.Width, sz.Height)
+				width, height := modalResizeSizePeek(modalDragRenameThread, 380, renameModalHeight, 360, 160, sz.Width, sz.Height)
 				modalResizeGripsMin(modalDragRenameThread, width, height, 360, 160)
 			})
 	})
@@ -5122,7 +5125,7 @@ func renderWorktreeManageModal(s *chatState) {
 						})
 					})
 				sz := winSize.Peek()
-				width, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+				width, height := modalResizeSizePeek(modalDragWorktreeManage, 480, 500, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
 				modalResizeGrips(modalDragWorktreeManage, width, height)
 			})
 	})
@@ -5298,7 +5301,7 @@ func renderWorktreeMoveModal(s *chatState) {
 						})
 					})
 				sz := winSize.Peek()
-				width, height := modalResizeSize(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, sz.Width, sz.Height)
+				width, height := modalResizeSizePeek(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, sz.Width, sz.Height)
 				modalResizeGripsMin(modalDragWorktreeMove, width, height, 360, 160)
 			})
 	})

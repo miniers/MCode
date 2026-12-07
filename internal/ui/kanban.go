@@ -99,23 +99,31 @@ func kanbanTaskBadgeLabel(task KanbanTask) string {
 	}
 }
 
+func kanbanPriorityMeta(p string) (label string, icon *ui.SVG, colorFn func() s.Color, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(p)) {
+	case "", "none":
+		return "", nil, nil, false
+	case "urgent":
+		return locale.T("swmKanbanPriorityUrgent"), IconFlame(), ThemeDanger, true
+	case "high":
+		return locale.T("swmKanbanPriorityHigh"), IconChevronsUp(), ThemeWarning, true
+	case "medium":
+		return locale.T("swmKanbanPriorityMedium"), IconCircleSmall(), ThemeCaution, true
+	case "low":
+		return locale.T("swmKanbanPriorityLow"), IconCircleSmall(), ThemeAccent, true
+	default:
+		return p, IconCircleSmall(), ThemeSecondaryText, true
+	}
+}
+
 // kanbanPriorityStyle 返回任务优先级的徽标样式：文案、图标与颜色。
 // 服务端默认值是 "none"，此时 ok 为 false，卡片不渲染优先级徽标。
 func kanbanPriorityStyle(p string) (label string, icon *ui.SVG, color s.Color, ok bool) {
-	switch strings.ToLower(strings.TrimSpace(p)) {
-	case "", "none":
+	label, icon, colorFn, ok := kanbanPriorityMeta(p)
+	if !ok {
 		return "", nil, s.Color{}, false
-	case "urgent":
-		return locale.T("swmKanbanPriorityUrgent"), IconFlame(), ThemeDanger(), true
-	case "high":
-		return locale.T("swmKanbanPriorityHigh"), IconChevronsUp(), ThemeWarning(), true
-	case "medium":
-		return locale.T("swmKanbanPriorityMedium"), IconCircleSmall(), ThemeCaution(), true
-	case "low":
-		return locale.T("swmKanbanPriorityLow"), IconCircleSmall(), ThemeAccent(), true
-	default:
-		return p, IconCircleSmall(), ThemeSecondaryText(), true
 	}
+	return label, icon, colorFn(), true
 }
 
 // kanbanStatusColor 返回看板列对应的状态色。

@@ -20,7 +20,7 @@ func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 
 func drawSkeletonLine(line ui.Element) {
 	c := ui.Current()
-	color := ThemeHover().Alpha(timelineSkeletonFillAlpha)
+	color := style.Palette.Text.Alpha(0.08 * timelineSkeletonFillAlpha)
 	var reduced bool
 	ui.OnCleanup(func() {
 		cancelMotionRepaint(c, line)
@@ -113,7 +113,7 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 	if ui.Untrack(isVisible) {
 		initAlpha = 1
 	}
-	alphaAnim := ui.NewAnimated(initAlpha, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+	alphaAnim := ui.NewAnimated(initAlpha, ui.Animation{Duration: motionFast, Ease: motionEaseStandard})
 	ui.Watch(isVisible, func(show, _ bool) {
 		target := float32(0)
 		if show {

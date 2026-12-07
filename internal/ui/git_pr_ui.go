@@ -1026,7 +1026,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 					switch k.mode {
 					case "loading":
 						ui.Column().Key("modal-git-pr-list-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingList")).Children(func() {
-							renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
+							renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFontPeek(TypeBody)+Space2, Space2)
 						})
 					case "error":
 						renderGitPRListError(s, k.errText)
@@ -1081,7 +1081,7 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 			switch {
 			case loading && len(prs) == 0:
 				ui.Column().Key("modal-git-pr-list-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingList")).Children(func() {
-					renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
+					renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFontPeek(TypeBody)+Space2, Space2)
 				})
 			case errText != "" && len(prs) == 0:
 				renderGitPRListError(s, errText)
@@ -1322,7 +1322,7 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 				case "empty", "nil":
 				case "loading":
 					ui.Column().Key("modal-git-pr-detail-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingDetail")).Children(func() {
-						renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFont(TypeBody)+Space2, Space3)
+						renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFontPeek(TypeBody)+Space2, Space3)
 					})
 				case "err":
 					ui.Text(k.errText).
@@ -1365,7 +1365,7 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 				// 列表加载完成后会自动选中第一条；这里只在极短的过渡帧里留空。
 			case loading && detail == nil:
 				ui.Column().Key("modal-git-pr-detail-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingDetail")).Children(func() {
-					renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFont(TypeBody)+Space2, Space3)
+					renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFontPeek(TypeBody)+Space2, Space3)
 				})
 			case errText != "" && detail == nil:
 				ui.Text(errText).
@@ -1454,13 +1454,13 @@ func gitPRStatusStrip(detail git.PRDetail, conflictFiles []string) (tone, text s
 func gitPRStatusColor(tone string) style.Color {
 	switch tone {
 	case "success":
-		return ThemeSuccess()
+		return style.Palette.Success
 	case "danger":
-		return ThemeDanger()
+		return style.Palette.Danger
 	case "plan":
 		return ThemePlan()
 	default:
-		return ThemeSecondaryText()
+		return style.Palette.TextMuted
 	}
 }
 
@@ -1922,7 +1922,7 @@ func renderGitPRStatusStripLive(
 						return statusKey{kind: kind, tone: tone, text: text}
 					})
 					ui.DynamicOn(statusKeyMemo.Get, func(sk statusKey) {
-						fg := gitPRStatusColor(sk.tone)
+						fgFn := func() style.Color { return gitPRStatusColor(sk.tone) }
 						expandable := sk.kind == "conflict" || sk.kind == "checks-failure"
 						var statusIcon *ui.SVG
 						switch sk.kind {
@@ -1939,17 +1939,17 @@ func renderGitPRStatusStripLive(
 						}
 						renderLabel := func() {
 							if statusIcon != nil {
-								ui.Icon(statusIcon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(fg))
+								ui.Icon(statusIcon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(fgFn))
 							} else {
-								ui.Box().Key("modal-git-pr-status-dot").Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusPill), style.NoShrink(true), style.Background(fg))
+								ui.Box().Key("modal-git-pr-status-dot").Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusPill), style.NoShrink(true), style.Background(fgFn))
 							}
 							ui.Text(sk.text).
-								Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
+								Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(fgFn), style.SingleLine(true))
 							if expandable {
 								ui.Show(statusDetailsOpenSig, func() {
-									ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
+									ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgFn))
 								}, func() {
-									ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
+									ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgFn))
 								})
 							}
 						}

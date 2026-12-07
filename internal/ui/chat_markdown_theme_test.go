@@ -83,7 +83,9 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 		setActiveTheme(tc.cfg)
 		storeReduceMotion(true)
 		var mdTheme *markdown.Theme
-		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: tc.dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(func() {
+			ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+		}, 100, 100, ui.TesterOptions{Dark: tc.dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		cc := mdTheme.CodeColors
 		if cc == nil {
@@ -105,7 +107,9 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 	setActiveTheme(custom(config.ThemeLight, map[string]string{"success": "#112233", "plan": "#445566"}))
 	storeReduceMotion(true)
 	var overwritten *markdown.Theme
-	tt := ui.NewTester(func() { overwritten = buildMarkdownTheme(13, "", 12) }, 100, 100)
+	tt := ui.NewTester(func() {
+		ui.Effect(func() { overwritten = buildMarkdownTheme(13, "", 12) })
+	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	if got := tokenColor(overwritten.CodeColors, editor.TokenString); got != style.Hex("#112233") {
@@ -134,8 +138,10 @@ func TestMarkdownThemeStableWhenUnchanged(t *testing.T) {
 			s := &chatState{}
 			var changed bool
 			tt := ui.NewTester(func() {
-				ensureChatMarkdown(s)
-				changed = markdownThemeChanged(s.mdOpts.Theme)
+				ui.Effect(func() {
+					ensureChatMarkdown(s)
+					changed = markdownThemeChanged(s.mdOpts.Theme)
+				})
 			}, 100, 100)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.SetDark(tc.dark)

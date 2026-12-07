@@ -137,7 +137,7 @@ func TestKanbanDoneRailVerticalTitle(t *testing.T) {
 		t.Fatal("窄轨缺少完整的无障碍标签")
 	}
 	baseline := ui.NewTester(func() {
-		ui.Text("已").Style(style.FontSize(uiFont(TypeCaption)))
+		ui.Text("已").Style(style.FontSize(uiFontBind(TypeCaption)))
 	}, 400, 300)
 	singleLine, ok := baseline.Find("已")
 	if !ok {

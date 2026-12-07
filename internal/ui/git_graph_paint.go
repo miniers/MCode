@@ -46,11 +46,12 @@ func gitGraphWidth(rows []git.GraphRow) float32 {
 }
 
 func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, background func() style.Color, connectTop bool) {
-	colors := gitLaneColors()
 	graph := ui.Box().Style(style.Width(width), style.Height(RowHeight), style.NoShrink(true))
 	var bg style.Color
-	ui.Watch(background, func(next, _ style.Color) {
-		bg = next
+	var colors [6]style.Color
+	ui.Effect(func() {
+		bg = background()
+		colors = gitLaneColors()
 		graph.Repaint()
 	})
 	graph.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -95,8 +96,7 @@ func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, backgroun
 }
 
 func renderGitTimelineRailNode(width float32, background style.Color, connectDown bool) {
-	colors := gitLaneColors()
-	laneColor := colors[0]
+	laneColor := style.Palette.Accent
 	ui.Box().Style(style.Width(width), style.AlignSelf(style.Stretch), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.H <= 0 {
 			return
@@ -114,8 +114,7 @@ func renderGitTimelineRailNode(width float32, background style.Color, connectDow
 }
 
 func renderGitTimelineRailLine(width float32) {
-	colors := gitLaneColors()
-	laneColor := colors[0]
+	laneColor := style.Palette.Accent
 	ui.Box().Style(style.Width(width), style.AlignSelf(style.Stretch), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.H <= 0 {
 			return

@@ -130,11 +130,11 @@ func openInDefaultBundleID(name, path string) string {
 
 // openInIconButton 渲染打开方式行内的图标按钮：hover 时出现底色，danger 为 true 时用危险色。
 func openInIconButton(key, label, tooltip string, icon *ui.SVG, danger bool, onClick func()) {
-	hoverBg := ThemeHover()
-	color := ThemePrimaryText().Alpha(0.70)
+	hoverBg := s.Palette.Text.Alpha(0.08)
+	color := s.Palette.Text.Alpha(0.70)
 	if danger {
-		hoverBg = ThemeDanger().Alpha(0.12)
-		color = ThemeDanger()
+		hoverBg = s.Palette.Danger.Alpha(0.12)
+		color = s.Palette.Danger
 	}
 	pressed := motionPressScale(true)
 	btn := ui.ButtonBase().Key(key).

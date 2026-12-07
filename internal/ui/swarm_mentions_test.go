@@ -357,7 +357,7 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 	view := func() {
 		ui.Column().Key("mention-inline-shell").Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			pieces := splitLineByMentions(line, matchSwarmMentions(line, bees))
-			renderMentionParagraph(nil, "mention-inline", pieces, scaledFont(13), 0)
+			renderMentionParagraph(nil, "mention-inline", pieces, scaledFontPeek(13), 0)
 		})
 	}
 

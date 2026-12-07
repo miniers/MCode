@@ -616,12 +616,12 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 
 					ui.Column().Key("git-pr-create-body-wrap").Style(style.Width(style.Fill)).Children(func() {
 						const bodyRightPadding = ControlSM + Space3
-						bodyFont := uiFont(TypeBody)
+						bodyFont := uiFontBind(TypeBody)
 						bodyPad := 2 * Space2
 						ui.TextArea(bodySig).
 							Placeholder(locale.T("gitPRBodyPlaceholder")).
 							Key("git-pr-create-body").
-							Style(style.FontSize(bodyFont), style.TextColor(style.Palette.Text), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusSM), style.Padding(Space2, bodyRightPadding, Space2, Space3), style.Width(style.Fill), style.LineHeight(textAreaLineHeight), style.MinHeight(4*bodyFont*textAreaLineHeight+bodyPad), style.MaxHeight(10*bodyFont*textAreaLineHeight+bodyPad)).
+							Style(style.FontSize(bodyFont), style.TextColor(style.Palette.Text), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusSM), style.Padding(Space2, bodyRightPadding, Space2, Space3), style.Width(style.Fill), style.LineHeight(textAreaLineHeight), style.MinHeight(func() float32 { return 4*bodyFont()*textAreaLineHeight + bodyPad }), style.MaxHeight(func() float32 { return 10*bodyFont()*textAreaLineHeight + bodyPad })).
 							Disabled(isBusy)
 						IconButton(IconButtonProps{
 							Key:      "git-pr-create-ai",

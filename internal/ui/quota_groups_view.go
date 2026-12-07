@@ -77,9 +77,9 @@ func quotaStatusColWidth() float32 {
 func quotaStatusColor(tone quotaStatusTone) s.Color {
 	switch tone {
 	case quotaStatusDanger:
-		return ThemeDanger()
+		return s.Palette.Danger
 	case quotaStatusWarn:
-		return ThemeWarning()
+		return s.Palette.Warning
 	default:
 		return ThemeTertiaryText()
 	}
@@ -90,7 +90,7 @@ func renderQuotaPercent(winKey string, usedPercent float64, justify s.Alignment)
 	pct := int(math.Round(usedPercent))
 	ui.Row().Key(winKey+"-percent").
 		Label(fmt.Sprintf("%d%%", pct)).
-		Style(s.MinWidth(quotaPercentWidth()), s.NoShrink(true), s.Justify(justify), s.Align(s.Center), s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(quotaPercentColor(usedPercent))).
+		Style(s.MinWidth(quotaPercentWidth), s.NoShrink(true), s.Justify(justify), s.Align(s.Center), s.FontSize(uiFontBind(TypeFootnote)), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(func() s.Color { return quotaPercentColor(usedPercent) })).
 		Children(func() {
 			rollingNumber(winKey+"-number", func() int { return pct })
 			ui.Text("%")
@@ -249,9 +249,11 @@ func quotaGroupSummaryMaxText(g trayQuotaGroupModel) string {
 
 func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts quotaGroupListOptions) {
 	selectable := opts.OnSelectAccount != nil
-	pctW := quotaPercentWidth()
-	winColW := max(92*uiScaleFactor(), pctW+Space1+36*uiScaleFactor())
-	statusColW := quotaStatusColWidth()
+	pctW := quotaPercentWidth
+	winColW := func() float32 {
+		return max(92*uiScaleFactor(), pctW()+Space1+36*uiScaleFactor())
+	}
+	statusColW := quotaStatusColWidth
 	const colGap = Space3
 
 	ui.Column().Key(keyPrefix+"list").
@@ -360,7 +362,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 					}
 
 					renderGroupBody := func() {
-						renderBar := func(win trayQuotaWindowModel, winKey string, projected func() bool, fixedWidth float32) {
+						renderBar := func(win trayQuotaWindowModel, winKey string, projected func() bool, fixedWidthFn func() float32) {
 							clamped := math.Max(0, math.Min(100, win.UsedPercent))
 							ratio := float32(clamped / 100.0)
 
@@ -382,6 +384,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								renderQuotaBar(winKey, func() quotaBarProps {
 									width := bar.LayoutBounds().W
 									if width <= 0 {
+										var fixedWidth float32
+										if fixedWidthFn != nil {
+											fixedWidth = fixedWidthFn()
+										}
 										width = max(fixedWidth, ControlSM)
 									}
 									pixels := math.Max(1, float64(width-quotaMarkerWidth))
@@ -403,7 +409,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									if text == "" {
 										return
 									}
-									txtStyle := s.Of(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(quotaStatusColor(tone)), s.SingleLine(true), s.Ellipsis("…"))
+									txtStyle := s.Of(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(func() s.Color { return quotaStatusColor(tone) }), s.SingleLine(true), s.Ellipsis("…"))
 									if tone != quotaStatusNormal {
 										txtStyle = s.Of(txtStyle, s.FontWeight(500))
 									}
@@ -449,7 +455,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								}
 								row.Children(func() {
 									ui.Text(curWin.ShortLabel).
-										Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.MinWidth(32*uiScaleFactor()), s.SingleLine(true), s.NoShrink(true))
+										Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted), s.MinWidth(func() float32 { return 32 * uiScaleFactor() }), s.SingleLine(true), s.NoShrink(true))
 
 									if curWin.NoBar {
 										ui.Spacer()
@@ -476,7 +482,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 										ui.Text(curWin.Display).
 											Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 									}
-									renderBar(curWin, winKey, rowActive, 0)
+									renderBar(curWin, winKey, rowActive, nil)
 									renderQuotaPercent(winKey, curWin.UsedPercent, s.End)
 									if hasAnyStatus {
 										renderStatusText(winKey+"-status", curWin.CompactStatus, curWin.statusTone)
@@ -540,14 +546,14 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								}
 
 								renderDot := func() {
-									dotColor := ThemeOverlay(0.18)
+									dotColor := s.Palette.Text.Alpha(0.18)
 									switch {
 									case curAcc.IsActive:
-										dotColor = ThemeAccent()
+										dotColor = s.Palette.Accent
 									case curAcc.IsRecent:
-										dotColor = ThemeSecondaryText()
+										dotColor = s.Palette.TextMuted
 									case curAcc.statusTone == quotaStatusDanger:
-										dotColor = ThemeDanger()
+										dotColor = s.Palette.Danger
 									}
 									ui.Box().Key(accKey+"-dot").
 										Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(dotColor), s.NoShrink(true))
@@ -645,7 +651,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 											}
 										})
 
-									barFallbackW := max(winColW-pctW-Space1, 24)
+									barFallbackW := func() float32 { return max(winColW()-pctW()-Space1, 24) }
 									for ci := range cols {
 										cellKey := fmt.Sprintf("%s-c-%d", accKey, ci)
 										cell := cells[ci]
@@ -706,7 +712,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 												ui.Text(curEx.Display).
 													Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(ThemeTertiaryText), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 											}
-											renderBar(curEx, exKey, rowActive, 0)
+											renderBar(curEx, exKey, rowActive, nil)
 											renderQuotaPercent(exKey, curEx.UsedPercent, s.Start)
 										})
 								}

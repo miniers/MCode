@@ -52,7 +52,7 @@ func testDraggableSheet(key string, open *ui.Signal[bool], title string, width f
 				titleRow = modalDragHandle(key, titleRow)
 			}
 			titleRow.Children(func() {
-				ui.Text(title).Style(s.FontSize(TypeTitle), s.FontWeight(s.Weight(weightFor(600))), s.TextColor(ThemePrimaryText()))
+				ui.Text(title).Style(s.FontSize(TypeTitle), s.FontWeight(s.Weight(weightFor(600))), s.TextColor(ThemePrimaryText))
 			})
 			if body != nil {
 				body()

@@ -10,6 +10,7 @@ import (
 )
 
 var motionDirectCalls = map[string]bool{
+	"Animate":    true,
 	"Transition": true,
 	"AnimateTo":  true,
 	"Loop":       true,

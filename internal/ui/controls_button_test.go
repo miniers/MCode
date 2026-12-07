@@ -114,7 +114,7 @@ func TestIconButtonLabelFallback(t *testing.T) {
 }
 
 func TestButtonPrimaryInactiveColor(t *testing.T) {
-	accent, tertiary := style.Color{R: 18, G: 52, B: 86, A: 255}, style.Color{R: 171, G: 205, B: 239, A: 255}
+	accent, tertiary := style.RGB(18, 52, 86), style.RGB(171, 205, 239)
 	if got := buttonPrimaryColor(true, accent, tertiary); got != accent {
 		t.Errorf("激活颜色 = %v", got)
 	}
@@ -124,7 +124,7 @@ func TestButtonPrimaryInactiveColor(t *testing.T) {
 }
 
 func TestInactiveAccent(t *testing.T) {
-	accent, tertiary := style.Color{R: 18, G: 52, B: 86, A: 255}, style.Color{R: 171, G: 205, B: 239, A: 255}
+	accent, tertiary := style.RGB(18, 52, 86), style.RGB(171, 205, 239)
 	if got := inactiveAccentFor(true, accent, tertiary); got != accent {
 		t.Errorf("聚焦颜色 = %v", got)
 	}
@@ -136,9 +136,11 @@ func TestInactiveAccent(t *testing.T) {
 	}
 	ui.NewTester(func() {
 		winActive := ui.Current().WindowActive()
-		if got := inactiveAccent(winActive.Get(), accent); got != accent {
-			t.Errorf("激活窗口时应保持强调色：%v", got)
-		}
+		ui.Effect(func() {
+			if got := inactiveAccent(winActive.Get(), accent); got != accent {
+				t.Errorf("激活窗口时应保持强调色：%v", got)
+			}
+		})
 	}, 100, 100)
 }
 
@@ -216,11 +218,11 @@ func TestButtonDisabledTooltip(t *testing.T) {
 }
 
 func TestButtonForegroundMuted(t *testing.T) {
-	primary := style.Color{R: 255, G: 255, B: 255, A: 255}
-	secondary := style.Color{R: 160, G: 160, B: 160, A: 255}
-	tertiary := style.Color{R: 100, G: 100, B: 100, A: 255}
-	onAccent := style.Color{R: 250, G: 250, B: 255, A: 255}
-	danger := style.Color{R: 240, G: 80, B: 80, A: 255}
+	primary := style.RGB(255, 255, 255)
+	secondary := style.RGB(160, 160, 160)
+	tertiary := style.RGB(100, 100, 100)
+	onAccent := style.RGB(250, 250, 255)
+	danger := style.RGB(240, 80, 80)
 
 	tests := []struct {
 		name     string

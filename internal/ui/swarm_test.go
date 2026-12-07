@@ -1890,7 +1890,7 @@ func TestSwarmHeaderButtonRainbowRing(t *testing.T) {
 
 		var winBg style.Color
 		tt := ui.NewTester(func() {
-			winBg = ThemeWindowBg()
+			winBg = ui.Untrack(ThemeWindowBg)
 			ui.Box().Key("swarm-ring-test-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(winBg), style.Padding(16)).Children(func() {
 				renderSwarmHeaderButton(s)
 			})
@@ -2130,7 +2130,7 @@ func TestSwarmHeaderFailedBadge(t *testing.T) {
 
 func TestSwarmHeaderBadgeColors(t *testing.T) {
 	tt := ui.NewTester(func() {
-		for _, bg := range []style.Color{ThemeAccent(), ThemeDanger(), ThemeWarning()} {
+		for _, bg := range ui.Untrack(func() []style.Color { return []style.Color{ThemeAccent(), ThemeDanger(), ThemeWarning()} }) {
 			fg, actualBG := swarmHeaderBadgeColors(bg)
 			if fg == actualBG {
 				t.Errorf("角标文字与背景颜色相同: %v", fg)
@@ -2240,10 +2240,10 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 
 func TestSwarmCapsuleTint(t *testing.T) {
 	tt := ui.NewTester(func() {
-		if got, want := swarmCapsuleTint("已完成"), ThemeSuccess().Alpha(0.12); got != want {
+		if got, want := swarmCapsuleTint("已完成"), style.Palette.Success.Alpha(0.12); got != want {
 			t.Errorf("已完成底色 = %+v, want %+v", got, want)
 		}
-		if got, want := swarmCapsuleTint("失败"), ThemeDanger().Alpha(0.12); got != want {
+		if got, want := swarmCapsuleTint("失败"), style.Palette.Danger.Alpha(0.12); got != want {
 			t.Errorf("失败底色 = %+v, want %+v", got, want)
 		}
 		for _, status := range []string{"运行中", "已停止"} {

@@ -901,7 +901,7 @@ func renderComposerCreditsRow(key string, credits ProviderCredits) {
 				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 			ui.Box().Key(key + "-spacer").Style(style.Grow(1))
 			ui.Text(amount).
-				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(creditsAmountColor(credits)), style.SingleLine(true))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(func() style.Color { return creditsAmountColor(credits) }), style.SingleLine(true))
 			if depleted {
 				ui.Text(locale.T("cmpBalanceInsufficient")).
 					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.SingleLine(true))
@@ -1717,7 +1717,7 @@ func renderComposerQuotaStripStatus(s *chatState, provider string, tier composer
 					})
 					return
 				}
-				renderRunningGlyph("quota-loading", usageStripSmallSize, ThemeSecondaryText())
+				renderRunningGlyph("quota-loading", usageStripSmallSize, style.Palette.TextMuted)
 				ui.Text(locale.T("commonLoading")).
 					Style(style.FontSize(uiFontBind(FontSizeProjectName)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 			})
@@ -2532,7 +2532,7 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 	if used < 100 {
 		ratio = float32(used / 100)
 	}
-	fill := quotaLevelColor(used)
+	fillFn := func() style.Color { return quotaLevelColor(used) }
 	elapsed, hasElapsed := quotaElapsedRatioAt(usagePanelNow(), resetsAt, minutes)
 	// 竖线固定 1px，从总宽里扣掉，其余段按比例分配，保证整条仍是 18px。
 	const markerWidth = 1.0
@@ -2544,7 +2544,7 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 			if !hasElapsed {
 				// 零填充也保留一个等高的空盒，保证进度条元素始终存在。
 				ui.Box().Key("composer-quota-gauge-"+key+"-fill").
-					Style(style.Width(width*ratio), style.Height(height), style.Background(fill))
+					Style(style.Width(width*ratio), style.Height(height), style.Background(fillFn))
 				return
 			}
 			usedRatio := float64(used) / 100
@@ -2560,15 +2560,12 @@ func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, 
 						Style(style.Width(markerWidth), style.Height(height), style.Background(style.Palette.Text))
 					continue
 				}
-				var bg style.Color
-				switch seg.kind {
-				case quotaBarSegmentNormal, quotaBarSegmentOver:
-					bg = fill
-				case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
-					bg = fill.Alpha(0.35)
+				bgFn := fillFn
+				if seg.kind == quotaBarSegmentGhost || seg.kind == quotaBarSegmentGhostOver {
+					bgFn = func() style.Color { return quotaLevelColor(used).Alpha(0.35) }
 				}
 				ui.Box().Key(segKey).
-					Style(style.Width(contentWidth*seg.grow), style.Height(height), style.Background(bg))
+					Style(style.Width(contentWidth*seg.grow), style.Height(height), style.Background(bgFn))
 			}
 		})
 }
@@ -3092,7 +3089,7 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 	})
 }
 
-func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStripGroup) {
+func renderComposerQuotaRefreshButton(s *chatState, provider string, group func() quotaStripGroup) {
 	refresh := ui.ButtonBase().Key("composer-quota-refresh").
 		Group().
 		Label(locale.T("cmpUsageRefresh")).
@@ -3108,6 +3105,10 @@ func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStri
 			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
 		).
 		OnClick(func() {
+			var g quotaStripGroup
+			if group != nil {
+				g = ui.Untrack(group)
+			}
 			// 先让网关重新向厂商读取，结束后无论成败都会重新拉额度与余额。
 			s.refreshComposerQuotaForProvider(provider, g.threadID, g.model)
 		})
@@ -3279,7 +3280,7 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 						renderComposerQuotaRouteSeg(account.Peek())
 					})
 				})
-				renderComposerQuotaRefreshButton(s, provider, group())
+				renderComposerQuotaRefreshButton(s, provider, group)
 			})
 
 		// 预付费余额仅在供应商支持时与额度列表并列。
@@ -3418,7 +3419,7 @@ func renderComposerQuotaPopoverForGroup(s *chatState, thread func() *Thread, pro
 					ui.Row().Key("composer-quota-popover-loading").
 						Style(style.Width(style.Fill), style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {
-							renderRunningGlyph("quota-popover-loading", IconSM, ThemeSecondaryText())
+							renderRunningGlyph("quota-popover-loading", IconSM, style.Palette.TextMuted)
 							ui.Text(locale.T("cmpUsageLoading")).
 								Style(style.FontSize(uiFontBind(FontSizeCallout)), style.TextColor(style.Palette.TextMuted))
 						})

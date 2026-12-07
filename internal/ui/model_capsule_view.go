@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -364,7 +365,9 @@ func renderEffortSignal(key string, props EffortSliderCardProps) {
 	}
 	filled := effortSignalFilled(props.Efforts, props.Current, props.DefaultEffort)
 	heights := effortSignalHeights(n)
-	colors := effortTitleGradient(props)
+	colorsMemo := ui.NewMemoFunc(func() []style.Color {
+		return effortTitleGradient(props)
+	}, slices.Equal)
 
 	row := ui.Row().Key(key).Style(style.Height(IconSM), style.Gap(Space0), style.Align(style.End))
 	progress := motionAnimateTo(func() float32 { return float32(filled) }, effortSignalDuration, ui.EaseOut)
@@ -373,7 +376,7 @@ func renderEffortSignal(key string, props EffortSliderCardProps) {
 			idx := i
 			on := func() bool { return progress.Get() >= float32(idx)+0.5 }
 			colFn := func() style.Color {
-				return effortSignalThemeColor(effortSignalSampleColor(colors, idx, n))
+				return effortSignalThemeColor(effortSignalSampleColor(colorsMemo.Get(), idx, n))
 			}
 			ui.Box().Key(fmt.Sprintf("%s/bar-%d", key, idx)).
 				Style(

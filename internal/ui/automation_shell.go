@@ -399,7 +399,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		ui.Column().Key("automation-list-col").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).Children(func() {
 			renderAutomationList(automationListProps{
 				ScopeID:         p.ScopeID,
-				Scroll:          ensureScrollState(&as.listScroll),
+				Scroll:          as.listScrollState(),
 				KeyboardFocusID: &as.keyboardFocusID,
 				Now:             time.Now(),
 				Snapshot: func() automationListSnapshot {
@@ -549,7 +549,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 						}
 						scroll := ui.ScrollView().Key("automation-history-scroll").Style(style.Grow(1), style.Width(style.Fill))
 						if snap.openRunID == "" {
-							scroll.TrackScroll(ensureScrollState(&as.historyScroll))
+							scroll.TrackScroll(as.historyScrollState())
 						}
 						scroll.Children(func() {
 							renderAutomationRunHistory(s, as, false, selectedID, unreadCount, snap.includeArchived, snap.runsLoading, snap.runsErr, snap.runs, snap.runRead, snap.runArchived, snap.openRunID)
@@ -671,7 +671,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 									as.projectListState().reset()
 								})
 							}})
-							background := ThemeSurfacePopover()
+							background := style.Palette.Inverse
 							native := isAppFlyoutServices(c)
 							appFlyoutPopover("automation-empty-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
 								s.mu.Lock()

@@ -414,9 +414,9 @@ func renderQuickReplyDeleteConfirm(st *SettingsState, page *quickRepliesPageStat
 
 // quickReplyIconButton 渲染行内的方形图标按钮：hover 有底色，danger 用危险色，disabled 时不可点。
 func quickReplyIconButton(key, label, tooltip string, icon *ui.SVG, danger, disabled bool, onClick func()) {
-	hoverBg := ThemeHover()
+	hoverBg := s.Palette.Text.Alpha(0.08)
 	if danger {
-		hoverBg = ThemeDanger().Alpha(0.12)
+		hoverBg = s.Palette.Danger.Alpha(0.12)
 	}
 	cursor := s.CursorDefault
 	if !disabled {
@@ -440,9 +440,9 @@ func quickReplyIconButton(key, label, tooltip string, icon *ui.SVG, danger, disa
 	if !disabled {
 		btn.OnClick(onClick)
 	}
-	color := ThemePrimaryText().Alpha(0.70)
+	color := s.Palette.Text.Alpha(0.70)
 	if danger {
-		color = ThemeDanger()
+		color = s.Palette.Danger
 	}
 	if disabled {
 		color = color.Alpha(0.35)

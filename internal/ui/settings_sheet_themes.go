@@ -391,17 +391,6 @@ func renderThemesSheet(st *SettingsState) {
 	})
 }
 
-var themeFeedbackFadeStyle = s.Of(
-	ui.Animate(&ui.Transition{
-		Animation:    ui.Animation{Duration: DurFast, Ease: EaseOut},
-		Opacity:      true,
-		ExitDuration: DurFast,
-		ExitEase:     EaseOut,
-	}),
-	s.Enter(s.Opacity(0)),
-	s.Exit(s.Opacity(0)),
-)
-
 func themeFeedbackFade() s.Attr {
 	return motionStyle(themeFeedbackFadeStyle)
 }

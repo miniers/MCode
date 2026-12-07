@@ -583,13 +583,13 @@ func attentionKindMark(kind string) (symbol string, tone Tone) {
 func attentionToneColor(tone Tone) style.Color {
 	switch tone {
 	case ToneDanger:
-		return ThemeDanger()
+		return style.Palette.Danger
 	case ToneWarning:
-		return ThemeWarning()
+		return style.Palette.Warning
 	case ToneAccent:
-		return ThemeAccent()
+		return style.Palette.Accent
 	default:
-		return ThemeSecondaryText()
+		return style.Palette.TextMuted
 	}
 }
 
@@ -769,7 +769,7 @@ func renderAttentionInboxPopover(s *chatState) {
 				v := view.Get()
 				return !v.loaded && v.err == ""
 			}, func() {
-				renderSkeletonRows("attention-inbox-skeleton", 3, max(ControlXS, scaledFont(TypeFootnote)+scaledFont(TypeCaption))+2*Space1, Space0)
+				renderSkeletonRows("attention-inbox-skeleton", 3, max(ControlXS, scaledFontPeek(TypeFootnote)+scaledFontPeek(TypeCaption))+2*Space1, Space0)
 			})
 			ui.Show(func() bool {
 				v := view.Get()

@@ -44,7 +44,7 @@ func updateAvailable(client any) bool {
 }
 
 func renderUpdateDot(key string, appearing bool) ui.Element {
-	if reduceMotion() || !appearing {
+	if reduceMotionPeek() || !appearing {
 		return renderUnreadDot(key).Label(locale.T("setExtUpdateAvailableLabel"))
 	}
 	anim := motionKeyframes([]ui.Keyframe{{Value: 0}, {At: DurFast, Value: 1, Ease: motionEaseStandard}})

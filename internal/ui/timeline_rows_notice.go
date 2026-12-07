@@ -31,17 +31,17 @@ func classifyNotice(text string) noticeKind {
 func noticeStyle(kind noticeKind) (*ui.SVG, style.Color) {
 	switch kind {
 	case noticeError:
-		return IconOctagonAlert(), ThemeDanger()
+		return IconOctagonAlert(), style.Palette.Danger
 	case noticeWarning:
-		return IconOctagonAlert(), ThemeWarning()
+		return IconOctagonAlert(), style.Palette.Warning
 	case noticeWorktree:
-		return IconGitBranch(), ThemeAccent()
+		return IconGitBranch(), style.Palette.Accent
 	case noticeModel:
-		return IconCpu(), ThemeAccent()
+		return IconCpu(), style.Palette.Accent
 	case noticeCompact:
-		return IconFoldVertical(), ThemeAccent()
+		return IconFoldVertical(), style.Palette.Accent
 	default:
-		return IconInfo(), ThemeSecondaryText()
+		return IconInfo(), style.Palette.TextMuted
 	}
 }
 
@@ -61,13 +61,13 @@ func systemNoticeActionable(text string) bool {
 // 其余类型透明；可操作的通知 hover 时统一换成悬停底色。
 func systemNoticePillBackground(kind noticeKind, hovered bool) style.Color {
 	if hovered {
-		return ThemeHover()
+		return style.Palette.Text.Alpha(0.08)
 	}
 	switch kind {
 	case noticeError:
-		return ThemeDanger().Alpha(0.08)
+		return style.Palette.Danger.Alpha(0.08)
 	case noticeWarning:
-		return ThemeWarning().Alpha(0.08)
+		return style.Palette.Warning.Alpha(0.08)
 	}
 	return style.Transparent
 }

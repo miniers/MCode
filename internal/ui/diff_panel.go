@@ -704,7 +704,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 			})
 	})
 
-	background := ThemeSurfacePopover()
+	background := style.Palette.Inverse
 	native := flyoutHostWindow(c) != nil
 	appFlyoutPopover("diff-turn-popover", trigger, turnMenuSig, func() {
 		turnMenuSig.Set(false)

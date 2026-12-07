@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ func newTestFileManagerState() *fileManagerState {
 
 // 高亮透明度只按淡入进度缩放，不再与基础色的柔和透明度相乘。
 func TestFileManagerLineHighlightColor(t *testing.T) {
-	base := style.Color{R: 10, G: 20, B: 30, A: 31}
+	base := style.Hex("#0a141e1f")
 	if got := fileManagerLineHighlightColor(base, 1); got != base {
 		t.Fatalf("progress = 1 时颜色 = %+v，期望 %+v", got, base)
 	}
@@ -265,4 +266,59 @@ func TestFileManagerSaveUpdatesLineCount(t *testing.T) {
 		return !preview.state.Buffer.Modified() && fileManagerTabText(s, "a.txt") == "line1\nline2\nline3"
 	})
 	waitFor(t, tt, func() bool { return hasText(tt, "17 B · 3 行") })
+}
+
+func TestFileManagerCodeViewRefreshesMountedOptions(t *testing.T) {
+	s := newChatState(nil)
+	defer s.close()
+	manager := getFileManagerState(s)
+	fileManagerMu.Lock()
+	manager.tabs = []*fileManagerTab{{
+		path:    "a.go",
+		kind:    "text",
+		content: "abc",
+		hasMore: true,
+	}}
+	snap := fileManagerSnapshotLocked(manager)
+	fileManagerMu.Unlock()
+	tab, ok := snap.tabByPath("a.go")
+	if !ok {
+		t.Fatal("missing initial tab")
+	}
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderFileManagerCodePreview(s, tab, "file-manager-pane-0-")
+	}, 400, 300)
+	tt.Frame()
+
+	preview := manager.codeViews["file-manager-pane-0-a.go"]
+	if preview == nil || preview.state == nil || !preview.state.ReadOnly {
+		t.Fatalf("挂载初期应为只读: %+v", preview)
+	}
+	if err := tt.Click("a.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("X")
+	if got := preview.state.Buffer.String(); got != "abc" {
+		t.Fatalf("只读状态下不应被编辑: %q", got)
+	}
+
+	fileManagerMu.Lock()
+	manager.tabs[0].hasMore = false
+	manager.tabs[0].hlFirst = 1
+	manager.tabs[0].hlLast = 1
+	revSig := manager.tabsRevSignal()
+	fileManagerMu.Unlock()
+	revSig.Set(revSig.Peek() + 1)
+	tt.Frame()
+
+	if preview.state.ReadOnly || len(preview.state.LineBackgrounds) != 1 {
+		t.Fatalf("挂载后应刷新为可编辑并应用高亮: ReadOnly=%v LineBackgrounds=%+v", preview.state.ReadOnly, preview.state.LineBackgrounds)
+	}
+	tt.Type("X")
+	if got := preview.state.Buffer.String(); !strings.Contains(got, "X") {
+		t.Fatalf("Refresh 后应立即生效可编辑，实际文本 = %q", got)
+	}
+	assertReactiveClean(t, tt, "file_manager_code_view.go")
 }

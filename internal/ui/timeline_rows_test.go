@@ -3337,3 +3337,30 @@ func TestAssistantRevealGate(t *testing.T) {
 		t.Fatalf("完全显示后应补上时间: %q", tt.Texts())
 	}
 }
+
+func TestToolChipReadOnlyBackgroundTicks(t *testing.T) {
+	s := newChatState(nil)
+	defer s.close()
+	var m Message
+	tt := ui.NewTester(func() {
+		if m.ID == "" {
+			m = Message{
+				ID:         "bg-readonly",
+				Role:       "tool",
+				ToolName:   "Bash",
+				ToolStatus: "background",
+				ToolInput:  `{"command":"sleep 10"}`,
+				CreatedAt:  ui.Current().Now().Add(-5 * time.Second).UTC().Format(time.RFC3339),
+			}
+		}
+		renderToolChipReadOnly(s, m)
+	}, 500, 100)
+	if !hasText(tt, "后台 · 5s") {
+		t.Fatalf("初始只读后台胶囊应显示 5s，实际: %v", tt.Texts())
+	}
+	tt.Advance(2 * time.Second)
+	if !hasText(tt, "后台 · 7s") {
+		t.Fatalf("推进 2s 后只读后台胶囊应更新为 7s，实际: %v", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "timeline_rows_tool.go")
+}

@@ -603,10 +603,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 						if isOpen {
 							deg = 90
 						}
-						chevStyle := s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeTertiaryText), s.NoShrink(true), s.Rotate(deg))
-						if !reduceMotion() {
-							chevStyle = s.Of(chevStyle, ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true}))
-						}
+						chevStyle := s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeTertiaryText), s.NoShrink(true), s.Rotate(deg), s.When(func() bool { return !reduceMotion() }, motionChevronRotateStyle))
 
 						head.Children(func() {
 							ui.Icon(IconChevronRight()).Style(chevStyle)
@@ -837,7 +834,7 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 				ui.Row().Key(key+"-busy-row").
 					Style(s.Gap(Space1), s.Align(s.Center), s.NoShrink(true)).
 					Children(func() {
-						renderRunningGlyph(busyKey, 12, ThemeAccent())
+						renderRunningGlyph(busyKey, 12, s.Palette.Accent)
 						ui.Text(busyText).
 							Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.TextMuted))
 					})

@@ -766,11 +766,10 @@ func (s *chatState) deleteTagRunAt(caret int, forward bool) (draft string, newCa
 }
 
 func (s *chatState) mentionRanges(color style.Color) []ui.TextRange {
-	_ = color
 	var ranges []ui.TextRange
 	for start, run := range s.draftText.Runs(0, s.draftText.Len()) {
 		if run.Attributes.Tag != "" {
-			ranges = append(ranges, ui.TextRange{Start: start, End: start + utf8.RuneCountInString(run.Text)})
+			ranges = append(ranges, ui.TextRange{Start: start, End: start + utf8.RuneCountInString(run.Text), Color: color, Weight: 600})
 		}
 	}
 	return ranges
@@ -1683,30 +1682,32 @@ func completionPreviewText(kind completionKind, item completionItem) string {
 
 // completionPreviewHeight 计算底部说明条高度：取所有候选说明的最大高度，以 3 行封顶并保留单行下限。
 func completionPreviewHeight(kind completionKind, items []completionItem, width float32) float32 {
-	maxW := width - 2*Space3
-	var maxTextH float32
-	for _, it := range items {
-		t := completionPreviewText(kind, it)
-		if t == "" {
-			continue
+	return ui.Untrack(func() float32 {
+		maxW := width - 2*Space3
+		var maxTextH float32
+		for _, it := range items {
+			t := completionPreviewText(kind, it)
+			if t == "" {
+				continue
+			}
+			_, h := cachedMeasureText(maxW, ui.Span{Text: t, Style: style.FontSize(uiFont(TypeFootnote))})
+			if h > maxTextH {
+				maxTextH = h
+			}
 		}
-		_, h := cachedMeasureText(maxW, ui.Span{Text: t, Style: style.FontSize(uiFont(TypeFootnote))})
-		if h > maxTextH {
-			maxTextH = h
+		if maxTextH <= 0 {
+			return 0
 		}
-	}
-	if maxTextH <= 0 {
-		return 0
-	}
-	_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFont(TypeFootnote))})
-	if threeLineH > 0 && maxTextH > threeLineH {
-		maxTextH = threeLineH
-	}
-	h := maxTextH + 2*Space1 + Hairline
-	if h < composerCompletePreviewH {
-		return composerCompletePreviewH
-	}
-	return h
+		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFont(TypeFootnote))})
+		if threeLineH > 0 && maxTextH > threeLineH {
+			maxTextH = threeLineH
+		}
+		h := maxTextH + 2*Space1 + Hairline
+		if h < composerCompletePreviewH {
+			return composerCompletePreviewH
+		}
+		return h
+	})
 }
 
 func (s *chatState) selectCompletionOnHoverMove(idx int, isMention bool) {

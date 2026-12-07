@@ -359,12 +359,12 @@ func renderArchiveOpError(msg string) {
 
 // renderArchiveDeleteAllResult 渲染「全部删除」的结果汇总与逐条失败原因。
 func renderArchiveDeleteAllResult(text string, deleted int, failed []string) {
-	color := ThemeSuccess()
+	color := s.Palette.Success
 	switch {
 	case deleted == 0 && len(failed) > 0:
-		color = ThemeDanger()
+		color = s.Palette.Danger
 	case len(failed) > 0:
-		color = ThemeWarning()
+		color = s.Palette.Warning
 	}
 	ui.Column().Key("row-archive-delete-all-result").
 		Style(s.Padding(Space3, Space5), s.Gap(Space1)).
@@ -1227,9 +1227,9 @@ func renderArchiveBulkBar(st *SettingsState, threads []Thread, count int, runnin
 
 // renderArchiveBulkResult 渲染批量恢复/删除的结果汇总与逐条失败原因。
 func renderArchiveBulkResult(text string, failed []string) {
-	color := ThemeSuccess()
+	color := s.Palette.Success
 	if len(failed) > 0 {
-		color = ThemeWarning()
+		color = s.Palette.Warning
 	}
 	ui.Column().Key("row-archive-bulk-result").
 		Label("row-archive-bulk-result").

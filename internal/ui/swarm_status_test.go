@@ -99,26 +99,26 @@ func TestSemanticStatusColors(t *testing.T) {
 			in   string
 			want s.Color
 		}{
-			{"cancelled", "cancelled", ThemeSecondaryText()},
-			{"stopped", "stopped", ThemeSecondaryText()},
-			{"review", swarmStatusWaitingReview, ThemeWarning()},
-			{"failed", swarmStatusErrored, ThemeDanger()},
+			{"cancelled", "cancelled", s.Palette.TextMuted},
+			{"stopped", "stopped", s.Palette.TextMuted},
+			{"review", swarmStatusWaitingReview, s.Palette.Warning},
+			{"failed", swarmStatusErrored, s.Palette.Danger},
 		} {
 			_, got := swarmStatusTone(tc.in)
 			if got != tc.want {
 				t.Errorf("%s color = %v, 期望 %v", tc.name, got, tc.want)
 			}
 		}
-		if got := automationCardStatusColor("stopped"); got != ThemeSecondaryText() {
+		if got := automationCardStatusColor("stopped"); got != s.Palette.TextMuted {
 			t.Errorf("automation stopped color = %v", got)
 		}
-		if got := kanbanStatusColor("todo"); got != ThemeSecondaryText() {
+		if got := kanbanStatusColor("todo"); got != s.Palette.TextMuted {
 			t.Errorf("kanban todo color = %v", got)
 		}
-		if got := kanbanStatusColor("in_progress"); got != ThemeAccent() {
+		if got := kanbanStatusColor("in_progress"); got != s.Palette.Accent {
 			t.Errorf("kanban in_progress color = %v", got)
 		}
-		if got := kanbanStatusColor("cancelled"); got != ThemeSecondaryText() {
+		if got := kanbanStatusColor("cancelled"); got != s.Palette.TextMuted {
 			t.Errorf("kanban cancelled color = %v", got)
 		}
 	}, 200, 200)
@@ -148,8 +148,8 @@ func TestSwarmStatusAwaitingFinalize(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		dot, col := swarmStatusTone(swarmStatusAwaitingFinalize)
-		if dot != StatusAttention || col != ThemeWarning() {
-			t.Errorf("swarmStatusTone(%q) = (%v, %v), want (%v, %v)", swarmStatusAwaitingFinalize, dot, col, StatusAttention, ThemeWarning())
+		if dot != StatusAttention || col != s.Palette.Warning {
+			t.Errorf("swarmStatusTone(%q) = (%v, %v), want (%v, %v)", swarmStatusAwaitingFinalize, dot, col, StatusAttention, s.Palette.Warning)
 		}
 	}, 200, 200)
 	tt.Frame()

@@ -212,6 +212,12 @@ func modalResizeSize(key string, defW, defH, minW, minH, winW, winH float32) (w,
 	return modalResizeClamp(defW, defH, st.rw.Get(), st.rh.Get(), minW, minH, winW, winH)
 }
 
+// modalResizeSizePeek 在无需追踪订阅的一次性初始化点读取当前尺寸快照。
+func modalResizeSizePeek(key string, defW, defH, minW, minH, winW, winH float32) (w, h float32) {
+	st := modalDragStateFor(key)
+	return modalResizeClamp(defW, defH, st.rw.Peek(), st.rh.Peek(), minW, minH, winW, winH)
+}
+
 // modalResizeSheetContentSize converts the Sheet card's outer size to its child's size.
 func modalResizeSheetContentSize(key string, defW, defH, minW, minH, winW, winH float32) (w, h float32) {
 	w, h = modalResizeSize(key, defW, defH, minW, minH, winW, winH)
@@ -234,6 +240,11 @@ func modalResizeClamp(defW, defH, userW, userH, minW, minH, winW, winH float32) 
 // modalResizeUserHeight 判断用户是否手动调整过高度，供随内容取高的面板保留用户尺寸（读信号，规则同 modalResizeSize）。
 func modalResizeUserHeight(key string) bool {
 	return modalDragStateFor(key).rh.Get() > 0
+}
+
+// modalResizeUserHeightPeek 在绘制回调或初始化阶段无追踪读取用户是否手动调整过高度。
+func modalResizeUserHeightPeek(key string) bool {
+	return modalDragStateFor(key).rh.Peek() > 0
 }
 
 // modalResizeApply 按实际尺寸变化补偿位移，保持对边不动。

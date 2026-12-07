@@ -182,7 +182,7 @@ func fileManagerCodeViewFor(st *fileManagerState, key, filePath, content string,
 func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
 	manager := getFileManagerState(s)
 	key := keyPrefix + tab.path
-	st := fileManagerCodeViewFor(manager, key, tab.path, tab.content, fileManagerPreviewFontSize(s))
+	st := fileManagerCodeViewFor(manager, key, tab.path, tab.content, ui.Untrack(func() float32 { return fileManagerPreviewFontSize(s) }))
 	var preview *fileManagerCodePreview
 	if manager != nil && manager.codeViews != nil {
 		preview = manager.codeViews[key]
@@ -246,7 +246,7 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 	var edEl ui.Element
 
 	syncEditor := func(cur fileManagerTabSnapshot) bool {
-		fileManagerCodeViewFor(manager, key, cur.path, cur.content, fileManagerPreviewFontSize(s))
+		fileManagerCodeViewFor(manager, key, cur.path, cur.content, ui.Untrack(func() float32 { return fileManagerPreviewFontSize(s) }))
 		editable := fileManagerTabEditable(cur)
 		st.ReadOnly = !editable
 		st.NoActiveLine = !editable
@@ -296,14 +296,17 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 			} else {
 				highlightAnim.Set(1)
 			}
-			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), highlightAnim.Peek())}}
+			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(ui.Untrack(ThemeAccentSubtle), highlightAnim.Peek())}}
 		} else {
 			st.LineBackgrounds = nil
 		}
 		return pendingFind
 	}
 
-	syncEditor(tab)
+	ui.Untrack(func() struct{} {
+		syncEditor(tab)
+		return struct{}{}
+	})
 
 	e := ui.Column().Key(keyPrefix+"code-view-container").
 		Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0))
@@ -342,15 +345,16 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 			tabsRev  uint64
 			fontSize float32
 		}
-		ui.Watch(func() editorSync {
+		watchChange(func() editorSync {
 			var rev uint64
 			if manager != nil {
 				rev = manager.tabsRevSignal().Get()
 			}
 			return editorSync{rev, fileManagerPreviewFontSize(s)}
 		}, func(_, _ editorSync) {
-			cur := readLatestTab()
+			cur := ui.Untrack(readLatestTab)
 			relayout := syncEditor(cur)
+			st.Refresh()
 			if edEl.Valid() {
 				if relayout {
 					edEl.Relayout()
@@ -371,14 +375,29 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 			fileManagerTabsChanged(s)
 		})
 	}
-	ui.Effect(func() {
-		progress := highlightAnim.Get()
-		cur := readLatestTab()
+	type hlSync struct {
+		progress float32
+		color    style.Color
+		rev      uint64
+	}
+	watchChange(func() hlSync {
+		var rev uint64
+		if manager != nil {
+			rev = manager.tabsRevSignal().Get()
+		}
+		return hlSync{
+			progress: highlightAnim.Get(),
+			color:    ThemeAccentSubtle(),
+			rev:      rev,
+		}
+	}, func(v, _ hlSync) {
+		cur := ui.Untrack(readLatestTab)
 		if cur.hlFirst > 0 && cur.hlLast >= cur.hlFirst {
-			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), progress)}}
+			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(v.color, v.progress)}}
 		} else {
 			st.LineBackgrounds = nil
 		}
+		st.Refresh()
 		if edEl.Valid() {
 			edEl.Repaint()
 		}

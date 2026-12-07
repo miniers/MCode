@@ -154,7 +154,7 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 		t.Helper()
 		var naturalTitleW float32
 		tt := ui.NewTester(func() {
-			naturalTitleW, _ = cachedMeasureText(0, ui.Span{Text: title, Style: s.FontSize(uiFont(TypeBody))})
+			naturalTitleW, _ = cachedMeasureText(0, ui.Span{Text: title, Style: s.FontSize(uiFontPeek(TypeBody))})
 			wrap(func() {
 				menuRow(menuRowProps{
 					Key:      "row-long-trailing",

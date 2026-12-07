@@ -1220,9 +1220,6 @@ func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, plac
 			inEl.Label(label)
 		}
 		in.OnFocus(focused.Set)
-		if autoFocus {
-			in.Focus()
-		}
 	})
 	row.OnClick(func() {
 		if in != nil {

@@ -215,6 +215,7 @@ type appFlyoutProps struct {
 	MaxHeight     int // 0 表示不设额外上限（仍受工作区限制）。
 	Placement     mygo.Placement
 	Background    *s.Color
+	BackgroundFn  func() s.Color
 	RiseY         float32 // 入场时内容从下方抬起的距离，0 表示只淡入。
 	DisableScroll bool    // 为 true 时外层不包 ui.Scroll，由内容自行管理滚动与固定底栏。
 }
@@ -429,7 +430,7 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 			}
 			appFlyoutPopoverMu.Unlock()
 		})
-		renderAppFlyoutWithScroll(key+"-root", key+"-scroll", float32(p.Width), p.Background, p.RiseY, p.DisableScroll, view)
+		renderAppFlyoutWithScroll(key+"-root", key+"-scroll", float32(p.Width), p.Background, p.BackgroundFn, p.RiseY, p.DisableScroll, view)
 	}
 	appFlyoutPopoverMu.Lock()
 	entry.render = render
@@ -470,10 +471,10 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 }
 
 func renderAppFlyout(rootKey, scrollKey string, width float32, background *s.Color, riseY float32, body func()) {
-	renderAppFlyoutWithScroll(rootKey, scrollKey, width, background, riseY, false, body)
+	renderAppFlyoutWithScroll(rootKey, scrollKey, width, background, nil, riseY, false, body)
 }
 
-func renderAppFlyoutWithScroll(rootKey, scrollKey string, width float32, background *s.Color, riseY float32, disableScroll bool, body func()) {
+func renderAppFlyoutWithScroll(rootKey, scrollKey string, width float32, background *s.Color, backgroundFn func() s.Color, riseY float32, disableScroll bool, body func()) {
 	applyAppTheme()
 	// 浮窗是新窗口，根节点随首帧创建，mygo 不对它播 Enter，所以用 Keyframes 的入场进度。
 	enter := motionEnter(0)
@@ -484,6 +485,8 @@ func renderAppFlyoutWithScroll(rootKey, scrollKey string, width float32, backgro
 	)
 	if background != nil {
 		root.Style(s.Background(*background), s.Radius(RadiusMD))
+	} else if backgroundFn != nil {
+		root.Style(s.Background(backgroundFn), s.Radius(RadiusMD))
 	}
 	if disableScroll {
 		root.Children(body)

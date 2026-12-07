@@ -110,43 +110,48 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 		return
 	}
 	st.bindUI(ui.Current())
-	if _, ok := settingsResetTargetFor(page, st); !ok {
-		return
-	}
 	// 切到别的页时把残留的待确认状态清掉，否则回到原页会突然弹出旧确认框。
 	if st.resetPendingPage != "" && st.resetPendingPage != page {
 		st.resetPendingPage = ""
 	}
 
-	ui.Row().Key("settings-reset-row-"+page).
-		Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center), style.Gap(Space4)).
-		Children(func() {
-			resetText := locale.T("setCoreResetPageButton")
-			btn := ui.ButtonBase().Key("btn-settings-reset-"+page).
-				Label(resetText).
-				Style(
-					style.Height(ControlMD),
-					style.Padding(Space0, Space4, Space0, Space4),
-					style.Radius(RadiusSM),
-					style.BorderWidth(Hairline),
-					style.BorderColor(style.Palette.Border),
-					style.Cursor(style.CursorPointer),
-					style.Background(ThemeSurfaceMain),
-					style.Hover(style.Background(style.Palette.SurfaceHover)),
-					style.Pressed(style.Background(style.Palette.SurfacePressed)),
-					composerPressStyle(true),
-				)
-			focusRing(btn)
-			btn.OnClick(func() {
-				st.resetPendingPage = page
-				st.publish(settingsDomainPage)
+	ui.Show(func() bool {
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainRemote).Get()
+		st.domainSignal(settingsDomainProviders).Get()
+		_, ok := settingsResetTargetFor(page, st)
+		return ok
+	}, func() {
+		ui.Row().Key("settings-reset-row-"+page).
+			Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center), style.Gap(Space4)).
+			Children(func() {
+				resetText := locale.T("setCoreResetPageButton")
+				btn := ui.ButtonBase().Key("btn-settings-reset-"+page).
+					Label(resetText).
+					Style(
+						style.Height(ControlMD),
+						style.Padding(Space0, Space4, Space0, Space4),
+						style.Radius(RadiusSM),
+						style.BorderWidth(Hairline),
+						style.BorderColor(style.Palette.Border),
+						style.Cursor(style.CursorPointer),
+						style.Background(ThemeSurfaceMain),
+						style.Hover(style.Background(style.Palette.SurfaceHover)),
+						style.Pressed(style.Background(style.Palette.SurfacePressed)),
+						composerPressStyle(true),
+					)
+				focusRing(btn)
+				btn.OnClick(func() {
+					st.resetPendingPage = page
+					st.publish(settingsDomainPage)
+				})
+				btn.Children(func() {
+					ui.Text(resetText).
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
+				})
 			})
-			btn.Children(func() {
-				ui.Text(resetText).
-					Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text))
-			})
-		})
-
+	})
 }
 
 // renderSettingsResetConfirm 把确认框放在设置卡片及二级面板之上。
@@ -163,7 +168,12 @@ func renderSettingsResetConfirm(st *SettingsState) {
 			modalDragReset("settings-reset-" + page)
 			return
 		}
-		target, ok := settingsResetTargetFor(page, st)
+		var target settingsResetTarget
+		var ok bool
+		ui.Untrack(func() struct{} {
+			target, ok = settingsResetTargetFor(page, st)
+			return struct{}{}
+		})
 		if !ok {
 			return
 		}

@@ -138,7 +138,7 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 	var mainBg s.Color
 	tt := ui.NewTester(func() {
 		view()
-		mainBg = ThemeSurfaceMain()
+		mainBg = ui.Untrack(ThemeSurfaceMain)
 	}, 1400, 700)
 
 	waitFor(t, tt, func() bool {
@@ -245,7 +245,7 @@ func TestComposerDockChipsOpaque(t *testing.T) {
 	var wantBg s.Color
 	tt := ui.NewTester(func() {
 		view()
-		wantBg = buttonOverlay(ThemeSurface(), ThemeHover())
+		wantBg = ui.Untrack(func() s.Color { return buttonOverlay(ThemeSurface(), ThemeHover()) })
 	}, 1200, 700)
 
 	waitFor(t, tt, func() bool {

@@ -35,7 +35,7 @@ func TestTimelineHoverZeroBindingsBudget(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(Space4), style.Gap(Space4)).Children(func() {
 			renderUserMessage(s, userMsg)
 			renderMessageItem(s, assistantMsg, "", "", true, false, TokenUsage{}, 0, false)

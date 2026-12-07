@@ -34,8 +34,8 @@ func TestMotionRepaintCoalescesAndCleansUp(t *testing.T) {
 		ctx = ui.Current()
 		ui.Show(visible, func() {
 			ui.Column().Children(func() {
-				renderRunningGlyph("g1", IconMD, ThemeAccent())
-				renderRunningGlyph("g2", IconMD, ThemeAccent())
+				renderRunningGlyph("g1", IconMD, ui.Untrack(ThemeAccent))
+				renderRunningGlyph("g2", IconMD, ui.Untrack(ThemeAccent))
 				renderShimmerTitle("shimmer", "扫光", true, func() ui.Element {
 					return ui.Text("运行中")
 				})

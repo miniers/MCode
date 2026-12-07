@@ -382,7 +382,7 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 				case !st.exists || (digest != nil && digest.missing):
 					ui.Text(locale.T("tlMentionChatMissing")).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				case digest == nil || digest.loading:
-					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
+					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFontPeek(TypeCaption)+scaledFontPeek(TypeFootnote)*1.45, Space3)
 				case digest.err != "":
 					ui.Text(locale.T("tlMentionLoadFailed", "err", digest.err)).
 						Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(style.Palette.Danger))

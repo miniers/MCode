@@ -272,7 +272,7 @@ func renderSwarmQuestionBanner(s *chatState) {
 			PassThrough(true).
 			Children(func() {
 				ui.Column().Key("swarm-question-banner-stack").Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(composerDockMaxWidth), style.Gap(Space2)).PassThrough(true).Children(func() {
-					accent := ThemeWarning()
+					accent := style.Palette.Warning
 					for i, h := range snap.shown {
 						if i == 0 {
 							renderSwarmQuestionBannerInline(s, snap.leadID, h, accent, firstChild)

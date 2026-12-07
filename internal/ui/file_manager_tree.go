@@ -1859,7 +1859,7 @@ func applyQuietChosen[T any, K comparable](list *ui.ListElement[T, K], backgroun
 	if list == nil {
 		return nil
 	}
-	return list.SelectionColor(background).SelectionTextColor(ThemePrimaryText())
+	return list.SelectionColor(background).SelectionTextColor(style.Palette.Text)
 }
 
 type fileTreeSelBarProps struct {
@@ -2227,7 +2227,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 								fileManagerMu.Unlock()
 								return dirLoading
 							}, func() {
-								LoadingIndicator("file-tree-loading-"+path, "", IconSM, ThemeAccent())
+								LoadingIndicator("file-tree-loading-"+path, "", IconSM, style.Palette.Accent)
 							}, func() {
 								ui.Icon(IconChevronRight()).
 									Style(
@@ -2380,7 +2380,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			fileManagerMu.Unlock()
 			return fileTreeDragLabelFromRows(s, threadID, visible, rows)
 		})
-		applyQuietChosen(treeEl.ListElement, ThemeSelected())
+		applyQuietChosen(treeEl.ListElement, style.Palette.Text.Alpha(0.12))
 		treeEl.ContextMenu(fileManagerDirMenu(s))
 		treeEl.OnFocus(func(on bool) {
 			treeFocusedSig.Set(on)

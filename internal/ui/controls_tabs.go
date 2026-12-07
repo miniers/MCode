@@ -12,16 +12,6 @@ type TabButtonProps struct {
 	Active  func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
 }
 
-// tabButtonMotionStyle 是页签按钮的过渡：颜色用反馈时长，进出场沿用列表项的位移与淡入淡出。
-var tabButtonMotionStyle = s.Of(
-	ui.Animate(&ui.Transition{
-		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
-		ExitDuration: DurSnap, ExitEase: EaseOut,
-	}),
-	s.Enter(motionListItemEnter),
-	s.Exit(motionListItemExit),
-)
-
 func TabButton(p TabButtonProps, body func()) ui.Element {
 	activeFn := func() bool { return isOn(p.Active) }
 	inactiveFn := func() bool { return !isOn(p.Active) }

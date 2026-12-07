@@ -945,7 +945,7 @@ func renderComposerPRStepItem(stepKey, stepLabel string, prSig *ui.Signal[compos
 				case stepDone:
 					ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
 				case stepRunning:
-					renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, ThemeAccent())
+					renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, style.Palette.Accent)
 				case stepFailed:
 					ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger))
 				default:

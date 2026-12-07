@@ -431,6 +431,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				ordered := sortedAutomationRuns(selectedID, snap.runs)
 				shown, lastDay := 0, ""
 				listFadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, style.Opacity(0), style.Attr{})
+				winSize := c.Size()
 				ui.Column().Key("runs-list-col").Style(style.Width(style.Fill), style.Gap(Space0), listFadeEnter).Children(func() {
 					for _, run := range ordered {
 						run := run
@@ -460,6 +461,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 								style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Gap(Space1),
 								style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionListItem(),
 							)
+						rowSize := row.Size()
 						row.OnClick(func() {
 							open()
 						})
@@ -469,11 +471,10 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 								summary = run.Error
 							}
 							isNarrow := func() bool {
-								c.Size().Get()
-								if w := row.Bounds().W; w > 0 {
+								if w := rowSize.Get().Width; w > 0 {
 									return w < 700
 								}
-								return c.Size().Peek().Width < 1100
+								return winSize.Get().Width < 1100
 							}
 							renderSummary := func() {
 								if summary != "" {

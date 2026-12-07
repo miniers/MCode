@@ -167,11 +167,6 @@ func IconButton(p IconButtonProps) ui.Element {
 	}, true, p.Active)
 }
 
-// buttonMotionStyle 让按钮的底色与按下缩放一起过渡；减少动效时用 motionStyle 清零。
-var buttonMotionStyle = ui.Animate(&ui.Transition{
-	Animation: ui.Animation{Duration: DurFast, Ease: EaseSnap}, Colors: true, Pose: true,
-})
-
 const buttonPressScale = 0.975
 
 func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {

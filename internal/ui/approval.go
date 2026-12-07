@@ -955,11 +955,22 @@ func renderApprovalCode(key, text string) {
 		return
 	}
 	detail := ui.NewSignal(text)
-	lineH := uiFont(TypeFootnote) * 1.3
+	lineHeight := func() float32 { return uiFont(TypeFootnote) * 1.3 }
 	ui.TextArea(detail).
 		ReadOnly(true).
 		Key(key).
-		Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeFootnote)), style.LineHeight(1.3), style.MinHeight(lineH+2*Space3), style.MaxHeight(lineH*8+2*Space3), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border))
+		Style(
+			style.Font("monospace"),
+			style.FontSize(uiFontBind(TypeFootnote)),
+			style.LineHeight(1.3),
+			style.MinHeight(func() float32 { return lineHeight() + 2*Space3 }),
+			style.MaxHeight(func() float32 { return lineHeight()*8 + 2*Space3 }),
+			style.Padding(Space3, Space3),
+			style.Radius(RadiusMD),
+			style.Background(style.Palette.Text.Alpha(0.08)),
+			style.BorderWidth(Hairline),
+			style.BorderColor(style.Palette.Border),
+		)
 }
 
 func approvalReasonText(a Approval) string {
@@ -1130,11 +1141,6 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 	wrapDisabledTooltip := disabled != nil && tooltip != ""
 	buildBtn := func() ui.Element {
 		winActive := ui.Current().WindowActive()
-		colors := buttonColors{
-			accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
-			tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
-			overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
-		}
 		btnStyle := style.Of(
 			style.Height(ControlSM),
 			style.Padding(0, Space3),
@@ -1149,7 +1155,6 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 				return buttonBackground(variant, false, winActive.Get(), 0, 0, c)
 			}),
 		)
-		_ = colors
 		if variant == ButtonSecondary {
 			btnStyle = style.Of(btnStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 		}
@@ -1332,8 +1337,9 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 const (
 	questionRowHeight      = ControlLG // 选项行高
 	questionSlotSize       = IconMD    // 左侧序号位
-	questionListMaxRows    = 7         // 选项列表最多显示的行数，超出后滚动
-	questionPromptMaxLines = 6         // 题目最多显示的行数，超出后在题目区内滚动
+	questionRadioDotSize   = IconSM / 2
+	questionListMaxRows    = 7 // 选项列表最多显示的行数，超出后滚动
+	questionPromptMaxLines = 6 // 题目最多显示的行数，超出后在题目区内滚动
 	questionTextLineHeight = float32(1.4)
 )
 
@@ -1346,7 +1352,7 @@ func questionStep(on bool) float32 {
 }
 
 func questionAnim(d time.Duration) ui.Animation {
-	return ui.Animation{Duration: animateDuration(d), Ease: EaseOut}
+	return ui.Animation{Duration: d, Ease: EaseOut}
 }
 
 // questionChoiceA11yLabel 拼出选项行的无障碍名称：标题、推荐标记与说明全文。
@@ -1860,7 +1866,7 @@ func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi bool, res
 				}
 			}, func() {
 				if !multi && glyph == nil {
-					ui.Box().Style(style.Width(IconSM/2), style.Height(IconSM/2), style.Radius(RadiusPill), style.Background(ThemeOnAccent))
+					ui.Box().Style(style.Width(questionRadioDotSize), style.Height(questionRadioDotSize), style.Radius(RadiusPill), style.Background(ThemeOnAccent))
 					return
 				}
 				ui.Icon(IconCheck()).Style(

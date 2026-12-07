@@ -130,7 +130,7 @@ func TestPRReviewCardVerdict(t *testing.T) {
 
 	mergeSource := "```pr-review\n" + `{"verdict":"merge","reason":"已核对实现，可直接合入。","comments":[]}` + "\n```\n"
 	ttMerge := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(mergeSource, &s.mdStaticOpts)
 	}, 600, 300)
@@ -218,7 +218,7 @@ func TestPRReviewCardEmptyArray(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	source := "```pr-review\n[]\n```\n"
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 600, 300)
@@ -251,7 +251,7 @@ func TestPRReviewCardInvalidJSONAndStreamingFallback(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	invalidSource := "```pr-review\n{not-valid-json\n```\n"
 	ttInvalid := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(invalidSource, &s.mdStaticOpts)
 	}, 600, 300)
@@ -268,7 +268,7 @@ func TestPRReviewCardInvalidJSONAndStreamingFallback(t *testing.T) {
 
 	streamingSource := "```pr-review\n[{\"path\":\"a.go\",\"line\":1,\"body\":\"流式未闭合\"}]\n"
 	ttStreaming := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(streamingSource, &s.mdOpts)
 	}, 600, 300)
@@ -288,7 +288,7 @@ func TestPRReviewCardHoverMotionSettles(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	source := "```pr-review\n" + `[{"path":"internal/a.go","line":12,"body":"问题正文"}]` + "\n```\n"
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 600, 400)
@@ -367,7 +367,7 @@ func TestPRReviewCardStructured(t *testing.T) {
 	s.selectedThreadID = "thread-structured"
 	source := "```pr-review\n" + raw + "\n```\n"
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 900)
@@ -445,7 +445,7 @@ func TestPRReviewCardActions(t *testing.T) {
 		diffPanelMu.Unlock()
 
 		tt := ui.NewTester(func() {
-			ensureChatMarkdown(s)
+			ui.Effect(func() { ensureChatMarkdown(s) })
 			ensureCodeBlockContainer(s)
 			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 800)
@@ -478,7 +478,7 @@ func TestPRReviewCardActions(t *testing.T) {
 		diffPanelMu.Unlock()
 
 		tt := ui.NewTester(func() {
-			ensureChatMarkdown(s)
+			ui.Effect(func() { ensureChatMarkdown(s) })
 			ensureCodeBlockContainer(s)
 			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
@@ -544,7 +544,7 @@ func TestPRReviewCardActions(t *testing.T) {
 		diffPanelMu.Unlock()
 
 		tt := ui.NewTester(func() {
-			ensureChatMarkdown(s)
+			ui.Effect(func() { ensureChatMarkdown(s) })
 			ensureCodeBlockContainer(s)
 			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
@@ -606,7 +606,7 @@ func TestPRReviewCardActions(t *testing.T) {
 	t.Run("agent_fix_and_rereview", func(t *testing.T) {
 		s, f, dp := reviewPRSetup(t)
 		tt := ui.NewTester(func() {
-			ensureChatMarkdown(s)
+			ui.Effect(func() { ensureChatMarkdown(s) })
 			ensureCodeBlockContainer(s)
 			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
@@ -698,7 +698,7 @@ func TestPRReviewCardFixSelected(t *testing.T) {
 	source := "```pr-review\n" + raw + "\n```\n"
 
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 900)
@@ -813,7 +813,7 @@ func TestPRReviewCardMergeStartsFlow(t *testing.T) {
 	raw := `{"verdict":"merge","reason":"审查通过。","comments":[]}`
 	source := "```pr-review\n" + raw + "\n```\n"
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 700)
@@ -870,7 +870,7 @@ func TestPRReviewCardBusyFollowsSignal(t *testing.T) {
 	source := "```pr-review\n" + raw + "\n```\n"
 
 	tt := ui.NewTester(func() {
-		ensureChatMarkdown(s)
+		ui.Effect(func() { ensureChatMarkdown(s) })
 		ensureCodeBlockContainer(s)
 		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 900)

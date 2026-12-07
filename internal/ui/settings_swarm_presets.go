@@ -514,9 +514,9 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 
 															if !item.Added {
 																if item.Ready {
-																	renderPresetBadge(rowKey+"-badge-ready", locale.T("setPageSwarmPresetReady"), ThemeSuccess(), ThemeOverlay(0.12))
+																	renderPresetBadge(rowKey+"-badge-ready", locale.T("setPageSwarmPresetReady"), style.Palette.Success, style.Palette.Text.Alpha(0.12))
 																} else {
-																	renderPresetBadge(rowKey+"-badge-waiting", locale.T("setPageSwarmPresetWaiting"), ThemeSecondaryText(), ThemeOverlay(0.08))
+																	renderPresetBadge(rowKey+"-badge-waiting", locale.T("setPageSwarmPresetWaiting"), style.Palette.TextMuted, style.Palette.Text.Alpha(0.08))
 																}
 															}
 														})

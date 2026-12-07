@@ -394,7 +394,7 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 					}
 					return 0
 				}),
-				style.When(func() bool { return !reduceMotion() }, ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true})),
+				style.When(func() bool { return !reduceMotion() }, motionChevronRotateStyle),
 			)
 			letter, color := gitStatusPresentation(reviewStatusCode(file.Status))
 			ui.Text(letter).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(color), style.Width(Space3), style.NoShrink(true))

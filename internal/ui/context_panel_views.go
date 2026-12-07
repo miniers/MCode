@@ -774,7 +774,7 @@ func renderContextDocView(s *chatState) {
 							}
 						})
 					} else {
-						_, scrollState := contextPreviewMarkdownOpts(s, curFilePath, snap)
+						scrollState := contextPreviewScrollState(s)
 						scroll := ui.ScrollView().Key("context-preview-scroll").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill))
 						if scrollState != nil {
 							scroll = scroll.TrackScroll(scrollState)
@@ -869,6 +869,20 @@ func renderContextHeadingBar(s *chatState) {
 		})
 }
 
+func contextPreviewScrollState(s *chatState) *ui.ScrollState {
+	cp := getContextPanelState(s)
+	if cp == nil {
+		return nil
+	}
+	contextPanelMu.Lock()
+	if cp.previewScroll == nil {
+		cp.previewScroll = ui.NewScrollState()
+	}
+	scrollState := cp.previewScroll
+	contextPanelMu.Unlock()
+	return scrollState
+}
+
 func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanelSnapshot) (*markdown.Options, *ui.ScrollState) {
 	cp := getContextPanelState(s)
 	if cp == nil {
@@ -883,7 +897,10 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 		cp.previewMDOpts = &markdown.Options{}
 	}
 	opts := cp.previewMDOpts
-	scrollState := ensureScrollState(&cp.previewScroll)
+	if cp.previewScroll == nil {
+		cp.previewScroll = ui.NewScrollState()
+	}
+	scrollState := cp.previewScroll
 	contextPanelMu.Unlock()
 
 	applyDocMarkdownTheme(s, opts, TypeBody)

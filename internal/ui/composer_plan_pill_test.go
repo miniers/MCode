@@ -382,7 +382,7 @@ func planBarHarness(t *testing.T, s *chatState, reduce bool) *ui.Tester {
 		s.bindUIContext(ui.Current())
 		ui.Column().Key("plan-bar-host").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			renderComposerPlanBar(s, "t1")
-			ui.Box().Key("plan-bar-card").Label("输入卡片").Style(style.Width(style.Fill), style.Height(60), style.Background(ThemeSurface()))
+			ui.Box().Key("plan-bar-card").Label("输入卡片").Style(style.Width(style.Fill), style.Height(60), style.Background(ThemeSurface))
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
 	tt.Frame()

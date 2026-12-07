@@ -221,16 +221,13 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				hp.reviewFiles = testUnifiedReviewFiles()[:1]
 				swarmPanelMu.Unlock()
 
+				if st.Bees[0].AcceptanceStep > 0 && st.Bees[0].AcceptanceStartedAt.IsZero() {
+					st.Bees[0].AcceptanceStartedAt = time.Unix(1_000_000, 0)
+				}
 				builds := 0
 				stSig := ui.NewSignalFunc(st, func(a, b SwarmState) bool { return false })
 				tt := ui.NewTesterWith(func() {
-					c := ui.Current()
 					s.init()
-					if st.Bees[0].AcceptanceStep > 0 && st.Bees[0].AcceptanceStartedAt.IsZero() {
-						next := stSig.Peek()
-						next.Bees[0].AcceptanceStartedAt = c.Now().Truncate(time.Second)
-						stSig.Set(next)
-					}
 					ui.ScrollView().Key("swarm-test-scroll").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 						ui.Dynamic(func() {
 							builds++

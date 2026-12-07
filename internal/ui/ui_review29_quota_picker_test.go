@@ -184,9 +184,10 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 
 		expected := ui.NewTesterWith(func() {
 			u := used.Peek()
-			color := quotaLevelColor(u)
 			ui.Box().Key("expected").Style(style.Width(IconMD), style.Height(IconMD)).Children(func() {
-				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).
+				ui.Image(func() ui.ImageSource {
+					return makeQuotaRingSVG(isDark(), u/100, 0, true, false, quotaLevelColor(u), ThemeSecondaryText())
+				}).
 					Fit(ui.Contain).
 					Style(style.Width(IconMD), style.Height(IconMD))
 			})

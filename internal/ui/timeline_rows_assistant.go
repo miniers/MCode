@@ -509,7 +509,7 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 		motionUnfoldBody("think-body-"+m.ID, openMemo, func() {
 			timelineGutter(ui.Column().Key("think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), Space2).Children(func() {
 				if isLive {
-					renderLiveMarkdown(s, m, reasoningMarkdownOptions(s))
+					renderLiveMarkdown(s, m, func() *markdown.Options { return reasoningMarkdownOptions(s) })
 				} else {
 					themedMarkdownBlock(func() {
 						markdown.View(m.Text, reasoningMarkdownOptions(s))

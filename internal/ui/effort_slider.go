@@ -392,7 +392,7 @@ func renderFastModeButton(p EffortSliderCardProps) {
 	if p.FastMode {
 		state = locale.T("cmpStateOn")
 	}
-	bg := ThemeOverlay(0.06)
+	bg := style.Palette.Text.Alpha(0.06)
 	if p.FastMode {
 		bg = effortBoltYellow.Alpha(0.18)
 	}
@@ -775,7 +775,6 @@ func renderEffortSlider(p EffortSliderCardProps) {
 		return
 	}
 	curIdx := effortIndex(p.Efforts, p.Current, p.DefaultEffort)
-	look := effortTrackLookFor(p)
 	const inset = effortThumbW / 2
 
 	value := ui.NewSignal(float64(curIdx))
@@ -862,10 +861,12 @@ func renderEffortSlider(p EffortSliderCardProps) {
 		idxMemo.Get()
 		pressed.Get()
 		reduceMotion()
+		_ = activeTheme()
 		slider.Repaint()
 	})
 	slider.Draw(func(painter *ui.Painter, r ui.Rect) {
 		idx := idxMemo.Peek()
+		look := effortTrackLookFor(p)
 		drawEffortTrack(painter, r, n, idx, look, pressed.Peek(), reduceMotionPeek(), effortThumbLabel(p.Efforts[idx]), tickLabels)
 	})
 }
@@ -1029,31 +1030,28 @@ func fitEffortGradientText(s string, st style.Attr, maxW float32) string {
 // renderEffortTitle 渲染模型名标题（16 号、medium）：普通态用高对比主文字色，
 // 配对/快速/最高档时用柔和提亮的品牌或金色渐变，保证在深色面板上对比度 ≥ 4.5:1。
 func renderEffortTitle(p EffortSliderCardProps) {
-	renderEffortTitleWithStyle(p, effortCardTitle(p), effortTitleSz, effortTitleWgt)
+	renderEffortTitleWithStyle(p, effortCardTitle(p), func() float32 { return effortTitleSz }, effortTitleWgt)
 }
 
 // renderEffortTitleWithStyle 按指定字号与字重渲染渐变或高对比模型名。
-func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSize float32, fontWeight int) {
+func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSizeFn func() float32, fontWeight int) {
 	if strings.TrimSpace(title) == "" {
 		title = locale.T("cmpEffortStandard")
 	}
-	colors := effortTitleGradient(p)
-	if effortTrackEffect(effortIsMax(p), p.SupportsFast && p.FastMode, effortCardPaired(p)) == "plain" {
-		colors = []style.Color{ThemePrimaryText()}
-	}
 	textStyle := style.Of(
-		style.FontSize(fontSize),
+		style.FontSize(fontSizeFn),
 		style.FontWeight(style.Weight(fontWeight)),
 		style.SingleLine(true),
 		style.Ellipsis("…"),
 		style.MinWidth(0),
 	)
-
+	if effortTrackEffect(effortIsMax(p), p.SupportsFast && p.FastMode, effortCardPaired(p)) == "plain" {
+		ui.Text(title).Style(style.Of(textStyle, style.TextColor(style.Palette.Text)))
+		return
+	}
+	colors := effortTitleGradient(p)
 	if len(colors) == 1 {
-		col := colors[0]
-		if col != ThemePrimaryText() {
-			col = col.Mix(effortOnDark, 0.20)
-		}
+		col := colors[0].Mix(effortOnDark, 0.20)
 		textStyle = style.Of(textStyle, style.TextColor(col))
 		ui.Text(title).Style(textStyle)
 		return
@@ -1063,8 +1061,14 @@ func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSize 
 		soft[i] = col.Mix(effortOnDark, 0.20)
 	}
 	textStyle = style.Of(textStyle, style.TextColor(style.Transparent))
-	ui.Text(title).Style(textStyle).Draw(func(painter *ui.Painter, r ui.Rect) {
-		st := style.Of(style.FontSize(fontSize), style.FontWeight(style.Weight(fontWeight)))
+	titleEl := ui.Text(title).Style(textStyle)
+	ui.Effect(func() {
+		_ = activeTheme()
+		_ = fontSizeFn()
+		titleEl.Repaint()
+	})
+	titleEl.Draw(func(painter *ui.Painter, r ui.Rect) {
+		st := style.Of(style.FontSize(fontSizeFn()), style.FontWeight(style.Weight(fontWeight)))
 		display := fitEffortGradientText(title, st, r.W)
 		// MyGo 无原生渐变文本 API：按 rune 序号着色绘制渐变文本。
 		runes := []rune(display)
@@ -1273,9 +1277,11 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 	}
 	openSig := ui.NewSignal(*personaOpen)
 
-	iconColor := ThemeSecondaryText()
-	if personaActive {
-		iconColor = ThemeAccent().Mix(effortOnDark, 0.22)
+	iconColor := func() style.Color {
+		if personaActive {
+			return ThemeAccent().Mix(effortOnDark, 0.22)
+		}
+		return style.Palette.TextMuted
 	}
 
 	baseBg := style.Palette.Text.Alpha(0.05)
@@ -1327,7 +1333,7 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 		ui.Icon(IconUserRoundCheck()).Style(style.Width(effortToolbarIconSize), style.Height(effortToolbarIconSize), style.TextColor(iconColor))
 	})
 
-	popoverBg := ThemeSurfacePopover()
+	popoverBg := style.Palette.Inverse
 	appFlyoutPopover(p.KeyPrefix+"persona-popover", btn, openSig, func() {
 		*personaOpen = false
 	}, appFlyoutProps{Width: 156, Background: &popoverBg}, func() {
@@ -1363,7 +1369,7 @@ func renderEffortPersonaOption(p EffortSliderCardProps, personaOpen *bool, openS
 	checked := personaMenuChecked(p.Persona, id, p.Personas)
 	bg := style.Transparent
 	if checked {
-		bg = ThemeOverlay(0.05)
+		bg = style.Palette.Text.Alpha(0.05)
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix+"persona-opt-"+id).
 		Label(title).
@@ -1405,13 +1411,13 @@ func renderEffortPersonaOption(p EffortSliderCardProps, personaOpen *bool, openS
 func renderEffortSwarmCapsule(p EffortSliderCardProps) {
 	interactive := p.OnToggleSwarm != nil && !p.Disabled
 	tip := locale.T("cmpSwarm")
-	bg := ThemeOverlay(0.04)
-	hoverBg := ThemeOverlay(0.09)
-	borderColor := ThemeOverlay(0.07)
+	bg := style.Palette.Text.Alpha(0.04)
+	hoverBg := style.Palette.Text.Alpha(0.09)
+	borderColor := style.Palette.Text.Alpha(0.07)
 	if p.SwarmOn {
-		bg = ThemeOverlay(0.06)
-		hoverBg = ThemeOverlay(0.11)
-		borderColor = ThemeOverlay(0.10)
+		bg = style.Palette.Text.Alpha(0.06)
+		hoverBg = style.Palette.Text.Alpha(0.11)
+		borderColor = style.Palette.Text.Alpha(0.10)
 	}
 	st := style.Of(
 		style.Height(effortToolbarBtnSize),
@@ -1495,10 +1501,10 @@ func renderToolbarPairFavButton(p EffortSliderCardProps) {
 	icon := IconStar()
 	label := locale.T("cmpPairSave")
 	tip := locale.T("cmpPairSave")
-	iconColor := ThemeSecondaryText()
-	bg := ThemeOverlay(0.05)
-	hoverBg := ThemeOverlay(0.10)
-	borderColor := ThemeOverlay(0.06)
+	iconColor := style.Palette.TextMuted
+	bg := style.Palette.Text.Alpha(0.05)
+	hoverBg := style.Palette.Text.Alpha(0.10)
+	borderColor := style.Palette.Text.Alpha(0.06)
 	if fav.Matched {
 		icon = IconStarFilled()
 		label = locale.T("cmpPairSaved")
@@ -1545,8 +1551,8 @@ func renderToolbarFastModeButton(p EffortSliderCardProps) {
 	if p.FastMode {
 		state = locale.T("cmpStateOn")
 	}
-	bg := ThemeOverlay(0.05)
-	borderColor := ThemeOverlay(0.06)
+	bg := style.Palette.Text.Alpha(0.05)
+	borderColor := style.Palette.Text.Alpha(0.06)
 	if p.FastMode {
 		bg = effortBoltYellow.Alpha(0.18)
 		borderColor = effortBoltYellow.Alpha(0.32)
@@ -1723,12 +1729,16 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 				Style(style.Align(style.Center), style.Gap(Space2), style.MinWidth(0)).
 				Children(func() {
 					if strings.TrimSpace(slot.Role) != "" {
-						badgeBg := ThemeOverlay(0.06)
-						badgeFg := ThemeSecondaryText()
+						badgeBg := style.Palette.Text.Alpha(0.06)
+						badgeFg := func() style.Color {
+							if slot.Active {
+								return ThemeAccent().Mix(effortOnDark, 0.22)
+							}
+							return style.Palette.TextMuted
+						}
 						badgeWeight := 500
 						if slot.Active {
-							badgeBg = ThemeAccent().Alpha(0.22)
-							badgeFg = ThemeAccent().Mix(effortOnDark, 0.22)
+							badgeBg = style.Palette.Accent.Alpha(0.22)
 							badgeWeight = 600
 						}
 						ui.Box().Key(p.KeyPrefix+"roster-role-"+rowKey).
@@ -1756,7 +1766,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 							Style(style.FontSize(uiFontBind(TypeProse)), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(style.Palette.TextMuted))
 
 					case slot.Active:
-						renderEffortTitleWithStyle(p, slot.ModelTitle, uiFont(TypeProse), 600)
+						renderEffortTitleWithStyle(p, slot.ModelTitle, uiFontBind(TypeProse), 600)
 					default:
 						title := strings.TrimSpace(slot.ModelTitle)
 						if title == "" {
@@ -1817,10 +1827,10 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 					Style(style.Align(style.Center), style.Gap(Space1)).
 					Children(func() {
 						if strings.TrimSpace(slot.EffortLabel) != "" {
-							effColor := ThemeSecondaryText()
+							effColor := style.Palette.TextMuted
 							effWeight := 500
 							if slot.Active {
-								effColor = ThemePrimaryText().Alpha(0.90)
+								effColor = style.Palette.Text.Alpha(0.90)
 								effWeight = 600
 							}
 							ui.Text(slot.EffortLabel).

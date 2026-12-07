@@ -292,7 +292,7 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 		Children(func() {
 			switch {
 			case q.Skip:
-				renderAnsweredQuestionHead(key, IconCircleEllipsis(), ThemeSecondaryText(), func() {
+				renderAnsweredQuestionHead(key, IconCircleEllipsis(), style.Palette.TextMuted, func() {
 					ui.Text(locale.T("tlQuestionSkipped")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).Selectable()
 				})
 			case many:
@@ -309,7 +309,7 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 				if len(q.Items) > 0 {
 					item = q.Items[0]
 				}
-				renderAnsweredQuestionHead(key, IconCircleCheck(), ThemeSuccess(), func() {
+				renderAnsweredQuestionHead(key, IconCircleCheck(), style.Palette.Success, func() {
 					if len(q.Items) == 0 {
 						ui.Text(locale.T("tlApprovalQuestion")).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text)).Selectable()
 						return
@@ -363,10 +363,8 @@ func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool
 		style.MinHeight(ControlLG+Space2),
 		style.Padding(Space3, Space4),
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.When(func() bool { return !reduceMotion() }, motionFastColorStyle),
 	)
-	if !reduceMotionPeek() {
-		headStyle = style.Of(headStyle, ui.Animate(&ui.Transition{Animation: questionAnim(DurFast), Colors: true}))
-	}
 	head := ui.ButtonBase().Key(key + "-head").
 		Label(label).
 		Role(ui.RoleDisclosure).

@@ -390,9 +390,13 @@ func TestComposerMentionTagAndMouseConfirmation(t *testing.T) {
 	if s.draft != "查看　@src/文件 名.go " {
 		t.Fatalf("mention = %q", s.draft)
 	}
-	ranges := s.mentionRanges(style.RGB(0, 100, 200))
+	wantColor := style.RGB(0, 100, 200)
+	ranges := s.mentionRanges(wantColor)
 	if len(ranges) != 1 || s.draftText.AttributesAt(ranges[0].Start).Tag != "src/文件 名.go" {
 		t.Fatalf("missing file Tag: %+v", ranges)
+	}
+	if ranges[0].Color != wantColor || ranges[0].Weight != 600 {
+		t.Fatalf("mentionRange style = %+v, want Color=%+v Weight=600", ranges[0], wantColor)
 	}
 	s.draft += "说明"
 	s.syncDraftTags()
@@ -1371,7 +1375,7 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 
 	var naturalLabelW float32
 	tt := ui.NewTester(func() {
-		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: style.FontSize(uiFont(TypeBody))})
+		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: style.FontSize(uiFontPeek(TypeBody))})
 		renderComposer(s)
 	}, 900, 500)
 
@@ -1401,7 +1405,7 @@ func TestCompletionPreviewWrapsLongText(t *testing.T) {
 	tt := ui.NewTester(func() {
 		shortH = completionPreviewHeight(completionSlash, shortItems, composerCompleteWidth)
 		longH = completionPreviewHeight(completionSlash, longItems, composerCompleteWidth)
-		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFont(TypeFootnote))})
+		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFontPeek(TypeFootnote))})
 		maxAllowed = threeLineH + 2*Space1 + Hairline
 	}, 400, 200)
 	tt.Frame()

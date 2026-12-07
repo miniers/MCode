@@ -392,12 +392,16 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	if t := c.Theme(); t != nil {
 		family = t.Font
 	}
-	layout := cachedShapeText(title, style.Of(
-		style.Font(family),
-		style.FontSize(sidebarFont(size)),
-		style.FontWeight(style.Weight(weight)),
-	), 0)
-	natural, textH := layout.Width, layout.Height
+	var natural, textH float32
+	ui.Untrack(func() struct{} {
+		l := cachedShapeText(title, style.Of(
+			style.Font(family),
+			style.FontSize(sidebarFont(size)),
+			style.FontWeight(style.Weight(weight)),
+		), 0)
+		natural, textH = l.Width, l.Height
+		return struct{}{}
+	})
 
 	clip := ui.Row().Key(key).Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip))
 	clip.Children(func() {
@@ -437,7 +441,11 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 		startAt := sidebarMarqueeEnsureStart(key, p.Now())
 		k := sidebarMarqueePhase(p.Now().Sub(startAt), dur)
 		p.Clip(r, 0, func() {
-			p.Text(layout, r.X-over*k, r.Y+(r.H-textH)/2, color)
+			p.Text(cachedShapeText(title, style.Of(
+				style.Font(family),
+				style.FontSize(sidebarFont(size)),
+				style.FontWeight(style.Weight(weight)),
+			), 0), r.X-over*k, r.Y+(r.H-textH)/2, color)
 		})
 		requestMotionRepaint(c, clip, 30)
 	})

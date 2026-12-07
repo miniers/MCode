@@ -20,15 +20,15 @@ const (
 func semanticStatusColor(status semanticStatus) s.Color {
 	switch status {
 	case semanticAccent:
-		return ThemeAccent()
+		return s.Palette.Accent
 	case semanticSuccess:
-		return ThemeSuccess()
+		return s.Palette.Success
 	case semanticWarning:
-		return ThemeWarning()
+		return s.Palette.Warning
 	case semanticDanger:
-		return ThemeDanger()
+		return s.Palette.Danger
 	default:
-		return ThemeSecondaryText()
+		return s.Palette.TextMuted
 	}
 }
 

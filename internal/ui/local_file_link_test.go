@@ -554,8 +554,10 @@ func TestMissingLocalLinkColor(t *testing.T) {
 
 		var secondary style.Color
 		tt := ui.NewTester(func() {
-			secondary = ThemeSecondaryText()
-			applyDocMarkdownTheme(s, o, TypeBody)
+			ui.Effect(func() {
+				secondary = ThemeSecondaryText()
+				applyDocMarkdownTheme(s, o, TypeBody)
+			})
 		}, 400, 200)
 		tt.Frame()
 

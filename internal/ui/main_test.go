@@ -97,17 +97,23 @@ func TestMain(m *testing.M) {
 	gitPRWindowOpener = func(*chatState) {}
 	gitPRWindowCloser = func() {}
 	reportPath := os.Getenv("MCODE_UI_REACTIVITY_REPORT")
-	var probe *ui.Tester
-	if reportPath != "" {
-		probe = ui.NewTester(func() {}, 1, 1)
-	}
+	probe := ui.NewTester(func() {}, 1, 1)
 	code := m.Run()
 	// 测试期间可能还有后台写 ui-state.json 的 goroutine 未结束，先等它们写完再删临时数据目录。
 	waitUIStateWrites()
 	cleanup()
-	if probe != nil {
+	if reportPath != "" {
 		if err := writeReactivityReport(reactivityReportPath(reportPath), probe); err != nil {
 			fmt.Fprintf(os.Stderr, "reactivity report: %v\n", err)
+		}
+	}
+	if code == 0 {
+		if violations := productionReactivityViolations(probe.Untracked(), probe.StaticEffects(), probe.OwnedWrites(), probe.StoreWrites()); len(violations) > 0 {
+			fmt.Fprintln(os.Stderr, "production reactivity violations detected:")
+			for _, v := range violations {
+				fmt.Fprintln(os.Stderr, v)
+			}
+			code = 1
 		}
 	}
 	os.Exit(code)
@@ -121,11 +127,71 @@ func reactivityReportPath(p string) string {
 }
 
 func writeReactivityReport(path string, probe *ui.Tester) error {
-	content := formatReactivityReport(probe.Untracked(), probe.StaticEffects(), probe.OwnedWrites())
+	content := formatReactivityReport(probe.Untracked(), probe.StaticEffects(), probe.OwnedWrites(), probe.StoreWrites())
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-func formatReactivityReport(untracked, staticEffects, ownedWrites []string) string {
+type reactivityEntryCount struct {
+	entry string
+	count int
+}
+
+func countSortedEntries(entries []string) []reactivityEntryCount {
+	counts := make(map[string]int, len(entries))
+	for _, entry := range entries {
+		counts[entry]++
+	}
+	items := make([]reactivityEntryCount, 0, len(counts))
+	for entry, count := range counts {
+		items = append(items, reactivityEntryCount{entry: entry, count: count})
+	}
+	slices.SortFunc(items, func(a, b reactivityEntryCount) int {
+		if c := cmp.Compare(b.count, a.count); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.entry, b.entry)
+	})
+	return items
+}
+
+func isProductionReactivityEntry(kind, entry string) bool {
+	file := entry
+	if i := strings.LastIndexByte(entry, ':'); i >= 0 {
+		file = entry[:i]
+	}
+	file = strings.ReplaceAll(file, "\\", "/")
+	if (strings.Contains(file, "/internal/ui/") || strings.HasPrefix(file, "internal/ui/")) && !strings.HasSuffix(file, "_test.go") {
+		return true
+	}
+	return kind == "untracked" && strings.Contains(file, "/ui/markdown/")
+}
+
+func productionReactivityViolations(untracked, staticEffects, ownedWrites, storeWrites []string) []string {
+	sections := []struct {
+		kind    string
+		entries []string
+	}{
+		{"untracked", untracked},
+		{"static-effects", staticEffects},
+		{"owned-writes", ownedWrites},
+		{"store-writes", storeWrites},
+	}
+	var out []string
+	for _, s := range sections {
+		var matched []string
+		for _, entry := range s.entries {
+			if isProductionReactivityEntry(s.kind, entry) {
+				matched = append(matched, entry)
+			}
+		}
+		for _, it := range countSortedEntries(matched) {
+			out = append(out, fmt.Sprintf("%s\t%d\t%s", s.kind, it.count, it.entry))
+		}
+	}
+	return out
+}
+
+func formatReactivityReport(untracked, staticEffects, ownedWrites, storeWrites []string) string {
 	var b strings.Builder
 	sections := []struct {
 		title   string
@@ -134,29 +200,12 @@ func formatReactivityReport(untracked, staticEffects, ownedWrites []string) stri
 		{"## untracked", untracked},
 		{"## static-effects", staticEffects},
 		{"## owned-writes", ownedWrites},
+		{"## store-writes", storeWrites},
 	}
 	for _, s := range sections {
 		b.WriteString(s.title)
 		b.WriteByte('\n')
-		counts := make(map[string]int, len(s.entries))
-		for _, entry := range s.entries {
-			counts[entry]++
-		}
-		type item struct {
-			entry string
-			count int
-		}
-		items := make([]item, 0, len(counts))
-		for entry, count := range counts {
-			items = append(items, item{entry: entry, count: count})
-		}
-		slices.SortFunc(items, func(a, b item) int {
-			if c := cmp.Compare(b.count, a.count); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.entry, b.entry)
-		})
-		for _, it := range items {
+		for _, it := range countSortedEntries(s.entries) {
 			fmt.Fprintf(&b, "%d\t%s\n", it.count, it.entry)
 		}
 	}
@@ -182,8 +231,9 @@ func TestReactivityReportFormat(t *testing.T) {
 		[]string{"b.go:2", "a.go:1", "b.go:2", "c.go:3", "b.go:2"},
 		[]string{"s.go:9"},
 		nil,
+		[]string{"m.go:7"},
 	)
-	want := "## untracked\n3\tb.go:2\n1\ta.go:1\n1\tc.go:3\n## static-effects\n1\ts.go:9\n## owned-writes\n"
+	want := "## untracked\n3\tb.go:2\n1\ta.go:1\n1\tc.go:3\n## static-effects\n1\ts.go:9\n## owned-writes\n## store-writes\n1\tm.go:7\n"
 	if got != want {
 		t.Fatalf("formatReactivityReport = %q, want %q", got, want)
 	}
@@ -197,7 +247,7 @@ func TestReactivityReportFormat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read report: %v", err)
 	}
-	for _, heading := range []string{"## untracked\n", "## static-effects\n", "## owned-writes\n"} {
+	for _, heading := range []string{"## untracked\n", "## static-effects\n", "## owned-writes\n", "## store-writes\n"} {
 		if !strings.Contains(string(data), heading) {
 			t.Fatalf("report missing heading %q:\n%s", heading, data)
 		}
@@ -206,6 +256,42 @@ func TestReactivityReportFormat(t *testing.T) {
 	badPath := filepath.Join(t.TempDir(), "missing", "report.txt")
 	if err := writeReactivityReport(badPath, probe); err == nil {
 		t.Fatal("expected error writing to missing parent dir, got nil")
+	}
+}
+
+func TestProductionReactivityViolations(t *testing.T) {
+	got := productionReactivityViolations(
+		[]string{
+			"/repo/internal/ui/composer.go:12",
+			"/repo/internal/ui/composer.go:12",
+			"/repo/internal/ui/composer_test.go:88",
+			"/repo/third_party/mygo/ui/markdown/render.go:34",
+			"/repo/third_party/mygo/ui/editor/mount.go:56",
+		},
+		[]string{
+			"internal/ui/theme.go:99",
+			"/repo/internal/ui/theme_test.go:10",
+			"/repo/third_party/mygo/ui/markdown/render.go:40",
+		},
+		[]string{
+			"/repo/internal/ui/settings.go:200",
+			"/repo/third_party/mygo/ui/markdown/render.go:41",
+		},
+		[]string{
+			`/repo\internal\ui\chat.go:55`,
+			"/repo/third_party/mygo/ui/markdown/render.go:42",
+			"/repo/third_party/mygo/ui/editor/mount.go:70",
+		},
+	)
+	want := []string{
+		"untracked\t2\t/repo/internal/ui/composer.go:12",
+		"untracked\t1\t/repo/third_party/mygo/ui/markdown/render.go:34",
+		"static-effects\t1\tinternal/ui/theme.go:99",
+		"owned-writes\t1\t/repo/internal/ui/settings.go:200",
+		"store-writes\t1\t/repo\\internal\\ui\\chat.go:55",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("productionReactivityViolations =\n%v\nwant:\n%v", got, want)
 	}
 }
 

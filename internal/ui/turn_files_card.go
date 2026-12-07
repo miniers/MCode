@@ -368,7 +368,7 @@ func turnFileStatusInk(status string) style.Color {
 // turnFileStatColumnWidth 返回右侧增删数字列的宽度：按 4 个数字字符测量，
 // 各行共用同一宽度，右对齐后上下自然成列。
 func turnFileStatColumnWidth() float32 {
-	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: style.FontSize(scaledFont(11))})
+	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: style.FontSize(scaledFontPeek(11))})
 	if width < 24 {
 		return 24
 	}
@@ -402,9 +402,9 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 	row.Children(func() {
 		if statusShown {
 			if f.status != "" {
-				ink := turnFileStatusInk(f.status)
+				ink := func() style.Color { return turnFileStatusInk(f.status) }
 				ui.Row().Key("turn-file-status-"+key).
-					Style(style.Width(16), style.Height(IconMD), style.Radius(RadiusXS), style.Align(style.Center), style.Background(func() style.Color { return ThemeSurface().Mix(ink, 0.08) })).
+					Style(style.Width(16), style.Height(IconMD), style.Radius(RadiusXS), style.Align(style.Center), style.Background(func() style.Color { return ThemeSurface().Mix(ink(), 0.08) })).
 					Children(func() {
 						ui.Text(f.status).
 							Style(style.Width(style.Fill), style.TextAlign(style.Center), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(ink))

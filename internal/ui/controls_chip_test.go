@@ -59,20 +59,22 @@ func TestCapsuleRendersAndDismisses(t *testing.T) {
 
 func TestCapsuleSelectedColors(t *testing.T) {
 	ui.NewTester(func() {
-		fg, bg := capsuleSelectedColors(true)
-		if fg != ThemeAccent() {
-			t.Errorf("聚焦选中前景 = %v", fg)
-		}
-		if bg != ThemeAccentSubtle() {
-			t.Errorf("聚焦选中底色 = %v", bg)
-		}
-		fg, bg = capsuleSelectedColors(false)
-		if fg != ThemeAccent() {
-			t.Errorf("失焦选中前景应保持不变：%v", fg)
-		}
-		if bg != ThemeTertiaryText().Alpha(inactiveAccentAlpha) {
-			t.Errorf("失焦选中底色 = %v", bg)
-		}
+		ui.Effect(func() {
+			fg, bg := capsuleSelectedColors(true)
+			if fg != ThemeAccent() {
+				t.Errorf("聚焦选中前景 = %v", fg)
+			}
+			if bg != ThemeAccentSubtle() {
+				t.Errorf("聚焦选中底色 = %v", bg)
+			}
+			fg, bg = capsuleSelectedColors(false)
+			if fg != ThemeAccent() {
+				t.Errorf("失焦选中前景应保持不变：%v", fg)
+			}
+			if bg != ThemeTertiaryText().Alpha(inactiveAccentAlpha) {
+				t.Errorf("失焦选中底色 = %v", bg)
+			}
+		})
 	}, 200, 100)
 }
 

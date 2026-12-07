@@ -261,15 +261,15 @@ func providerNoticeOpensSettings(kind providerNoticeKind, errKind string) bool {
 func providerNoticeStyle(kind providerNoticeKind) (*ui.SVG, style.Color) {
 	switch kind {
 	case providerNoticeRateLimit:
-		return IconOctagonAlert(), ThemeWarning()
+		return IconOctagonAlert(), style.Palette.Warning
 	case providerNoticeQuota:
-		return IconOctagonAlert(), ThemeDanger()
+		return IconOctagonAlert(), style.Palette.Danger
 	case providerNoticeAuth:
-		return IconLogIn(), ThemeAccent()
+		return IconLogIn(), style.Palette.Accent
 	case providerNoticeContext:
-		return IconFoldVertical(), ThemeWarning()
+		return IconFoldVertical(), style.Palette.Warning
 	}
-	return IconInfo(), ThemeSecondaryText()
+	return IconInfo(), style.Palette.TextMuted
 }
 
 // renderProviderNoticeBanner 渲染限流 / 额度耗尽 / 登录失效 / 上下文已满的横幅行：

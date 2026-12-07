@@ -566,7 +566,7 @@ func renderTodoStatusIcon(key, status string, run bool) {
 	case "in_progress":
 		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			if run {
-				renderRunningGlyph(key+"-run", timelineTodoDotSize, ThemeAccent())
+				renderRunningGlyph(key+"-run", timelineTodoDotSize, style.Palette.Accent)
 				return
 			}
 			ui.Box().Key(key+"-dot").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.Background(style.Palette.Accent))

@@ -23,7 +23,9 @@ func TestAutomationListVisualHierarchy(t *testing.T) {
 func TestAutomationListPausedFailureIcon(t *testing.T) {
 	fields := automationVisualRowFields(Automation{LastRunStatus: "failed"}, "", "", false, time.Now())
 	var icon *ui.SVG
-	ui.NewTester(func() { icon, _ = automationListIcon(fields) }, 100, 100)
+	ui.NewTester(func() {
+		ui.Effect(func() { icon, _ = automationListIcon(fields) })
+	}, 100, 100)
 	if fields.Plan != "已暂停" || icon != IconCircleX() {
 		t.Fatal("暂停且失败时应显示失败图标")
 	}

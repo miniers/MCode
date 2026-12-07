@@ -892,12 +892,11 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 		refs, extra := gitHistoryRefs(commit.Refs, branch)
 		for n, ref := range refs {
 			ui.Row().Key(fmt.Sprintf("git-history-ref-%s-%d", commit.SHA, n)).Style(style.Height(ControlXS), style.MaxWidth(TasksSearchWidth), style.MinWidth(0), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).Children(func() {
-				colors := gitLaneColors()
-				color := colors[0]
+				color := style.Palette.Accent
 				if ref.Kind == "tag" {
-					color = colors[2]
+					color = style.Palette.Warning
 				} else if ref.Kind == "remote" {
-					color = colors[1]
+					color = style.Palette.Success
 				}
 				ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(color), style.NoShrink(true))
 				ui.Text(ref.Name).Style(style.FontSize(uiFontBind(TypeCaption)), style.SingleLine(true), style.MinWidth(0))
@@ -991,10 +990,12 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 				}
 			})
 		})
-		applyQuietChosen(list, gitHistorySelectedBackground())
+		ui.Effect(func() {
+			applyQuietChosen(list, gitHistorySelectedBackground())
+		})
 		list.Select(h.selectedSHASig)
 		list.RowLabel(func(sha string) string { return rows.Peek().bySHA[sha].commit.Subject })
-		if !reduceMotion() {
+		if !reduceMotionPeek() {
 			list.MoveAnimation(springGentle)
 		}
 		list.OnActivate(func(sha string) {
@@ -1035,7 +1036,7 @@ func newGitHistoryDiffView(file git.FileDiff) *editor.DiffState {
 		}
 		patch.Hunks = append(patch.Hunks, h)
 	}
-	view := &editor.DiffState{Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: editor.Font{Size: uiFont(TypeCode)}}
+	view := &editor.DiffState{Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: editor.Font{Size: uiFontPeek(TypeCode)}}
 	view.SetPatch(patch)
 	language := editor.LanguageFor(diffRowFilePath(file))
 	view.Old.SetLanguage(language)
@@ -1114,7 +1115,7 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 						continue
 					}
 					view := h.diffViews[i]
-					view.Font.Size = uiFont(TypeCode)
+					view.Font.Size = uiFontPeek(TypeCode)
 					editor.DiffView(view).Key(fmt.Sprintf("git-history-diff-%s-%d", detail.SHA+":"+snap.diffPath, i)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 					watchDiffStateAppearance(view, uiFontBind(TypeCode))
 				}

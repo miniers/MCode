@@ -190,7 +190,7 @@ func renderKanbanListViewReactive(s *chatState, tasksFn func() []KanbanTask) {
 	}, slices.Equal)
 
 	ui.ScrollView().Key("kanban-list-scroll").
-		TrackScroll(ensureScrollState(&getKanbanState(s).listScroll)).
+		TrackScroll(getKanbanState(s).listScrollState()).
 		Style(style.Grow(1), style.Width(style.Fill)).
 		Children(func() {
 			ui.Column().Key("kanban-list-root").
@@ -350,21 +350,21 @@ func kanbanTaskSignal(task KanbanTask) (string, string) {
 func kanbanSignalColor(tone string) style.Color {
 	switch tone {
 	case "danger":
-		return ThemeDanger()
+		return style.Palette.Danger
 	case "warning":
-		return ThemeWarning()
+		return style.Palette.Warning
 	default:
-		return ThemeSecondaryText()
+		return style.Palette.TextMuted
 	}
 }
 
 func renderKanbanPriority(task KanbanTask) {
-	if label, icon, color, ok := kanbanPriorityStyle(task.Priority); ok {
+	if label, icon, colorFn, ok := kanbanPriorityMeta(task.Priority); ok {
 		switch strings.ToLower(strings.TrimSpace(task.Priority)) {
 		case "urgent", "high", "medium", "low":
 			prioLabel := locale.T("swmKanbanPriorityLabel", "label", label)
 			ui.Icon(icon).Label(prioLabel).Tooltip(prioLabel).
-				Style(style.Width(cardGlyphSize), style.Height(cardGlyphSize), style.TextColor(color))
+				Style(style.Width(cardGlyphSize), style.Height(cardGlyphSize), style.TextColor(colorFn))
 		}
 	}
 }
@@ -518,21 +518,34 @@ func projectNameFor(s *chatState, projectID string) string {
 func kanbanToneBadge(key, label string, color style.Color) {
 	tone := ToneNeutral
 	switch color {
-	case ThemeAccent():
+	case style.Palette.Accent:
 		tone = ToneAccent
-	case ThemeSuccess():
+	case style.Palette.Success:
 		tone = ToneSuccess
-	case ThemeWarning(), ThemeCaution():
+	case style.Palette.Warning:
 		tone = ToneWarning
-	case ThemeDanger():
+	case style.Palette.Danger:
 		tone = ToneDanger
+	default:
+		ui.Untrack(func() struct{} {
+			switch color {
+			case ThemeAccent():
+				tone = ToneAccent
+			case ThemeSuccess():
+				tone = ToneSuccess
+			case ThemeWarning(), ThemeCaution():
+				tone = ToneWarning
+			case ThemeDanger():
+				tone = ToneDanger
+			}
+			return struct{}{}
+		})
 	}
 	Badge(key, label, tone).Label(key)
 }
 
 // renderTaskCard 渲染标题、一条信号和按需显示的操作。
 func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTaskCardState) {
-	primaryText := ThemePrimaryText()
 	busy := kanbanTaskBusy(ks, task.ID)
 	actions := kanbanActions(task, busy)
 
@@ -658,15 +671,29 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 			}
 			s.openTaskDetail(task)
 		})
-	kanbanMu.Lock()
-	returnFocus := ks.detailFocusReturnID == task.ID
-	if returnFocus {
+	takeReturnFocus := func() bool {
+		kanbanMu.Lock()
+		defer kanbanMu.Unlock()
+		if ks.detailFocusReturnID != task.ID {
+			return false
+		}
 		ks.detailFocusReturnID = ""
+		return true
 	}
-	kanbanMu.Unlock()
-	if returnFocus {
-		card.Focus()
+	if takeReturnFocus() {
+		card.AutoFocus()
 	}
+	ui.Watch(func() bool {
+		kanbanStateSignal(s).Get()
+		kanbanMu.Lock()
+		want := ks.detailFocusReturnID == task.ID
+		kanbanMu.Unlock()
+		return want
+	}, func(want, _ bool) {
+		if want && takeReturnFocus() {
+			card.Focus()
+		}
+	})
 	kanbanKeyboardItem(s, card, task)
 
 	// 右键菜单：与卡片内的按钮复用同一批调用
@@ -732,7 +759,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				ui.Icon(IconCircleCheck()).Label("kanban-task-selection-"+task.ID).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Accent))
 			})
 			renderKanbanPriority(task)
-			ui.Text(task.Title).Label(task.Title).Tooltip(task.Title).Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.MaxLines(2), style.TextColor(primaryText), style.Grow(1), style.MinWidth(0))
+			ui.Text(task.Title).Label(task.Title).Tooltip(task.Title).Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.MaxLines(2), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
 			if isStewardTaskOrigin(task.Origin) {
 				renderStewardOriginBadge("kanban-task-origin-" + task.ID)
 			}
@@ -1145,8 +1172,8 @@ func renderKanbanColumnReactive(
 	st kanbanTaskCardState,
 ) {
 	colKey := colDef.key
-	primaryText := ThemePrimaryText()
-	secondaryText := ThemeSecondaryText()
+	primaryText := style.Palette.Text
+	secondaryText := style.Palette.TextMuted
 
 	colTasksMemo := ui.NewMemoFunc(func() []KanbanTask {
 		var colTasks []KanbanTask
@@ -1289,7 +1316,7 @@ func renderKanbanColumnReactive(
 				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Icon(kanbanColumnIcon(colKey)).
-						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(colDef.color()), style.NoShrink(true))
+						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(colDef.color), style.NoShrink(true))
 					ui.Text(colTitle).
 						Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(primaryText), style.Grow(1))
 
@@ -1329,7 +1356,7 @@ func renderKanbanColumnReactive(
 				ks.columnScroll[colKey] = ui.NewScrollState()
 			}
 			ui.ScrollView().Key("kanban-col-scroll-"+colKey).
-				TrackScroll(ensureScrollState(ks.columnScroll[colKey])).
+				TrackScroll(ks.columnScroll[colKey]).
 				Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0)).
 				Children(func() {
 					ui.Column().Key("kanban-col-cards-"+colKey).

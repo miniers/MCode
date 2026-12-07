@@ -288,6 +288,7 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 		st.bindUI(c)
 		anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
 		renderModelPickerPopover(st, &ps, "scroll-picker", anchor, func() modelPickerPopoverData {
+			st.domainSignal(settingsDomainProviders).Get()
 			return modelPickerPopoverData{items: items}
 		}, "空", modelPickerCustom{})
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})

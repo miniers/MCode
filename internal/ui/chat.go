@@ -363,7 +363,6 @@ func syncChatRenderSideEffects(s *chatState) chatScrollAction {
 	s.mu.Unlock()
 	syncChatSelectionSideEffects(s, selectedID)
 	action := syncChatAnchorAndScroll(s)
-	ensureChatMarkdown(s)
 	return action
 }
 
@@ -1890,7 +1889,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 								style.SingleLine(true),
 							)
 					})
-					background := ThemeSurfacePopover()
+					background := style.Palette.Inverse
 					native := flyoutHostWindow(c) != nil
 					appFlyoutPopover("chat-new-thread-project-popover", trigger, projectOpen, func() {
 						us.projectPopoverOpen = false

@@ -19,7 +19,7 @@ type confirmCounters struct {
 // 供像素断言拿主色做对照，避免在测试里硬编码主题色。
 func accentSwatch() {
 	ui.Box().Key("confirm-test-accent-swatch").
-		Style(s.Width(12), s.Height(12), s.Background(ThemeAccent())).
+		Style(s.Width(12), s.Height(12), s.Background(ThemeAccent)).
 		Label("accent-swatch")
 }
 

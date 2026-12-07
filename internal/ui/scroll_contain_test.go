@@ -46,7 +46,7 @@ func TestContainScrollKeepsWheelInside(t *testing.T) {
 										})
 								})
 								ui.Box().Key("contain-filler").
-									Style(s.Width(300), s.Height(800), s.Background(ThemeSurface()))
+									Style(s.Width(300), s.Height(800), s.Background(ThemeSurface))
 							})
 					})
 			})

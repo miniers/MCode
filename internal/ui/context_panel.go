@@ -79,7 +79,7 @@ type contextPanelState struct {
 	jumpHeadingIdx    int
 	jumpSeq           uint64
 	pendingEditorJump bool
-	previewScroll     ui.ScrollState
+	previewScroll     *ui.ScrollState
 	previewMDOpts     *markdown.Options
 	snapSig           *ui.Signal[contextPanelSnapshot]
 	pubSeq            uint64
@@ -275,7 +275,7 @@ func getContextPanelState(s *chatState) *contextPanelState {
 	defer contextPanelMu.Unlock()
 	st, ok := contextPanelStates[s]
 	if !ok {
-		st = &contextPanelState{editing: true, jumpHeadingIdx: -1, work: &sync.WaitGroup{}, previewScroll: *ui.NewScrollState()}
+		st = &contextPanelState{editing: true, jumpHeadingIdx: -1, work: &sync.WaitGroup{}, previewScroll: ui.NewScrollState()}
 		contextPanelStates[s] = st
 	}
 	return st
@@ -1452,10 +1452,17 @@ func (s *chatState) resetContextPreviewScroll() {
 	}
 	reset := func() {
 		contextPanelMu.Lock()
+		var scroll *ui.ScrollState
 		if !cp.closed {
-			ensureScrollState(&cp.previewScroll).ScrollTo(0, 0)
+			if cp.previewScroll == nil {
+				cp.previewScroll = ui.NewScrollState()
+			}
+			scroll = cp.previewScroll
 		}
 		contextPanelMu.Unlock()
+		if scroll != nil {
+			scroll.ScrollTo(0, 0)
+		}
 	}
 	if c := s.uiContext(); c != nil {
 		c.Post(reset)

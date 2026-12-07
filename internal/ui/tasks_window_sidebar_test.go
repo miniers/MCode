@@ -153,12 +153,14 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 
 func TestTasksSidebarTextColors(t *testing.T) {
 	tt := ui.NewTester(func() {
-		if tasksSidebarTextColor(true) != ThemePrimaryText() || tasksSidebarTextColor(false) != ThemeSecondaryText() {
-			t.Error("侧栏文字颜色不正确")
-		}
-		if tasksSidebarIconColor(true) != ThemeAccent() || tasksSidebarIconColor(false) != ThemeSecondaryText() {
-			t.Error("侧栏图标颜色不正确")
-		}
+		ui.Effect(func() {
+			if tasksSidebarTextColor(true) != ThemePrimaryText() || tasksSidebarTextColor(false) != ThemeSecondaryText() {
+				t.Error("侧栏文字颜色不正确")
+			}
+			if tasksSidebarIconColor(true) != ThemeAccent() || tasksSidebarIconColor(false) != ThemeSecondaryText() {
+				t.Error("侧栏图标颜色不正确")
+			}
+		})
 	}, 100, 100)
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)

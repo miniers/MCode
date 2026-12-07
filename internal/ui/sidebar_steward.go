@@ -205,7 +205,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			return s.stewardRowBusy(threadID)
 		})
 		ui.Show(busyMemo, func() {
-			renderStewardSectionAvatarBusy("sidebar-steward-avatar-busy", avatar, ThemeAccent())
+			renderStewardSectionAvatarBusy("sidebar-steward-avatar-busy", avatar, style.Palette.Accent)
 		}, func() {
 			renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
 		})
@@ -364,7 +364,7 @@ func withoutProjects(projects []Project, ids ...string) []Project {
 // renderStewardSectionAvatar 渲染总管段左侧的圆形头像：深色底、细描边，里面是头像字符。
 // 结构与侧栏 bee 头像一致，只是尺寸更大。
 func renderStewardSectionAvatar(key, avatar string) {
-	acc := ThemeAccent()
+	acc := style.Palette.Accent
 	Avatar(AvatarProps{
 		Key: key, Text: avatar, Size: stewardSectionAvatarSize, FontSize: stewardSectionAvatarSize * 0.48,
 		Foreground: acc, Background: acc.Alpha(0.18), Border: acc.Alpha(0.55),

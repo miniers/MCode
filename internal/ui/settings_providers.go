@@ -1045,7 +1045,7 @@ func providerDefaultPlaceholder(defaultValue string) string {
 }
 
 func providerSheetButton(key, label string, disabled bool, action func()) {
-	providerSheetButtonWithColor(key, label, disabled, ThemePrimaryText(), action)
+	providerSheetButtonWithColor(key, label, disabled, style.Palette.Text, action)
 }
 
 func providerSheetButtonWithColor(key, label string, disabled bool, textColor style.Color, action func()) {
@@ -1332,7 +1332,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 					if k.confirm {
 						label = locale.T("setExtConfirmDelete")
 					}
-					providerSheetButtonWithColor("provider-sheet-delete", label, k.busy, ThemeDanger(), func() {
+					providerSheetButtonWithColor("provider-sheet-delete", label, k.busy, style.Palette.Danger, func() {
 						if k.confirm {
 							deleteCustomEndpoint(st, id)
 							return

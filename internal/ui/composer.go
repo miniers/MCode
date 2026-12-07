@@ -591,9 +591,9 @@ func renderComposerQueueTabSlot(s *chatState, threadID string, items []QueuedFol
 									isCurEditing := isEditing && s.editingQueuedID() == item.ID
 									dropTargetSig := ui.NewSignal(false)
 
-									rowBg := ThemeHover()
+									rowBg := style.Palette.Text.Alpha(0.08)
 									if isCurEditing {
-										rowBg = ThemeAccentSubtle()
+										rowBg = style.Palette.Accent.Alpha(0.12)
 									}
 									row := ui.Row().Key("composer-queue-"+item.ID).
 										Style(style.Align(style.Center), style.Background(rowBg), style.Radius(RadiusMD), style.Padding(Space2, Space3, Space2, Space3), style.Gap(Space3))
@@ -621,9 +621,9 @@ func renderComposerQueueTabSlot(s *chatState, threadID string, items []QueuedFol
 
 										// 意图标签：区分普通排队与「本意插入但被降级成排队」。
 										if label := queuedIntentLabel(item); label != "" {
-											labelColor := ThemeSecondaryText()
+											labelColor := style.Palette.TextMuted
 											if item.Intent == "insert" {
-												labelColor = ThemeWarning()
+												labelColor = style.Palette.Warning
 											}
 											ui.Row().Key("composer-queue-intent-"+item.ID).
 												Style(style.Background(style.Palette.Surface), style.Radius(RadiusSM), style.Padding(Space0, Space2, Space0, Space2)).
@@ -1362,11 +1362,12 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 	container := ui.Row().Key("composer-container").
 		Style(containerStyle).
 		PassThrough(true)
+	containerSize := container.Size()
 
 	if !s.embeddedBee {
 		ui.Effect(func() {
 			snapMemo.Get()
-			if h := container.Bounds().H; h > 0 {
+			if h := containerSize.Get().Height; h > 0 {
 				s.mu.Lock()
 				s.composerAreaH = h
 				s.mu.Unlock()
@@ -1594,7 +1595,17 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 							})
 
 							// 从一行起随折行增高，高度上限由下方的 MaxHeight 控制。
-							textarea = ui.TextAreaBase(draftSig).Lines(1, math.MaxInt)
+							textarea = ui.TextAreaBase(draftSig).Lines(1, math.MaxInt).TextRanges(func() []ui.TextRange {
+								_ = draftSig.Get()
+								if s == nil {
+									return nil
+								}
+								_ = s.composerInputSignal().Get()
+								s.mu.Lock()
+								defer s.mu.Unlock()
+								s.syncDraftTags()
+								return s.mentionRanges(style.Palette.Accent)
+							})
 							textarea.OnPaste(func(text string) bool {
 								return s.handlePaste(text)
 							})
@@ -1950,12 +1961,13 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 										})
 									}
 								})
-							if !s.embeddedBee {
-								textareaEl.AutoFocus()
-							}
+							wantAutoFocus := !s.embeddedBee
 							if initFocus {
 								initFocus = false
-								textareaEl.Focus()
+								wantAutoFocus = true
+							}
+							if wantAutoFocus {
+								textareaEl.AutoFocus()
 							}
 							if initCaret {
 								initCaret = false
@@ -1966,13 +1978,13 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 								}
 								textarea.SetTextSelection(target, target)
 							}
-							// TODO(mygo 1.0): TextRanges 已移除，mentionRanges 高亮需改用 ui/richtext 编辑器实现（本轮保持 TextArea 签名不变）。
 						})
 					})
 
 					// 底行：左侧配额槽位（低优先级）+ 右侧控制按钮组
 					bottomRow := ui.Row().Key("composer-bottom-row").
 						Style(style.Padding(Space0, Space2), style.Align(style.Center), style.Overflow(style.Clip))
+					bottomRowSize := bottomRow.Size()
 					bottomRow.Children(func() {
 						attachLabel := locale.T("miscAddAttachment")
 						attachBtn := ui.ButtonBase().Key("composer-attach-btn").
@@ -2027,7 +2039,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 							Children(func() {
 								ui.DynamicOn(func() quotaSlot {
 									snap := snapMemo.Get()
-									tier := composerChinTierFor(s, bottomRow.Bounds().W)
+									tier := composerChinTierFor(s, bottomRowSize.Get().Width)
 									return quotaSlot{snap.currentThreadID, threadQuotaProvider(snap.currentThread), snap.isEditingQueued, tier}
 								}, func(slot quotaSlot) {
 									ui.Row().Style(style.Align(style.Center)).Children(func() {
@@ -2064,7 +2076,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 								if !s.embeddedBee {
 									renderModePermissionComboReactive(s, snapMemo)
 								}
-								renderComposerModelSelectorReactive(s, snapMemo, bottomRow)
+								renderComposerModelSelectorReactive(s, snapMemo, bottomRowSize)
 								renderContextMeterReactive(s, func() *Thread { return snapMemo.Get().currentThread })
 							})
 
@@ -2110,7 +2122,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 								}
 							})
 
-							iconFadeAnim := ui.NewAnimated(1, ui.Animation{Duration: animateDuration(motionIconFade), Ease: ui.EaseOut})
+							iconFadeAnim := ui.NewAnimated(1, ui.Animation{Duration: motionIconFade, Ease: ui.EaseOut})
 							ui.Watch(func() sendDraftState {
 								return snapMemo.Get().sendState
 							}, func(nextState, prevState sendDraftState) {
@@ -2991,7 +3003,7 @@ func equalComposerModelPickerProps(a, b ModelPickerProps) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCache, bottomRow ui.Element) {
+func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCache, bottomRowSize ui.Reader[ui.Size]) {
 	if s == nil || snapMemo == nil {
 		return
 	}
@@ -3007,7 +3019,10 @@ func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCac
 		if s != nil {
 			_ = s.composerAuxSignal().Get()
 		}
-		w := bottomRow.Bounds().W
+		var w float32
+		if bottomRowSize != nil {
+			w = bottomRowSize.Get().Width
+		}
 		return buildComposerModelPickerProps(s, snap.currentThread, snap.providers, snap.newThreadProvider, snap.hasMessages, w, nil)
 	}, equalComposerModelPickerProps)
 	renderModelPickerReactive(propsMemo.Peek(), propsMemo)

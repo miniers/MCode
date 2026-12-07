@@ -74,16 +74,16 @@ func (s *chatState) threadTurnFinished(threadID string) string {
 // turnDoneColor 返回完成角标与标题的颜色：正常完成用强调色，报错的回合才用红色。
 func turnDoneColor(kind string) style.Color {
 	if kind == turnDoneKindFailed {
-		return ThemeDanger()
+		return style.Palette.Danger
 	}
-	return ThemeAccent()
+	return style.Palette.Accent
 }
 
 // renderProviderIconDone 渲染会话行的供应商图标，并在右上角叠一个完成小圆点（颜色按结束状态取）。
 // 角标贴图标框内侧，不依赖 overflow，任何布局下都不会被裁掉；先铺一圈侧栏底色再造圆点，
 // 否则图标本身的鲜艳颜色会和圆点糊在一起。
 func renderProviderIconDone(key, provider string, size float32, kind string) {
-	ringColor := ThemeWindowBg()
+	ringColor := style.Palette.Background
 	dotColor := turnDoneColor(kind)
 	ui.Row().Key(key).
 		Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Align(style.Center)).

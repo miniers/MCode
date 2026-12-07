@@ -501,11 +501,6 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 	})
 }
 
-var backgroundTaskExit = style.Of(
-	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: ui.EaseOut}, Opacity: true}),
-	style.Exit(motionCollapsed),
-)
-
 func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message, canStop bool) {
 	c := ui.Current()
 	rowKey := key + "/task-" + m.ID

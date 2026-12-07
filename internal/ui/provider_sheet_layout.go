@@ -50,6 +50,7 @@ func renderProviderSheetBody(st *SettingsState) {
 		Children(func() {
 			content := ui.Column().Key("settings-sheet-provider-content").
 				Style(s.Width(s.Fill), s.Gap(settingsSectionGap), s.Padding(0, Space5, Space5, Space5))
+			contentSize := content.Size()
 			content.Children(func() {
 				if kind == "cli" && providerSheetHasStatusRow(st, kind, id) {
 					renderSettingsSection("sec-provider-status", "", func() {
@@ -70,7 +71,11 @@ func renderProviderSheetBody(st *SettingsState) {
 					renderSection(def)
 				}
 			})
-			reportSettingsSheetContentHeight("provider", content.Bounds().H)
+			ui.Effect(func() {
+				if h := contentSize.Get().Height; h > 0 {
+					reportSettingsSheetContentHeight("provider", h)
+				}
+			})
 		})
 }
 

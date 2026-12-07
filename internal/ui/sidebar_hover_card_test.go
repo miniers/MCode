@@ -322,13 +322,13 @@ func TestSidebarCompactTitleEllipsis(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			actual := ui.NewTester(func() {
 				ui.Row().Style(s.Width(100)).Children(func() {
-					renderSidebarScrollingTitle("title", tc.title, false, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+					renderSidebarScrollingTitle("title", tc.title, false, 0, FontSizeThreadTitle, 0, ui.Untrack(ThemePrimaryText))
 				})
 			}, 120, 40)
 			expected := ui.NewTester(func() {
 				ui.Row().Style(s.Width(100)).Children(func() {
 					ui.Row().Key("title").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
-						ui.Text(tc.title).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"), s.FontSize(sidebarFont(FontSizeThreadTitle)), s.TextColor(ThemePrimaryText()))
+						ui.Text(tc.title).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"), s.FontSize(sidebarFontBind(FontSizeThreadTitle)), s.TextColor(ThemePrimaryText))
 
 					})
 				})
@@ -538,7 +538,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			builds++
 			ui.Row().Style(s.Width(100)).Children(func() {
-				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemeDanger())
+				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ui.Untrack(ThemeDanger))
 			})
 		}, 120, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -579,7 +579,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 			tt := ui.NewTesterWith(func() {
 				builds++
 				ui.Row().Style(s.Width(100)).Children(func() {
-					renderSidebarScrollingTitle("marquee-idle", longTitle, tc.hovered, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+					renderSidebarScrollingTitle("marquee-idle", longTitle, tc.hovered, 0, FontSizeThreadTitle, 0, ui.Untrack(ThemePrimaryText))
 				})
 			}, 120, 40, ui.TesterOptions{
 				Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -673,7 +673,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 	measureWidth := func(size float32, weight int) float32 {
 		tt := ui.NewTester(func() {
 			ui.Row().Style(s.Width(800)).Children(func() {
-				renderSidebarScrollingTitle("measure", title, true, 0, size, weight, ThemeDanger())
+				renderSidebarScrollingTitle("measure", title, true, 0, size, weight, ui.Untrack(ThemeDanger))
 			})
 		}, 820, 40)
 		tt.Frame()
@@ -696,7 +696,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 		resetSidebarHoverCardForTest()
 		tt := ui.NewTesterWith(func() {
 			ui.Row().Style(s.Width(dormantW)).Children(func() {
-				renderSidebarScrollingTitle("overflow", title, true, 0, size, 500, ThemeDanger())
+				renderSidebarScrollingTitle("overflow", title, true, 0, size, 500, ui.Untrack(ThemeDanger))
 			})
 		}, dormantW+20, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -726,8 +726,8 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 		tt.Frame()
 		return cloneImage(tt.Image())
 	}
-	redImg := renderMarqueeImage(ThemeDanger)
-	blueImg := renderMarqueeImage(ThemeAccent)
+	redImg := renderMarqueeImage(func() s.Color { return ui.Untrack(ThemeDanger) })
+	blueImg := renderMarqueeImage(func() s.Color { return ui.Untrack(ThemeAccent) })
 	if bytes.Equal(redImg.Pix, blueImg.Pix) {
 		t.Fatal("跑马灯自绘未应用调用方传入的颜色")
 	}

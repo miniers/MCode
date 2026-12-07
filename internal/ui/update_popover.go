@@ -104,7 +104,7 @@ func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState
 		style.Radius(RadiusSM), style.Padding(Space1, Space2), style.Background(style.Palette.Selection))
 	if !fs.updateVisible {
 		btnStyle = style.Of(btnStyle, motionTransition(
-			ui.Transition{Animation: ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard}, Opacity: true, Pose: true},
+			ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: motionEaseStandard}, Opacity: true, Pose: true},
 			style.Of(style.Y(motionRiseOffset), style.Scale(0.95), style.Opacity(0)),
 			style.Attr{},
 		))

@@ -312,7 +312,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 							})
 						return
 					}
-					renderTurnWorkHeaderText(item, counts, ThemeSecondaryText())
+					renderTurnWorkHeaderText(item, counts, style.Palette.TextMuted)
 					if canToggleFold {
 						ui.Icon(IconChevronRight()).Style(
 							style.Width(IconSM),
@@ -393,11 +393,13 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 		if allDone {
 			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
 		} else {
-			arc := ThemeSecondaryText()
-			if running {
-				arc = ThemeAccent()
-			}
-			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(style.Width(IconSM), style.Height(IconSM))
+			ui.Image(func() ui.ImageSource {
+				arc := ThemeSecondaryText()
+				if running {
+					arc = ThemeAccent()
+				}
+				return turnChecklistRingSVG(done, total, ThemeDivider(), arc)
+			}).Style(style.Width(IconSM), style.Height(IconSM))
 		}
 		ui.Textf("%d/%d", done, total).Style(
 			style.FontSize(scaledFontBind(TypeBody)),
@@ -623,7 +625,7 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 			if !long || isLive || !autoCollapse {
 				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
 					if isLive {
-						renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
+						renderLiveMarkdown(s, m, func() *markdown.Options { return toolBeatMarkdownOptions(s) })
 					} else {
 						themedMarkdownBlock(func() {
 							markdown.View(m.Text, toolBeatMarkdownOptions(s))

@@ -93,18 +93,18 @@ func renderToolOutputDialog(s *chatState) {
 	dialog := ui.NewMemo(func() *toolOutputDialogState { return s.timelineSignal().Get().toolOutputDialog })
 	ui.Dynamic(func() {
 		if dlg := dialog.Get(); dlg != nil {
-			renderToolOutputDialogCard(s, c, dlg)
+			renderToolOutputDialogCard(s, dlg)
 		}
 	})
 }
 
-func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDialogState) {
+func renderToolOutputDialogCard(s *chatState, dlg *toolOutputDialogState) {
+	c := ui.Current()
 	var appCfg config.AppearanceConfig
 	if st := getChatSettings(s); st != nil {
 		appCfg = st.cfg.Appearance
 	}
 	fontFam := codeFontFamily(appCfg)
-	codeSz := codeFontSize()
 
 	win := c.Size()
 	// 用户拖拽缩放写信号：卡片尺寸在 Style 函数里读，随之更新。
@@ -148,7 +148,7 @@ func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDial
 					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					Children(func() {
 						ui.Text(dlg.text).
-							Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).
+							Style(style.Font(fontFam), style.FontSize(func() float32 { return scaledFont(codeFontSize()) }), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).
 							Selectable()
 					})
 				ui.Row().Key(toolOutputDialogKey+"-actions").

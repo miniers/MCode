@@ -27,9 +27,11 @@ func TestSurfaceAndAccentTokens(t *testing.T) {
 		var colors [5]style.Color
 		var accent, hover, pressed, subtle, onAccent, hairline style.Color
 		tester := ui.NewTesterWith(func() {
-			colors = [5]style.Color{ThemeSurfaceCanvas(), ThemeSurfaceMain(), ThemeSurfaceCard(), ThemeSurfaceRaised(), ThemeSurfacePopover()}
-			accent, hover, pressed = ThemeAccent(), ThemeAccentHover(), ThemeAccentPressed()
-			subtle, onAccent, hairline = ThemeAccentSubtle(), ThemeOnAccent(), ThemeHairline()
+			ui.Effect(func() {
+				colors = [5]style.Color{ThemeSurfaceCanvas(), ThemeSurfaceMain(), ThemeSurfaceCard(), ThemeSurfaceRaised(), ThemeSurfacePopover()}
+				accent, hover, pressed = ThemeAccent(), ThemeAccentHover(), ThemeAccentPressed()
+				subtle, onAccent, hairline = ThemeAccentSubtle(), ThemeOnAccent(), ThemeHairline()
+			})
 		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		want := [5]style.Color{style.Hex("#F5F5F3"), style.Hex("#FAFAF9"), style.Hex("#FFFFFF"), style.Hex("#FFFFFF"), style.Hex("#FFFFFF")}
@@ -58,14 +60,18 @@ func TestIdentityAndLegacyColors(t *testing.T) {
 		t.Fatal("身份色应稳定且空 key 应返回有效颜色")
 	}
 	for _, dark := range []bool{false, true} {
+		var ok bool
 		tester := ui.NewTester(func() {
-			if ThemeWindowBg() != ThemeSurfaceCanvas() || ThemeSidebarBg() != ThemeSurfaceCanvas() || ThemeSurface() != ThemeSurfaceCard() {
-				t.Errorf("dark=%v: 旧表面颜色别名不匹配", dark)
-			}
+			ok = ui.Untrack(func() bool {
+				return ThemeWindowBg() == ThemeSurfaceCanvas() && ThemeSidebarBg() == ThemeSurfaceCanvas() && ThemeSurface() == ThemeSurfaceCard()
+			})
 		}, 100, 100)
 		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tester.SetDark(dark)
 		tester.Frame()
+		if !ok {
+			t.Errorf("dark=%v: 旧表面颜色别名不匹配", dark)
+		}
 	}
 }
 
@@ -74,7 +80,7 @@ func TestNativeTheme(t *testing.T) {
 		base.FontSize = 15.6
 		var colors ui.Theme
 		tester := ui.NewTester(func() {
-			colors = nativeThemeColors()
+			colors = ui.Untrack(nativeThemeColors)
 		}, 100, 100)
 		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tester.SetDark(base.Dark)
@@ -234,10 +240,13 @@ func TestThemeRuntimeDefaultPalette(t *testing.T) {
 		}
 		var got []style.Color
 		tt := ui.NewTesterWith(func() {
-			got = got[:0]
-			for _, get := range getters {
-				got = append(got, get())
-			}
+			got = ui.Untrack(func() []style.Color {
+				out := make([]style.Color, 0, len(getters))
+				for _, get := range getters {
+					out = append(out, get())
+				}
+				return out
+			})
 		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true})
 		storeReduceMotion(true)
 		tt.Frame()
@@ -300,7 +309,7 @@ func TestBuiltinThemeSwitchingIsFixed(t *testing.T) {
 	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeColorfulDark})
 	want := resolvePalette(config.AppearanceConfig{}, config.ThemeColorfulDark)
 	var got themePalette
-	tt := ui.NewTester(func() { got = paletteOf() }, 100, 100)
+	tt := ui.NewTester(func() { got = ui.Untrack(paletteOf) }, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
@@ -332,7 +341,7 @@ func TestThemeRuntimeOverridesAndFixed(t *testing.T) {
 		t.Fatalf("浅色覆盖未生效: %v", accent)
 	}
 	ttDark := ui.NewTesterWith(func() {
-		accent = ThemeAccent()
+		accent = ui.Untrack(ThemeAccent)
 	}, 100, 100, ui.TesterOptions{Dark: true, ReduceMotion: true})
 	ttDark.Frame()
 	if accent != builtinPalette(config.ThemeDark).Accent {
@@ -376,14 +385,14 @@ func TestThemeRuntimeSystemAccentAndInvalidColors(t *testing.T) {
 		system := style.Hex("#ABCDEF80")
 		storeReduceMotion(true)
 		tt := ui.NewTesterWith(func() {
-			accent, canvas, text, border = ThemeAccent(), ThemeSurfaceCanvas(), ThemePrimaryText(), ThemeBorder()
+			accent, canvas, text, border = ui.Untrack(ThemeAccent), ui.Untrack(ThemeSurfaceCanvas), ui.Untrack(ThemePrimaryText), ui.Untrack(ThemeBorder)
 		}, 100, 100, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true, Accent: system}})
 		tt.Frame()
 		if accent != system {
 			t.Fatalf("系统强调色未使用: %v", accent)
 		}
 		ttPlain := ui.NewTesterWith(func() {
-			accent, canvas, text, border = ThemeAccent(), ThemeSurfaceCanvas(), ThemePrimaryText(), ThemeBorder()
+			accent, canvas, text, border = ui.Untrack(ThemeAccent), ui.Untrack(ThemeSurfaceCanvas), ui.Untrack(ThemePrimaryText), ui.Untrack(ThemeBorder)
 		}, 100, 100, ui.TesterOptions{ReduceMotion: true})
 		ttPlain.Frame()
 		p := builtinPalette(base)
@@ -515,19 +524,23 @@ func TestThemeRuntimeExternalConfigRefresh(t *testing.T) {
 func TestThemeRuntimeDerivedColors(t *testing.T) {
 	resetRuntimeTheme(t)
 	setActiveTheme(config.AppearanceConfig{Theme: "custom", Themes: []config.ThemeDef{{ID: "custom", Base: config.ThemeDark, Colors: map[string]string{"text": "#12345640"}}}})
+	var overlay, hover, selected style.Color
 	tt := ui.NewTester(func() {
-		if got := ThemeOverlay(0.25); got != style.RGBA(0x12, 0x34, 0x56, 0.25) {
-			t.Errorf("遮罩未采用主文字 RGB: %v", got)
-		}
-		if got := ThemeHover(); got != style.RGBA(0x12, 0x34, 0x56, 0.08) {
-			t.Errorf("悬停色未采用主文字 RGB: %v", got)
-		}
-		if got := ThemeSelected(); got != style.RGBA(0x12, 0x34, 0x56, 0.12) {
-			t.Errorf("选中色未采用主文字 RGB: %v", got)
-		}
+		overlay = ui.Untrack(func() style.Color { return ThemeOverlay(0.25) })
+		hover = ui.Untrack(ThemeHover)
+		selected = ui.Untrack(ThemeSelected)
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
+	if overlay != style.RGBA(0x12, 0x34, 0x56, 0.25) {
+		t.Errorf("遮罩未采用主文字 RGB: %v", overlay)
+	}
+	if hover != style.RGBA(0x12, 0x34, 0x56, 0.08) {
+		t.Errorf("悬停色未采用主文字 RGB: %v", hover)
+	}
+	if selected != style.RGBA(0x12, 0x34, 0x56, 0.12) {
+		t.Errorf("选中色未采用主文字 RGB: %v", selected)
+	}
 }
 
 func TestThemeCodeLinkFollowsSystemAccent(t *testing.T) {
@@ -590,7 +603,9 @@ func TestThemeRuntimeCodeColors(t *testing.T) {
 			base = builtinPalette(config.ThemeDark)
 		}
 		mdTheme := (*markdown.Theme)(nil)
-		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true})
+		tt := ui.NewTesterWith(func() {
+			ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true})
 		storeReduceMotion(true)
 		tt.Frame()
 		if mdTheme.Text != base.Text || mdTheme.Code != base.Text || mdTheme.CodeBackground != base.Text.Alpha(0.07) {
@@ -602,7 +617,9 @@ func TestThemeRuntimeCodeColors(t *testing.T) {
 	}}}})
 	storeReduceMotion(true)
 	mdTheme := (*markdown.Theme)(nil)
-	tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{ReduceMotion: true})
+	tt := ui.NewTesterWith(func() {
+		ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+	}, 100, 100, ui.TesterOptions{ReduceMotion: true})
 	storeReduceMotion(true)
 	tt.Frame()
 	if mdTheme.Code != style.Hex("#123456") || mdTheme.CodeBackground != style.Hex("#ABCDEF80") {
@@ -619,7 +636,9 @@ func TestThemeRuntimeCodeColors(t *testing.T) {
 	}}}})
 	storeReduceMotion(true)
 	textOnlyTheme := (*markdown.Theme)(nil)
-	ui.NewTester(func() { textOnlyTheme = buildMarkdownTheme(13, "", 12) }, 100, 100).Frame()
+	ui.NewTester(func() {
+		ui.Effect(func() { textOnlyTheme = buildMarkdownTheme(13, "", 12) })
+	}, 100, 100).Frame()
 	if textOnlyTheme.Text != style.Hex("#654321") || textOnlyTheme.Code != style.Hex("#654321") || textOnlyTheme.CodeBackground != style.Hex("#654321").Alpha(0.07) {
 		t.Fatalf("只覆盖 text 时代码色应跟随: text=%v code=%v bg=%v", textOnlyTheme.Text, textOnlyTheme.Code, textOnlyTheme.CodeBackground)
 	}
@@ -693,7 +712,7 @@ func TestThemeScrollbarStyleHoverActive(t *testing.T) {
 	for _, base := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		var colors ui.Theme
 		tester := ui.NewTesterWith(func() {
-			colors = nativeThemeColors()
+			colors = ui.Untrack(nativeThemeColors)
 		}, 100, 100, ui.TesterOptions{Dark: base.Dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		s := nativeTheme(*base, colors, false).ScrollbarStyle
@@ -727,7 +746,9 @@ func TestMarkdownRoleColors(t *testing.T) {
 		}
 		storeReduceMotion(true)
 		mdTheme := (*markdown.Theme)(nil)
-		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true})
+		tt := ui.NewTesterWith(func() {
+			ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true})
 		tt.Frame()
 		if mdTheme.Text != base.Text || mdTheme.Strong != base.Text || mdTheme.Muted != base.TextSecondary || mdTheme.Link != base.Accent {
 			t.Fatalf("dark=%v 角色默认色不对: text=%v strong=%v muted=%v link=%v", dark, mdTheme.Text, mdTheme.Strong, mdTheme.Muted, mdTheme.Link)
@@ -748,7 +769,9 @@ func TestMarkdownRoleColorOverridesFollowBase(t *testing.T) {
 	}}}})
 	storeReduceMotion(true)
 	mdTheme := (*markdown.Theme)(nil)
-	tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{ReduceMotion: true})
+	tt := ui.NewTesterWith(func() {
+		ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+	}, 100, 100, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
 	light := builtinPalette(config.ThemeLight)
 	if mdTheme.Text != style.Hex("#654321") || mdTheme.Strong != style.Hex("#654321") {
@@ -826,7 +849,9 @@ func TestMarkdownQuoteRoleColors(t *testing.T) {
 			base = builtinPalette(config.ThemeDark)
 		}
 		mdTheme := (*markdown.Theme)(nil)
-		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(func() {
+			ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		if mdTheme.QuoteText != base.TextSecondary || mdTheme.QuoteBar != base.Border {
 			t.Fatalf("dark=%v 引用块默认色应派生为次要文字与默认边框: text=%v bar=%v", dark, mdTheme.QuoteText, mdTheme.QuoteBar)
@@ -838,7 +863,9 @@ func TestMarkdownQuoteRoleColors(t *testing.T) {
 	}}}})
 	storeReduceMotion(true)
 	mdTheme := (*markdown.Theme)(nil)
-	tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{ReduceMotion: true})
+	tt := ui.NewTesterWith(func() {
+		ui.Effect(func() { mdTheme = buildMarkdownTheme(13, "", 12) })
+	}, 100, 100, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
 	if mdTheme.QuoteText != style.Hex("#123456") || mdTheme.QuoteBar != style.Hex("#654321") {
 		t.Fatalf("引用块覆盖色未生效: text=%v bar=%v", mdTheme.QuoteText, mdTheme.QuoteBar)
@@ -912,12 +939,14 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 	// getter 走调色板终值：关掉减少动效时也立即返回目标色，不返回过渡中间色。
 	setActiveTheme(cfg)
 	setAppReduceMotion(t, false)
+	var got style.Color
 	tt := ui.NewTester(func() {
-		if got := ThemeUserMessageBackground(); got != want {
-			t.Fatalf("关闭减少动效时气泡底色 = %v，期望 %v（不应走过渡）", got, want)
-		}
+		got = ui.Untrack(ThemeUserMessageBackground)
 	}, 100, 100)
 	tt.Frame()
+	if got != want {
+		t.Fatalf("关闭减少动效时气泡底色 = %v，期望 %v（不应走过渡）", got, want)
+	}
 }
 
 func TestThemeAndFontSwitchZeroRebuildPreservesScroll(t *testing.T) {
@@ -1182,7 +1211,7 @@ func TestIsDarkDefaultsToLightWithoutThemeHost(t *testing.T) {
 		t.Fatal("themeHost 为空时 isDark() 应默认浅色")
 	}
 	var got style.Color
-	tt := ui.NewTester(func() { got = ThemePrimaryText() }, 100, 100)
+	tt := ui.NewTester(func() { got = ui.Untrack(ThemePrimaryText) }, 100, 100)
 	tt.Frame()
 	if got != ColorTextPrimaryLight {
 		t.Fatalf("未调用 applyAppTheme 时 ThemePrimaryText() = %v，期望 %v", got, ColorTextPrimaryLight)

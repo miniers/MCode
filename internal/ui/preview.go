@@ -1142,7 +1142,7 @@ func renderPreviewPanel(s *chatState) {
 
 				ui.Box().Style(style.Width(Hairline), style.Height(IconSM), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
 
-				background := ThemeSurfacePopover()
+				background := style.Palette.Inverse
 				native := flyoutHostWindow(c) != nil
 
 				ui.Row().Key("preview-tool-group").

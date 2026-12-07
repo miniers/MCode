@@ -121,25 +121,25 @@ func TestComposerModePermissionQuietColors(t *testing.T) {
 					Label("ref-mode-tertiary").
 					Style(style.Width(composerActionBtnSize), style.Height(composerActionBtnSize), style.Radius(radius)).
 					Children(func() {
-						ui.Icon(interactionModeIcon("build")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						ui.Icon(interactionModeIcon("build")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText))
 					})
 				ui.ButtonBase().Key("ref-mode-warning").
 					Label("ref-mode-warning").
 					Style(style.Width(composerActionBtnSize), style.Height(composerActionBtnSize), style.Radius(radius)).
 					Children(func() {
-						ui.Icon(interactionModeIcon("build")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
+						ui.Icon(interactionModeIcon("build")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning))
 					})
 				ui.ButtonBase().Key("ref-perm-tertiary").
 					Label("ref-perm-tertiary").
 					Style(style.Width(composerActionBtnSize), style.Height(composerActionBtnSize), style.Radius(radius)).
 					Children(func() {
-						ui.Icon(composerPermissionIcon("fullAccess")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						ui.Icon(composerPermissionIcon("fullAccess")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText))
 					})
 				ui.ButtonBase().Key("ref-perm-warning").
 					Label("ref-perm-warning").
 					Style(style.Width(composerActionBtnSize), style.Height(composerActionBtnSize), style.Radius(radius)).
 					Children(func() {
-						ui.Icon(composerPermissionIcon("fullAccess")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
+						ui.Icon(composerPermissionIcon("fullAccess")).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning))
 					})
 			})
 		})

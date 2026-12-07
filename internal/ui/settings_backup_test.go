@@ -434,10 +434,12 @@ func TestUIReview14_BackupFailureColorAndLoading(t *testing.T) {
 
 	var gotErrColor, gotOkColor, wantDanger, wantSecondary style.Color
 	tt := ui.NewTester(func() {
-		gotErrColor = backupResultColor(true)
-		gotOkColor = backupResultColor(false)
-		wantDanger = ThemeDanger()
-		wantSecondary = ThemeSecondaryText()
+		ui.Effect(func() {
+			gotErrColor = backupResultColor(true)
+			gotOkColor = backupResultColor(false)
+			wantDanger = ThemeDanger()
+			wantSecondary = ThemeSecondaryText()
+		})
 		renderBackupControl(st)
 	}, 800, 200)
 	tt.Frame()

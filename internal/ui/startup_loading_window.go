@@ -174,7 +174,7 @@ func renderStartupLoading(done, total int64) {
 			// 进度条：高 6、圆角 3，轨道是低透明度主文本色，填充用强调色。
 			ProgressBar(ProgressBarProps{
 				Key: "startup-loading-bar", Label: locale.T("miscStartupProgressLabel"), Ratio: func() float32 { return ratio }, Height: Space2,
-				Track: ThemeOverlay(0.1), Fill: ThemeAccent(),
+				Track: s.Palette.Text.Alpha(0.1), Fill: s.Palette.Accent,
 			}).Style(s.Margin(12, 0, 12, 0), s.Overflow(s.Clip))
 
 			ui.Text(startupProgressLabel(done, total)).Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))

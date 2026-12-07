@@ -102,19 +102,21 @@ func TestSegmentedIgnoresOutOfRangeSelection(t *testing.T) {
 func TestSwitchTrackColor(t *testing.T) {
 	ui.NewTester(func() {
 		winActive := ui.Current().WindowActive()
-		off := ThemeBorder().Mix(ThemePrimaryText(), switchOffTextMix)
-		if got := switchTrackColor(true, true); got != s.Palette.Accent {
-			t.Errorf("聚焦打开态轨道 = %v，期望 %v", got, s.Palette.Accent)
-		}
-		if got := switchTrackColor(false, true); got != ThemeTertiaryText().Alpha(inactiveAccentAlpha) {
-			t.Errorf("失焦打开态轨道 = %v", got)
-		}
-		if got := switchTrackColor(false, false); got != off {
-			t.Errorf("关闭态轨道 = %v，期望 %v", got, off)
-		}
-		if got := inactiveAccent(winActive.Get(), s.Palette.Accent); got != s.Palette.Accent {
-			t.Errorf("聚焦时强调色 = %v，期望 %v", got, s.Palette.Accent)
-		}
+		ui.Effect(func() {
+			off := ThemeBorder().Mix(ThemePrimaryText(), switchOffTextMix)
+			if got := switchTrackColor(true, true); got != s.Palette.Accent {
+				t.Errorf("聚焦打开态轨道 = %v，期望 %v", got, s.Palette.Accent)
+			}
+			if got := switchTrackColor(false, true); got != ThemeTertiaryText().Alpha(inactiveAccentAlpha) {
+				t.Errorf("失焦打开态轨道 = %v", got)
+			}
+			if got := switchTrackColor(false, false); got != off {
+				t.Errorf("关闭态轨道 = %v，期望 %v", got, off)
+			}
+			if got := inactiveAccent(winActive.Get(), s.Palette.Accent); got != s.Palette.Accent {
+				t.Errorf("聚焦时强调色 = %v，期望 %v", got, s.Palette.Accent)
+			}
+		})
 	}, 200, 100)
 }
 
@@ -123,9 +125,11 @@ func TestSegmentedSelectedBackgroundContrastsTrack(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var got, overlaySelected, surface s.Color
 		tester := ui.NewTesterWith(func() {
-			got = segmentSelectedBackground()
-			overlaySelected = ThemeOverlaySelected()
-			surface = ThemeSurface()
+			ui.Effect(func() {
+				got = segmentSelectedBackground()
+				overlaySelected = ThemeOverlaySelected()
+				surface = ThemeSurface()
+			})
 		}, 100, 100, ui.TesterOptions{Dark: dark})
 		tester.Frame()
 		if dark {

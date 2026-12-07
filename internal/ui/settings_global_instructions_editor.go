@@ -359,7 +359,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				})
 
 			sz := winSize.Peek()
-			initW, initH := modalResizeSize(
+			initW, initH := modalResizeSizePeek(
 				modalDragGlobalInstructionsEditor,
 				globalInstructionsEditorMaxW,
 				globalInstructionsEditorMaxH,

@@ -1443,13 +1443,13 @@ func swarmHeaderBadgeColors(bg style.Color) (style.Color, style.Color) {
 // reviewBeeStatusTag 计算 bee 在审查器中的状态标签文本与语义颜色。
 func reviewBeeStatusTag(h SwarmBee) (string, style.Color) {
 	if len(h.ConflictFiles) > 0 {
-		return locale.T("swmReviewConflicts"), ThemeDanger()
+		return locale.T("swmReviewConflicts"), style.Palette.Danger
 	}
 	switch h.ReviewState {
 	case "running":
-		return locale.T("swmReviewRunning"), ThemeAccent()
+		return locale.T("swmReviewRunning"), style.Palette.Accent
 	case "rejected":
-		return locale.T("swmReviewRejected"), ThemeDanger()
+		return locale.T("swmReviewRejected"), style.Palette.Danger
 	case "needs_human":
 		return locale.T("swmReviewPending"), semanticStatusColor(semanticWarning)
 	}
@@ -1457,15 +1457,15 @@ func reviewBeeStatusTag(h SwarmBee) (string, style.Color) {
 		return locale.T("swmReviewPending"), semanticStatusColor(semanticWarning)
 	}
 	if h.MergeError != "" {
-		return locale.T("swmReviewMergeFailed"), ThemeDanger()
+		return locale.T("swmReviewMergeFailed"), style.Palette.Danger
 	}
 	if h.Merged {
-		return locale.T("swmReviewMerged"), ThemeSuccess()
+		return locale.T("swmReviewMerged"), style.Palette.Success
 	}
 	if h.MergeDiscarded {
-		return locale.T("swmReviewDiscarded"), ThemeSecondaryText()
+		return locale.T("swmReviewDiscarded"), style.Palette.TextMuted
 	}
-	return locale.T("swmAutoCompleted"), ThemeSuccess()
+	return locale.T("swmAutoCompleted"), style.Palette.Success
 }
 
 // reviewLayerLabel 把审查决定层标识转换为界面文案，未知取值原样展示。
@@ -1757,9 +1757,9 @@ func renderSwarmMergeReviewContent(s *chatState, st SwarmState) {
 							ui.Row().Key("swarm-review-tab-inner-"+beeItem.ThreadID).
 								Style(style.MinWidth(0), style.Gap(Space1), style.Align(style.Center)).
 								Children(func() {
-									titleColor := ThemePrimaryText()
+									titleColor := style.Palette.Text
 									if isSelected {
-										titleColor = ThemeAccent()
+										titleColor = style.Palette.Accent
 									}
 									ui.Text(displayName).
 										Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
@@ -2497,7 +2497,7 @@ func renderSwarmPanel(s *chatState) {
 								}
 								isInitialLoading := loading && !loaded
 								if isInitialLoading {
-									renderSkeletonRows("swarm-skeleton", 3, uiFont(TypeBody)+2*Space3, Space2)
+									renderSkeletonRows("swarm-skeleton", 3, uiFontPeek(TypeBody)+2*Space3, Space2)
 									return
 								}
 
@@ -2799,11 +2799,11 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 											Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(style.Palette.Danger))
 									})
 							} else if h.Credibility != nil && h.Credibility.Cited > 0 {
-								badgeColor := ThemeSuccess()
+								badgeColor := style.Palette.Success
 								badgeIcon := IconCircleCheck()
 								if h.Credibility.Verified != h.Credibility.Cited ||
 									swarmCredibilityWarns(h.Credibility.Summary) {
-									badgeColor = ThemeWarning()
+									badgeColor = style.Palette.Warning
 									badgeIcon = IconOctagonAlert()
 								}
 								ui.Row().Key(key+"-credibility-badge").
@@ -3537,7 +3537,7 @@ func renderSwarmAvatarStack(keyPrefix string, entries []swarmReportEntry) {
 				}
 				Avatar(AvatarProps{
 					Key: avatarKey, Name: entry.Name, Size: 22, FontSize: TypeCaption,
-					Foreground: ThemeOnAccent(), Background: findSwarmPersona(entry.Name).Color, Border: ThemeSurface(),
+					Foreground: style.Palette.AccentText, Background: findSwarmPersona(entry.Name).Color, Border: style.Palette.Surface,
 					Gradient: true,
 				}).Style(style.Margin(0, 0, 0, margin))
 			}
@@ -3545,7 +3545,7 @@ func renderSwarmAvatarStack(keyPrefix string, entries []swarmReportEntry) {
 				moreKey := fmt.Sprintf("%s-avatar-more", keyPrefix)
 				Avatar(AvatarProps{
 					Key: moreKey, Text: fmt.Sprintf("+%d", moreCount), Size: 22, FontSize: TypeCaption,
-					Foreground: ThemeSecondaryText(), Background: ThemeSecondaryText().Alpha(0.18), Border: ThemeSurface(),
+					Foreground: style.Palette.TextMuted, Background: style.Palette.TextMuted.Alpha(0.18), Border: style.Palette.Surface,
 				}).Style(style.Margin(0, 0, 0, -4))
 			}
 		})
@@ -3615,13 +3615,13 @@ func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, vie
 func swarmReportStatusColor(status string) style.Color {
 	switch status {
 	case "已完成":
-		return ThemeSuccess()
+		return style.Palette.Success
 	case "失败":
-		return ThemeDanger()
+		return style.Palette.Danger
 	case "已停止":
-		return ThemeWarning()
+		return style.Palette.Warning
 	default:
-		return ThemeSecondaryText()
+		return style.Palette.TextMuted
 	}
 }
 
@@ -3802,7 +3802,7 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 			Label:       locale.T("swmBeeReportDetailA11y"),
 			Name:        label,
 			Text:        label,
-			StatusColor: ThemeSecondaryText(),
+			StatusColor: style.Palette.TextMuted,
 		}, func(_ func()) {
 			ui.Column().Key("swarm-report-fallback-"+m.ID).
 				Style(style.Width(style.Fill), style.Padding(Space4, Space5)).
@@ -3848,7 +3848,7 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 func resolveSwarmReportTier(s *chatState, tierStr string) (chipColor style.Color, displayName string, isReadOnly bool) {
 	trimmed := strings.TrimSpace(tierStr)
 	if trimmed == "" {
-		return ThemeSecondaryText(), "", false
+		return style.Palette.TextMuted, "", false
 	}
 	var tiers []config.SwarmTier
 	if st := getChatSettings(s); st != nil && len(st.cfg.Orchestration.Tiers) > 0 {
@@ -3865,7 +3865,7 @@ func resolveSwarmReportTier(s *chatState, tierStr string) (chipColor style.Color
 			return swarmTierColor(t.ID), disp, t.ReadOnly
 		}
 	}
-	return ThemeSecondaryText(), trimmed, false
+	return style.Palette.TextMuted, trimmed, false
 }
 
 // matchSwarmReportBee 为一条汇报条目找出归属的 bee，用作档位/模型/文件/ThreadID 的回退来源。
@@ -4032,7 +4032,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 								Style(style.Align(style.Center), style.NoShrink(true)).
 								Children(func() {
 									if hasPrev {
-										captionText(" · ", ThemeSecondaryText())
+										captionText(" · ", style.Palette.TextMuted)
 									}
 									fn()
 								})
@@ -4047,28 +4047,28 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 						if p.DurationFunc != nil {
 							renderSeg("dur", func() {
 								ui.Text(p.DurationFunc).
-									Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeSecondaryText), style.SingleLine(true), style.NoShrink(true))
+									Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 							})
 						} else if p.Duration != "" {
 							renderSeg("dur", func() {
-								captionText(p.Duration, ThemeSecondaryText())
+								captionText(p.Duration, style.Palette.TextMuted)
 							})
 						}
 						if p.ToolCalls > 0 {
 							renderSeg("tools", func() {
-								captionText(locale.T("swmReportToolCalls", "count", p.ToolCalls), ThemeSecondaryText())
+								captionText(locale.T("swmReportToolCalls", "count", p.ToolCalls), style.Palette.TextMuted)
 							})
 						}
 						if p.FileCount > 0 {
 							renderSeg("files", func() {
-								captionText(locale.T("swmReportFiles", "count", p.FileCount), ThemeSecondaryText())
+								captionText(locale.T("swmReportFiles", "count", p.FileCount), style.Palette.TextMuted)
 							})
 						}
 						if p.LinesAdded+p.LinesDeleted > 0 {
 							renderSeg("diff", func() {
-								captionText(fmt.Sprintf("+%d", p.LinesAdded), ThemeSuccess())
-								captionText(" ", ThemeSecondaryText())
-								captionText(fmt.Sprintf("−%d", p.LinesDeleted), ThemeDanger())
+								captionText(fmt.Sprintf("+%d", p.LinesAdded), style.Palette.Success)
+								captionText(" ", style.Palette.TextMuted)
+								captionText(fmt.Sprintf("−%d", p.LinesDeleted), style.Palette.Danger)
 							})
 						}
 					})
@@ -4211,14 +4211,14 @@ func renderSwarmReportEntryCardWithClose(s *chatState, hp *swarmPanelState, msgI
 		violation = locale.T("swmReadOnlyViolationTip")
 	}
 
-	statusColor := ThemeSecondaryText()
+	statusColor := style.Palette.TextMuted
 	switch e.Status {
 	case "失败":
-		statusColor = ThemeDanger()
+		statusColor = style.Palette.Danger
 	case "已停止":
-		statusColor = ThemeWarning()
+		statusColor = style.Palette.Warning
 	case "已完成":
-		statusColor = ThemeSuccess()
+		statusColor = style.Palette.Success
 	}
 	duration, toolCount, fileCount, linesAdded, linesDeleted := swarmReportCaptionParts(e, matchedBee)
 
@@ -4323,9 +4323,9 @@ func renderSwarmReportEntryCardWithClose(s *chatState, hp *swarmPanelState, msgI
 
 				// 可信度（没有“不可核实 / 未读却引用”时用成功色，否则警告色）
 				if e.Credibility != "" {
-					credColor := ThemeSuccess()
+					credColor := style.Palette.Success
 					if swarmCredibilityWarns(e.Credibility) {
-						credColor = ThemeWarning()
+						credColor = style.Palette.Warning
 					}
 					credText := swarmCredibilityText(e.Credibility)
 					if !hasAnyPrefix(credText, "可信度", "Credibility") {

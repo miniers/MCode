@@ -143,8 +143,7 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 		if !active {
 			return
 		}
-		panelBg := modelPickerPanelBg()
-		renderAppFlyout("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &panelBg, 0, func() {
+		renderAppFlyoutWithScroll("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, nil, modelPickerPanelBg, 0, false, func() {
 			propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
 				st.domainSignal(settingsDomainSwarm).Get()
 				st.domainSignal(settingsDomainCfg).Get()

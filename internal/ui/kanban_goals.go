@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"fmt"
-	"reflect"
 	"sort"
 	"strings"
 
@@ -10,16 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
-
-// ensureScrollState 为尚未迁移为指针的旧值类型 ui.ScrollState 字段补齐内部信号，
-// 避免 TrackScroll 在零值上读取 nil place 发生 panic。
-// TODO(mygo 1.0): kanbanState.listScroll / goalDetailScroll 与 automationState.listScroll 被 _test.go 引用而暂保持值类型，需保留此兜底直到测试同步改为 *ui.ScrollState。
-func ensureScrollState(st *ui.ScrollState) *ui.ScrollState {
-	if st != nil && reflect.ValueOf(*st).IsZero() {
-		*st = *ui.NewScrollState()
-	}
-	return st
-}
 
 // goalStatusBadgeText 把目标状态翻译成界面文案；未知状态统一显示「处理中」，
 // 避免后端新增状态时把内部枚举串直接展示给用户。
@@ -66,7 +55,6 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 	kanbanMu.Lock()
 	initialFeedback := ks.replanFeedback
 	kanbanMu.Unlock()
-	ensureScrollState(&ks.goalDetailScroll)
 	replanSig := ui.NewSignal(initialFeedback)
 	cancelOpenSig := ui.NewSignal(false)
 	ui.Watch(replanSig.Get, func(v, _ string) {
@@ -157,7 +145,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 					OnClose:       closeGoal,
 				})
 			})
-			ui.ScrollView().Key("kanban-goal-detail-scroll").Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(&ks.goalDetailScroll).Children(func() {
+			ui.ScrollView().Key("kanban-goal-detail-scroll").Style(style.Grow(1), style.Width(style.Fill)).TrackScroll(ks.goalDetailScrollState()).Children(func() {
 				ui.Column().Key("kanban-goal-detail-body").Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3)).Children(func() {
 					ui.DynamicOn(func() string {
 						kanbanStateSignal(s).Get()

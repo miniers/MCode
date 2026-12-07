@@ -360,7 +360,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 				if !ps.loaded {
 					// 加载中用转圈代替说明句；结果回来前不列项目行，免得先闪出错的解析结果。
 					ui.Box().Style(style.Margin(settingsRowPadY, settingsRowPadX)).Children(func() {
-						LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
+						LoadingIndicator(nil, "", IconSM, style.Palette.TextMuted)
 					})
 					return
 				}

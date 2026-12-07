@@ -1272,13 +1272,6 @@ func renderSwarmBeeFloats(s *chatState) {
 	renderSwarmPanel(s)
 }
 
-// swarmPanelExitStyle 是浮窗卡片收起或关闭时轻微下沉并淡出的样式：
-// 显式只开 Colors 与 Opacity/Pose 过渡，不参与位置插值，以免与停靠滑动、拖拽缩放打架。
-var swarmPanelExitTransition = style.Of(
-	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true}),
-	style.Exit(style.Of(style.Y(motionRiseOffset*2), style.Scale(0.98), style.Opacity(0))),
-)
-
 func swarmPanelExitStyle() style.Attr {
 	return style.When(func() bool { return !reduceMotion() }, swarmPanelExitTransition)
 }
@@ -1660,7 +1653,7 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 										}
 										return false
 									}, func() {
-										renderRunningGlyph("bee-float-run-strip-"+key, 9, ThemeAccent())
+										renderRunningGlyph("bee-float-run-strip-"+key, 9, style.Palette.Accent)
 									})
 									ui.Icon(IconChevronDown()).Style(style.Width(swarmFloatMenuArrow), style.Height(swarmFloatMenuArrow), style.TextColor(style.Palette.TextMuted))
 								})
@@ -2231,8 +2224,13 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 		rows        map[string]timelineRowData
 	}
 
+	ui.Effect(func() {
+		if s != nil {
+			ensureChatMarkdown(s)
+		}
+	})
+
 	compute := func() beeSnap {
-		ensureChatMarkdown(s)
 		groupsOpenChanged := timelineSettingsChanged(s)
 
 		s.mu.Lock()
@@ -2422,7 +2420,7 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 		}, func() {
 			ui.Column().Key("swarm-timeline-empty").Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 				ui.Show(runningSig, func() {
-					renderRunningGlyph("bee-float-run-timeline-empty-"+bee.ThreadID, 14, ThemeAccent())
+					renderRunningGlyph("bee-float-run-timeline-empty-"+bee.ThreadID, 14, style.Palette.Accent)
 					ui.Text(locale.T("swmFloatRunningTask")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				}, func() {
 					ui.Text(locale.T("swmFloatNoRecords")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))

@@ -688,7 +688,7 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 				ui.Row().Key("project-scripts-loading-row").
 					Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Align(style.Center)).
 					Children(func() {
-						LoadingIndicator("project-scripts-loading", locale.T("setExtReading"), IconSM, ThemeSecondaryText())
+						LoadingIndicator("project-scripts-loading", locale.T("setExtReading"), IconSM, style.Palette.TextMuted)
 					})
 				return
 			}
@@ -846,7 +846,7 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 					ui.Text(rowTitle).
 						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(400), style.TextColor(style.Palette.Text)).
 						Tooltip(settingHint(s.ID))
-					LoadingIndicator("memory-space-loading", locale.T("setExtMatchingMemorySpace"), IconSM, ThemeSecondaryText())
+					LoadingIndicator("memory-space-loading", locale.T("setExtMatchingMemorySpace"), IconSM, style.Palette.TextMuted)
 				})
 				return
 			}

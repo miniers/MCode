@@ -562,9 +562,9 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 							ui.Text(a.Name).
 								Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 							if stats != "" {
-								statsColor := ThemeSecondaryText()
+								statsColor := style.Palette.TextMuted
 								if a.Err != "" {
-									statsColor = ThemeDanger()
+									statsColor = style.Palette.Danger
 								}
 								ui.Text(stats).
 									Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(statsColor), style.SingleLine(true))

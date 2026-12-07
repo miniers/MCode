@@ -785,20 +785,16 @@ func newChatState(client Client) *chatState {
 	}
 	s.windowActive.Store(true)
 	s.inspector.Persist = func(tid string, st *inspectorSessionState) { inspectorPersistSession(s, tid, st) }
-	previewCodeRenderer := func(label string, hideWhileOpen bool, onPreview func(string)) func(b *markdown.CodeBlockView) {
+	previewCodeRenderer := func(labelKey string, hideWhileOpen bool, onPreview func(string)) func(b *markdown.CodeBlockView) {
 		return func(b *markdown.CodeBlockView) {
 			if b == nil {
 				return
 			}
-			if hideWhileOpen && b.Open() {
-				markdown.DefaultCodeBlock(b)
-				return
-			}
-			ui.Column().Style(style.AlignSelf(style.Stretch)).Children(func() {
+			renderPreviewRow := func() {
 				ui.Row().Style(style.Align(style.Center), style.Justify(style.End), style.Padding(0, 0, Space1, 0)).Children(func() {
 					Button(ButtonOpts{
 						Text:    locale.T("cmpPreview"),
-						Label:   label,
+						Label:   locale.T(labelKey),
 						Size:    ControlXS,
 						Variant: ButtonSecondary,
 						OnClick: func() {
@@ -806,11 +802,18 @@ func newChatState(client Client) *chatState {
 						},
 					})
 				})
+			}
+			ui.Column().Style(style.AlignSelf(style.Stretch)).Children(func() {
+				if hideWhileOpen {
+					ui.Show(func() bool { return !b.Open() }, renderPreviewRow)
+				} else {
+					renderPreviewRow()
+				}
 				markdown.DefaultCodeBlock(b)
 			})
 		}
 	}
-	htmlCodeRenderer := previewCodeRenderer(locale.T("cmpPreviewHTML"), false, func(code string) {
+	htmlCodeRenderer := previewCodeRenderer("cmpPreviewHTML", false, func(code string) {
 		openPreviewHTML(s, code)
 	})
 	mermaidCodeRenderer := func(b *markdown.CodeBlockView) {

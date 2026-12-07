@@ -245,8 +245,8 @@ func TestFormatThemeColor(t *testing.T) {
 		color style.Color
 		want  string
 	}{
-		{style.Color{R: 18, G: 52, B: 86, A: 255}, "#123456"},
-		{style.Color{R: 18, G: 52, B: 86, A: 128}, "#12345680"},
+		{style.RGB(18, 52, 86), "#123456"},
+		{style.Hex("#12345680"), "#12345680"},
 		{style.Color{}, "#00000000"},
 	} {
 		if got := formatThemeColor(tc.color); got != tc.want {

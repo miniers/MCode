@@ -1523,9 +1523,9 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 					ui.Row().Key(devKey+"-title").
 						Style(style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {
-							dotColor := ThemeSecondaryText()
+							dotColor := style.Palette.TextMuted
 							if devVal.Online {
-								dotColor = ThemeSuccess()
+								dotColor = style.Palette.Success
 							}
 							ui.Box().Key(devKey+"-online").
 								Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusXS), style.Background(dotColor))

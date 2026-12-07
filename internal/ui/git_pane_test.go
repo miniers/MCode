@@ -472,17 +472,19 @@ func TestGitStatusPresentationAndConflicts(t *testing.T) {
 			letter string
 			color  style.Color
 		}{
-			{'M', "M", ThemeWarning()}, {'A', "A", ThemeSuccess()}, {'D', "D", ThemeDanger()},
-			{'R', "R", ThemeAccent()}, {'C', "C", ThemeAccent()}, {'?', "?", ThemeSuccess().Alpha(0.7)}, {'U', "!", ThemeDanger()},
+			{'M', "M", style.Palette.Warning}, {'A', "A", style.Palette.Success}, {'D', "D", style.Palette.Danger},
+			{'R', "R", style.Palette.Accent}, {'C', "C", style.Palette.Accent}, {'?', "?", style.Palette.Success.Alpha(0.7)}, {'U', "!", style.Palette.Danger},
 		} {
 			letter, color := gitStatusPresentation(tc.code)
 			if letter != tc.letter || color != tc.color {
 				t.Errorf("状态 %c = %q/%v", tc.code, letter, color)
 			}
 		}
-		if got := gitLaneColors(); got != [6]style.Color{ThemeAccent(), ThemeSuccess(), ThemeWarning(), ThemePlan(), ThemeCaution(), ThemeSecondaryText()} {
-			t.Error("提交图轨道颜色错误")
-		}
+		ui.Effect(func() {
+			if got := gitLaneColors(); got != [6]style.Color{ThemeAccent(), ThemeSuccess(), ThemeWarning(), ThemePlan(), ThemeCaution(), ThemeSecondaryText()} {
+				t.Error("提交图轨道颜色错误")
+			}
+		})
 	}, 100, 100)
 	_ = tt
 	for _, code := range []string{"UU", "AU", "UD", "AA", "DD"} {

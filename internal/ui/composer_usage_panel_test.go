@@ -204,8 +204,10 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	SetChatCreditsForProvider(s2, th.Provider, depleted)
 	var colorOK bool
 	tt2 := ui.NewTester(func() {
-		colorOK = creditsAmountColor(depleted) == ThemeDanger() &&
-			creditsAmountColor(healthy) == ThemePrimaryText()
+		ui.Effect(func() {
+			colorOK = creditsAmountColor(depleted) == ThemeDanger() &&
+				creditsAmountColor(healthy) == ThemePrimaryText()
+		})
 		renderUsagePanel(s2, th)
 	}, 400, 400)
 	if !hasText(tt2, "$0.00") || !hasText(tt2, "余额不足") {

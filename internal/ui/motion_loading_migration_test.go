@@ -59,14 +59,14 @@ func TestSettingsSearchFocusReduced(t *testing.T) {
 	options := ui.TesterOptions{ReduceMotion: true}
 	actual := ui.NewTesterWith(func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			row := ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected()))
+			row := ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected))
 			applySettingsRowFocus(row, "target").Children(func() { ui.Text("目标") })
 		})
 	}, 300, 100, options)
 	expected := ui.NewTesterWith(func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			accent := ThemeAccent()
-			ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected())).
+			accent := ui.Untrack(ThemeAccent)
+			ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected)).
 				DrawOver(func(p *ui.Painter, r ui.Rect) {
 					p.Border(r, accent.Alpha(settingsSearchPulseMaxAlpha), settingsSearchPulseBorder, settingsSearchPulseRadius)
 				}).Children(func() { ui.Text("目标") })

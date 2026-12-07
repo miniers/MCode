@@ -10,7 +10,7 @@ import (
 )
 
 func TestMotionPanelsQuotaBounds(t *testing.T) {
-	color := style.Color{R: 1, G: 2, B: 3, A: 255}
+	color := style.RGB(1, 2, 3)
 	for _, tc := range []struct {
 		outer, inner         float64
 		wantOuter, wantInner float64
@@ -40,9 +40,10 @@ func TestMotionPanelsQuotaReducedJump(t *testing.T) {
 		used.Set(u)
 		actual.Frame()
 		expected := ui.NewTesterWith(func() {
-			color := quotaLevelColor(u)
 			ui.Box().Key("expected").Style(style.Width(IconMD), style.Height(IconMD)).Children(func() {
-				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).Style(style.Width(IconMD), style.Height(IconMD))
+				ui.Image(func() ui.ImageSource {
+					return makeQuotaRingSVG(isDark(), u/100, 0, true, false, quotaLevelColor(u), ThemeSecondaryText())
+				}).Style(style.Width(IconMD), style.Height(IconMD))
 			})
 		}, 40, 40, options)
 		expected.Frame()
@@ -58,7 +59,7 @@ func TestMotionPanelsQuotaReducedJump(t *testing.T) {
 func TestMotionPanelsReducedFeedback(t *testing.T) {
 	setAppReduceMotion(t, true)
 	x := ui.NewSignal(float32(0))
-	color := ui.NewSignal(style.Color{R: 255, A: 255})
+	color := ui.NewSignal(style.RGB(255, 0, 0))
 	options := ui.TesterOptions{ReduceMotion: true}
 	actual := ui.NewTesterWith(func() {
 		ui.Box().Key("item").Style(style.Dynamic(func() style.Attr {
@@ -66,10 +67,10 @@ func TestMotionPanelsReducedFeedback(t *testing.T) {
 		})).Label("item")
 	}, 100, 40, options)
 	x.Set(50)
-	color.Set(style.Color{B: 255, A: 255})
+	color.Set(style.RGB(0, 0, 255))
 	actual.Frame()
 	expected := ui.NewTesterWith(func() {
-		ui.Box().Key("item").Style(style.Position(style.Absolute), style.Left(50), style.Top(0), style.Width(20), style.Height(20), style.Background(style.Color{B: 255, A: 255})).Label("item")
+		ui.Box().Key("item").Style(style.Position(style.Absolute), style.Left(50), style.Top(0), style.Width(20), style.Height(20), style.Background(style.RGB(0, 0, 255))).Label("item")
 	}, 100, 40, options)
 	expected.Frame()
 	if !bytes.Equal(actual.Image().Pix, expected.Image().Pix) {

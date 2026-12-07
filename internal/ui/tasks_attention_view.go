@@ -695,7 +695,7 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 			v := view.Get()
 			return headerView{v.decision.ThreadID, v.projectName}
 		})
-		ui.For(func() []headerView { return []headerView{header.Get()} }, func(headerView) int { return 0 }, func(v headerView) {
+		ui.DynamicOn(header.Get, func(v headerView) {
 			var onOpenThread func()
 			if threadID := v.threadID; threadID != "" {
 				onOpenThread = func() {
@@ -707,7 +707,7 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 				Key:           "kanban-decision-detail-header",
 				OriginSteward: true,
 				StatusLabel:   locale.T("sideTaskNeedsYou"),
-				StatusColor:   ThemeWarning(),
+				StatusColor:   style.Palette.Warning,
 				Title:         locale.T("sideTasksDecisionDetail"),
 				ProjectName:   v.projectName,
 				ThreadID:      v.threadID,

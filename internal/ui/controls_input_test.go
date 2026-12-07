@@ -62,7 +62,7 @@ func TestTextFieldDisabled(t *testing.T) {
 }
 
 func TestInputBorderColor(t *testing.T) {
-	colors := inputColors{border: style.Color{R: 1}, strong: style.Color{R: 2}, accent: style.Color{R: 3}}
+	colors := inputColors{border: style.RGB(1, 0, 0), strong: style.RGB(2, 0, 0), accent: style.RGB(3, 0, 0)}
 	for _, tc := range []struct {
 		name                               string
 		focused, hovered, disabled, active bool

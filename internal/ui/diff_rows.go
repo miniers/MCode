@@ -157,10 +157,10 @@ func renderLegacyPatch(_ *diffPanelState, path string, file git.FileDiff) {
 func renderPatchLine(line git.Line) {
 	bg := style.Transparent
 	if line.Kind == '+' {
-		bg = ThemeSuccess().Alpha(.12)
+		bg = style.Palette.Success.Alpha(.12)
 	}
 	if line.Kind == '-' {
-		bg = ThemeDanger().Alpha(.12)
+		bg = style.Palette.Danger.Alpha(.12)
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Background(bg)).Children(func() {
 		for _, no := range []int{line.OldNo, line.NewNo} {

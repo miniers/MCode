@@ -50,5 +50,5 @@ func quotaPercentColor(percent float64) s.Color {
 
 // quotaBarTrackColor 返回配额进度条的底槽颜色（10% 遮罩叠层）。
 func quotaBarTrackColor() s.Color {
-	return ThemeOverlay(quotaBarTrackOpacity)
+	return s.Palette.Text.Alpha(quotaBarTrackOpacity)
 }

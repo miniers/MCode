@@ -269,7 +269,6 @@ func (p *TrayQuotaPanel) publishPanel() {
 		p.publishedErr = p.lastErr
 	}
 	loading := p.loading
-	panel := p.panel
 	p.mu.Unlock()
 
 	loadingChanged := p.loadingSignal != nil && p.loadingSignal.Peek() != loading
@@ -278,9 +277,6 @@ func (p *TrayQuotaPanel) publishPanel() {
 	}
 	if dataChanged {
 		p.dataSignal.Set(p.dataSignal.Peek() + 1)
-	}
-	if (dataChanged || loadingChanged) && panel != nil && !panel.IsDestroyed() {
-		panel.Invalidate()
 	}
 }
 
@@ -971,26 +967,26 @@ func trayPanelRootBackground(goos string) s.Color {
 }
 
 func renderTrayQuotaRefreshSpin() {
-	color := ThemeSecondaryText()
+	color := s.Palette.TextMuted
 	iconStyle := s.Of(s.Width(IconSM), s.Height(IconSM))
-	if reduceMotion() {
+	ui.Show(reduceMotion, func() {
 		ui.Icon(IconRefreshCw()).Style(iconStyle, s.TextColor(color))
-		return
-	}
-	c := ui.Current()
-	var spin ui.Element
-	spin = ui.Box().Key("tray-quota-refresh-spin").Style(iconStyle).Draw(func(p *ui.Painter, r ui.Rect) {
-		const period = 900
-		angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
-		p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
-			p.Icon(IconRefreshCw(), r, color)
+	}, func() {
+		c := ui.Current()
+		var spin ui.Element
+		spin = ui.Box().Key("tray-quota-refresh-spin").Style(iconStyle).Draw(func(p *ui.Painter, r ui.Rect) {
+			const period = 900
+			angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
+			p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
+				p.Icon(IconRefreshCw(), r, color)
+			})
+			if !p.ReduceMotion() {
+				requestMotionRepaint(c, spin, 30)
+			}
 		})
-		if !p.ReduceMotion() {
-			requestMotionRepaint(c, spin, 30)
-		}
-	})
-	ui.OnCleanup(func() {
-		cancelMotionRepaint(c, spin)
+		ui.OnCleanup(func() {
+			cancelMotionRepaint(c, spin)
+		})
 	})
 }
 
@@ -1008,9 +1004,9 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 					ui.Spacer()
 
 					if m.UpdatedText != "" {
-						textColor := ThemeSecondaryText()
+						textColor := s.Palette.TextMuted
 						if m.IsStale {
-							textColor = ThemeWarning()
+							textColor = s.Palette.Warning
 						}
 						ui.Text(m.UpdatedText).
 							Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(textColor))

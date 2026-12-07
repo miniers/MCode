@@ -136,7 +136,7 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 
 								percentStr := fmt.Sprintf("%d%%", int(math.Round(limit.UsedPercent)))
 								ui.Text(percentStr).
-									Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(quotaPercentColor(limit.UsedPercent)))
+									Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(func() s.Color { return quotaPercentColor(limit.UsedPercent) }))
 
 								if usageStatusForData("", true, limit.RefreshedAt, now).Stale() {
 									ui.Text(usageStaleSuffix()).
@@ -150,14 +150,13 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 						// 进度条：尺寸与底槽走 quota_style.go 的共用样式，填充宽度按百分比（0..100），颜色 limitBarColor
 						clamped := math.Max(0, math.Min(100, limit.UsedPercent))
 						ratio := float32(clamped / 100.0)
-						barColor := limitBarColor(limit.UsedPercent)
 
 						ui.Row().Key(fmt.Sprintf("%s-limit-%d-bar", key, idx)).
 							Style(s.Width(s.Fill), s.Height(quotaBarHeight), s.Radius(quotaBarRadius), s.Background(quotaBarTrackColor()), s.Overflow(s.Clip)).
 							Children(func() {
 								if ratio > 0 {
 									ui.Box().Key(fmt.Sprintf("%s-limit-%d-fill", key, idx)).
-										Style(s.Height(s.Fill), s.Width(0), s.Grow(ratio), s.Radius(quotaBarRadius), s.Background(barColor))
+										Style(s.Height(s.Fill), s.Width(0), s.Grow(ratio), s.Radius(quotaBarRadius), s.Background(func() s.Color { return limitBarColor(limit.UsedPercent) }))
 								}
 								if ratio < 1 {
 									ui.Box().Key(fmt.Sprintf("%s-limit-%d-empty", key, idx)).

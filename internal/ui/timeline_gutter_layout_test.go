@@ -55,8 +55,10 @@ func TestReasoningMarkdownWrapsCode(t *testing.T) {
 
 	var opts12, opts13 *markdown.Options
 	ui.NewTesterWith(func() {
-		opts12 = reasoningMarkdownOptionsAt(s, 12)
-		opts13 = reasoningMarkdownOptionsAt(s, 13)
+		ui.Effect(func() {
+			opts12 = reasoningMarkdownOptionsAt(s, 12)
+			opts13 = reasoningMarkdownOptionsAt(s, 13)
+		})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	if opts12 == nil || !opts12.WrapCode {

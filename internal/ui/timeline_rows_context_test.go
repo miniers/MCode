@@ -28,7 +28,7 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 	}
 	expectedView := func() {
 		ui.Row().Key("timeline-row-"+item.id).
-			Style(style.Width(120), style.Height(40), style.Background(ThemeAccent().Alpha(0.14)), style.BorderWidth(2), style.BorderColor(ThemeAccent().Alpha(0.5)))
+			Style(style.Width(120), style.Height(40), style.Background(func() style.Color { return ThemeAccent().Alpha(0.14) }), style.BorderWidth(2), style.BorderColor(func() style.Color { return ThemeAccent().Alpha(0.5) }))
 	}
 
 	tester := ui.NewTesterWith(view, 160, 80, options)

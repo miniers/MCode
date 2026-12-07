@@ -535,7 +535,7 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 		header.Children(func() {
 			if running {
 				// running 成立即保证组内至少有一条消息，首条消息 ID 在同一视图内唯一。
-				renderRunningGlyph("tool-group-run-"+tools[0].ID, 12, ThemeSecondaryText())
+				renderRunningGlyph("tool-group-run-"+tools[0].ID, 12, style.Palette.TextMuted)
 			}
 			// 摘要已带上“工作中 · / 用时 Xs · ”前缀，耗时不再单独显示一次
 			ui.Text(headerText).Style(
@@ -633,7 +633,8 @@ func renderToolGroupPreview(s *chatState, tools []Message, groupID string) {
 // 但不响应点击，也不展开工具详情。
 func renderToolChipReadOnly(s *chatState, m Message) {
 	verb, target, detail := toolCallTitle(m)
-	if isToolBackground(m) {
+	isBg := isToolBackground(m)
+	if isBg {
 		// 后台任务仍由 provider 继续执行，动词用进行时，与普通胶囊一致。
 		verb = toolCallVerb(verb, m)
 	}
@@ -644,8 +645,9 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 		duration = toolElapsedText(m)
 	}
 	// 只读预览里的后台任务同样显示实时运行时长，避免被误读成已完成。
-	if toolText, ok := toolBackgroundBadge(m); ok {
-		duration = toolText
+	var bgTick *ui.Signal[time.Time]
+	if isBg {
+		bgTick = timelineSecond(ui.Current())
 	}
 
 	var appCfg config.AppearanceConfig
@@ -679,7 +681,12 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 			titleStyle = style.Of(titleStyle, style.Font(fontFam))
 		}
 		ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)
-		if duration != "" {
+		if isBg {
+			ui.Text(func() string {
+				text, _ := toolBackgroundBadgeAt(m, bgTick.Get())
+				return text
+			}).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
+		} else if duration != "" {
 			ui.Text(duration).
 				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
 		}

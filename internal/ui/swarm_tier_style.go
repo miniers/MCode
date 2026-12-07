@@ -22,7 +22,7 @@ func swarmTierColor(tierID string) s.Color {
 	case "read":
 		return swarmTierTealColor
 	case "edit":
-		return ThemeAccent()
+		return s.Palette.Accent
 	case "deep":
 		return swarmTierPurpleColor
 	case "chore":
@@ -36,13 +36,13 @@ func swarmTierColor(tierID string) s.Color {
 		}
 		switch h % 4 {
 		case 0:
-			return ThemeWarning() // 橙色
+			return s.Palette.Warning // 橙色
 		case 1:
 			return ThemeIdentity("gwen") // 粉色
 		case 2:
 			return ThemeIdentity("hugo") // 靛蓝色
 		default:
-			return ThemeSuccess() // 绿色
+			return s.Palette.Success // 绿色
 		}
 	}
 }

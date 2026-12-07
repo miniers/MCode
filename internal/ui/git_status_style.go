@@ -12,19 +12,19 @@ const gitGroupHeaderHeight float32 = 26
 func gitStatusPresentation(code byte) (letter string, color s.Color) {
 	switch code {
 	case 'M':
-		return "M", ThemeWarning()
+		return "M", s.Palette.Warning
 	case 'A':
-		return "A", ThemeSuccess()
+		return "A", s.Palette.Success
 	case 'D':
-		return "D", ThemeDanger()
+		return "D", s.Palette.Danger
 	case 'R', 'C':
-		return string(code), ThemeAccent()
+		return string(code), s.Palette.Accent
 	case '?':
-		return "?", ThemeSuccess().Alpha(0.7)
+		return "?", s.Palette.Success.Alpha(0.7)
 	case 'U':
-		return "!", ThemeDanger()
+		return "!", s.Palette.Danger
 	default:
-		return "", ThemeSecondaryText()
+		return "", s.Palette.TextMuted
 	}
 }
 

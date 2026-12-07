@@ -60,7 +60,7 @@ func newReviewDiffView(file ReviewFileContent, language string) *reviewDiffView 
 	}
 	old.SetLanguage(lang)
 	next.SetLanguage(lang)
-	return &reviewDiffView{state: &editor.DiffState{Old: old, New: next, Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: editor.Font{Size: codeFontSize()}}}
+	return &reviewDiffView{state: &editor.DiffState{Old: old, New: next, Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: editor.Font{Size: codeFontSizePeek()}}}
 }
 
 // 布局切换保留同一全文状态，并用新侧行锚点恢复定位，不能沿用布局相关的像素距离。
@@ -289,11 +289,11 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 }
 
 func reviewBusy(key string) {
-	if reduceMotion() {
+	ui.Show(reduceMotion, func() {
 		ui.Icon(IconFile()).Key(key).Style(style.Width(IconSM), style.Height(IconSM)).Label(locale.T("gitDiffLoadingLabel"))
-		return
-	}
-	LoadingIndicator(key, "", IconSM)
+	}, func() {
+		LoadingIndicator(key, "", IconSM)
+	})
 }
 
 func updateReviewPanelWidth(dp *diffPanelState, rawWidth float32) bool {

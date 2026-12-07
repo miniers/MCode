@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,7 +41,7 @@ func TestKanbanTaskSignals(t *testing.T) {
 		}
 	}
 	_, tone := kanbanTaskSignal(KanbanTask{Status: "cancelled", Column: "done"})
-	if tone != "neutral" || kanbanSignalColor(tone) == ThemeSuccess() {
+	if tone != "neutral" || kanbanSignalColor(tone) == style.Palette.Success {
 		t.Fatal("取消任务必须使用中性色")
 	}
 }

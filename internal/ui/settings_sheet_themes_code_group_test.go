@@ -233,7 +233,7 @@ func sampleComposerCardBg(t *testing.T, cfg config.AppearanceConfig, id string) 
 		t.Fatalf("主题 %q 不存在", id)
 	}
 	tt := ui.NewTester(func() {
-		ui.Box().Style(style.Width(10), style.Height(10), style.Background(ThemeComposerBackground()))
+		ui.Box().Style(style.Width(10), style.Height(10), style.Background(ThemeComposerBackground))
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()

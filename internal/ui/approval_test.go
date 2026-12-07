@@ -1301,8 +1301,8 @@ func TestApprovalCardSurfaceBackground(t *testing.T) {
 		applyAppTheme()
 		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			ui.Row().Style(style.Gap(Space3)).Children(func() {
-				ui.Box().Key("surface-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurfaceCard())).Label("surface-swatch")
-				ui.Box().Key("tint-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurface().Mix(ThemeWarning(), 0.08))).
+				ui.Box().Key("surface-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurfaceCard)).Label("surface-swatch")
+				ui.Box().Key("tint-swatch").Style(style.Width(12), style.Height(12), style.Background(func() style.Color { return ThemeSurface().Mix(ThemeWarning(), 0.08) })).
 					Label("tint-swatch")
 			})
 			renderTypedApprovalCard(nil, appr, IconTerminal(), func() {
@@ -1410,10 +1410,10 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 				winCtx = ui.Current()
 				ui.Show(mounted, func() {
 					applyAppTheme()
-					cardBg := ThemeSurfaceCard()
+					cardBg := ThemeSurfaceCard
 					switch tc.appr.Kind {
 					case ApprovalKindPlan:
-						cardBg = ThemeSurface()
+						cardBg = ThemeSurface
 					}
 					ui.Column().Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 						ui.Column().Style(style.Width(style.Fill), style.Gap(Space1), style.Background(cardBg)).Children(func() {
@@ -1675,8 +1675,8 @@ func TestApprovalRiskGrading(t *testing.T) {
 		applyAppTheme()
 		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			ui.Row().Style(style.Gap(Space3)).Children(func() {
-				ui.Box().Key("danger-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeDanger())).Label("danger-swatch")
-				ui.Box().Key("warning-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeWarning())).Label("warning-swatch")
+				ui.Box().Key("danger-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeDanger)).Label("danger-swatch")
+				ui.Box().Key("warning-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeWarning)).Label("warning-swatch")
 			})
 			renderApprovalCard(s, highAppr.RequestID)
 			renderApprovalCard(s, netAppr.RequestID)

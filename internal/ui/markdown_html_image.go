@@ -36,25 +36,25 @@ func renderHTMLImageBlock(s *chatState, o *markdown.Options, baseDir, raw string
 	if isHTMLCommentOnly(raw) {
 		return
 	}
-	items := htmlImageItems(raw, isDark())
-	if len(items) > 0 {
-		for idx := range items {
-			items[idx].url = resolveMarkdownImage(baseDir, items[idx].url)
+	ui.DynamicOn(isDark, func(dark bool) {
+		items := htmlImageItems(raw, dark)
+		if len(items) > 0 {
+			for idx := range items {
+				items[idx].url = resolveMarkdownImage(baseDir, items[idx].url)
+			}
+			renderMarkdownImages(s, items)
+			return
 		}
-		renderMarkdownImages(s, items)
-		return
-	}
-	renderRawHTMLFallback(o, raw)
+		renderRawHTMLFallback(o, raw)
+	})
 }
 
 // renderRawHTMLFallback 按 mygo 默认样式（等宽字体、Muted 色）渲染未接管的 HTML 原文。
 func renderRawHTMLFallback(o *markdown.Options, raw string) {
-	c := ui.Current()
-	def := markdown.DefaultTheme(c.Theme())
-	codeFont := def.CodeFont
-	fontSize := def.FontSize
-	codeSize := def.CodeSize
-	muted := def.Muted
+	codeFont := "monospace"
+	fontSize := float32(14)
+	codeSize := float32(0.875)
+	muted := style.Palette.TextMuted
 	if o != nil && o.Theme != nil {
 		if o.Theme.CodeFont != "" {
 			codeFont = o.Theme.CodeFont

@@ -753,7 +753,7 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 				ui.Text(label).
 					Style(style.FontSize(sidebarFontBind(FontSizeProjectName)), style.TextColor(secondaryText), style.SingleLine(true))
 				if hasRunning {
-					renderRunningGlyph(keyPrefix+"-run-"+o.projectID+"-"+parentID, 10, ThemeAccent())
+					renderRunningGlyph(keyPrefix+"-run-"+o.projectID+"-"+parentID, 10, style.Palette.Accent)
 				}
 			})
 	})
@@ -813,7 +813,7 @@ func sidebarFoldBees(s *chatState, parentID string, bees []Thread, selectedID st
 // renderSidebarSettledBeeGlyph 渲染全部子代理已结束时的灰色占位：一枚中性灰圆环里三个灰点。
 func renderSidebarSettledBeeGlyph(key string) {
 	const size float32 = IconSM
-	gray := ThemeSecondaryText()
+	gray := style.Palette.TextMuted
 	ui.Box().Key(key).
 		Style(style.Width(size), style.Height(size), style.Radius(size/2), style.BorderWidth(1), style.BorderColor(gray.Alpha(0.35)), style.Justify(style.Center), style.Align(style.Center)).
 		Children(func() {
@@ -991,7 +991,7 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 	btn.Children(func() {
 		// 头像容器（约 14pt，未结束保留人设色，已结束退成中性灰）
 		ui.Show(settledMemo, func() {
-			secondary := ThemeSecondaryText()
+			secondary := style.Palette.TextMuted
 			Avatar(AvatarProps{
 				Key: btnKey + "-glyph", Name: name, Icon: icon, Size: avatarSize, FontSize: avatarSize * 0.48,
 				Foreground: secondary.Alpha(0.7), Background: secondary.Alpha(0.10), Border: secondary.Alpha(0.25), Gradient: false,
@@ -1032,7 +1032,7 @@ func renderSidebarBeeBadge(keyPrefix string, status string) {
 		// 运行中：深色底与描边，内部点阵动画（自绘，200ms 一帧，不用 ui.Spinner）
 		st = style.Of(st, style.Background(style.Palette.Surface))
 		ui.Box().Key(badgeKey).Style(st).Children(func() {
-			renderRunningGlyph(badgeKey+"-run", badgeSize-1, ThemeAccent())
+			renderRunningGlyph(badgeKey+"-run", badgeSize-1, style.Palette.Accent)
 		})
 	case swarmStatusCompleted:
 		// 绿底白勾表示完成

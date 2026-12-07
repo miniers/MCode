@@ -724,7 +724,7 @@ func gitDiffTruncatedPath(path string, width float32) string {
 }
 
 func gitDiffPath(path string, width float32) {
-	ui.Text(gitDiffTruncatedPath(path, width)).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+	ui.Text(func() string { return gitDiffTruncatedPath(path, width) }).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 }
 
 func renderGitHunkActions(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled func() bool) {

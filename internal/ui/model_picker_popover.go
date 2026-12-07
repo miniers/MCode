@@ -112,7 +112,7 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 	}, nil)
 	key := "popover-" + popoverKey
 	native := flyoutHostWindow(c) != nil
-	background := ThemeSurfacePopover()
+	background := s.Palette.Inverse
 	appFlyoutPopover(key, anchor, open, func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""

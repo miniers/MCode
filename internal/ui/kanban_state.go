@@ -54,12 +54,11 @@ func setKanbanPickerMenuOpen(s *chatState, open bool) {
 	s.invalidateKanban()
 }
 
-// TODO(mygo 1.0): listScroll 与 goalDetailScroll 被 _test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 type kanbanState struct {
 	uiRevision    uint64
 	uiSignal      *ui.Signal[uint64]
-	listScroll    ui.ScrollState
-	columnsScroll ui.ScrollState
+	listScroll    *ui.ScrollState
+	columnsScroll *ui.ScrollState
 	columnScroll  map[string]*ui.ScrollState
 	projectID     string
 	scopeID       string
@@ -88,7 +87,7 @@ type kanbanState struct {
 	goalID                  string
 	newMenuOpen             bool
 	goalDetailOpen          bool
-	goalDetailScroll        ui.ScrollState
+	goalDetailScroll        *ui.ScrollState
 	detailGoalID            string
 	detailMoreOpen          bool
 	detailDeleteOpen        bool
@@ -268,10 +267,44 @@ func getKanbanState(s *chatState) *kanbanState {
 	defer kanbanMu.Unlock()
 	st, ok := kanbanStates[s]
 	if !ok {
-		st = &kanbanState{}
+		st = &kanbanState{
+			listScroll:       ui.NewScrollState(),
+			columnsScroll:    ui.NewScrollState(),
+			goalDetailScroll: ui.NewScrollState(),
+		}
 		kanbanStates[s] = st
 	}
 	return st
+}
+
+func (ks *kanbanState) listScrollState() *ui.ScrollState {
+	kanbanMu.Lock()
+	if ks.listScroll == nil {
+		ks.listScroll = ui.NewScrollState()
+	}
+	scroll := ks.listScroll
+	kanbanMu.Unlock()
+	return scroll
+}
+
+func (ks *kanbanState) columnsScrollState() *ui.ScrollState {
+	kanbanMu.Lock()
+	if ks.columnsScroll == nil {
+		ks.columnsScroll = ui.NewScrollState()
+	}
+	scroll := ks.columnsScroll
+	kanbanMu.Unlock()
+	return scroll
+}
+
+func (ks *kanbanState) goalDetailScrollState() *ui.ScrollState {
+	kanbanMu.Lock()
+	if ks.goalDetailScroll == nil {
+		ks.goalDetailScroll = ui.NewScrollState()
+	}
+	scroll := ks.goalDetailScroll
+	kanbanMu.Unlock()
+	return scroll
 }
 
 // kanbanConfiguredDefaultView 返回配置中的默认视图，未知值回退到看板。

@@ -123,9 +123,9 @@ type attachmentPreviewState struct {
 	renderedSwitchGen   uint64
 	mdSwitchGen         uint64
 	renderedMdSwitchGen uint64
-	codeScroll          ui.ScrollState
-	archiveScroll       ui.ScrollState
-	bodyScroll          ui.ScrollState
+	codeScroll          *ui.ScrollState
+	archiveScroll       *ui.ScrollState
+	bodyScroll          *ui.ScrollState
 }
 
 type attachPreviewSnapshot struct {
@@ -169,9 +169,73 @@ func (s *chatState) getOrCreateAttachmentPreviewState() *attachmentPreviewState 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.attachmentPreview == nil {
-		s.attachmentPreview = &attachmentPreviewState{}
+		s.attachmentPreview = &attachmentPreviewState{
+			codeScroll:    ui.NewScrollState(),
+			archiveScroll: ui.NewScrollState(),
+			bodyScroll:    ui.NewScrollState(),
+		}
 	}
 	return s.attachmentPreview
+}
+
+func (st *attachmentPreviewState) codeScrollState() *ui.ScrollState {
+	st.mu.Lock()
+	if st.codeScroll == nil {
+		st.codeScroll = ui.NewScrollState()
+	}
+	scroll := st.codeScroll
+	st.mu.Unlock()
+	return scroll
+}
+
+func (st *attachmentPreviewState) archiveScrollState() *ui.ScrollState {
+	st.mu.Lock()
+	if st.archiveScroll == nil {
+		st.archiveScroll = ui.NewScrollState()
+	}
+	scroll := st.archiveScroll
+	st.mu.Unlock()
+	return scroll
+}
+
+func (st *attachmentPreviewState) bodyScrollState() *ui.ScrollState {
+	st.mu.Lock()
+	if st.bodyScroll == nil {
+		st.bodyScroll = ui.NewScrollState()
+	}
+	scroll := st.bodyScroll
+	st.mu.Unlock()
+	return scroll
+}
+
+func (st *attachmentPreviewState) ensureScrollStatesLocked() (*ui.ScrollState, *ui.ScrollState, *ui.ScrollState) {
+	if st.codeScroll == nil {
+		st.codeScroll = ui.NewScrollState()
+	}
+	if st.archiveScroll == nil {
+		st.archiveScroll = ui.NewScrollState()
+	}
+	if st.bodyScroll == nil {
+		st.bodyScroll = ui.NewScrollState()
+	}
+	return st.codeScroll, st.archiveScroll, st.bodyScroll
+}
+
+func resetAttachmentPreviewScrolls(s *chatState, scrolls ...*ui.ScrollState) {
+	reset := func() {
+		for _, sc := range scrolls {
+			if sc != nil {
+				sc.ScrollTo(0, 0)
+			}
+		}
+	}
+	if s != nil {
+		if c := s.uiContext(); c != nil {
+			c.Post(reset)
+			return
+		}
+	}
+	reset()
 }
 
 // stripLineRangeSuffix 剥离文件名末尾的「:起始-结束」或「:行号」后缀，便于按原始扩展名分类。
@@ -548,11 +612,10 @@ func openAttachmentPreviewForComposer(s *chatState, focusLocalID string, focusSn
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	st.codeScroll = *ui.NewScrollState()
-	st.archiveScroll = *ui.NewScrollState()
-	st.bodyScroll = *ui.NewScrollState()
+	codeScroll, archiveScroll, bodyScroll := st.ensureScrollStatesLocked()
 	st.mu.Unlock()
 
+	resetAttachmentPreviewScrolls(s, codeScroll, archiveScroll, bodyScroll)
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
 	s.attachmentInvalidate()
 }
@@ -619,11 +682,10 @@ func openTimelineAttachmentPreview(s *chatState, threadID string, m Message, foc
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	st.codeScroll = *ui.NewScrollState()
-	st.archiveScroll = *ui.NewScrollState()
-	st.bodyScroll = *ui.NewScrollState()
+	codeScroll, archiveScroll, bodyScroll := st.ensureScrollStatesLocked()
 	st.mu.Unlock()
 
+	resetAttachmentPreviewScrolls(s, codeScroll, archiveScroll, bodyScroll)
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
 	s.attachmentInvalidate()
 }
@@ -676,13 +738,12 @@ func stepAttachmentPreview(s *chatState, delta int) {
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	st.codeScroll = *ui.NewScrollState()
-	st.archiveScroll = *ui.NewScrollState()
-	st.bodyScroll = *ui.NewScrollState()
+	codeScroll, archiveScroll, bodyScroll := st.ensureScrollStatesLocked()
 	gen := st.generation
 	idx := st.index
 	st.mu.Unlock()
 
+	resetAttachmentPreviewScrolls(s, codeScroll, archiveScroll, bodyScroll)
 	ensureAttachmentPreviewItemReady(s, st, gen, idx)
 	s.attachmentInvalidate()
 }
@@ -1539,17 +1600,17 @@ func renderAttachPreviewImage(s *chatState, bodyWrap ui.Element, item attachPrev
 	renderAttachPreviewFooter(s, nil)
 }
 
-func attachPreviewCodeFontForState(s *chatState) (string, float32) {
+func attachPreviewCodeFontFamily(s *chatState) string {
 	var appCfg config.AppearanceConfig
 	if st := getChatSettings(s); st != nil {
 		appCfg = st.cfg.Appearance
 	}
-	return codeFontFamily(appCfg), codeFontSize()
+	return codeFontFamily(appCfg)
 }
 
 func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool) {
 	c := ui.Current()
-	fontFam, codeSz := attachPreviewCodeFontForState(s)
+	fontFam := attachPreviewCodeFontFamily(s)
 	hasSel := snap.selStart > 0 && snap.selEnd > 0
 	lo, hi := snap.selStart, snap.selEnd
 	if lo > hi {
@@ -1627,20 +1688,20 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 						OnClick(func() {
 							selectCodePreviewLine(s, st, lineNum, shift)
 						})
-					lnCol := ThemeTertiaryText()
+					lnCol := ThemeTertiaryText
 					if selected {
-						lnCol = ThemeAccent()
+						lnCol = func() style.Color { return style.Palette.Accent }
 					}
 					lnBtn.Children(func() {
 						ui.Text(strconv.Itoa(lineNum)).
-							Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.TextColor(lnCol), style.SingleLine(true))
+							Style(style.Font(fontFam), style.FontSize(uiCodeFontBind), style.TextColor(lnCol), style.SingleLine(true))
 					})
 					ui.Text(lineText).
-						Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
+						Style(style.Font(fontFam), style.FontSize(uiCodeFontBind), style.LineHeight(1.5), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
 				})
 			}).Key(fmt.Sprintf("attach-preview-code-list-%d", snap.index)).
 				Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).
-				TrackScroll(ensureScrollState(&st.codeScroll))
+				TrackScroll(st.codeScrollState())
 		})
 	})
 
@@ -1670,7 +1731,7 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 }
 
 func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool, mdOp *ui.Animated) {
-	fontFam, codeSz := attachPreviewCodeFontForState(s)
+	fontFam := attachPreviewCodeFontFamily(s)
 	editable := !snap.readOnly && !item.ByPath && !item.Truncated && item.LocalID != "" && !sending
 	draftSig := ui.NewSignal(snap.mdEditText)
 	if snap.mdRawMode && editable {
@@ -1721,7 +1782,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			if !snap.mdRawMode {
 				ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-scroll-%d", snap.index)).
 					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
-					TrackScroll(ensureScrollState(&st.bodyScroll)).
+					TrackScroll(st.bodyScrollState()).
 					Children(func() {
 						if item.Text == "" {
 							ui.Text(locale.T("cmpAttachNoMarkdown")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
@@ -1739,16 +1800,16 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 			if editable {
 				ui.TextArea(draftSig).Key(fmt.Sprintf("attach-preview-md-editor-%d", snap.index)).
 					Label(locale.T("cmpAttachEditMarkdown")).
-					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.TextColor(style.Palette.Text), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Padding(Space3))
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiCodeFontBind), style.TextColor(style.Palette.Text), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Padding(Space3))
 				return
 			}
 
 			ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-raw-scroll-%d", snap.index)).
 				Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
-				TrackScroll(ensureScrollState(&st.bodyScroll)).
+				TrackScroll(st.bodyScrollState()).
 				Children(func() {
 					ui.Text(item.Text).
-						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
+						Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiCodeFontBind), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 						Selectable()
 				})
 		})
@@ -1790,7 +1851,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 }
 
 func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool) {
-	fontFam, codeSz := attachPreviewCodeFontForState(s)
+	fontFam := attachPreviewCodeFontFamily(s)
 	lines := item.Lines
 	if len(lines) == 0 && item.Text != "" {
 		lines = strings.Split(item.Text, "\n")
@@ -1846,28 +1907,28 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 				row := ui.Row().Key(fmt.Sprintf("attach-preview-log-row-%d-%d", snap.index, lineNum)).
 					Style(rowStyle)
 				row.Children(func() {
-					lnColor := ThemeTertiaryText()
-					txtColor := ThemePrimaryText()
+					lnColor := ThemeTertiaryText
+					txtColor := func() style.Color { return style.Palette.Text }
 					lnWeight := 400
 					if isErr {
-						lnColor = ThemeDanger()
-						txtColor = ThemeDanger()
+						lnColor = func() style.Color { return style.Palette.Danger }
+						txtColor = func() style.Color { return style.Palette.Danger }
 						lnWeight = weightFor(600)
 					}
 					ui.Box().Key(fmt.Sprintf("attach-preview-log-ln-%d-%d", snap.index, lineNum)).
 						Style(style.MinWidth(attachPreviewLineGutterW), style.Padding(0, Space1), style.Justify(style.End)).
 						Children(func() {
 							ui.Text(strconv.Itoa(lineNum)).
-								Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.FontWeight(style.Weight(
+								Style(style.Font(fontFam), style.FontSize(uiCodeFontBind), style.FontWeight(style.Weight(
 
 									lnWeight)), style.TextColor(lnColor), style.SingleLine(true))
 						})
 					ui.Text(lineText).
-						Style(style.Font(fontFam), style.FontSize(uiFont(codeSz)), style.LineHeight(1.5), style.TextColor(txtColor), style.Grow(1), style.MinWidth(0))
+						Style(style.Font(fontFam), style.FontSize(uiCodeFontBind), style.LineHeight(1.5), style.TextColor(txtColor), style.Grow(1), style.MinWidth(0))
 				})
 			}).Key(fmt.Sprintf("attach-preview-log-list-%d", snap.index)).
 				Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).
-				TrackScroll(ensureScrollState(&st.codeScroll))
+				TrackScroll(st.codeScrollState())
 		})
 	})
 
@@ -1899,9 +1960,10 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 						st.items[snap.index].ErrorCount = errCnt
 						st.items[snap.index].Size = len(trimmed)
 						st.items[snap.index].SourcePath = ""
-						st.codeScroll = *ui.NewScrollState()
 					}
+					codeScroll := st.codeScroll
 					st.mu.Unlock()
+					resetAttachmentPreviewScrolls(s, codeScroll)
 					s.setToast(locale.T("cmpAttachLogTrimmed"))
 					s.attachmentInvalidate()
 				},
@@ -1911,7 +1973,7 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 }
 
 func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool) {
-	fontFam, codeSz := attachPreviewCodeFontForState(s)
+	fontFam := attachPreviewCodeFontFamily(s)
 
 	bodyWrap.Children(func() {
 		ui.Text(locale.T("cmpAttachSnippetStats", "stats", formatContextTextStats(item.Text))).
@@ -1919,10 +1981,10 @@ func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWr
 
 		ui.ScrollView().Key(fmt.Sprintf("attach-preview-snippet-scroll-%d", snap.index)).
 			Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
-			TrackScroll(ensureScrollState(&st.bodyScroll)).
+			TrackScroll(st.bodyScrollState()).
 			Children(func() {
 				ui.Text(item.Text).
-					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
+					Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(uiCodeFontBind), style.LineHeight(1.5), style.TextColor(style.Palette.Text)).
 					Selectable()
 			})
 	})
@@ -2051,20 +2113,20 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 	renderAttachPreviewFooter(s, nil)
 }
 
-func renderAttachPreviewKVRow(key, label, val, fontFam string, codeSz float32) {
+func renderAttachPreviewKVRow(key, label, val, fontFam string) {
 	ui.Row().Key(key).
 		Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).
 		Children(func() {
 			ui.Text(label).
 				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			ui.Text(val).
-				Style(style.Font(fontFam), style.FontSize(uiFontBind(codeSz)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0)).
+				Style(style.Font(fontFam), style.FontSize(uiCodeFontBind), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0)).
 				Selectable()
 		})
 }
 
 func renderAttachPreviewBinary(s *chatState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem) {
-	fontFam, codeSz := attachPreviewCodeFontForState(s)
+	fontFam := attachPreviewCodeFontFamily(s)
 	pathVal := item.SourcePath
 	if pathVal == "" {
 		pathVal = "—"
@@ -2089,10 +2151,10 @@ func renderAttachPreviewBinary(s *chatState, bodyWrap ui.Element, snap attachPre
 		ui.Column().Key("attach-preview-bin-kv").
 			Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 			Children(func() {
-				renderAttachPreviewKVRow("attach-preview-kv-path", locale.T("cmpAttachLocalPath"), pathVal, fontFam, codeSz)
-				renderAttachPreviewKVRow("attach-preview-kv-size", locale.T("cmpAttachSize"), attachPreviewSizeLabel(item), fontFam, codeSz)
-				renderAttachPreviewKVRow("attach-preview-kv-mime", locale.T("cmpAttachType"), mimeVal, fontFam, codeSz)
-				renderAttachPreviewKVRow("attach-preview-kv-sha", "SHA-256", shaVal, fontFam, codeSz)
+				renderAttachPreviewKVRow("attach-preview-kv-path", locale.T("cmpAttachLocalPath"), pathVal, fontFam)
+				renderAttachPreviewKVRow("attach-preview-kv-size", locale.T("cmpAttachSize"), attachPreviewSizeLabel(item), fontFam)
+				renderAttachPreviewKVRow("attach-preview-kv-mime", locale.T("cmpAttachType"), mimeVal, fontFam)
+				renderAttachPreviewKVRow("attach-preview-kv-sha", "SHA-256", shaVal, fontFam)
 			})
 
 		ui.Row().Key("attach-preview-bin-notice").
@@ -2508,7 +2570,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 				})
 			}).Key(fmt.Sprintf("attach-preview-archive-list-%d", snap.index)).
 				Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
-				TrackScroll(ensureScrollState(&st.archiveScroll))
+				TrackScroll(st.archiveScrollState())
 
 			if item.ArchiveTruncated {
 				ui.Text(locale.T("cmpAttachArchiveTruncated", "limit", archiveListLimit)).

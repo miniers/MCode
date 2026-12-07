@@ -16,10 +16,10 @@ func TestSettingsRedesignShell_SwarmIconDistinctFromMagpie(t *testing.T) {
 		t.Fatal("IconSwarm 与 IconNetwork 不应指向同一图标")
 	}
 	swarmTT := ui.NewTester(func() {
-		ui.Icon(IconSwarm()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText()))
+		ui.Icon(IconSwarm()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText))
 	}, 48, 48)
 	networkTT := ui.NewTester(func() {
-		ui.Icon(IconNetwork()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText()))
+		ui.Icon(IconNetwork()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText))
 	}, 48, 48)
 	swarmTT.Frame()
 	networkTT.Frame()

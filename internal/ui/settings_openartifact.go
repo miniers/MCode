@@ -765,8 +765,8 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 						return float32(p) / 100
 					},
 					Height: Space0,
-					Track:  ThemeAccent().Alpha(0.22),
-					Fill:   ThemeAccent(),
+					Track:  style.Palette.Accent.Alpha(0.22),
+					Fill:   style.Palette.Accent,
 				})
 			})
 			Button(ButtonOpts{

@@ -19,10 +19,10 @@ func TestMotionBusyLoops(t *testing.T) {
 		view  func()
 	}{
 		{"总管角标", "", func() {
-			renderStewardSectionAvatarBusy("steward", "管", ThemeAccent())
+			renderStewardSectionAvatarBusy("steward", "管", ui.Untrack(ThemeAccent))
 		}},
 		{"子代理运行状态", "", func() {
-			renderRunningGlyph("bee", IconMD, ThemeAccent())
+			renderRunningGlyph("bee", IconMD, ui.Untrack(ThemeAccent))
 		}},
 		{"派发占位", "正在派发", func() {
 			renderSwarmDispatchPlaceholder("dispatch", swarmDispatchPlaceholderView{Visible: true, Text: "正在派发"})
@@ -83,7 +83,7 @@ func TestMotionBusyMarqueePreferenceChange(t *testing.T) {
 	setAppReduceMotion(t, false)
 	tester := ui.NewTesterWith(func() {
 		ui.Row().Style(s.Width(100)).Children(func() {
-			renderSidebarScrollingTitle("title", "很长的会话标题很长的会话标题很长的会话标题", true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+			renderSidebarScrollingTitle("title", "很长的会话标题很长的会话标题很长的会话标题", true, 0, FontSizeThreadTitle, 0, ui.Untrack(ThemePrimaryText))
 		})
 	}, 120, 40, ui.TesterOptions{
 		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),

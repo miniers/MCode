@@ -438,9 +438,9 @@ type swarmCapsuleView struct {
 func swarmCapsuleTint(status string) style.Color {
 	switch strings.TrimSpace(status) {
 	case "已完成":
-		return ThemeSuccess().Alpha(0.12)
+		return style.Palette.Success.Alpha(0.12)
 	case "失败":
-		return ThemeDanger().Alpha(0.12)
+		return style.Palette.Danger.Alpha(0.12)
 	default:
 		return style.Color{}
 	}
@@ -504,7 +504,7 @@ func renderSwarmCapsuleButton(s *chatState, key string, view swarmCapsuleView, o
 			Style(style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
 				ui.Box().Key("swarm-capsule-avatar-wrap-" + key).Style(style.NoShrink(true)).Children(func() {
-					renderSwarmPersonaIcon("swarm-capsule-avatar-"+key, view.Name, swarmMentionIconSize())
+					renderSwarmPersonaIcon("swarm-capsule-avatar-"+key, view.Name, scaledFontPeek(12))
 				})
 				ui.Box().Key("swarm-capsule-dot-"+key).
 					Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(view.StatusColor), style.NoShrink(true))

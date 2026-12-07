@@ -35,23 +35,28 @@ type automationListProps struct {
 	OnEdit          func(Automation)
 }
 
-func automationListIcon(fields automationVisualRow) (*ui.SVG, s.Color) {
+func automationListIconSpec(fields automationVisualRow) (*ui.SVG, func() s.Color) {
 	switch {
 	case fields.Kind == "running":
-		return IconLoader(), ThemeAccent()
+		return IconLoader(), func() s.Color { return s.Palette.Accent }
 	case fields.Kind == "failed":
-		return IconCircleX(), ThemeDanger()
+		return IconCircleX(), func() s.Color { return s.Palette.Danger }
 	case fields.Plan == locale.T("swmAutoCompleted"):
-		return IconCircleCheck(), ThemeSuccess()
+		return IconCircleCheck(), func() s.Color { return s.Palette.Success }
 	case fields.Plan != "":
-		return IconCircleSmall(), ThemeSecondaryText()
+		return IconCircleSmall(), func() s.Color { return s.Palette.TextMuted }
 	case fields.Kind == "succeeded":
-		return IconCircleCheck(), ThemeSuccess()
+		return IconCircleCheck(), func() s.Color { return s.Palette.Success }
 	case fields.Kind == "stopped":
-		return IconCircleStop(), ThemeSecondaryText()
+		return IconCircleStop(), func() s.Color { return s.Palette.TextMuted }
 	default:
-		return IconCalendarClock(), ThemeTertiaryText()
+		return IconCalendarClock(), ThemeTertiaryText
 	}
+}
+
+func automationListIcon(fields automationVisualRow) (*ui.SVG, s.Color) {
+	icon, colorFn := automationListIconSpec(fields)
+	return icon, colorFn()
 }
 
 func renderAutomationList(p automationListProps) {
@@ -79,7 +84,7 @@ func renderAutomationList(p automationListProps) {
 	rowsByID := make(map[string]ui.Element)
 	scroll := ui.ScrollView().Key("automation-scroll-list").Style(s.Grow(1), s.Width(s.Fill))
 	if p.Scroll != nil {
-		scroll.TrackScroll(ensureScrollState(p.Scroll))
+		scroll.TrackScroll(p.Scroll)
 	}
 	scroll.Children(func() {
 		ui.Column().Key("automation-items-col").Style(s.Width(s.Fill), s.Padding(0, Space3)).Children(func() {
@@ -167,7 +172,7 @@ func renderAutomationList(p automationListProps) {
 					}
 				})
 				if p.KeyboardFocusID != nil && *p.KeyboardFocusID == id {
-					row.Focus()
+					row.AutoFocus()
 					*p.KeyboardFocusID = ""
 				}
 				row.Children(func() {
@@ -187,8 +192,8 @@ func renderAutomationList(p automationListProps) {
 						}
 						fields := automationVisualRowFields(a, cur.ProjectNames[a.ProjectID], p.ScopeID, cur.RunningIDs[a.ID], p.Now)
 						ui.Row().Key("automation-item-row1-"+a.ID).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
-							icon, color := automationListIcon(fields)
-							ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color), s.NoShrink(true))
+							icon, colorFn := automationListIconSpec(fields)
+							ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(colorFn), s.NoShrink(true))
 							weight := 400
 							if a.ID == cur.SelectedID || cur.Unread[a.ID] > 0 {
 								weight = weightFor(500)

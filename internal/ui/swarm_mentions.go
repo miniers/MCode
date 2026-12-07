@@ -444,13 +444,13 @@ func renderSwarmMentionInline(s *chatState, bee SwarmBee, label string) {
 	}
 
 	openFloatTip := locale.T("swmOpenFloat")
-	size := swarmMentionIconSize()
+	size := scaledFontPeek(12)
 	slot := mentionIconSlot{icon: safePersonaIcon(persona.Asset), color: color, size: size}
 	ui.Box().
 		Label("\uFFFC").
 		Style(
-			mygostyle.Width(size),
-			mygostyle.Height(size),
+			mygostyle.Width(func() float32 { return scaledFont(12) }),
+			mygostyle.Height(func() float32 { return scaledFont(12) }),
 			mygostyle.NoShrink(true),
 			mygostyle.Cursor(mygostyle.CursorPointer),
 		).
@@ -840,22 +840,22 @@ func renderMentionBlock(s *chatState, blockKey, text string) {
 func renderMentionLine(s *chatState, lineKey, line string) {
 	lineStyle := parseMentionLineStyle(line)
 	// 正文基准字号同样跟随「文字大小」，与同一块里的 Markdown 正文保持一致。
-	baseSize := scaledFont(13)
-	size := baseSize
+	sizeScale := float32(1)
 	weight := 0
 	if lineStyle.heading > 0 {
-		size = baseSize * mentionHeadingEm(lineStyle.heading)
+		sizeScale = mentionHeadingEm(lineStyle.heading)
 		weight = mentionStrongWeight
 	}
+	sizeFn := func() float32 { return scaledFont(13) * sizeScale }
 
 	pieces := splitLineByMentions(lineStyle.content, s.swarmMentionMatches(lineStyle.content))
 	if !lineStyle.list {
 		var extra mygostyle.Attr
 		if lineStyle.heading > 0 {
 			// 标题上方留白略大，与 Markdown 标题一致
-			extra = mygostyle.Of(extra, mygostyle.Margin(baseSize*0.46, 0, 0, 0))
+			extra = mygostyle.Of(extra, mygostyle.Margin(scaledFontPeek(13)*0.46, 0, 0, 0))
 		}
-		renderMentionParagraphStyled(s, lineKey, pieces, size, weight, extra)
+		renderMentionParagraphStyledFn(s, lineKey, pieces, sizeFn, weight, extra)
 		return
 	}
 
@@ -864,8 +864,8 @@ func renderMentionLine(s *chatState, lineKey, line string) {
 	row := ui.Row().Key(lineKey).Style(mygostyle.AlignSelf(mygostyle.Stretch), mygostyle.Gap(2))
 	row.Children(func() {
 		ui.Text("•").
-			Style(mygostyle.FontSize(baseSize), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Width(baseSize*mentionListIndentEm), mygostyle.TextAlign(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start))
-		renderMentionParagraphStyled(s, lineKey+"-text", pieces, size, weight, mygostyle.Grow(1))
+			Style(mygostyle.FontSize(scaledFontBind(13)), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Width(func() float32 { return scaledFont(13) * mentionListIndentEm }), mygostyle.TextAlign(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start))
+		renderMentionParagraphStyledFn(s, lineKey+"-text", pieces, sizeFn, weight, mygostyle.Grow(1))
 	})
 }
 
@@ -873,10 +873,14 @@ func renderMentionParagraph(s *chatState, key string, pieces []mentionPiece, siz
 	return renderMentionParagraphStyled(s, key, pieces, size, weight, mygostyle.Attr{})
 }
 
-// renderMentionParagraphStyled 把一行的片段建成一个段落：普通文字按 ** 切分加粗，bee 名字是段落里的
+func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiece, size float32, weight int, extra mygostyle.Attr) ui.Element {
+	return renderMentionParagraphStyledFn(s, key, pieces, func() float32 { return size }, weight, extra)
+}
+
+// renderMentionParagraphStyledFn 把一行的片段建成一个段落：普通文字按 ** 切分加粗，bee 名字是段落里的
 // 行内文字，名字前是 12pt 的行内头像 Box，与段落文字一起排版折行。
 // 字号、行高与字重由段落统一给出，行内片段只覆盖自己的颜色与粗细。
-func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiece, size float32, weight int, extra mygostyle.Attr) ui.Element {
+func renderMentionParagraphStyledFn(s *chatState, key string, pieces []mentionPiece, sizeFn func() float32, weight int, extra mygostyle.Attr) ui.Element {
 	return ui.RichText(func() {
 		bold := false
 		for _, piece := range pieces {
@@ -888,7 +892,7 @@ func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiec
 		}
 	}).Key(key).Style(
 		mygostyle.AlignSelf(mygostyle.Stretch),
-		mygostyle.FontSize(size),
+		mygostyle.FontSize(sizeFn),
 		mygostyle.LineHeight(1.45),
 		mygostyle.TextColor(mygostyle.Palette.Text),
 		mygostyle.FontWeight(mygostyle.Weight(weight)),
@@ -951,12 +955,18 @@ func watchStreamRevealSource(s *chatState, m Message, src *streamRowSource) {
 // renderLiveMarkdown 渲染正在流式输出的正文：需要逐字揭示时走 markdown.Stream，
 // 否则（打开会话时已有的正文、视图重建后已显示过的正文）整段显示，不重播打字机动画。
 // takeStreamReveal 会推进基线，每帧每条消息只调用一次。
-func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
+func renderLiveMarkdown(s *chatState, m Message, optsFn func() *markdown.Options) bool {
 	src := lookupStreamRowSource(s, m.ID)
 	revealed := false
 	firstMount := true
 	themedMarkdownBlock(func() {
 		ensureChatMarkdown(s)
+		var o *markdown.Options
+		if optsFn != nil {
+			o = optsFn()
+		} else {
+			o = &s.mdOpts
+		}
 		var md *markdown.ViewElement
 		if firstMount && s.takeStreamReveal(m) {
 			if src != nil {
@@ -1000,24 +1010,22 @@ func renderAssistantMarkdownDefault(s *chatState, m Message, isStreamingNow bool
 	themedMarkdownBlock(func() {
 		ensureChatMarkdown(s)
 		if isStreamingNow {
-			var md *markdown.ViewElement
+			opts := &s.mdStaticOpts
 			// takeStreamReveal 会推进基线，首次挂载时调用一次，切主题重建不再重播打字机。
 			if firstMount && s.takeStreamReveal(m) {
-				if src != nil {
-					md = markdown.Stream(func() string {
-						return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
-					}, src.done, &s.mdOpts)
-				} else {
-					md = markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
-				}
+				opts = &s.mdOpts
+			}
+			var md *markdown.ViewElement
+			if src != nil {
+				md = markdown.Stream(func() string {
+					txt := src.text.Get()
+					if src.done.Get() {
+						return findHighlightSource(s, m.ID, linkifyMessageText(s, txt))
+					}
+					return findHighlightSource(s, m.ID, txt+streamingCursor)
+				}, src.done, opts)
 			} else {
-				if src != nil {
-					md = markdown.View(func() string {
-						return findHighlightSource(s, m.ID, src.text.Get()+streamingCursor)
-					}, &s.mdStaticOpts)
-				} else {
-					md = markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
-				}
+				md = markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), false, opts)
 			}
 			if src != nil && !src.done.Peek() {
 				watchStreamRevealSource(s, m, src)

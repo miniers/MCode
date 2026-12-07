@@ -271,10 +271,10 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 		appCfg = cs.cfg.Appearance
 	}
 	fontFam := codeFontFamily(appCfg)
-	toneColor := ThemeAccent
+	toneColor := style.Palette.Accent
 	metaColor := func() style.Color { return ThemeSecondaryText() }
 	if stalled {
-		toneColor = ThemeWarning
+		toneColor = style.Palette.Warning
 		metaColor = func() style.Color { return ThemeWarning() }
 	}
 
@@ -299,7 +299,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 				return false
 			})
 		head.Children(func() {
-			renderRunningGlyph("command-card-run-"+m.ID, Space4, toneColor())
+			renderRunningGlyph("command-card-run-"+m.ID, Space4, toneColor)
 			// 标题外包一层可伸缩的行：运行中扫光的包裹行不带 Grow，由这一层把仪表与耗时推到右侧。
 			ui.Row().Key("command-card-title-"+m.ID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				renderToolChipTitle(m, func() ui.Element {
@@ -463,7 +463,7 @@ func renderCommandCardOutput(s *chatState, m Message, text, fontFam string, outp
 	}
 	ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
 		ui.ScrollView().Key("tool-output-scroll-"+m.ID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(stScroll).Children(func() {
-			ui.Text(text).Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeFontSize())), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
+			ui.Text(text).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
 		})
 	})
 }

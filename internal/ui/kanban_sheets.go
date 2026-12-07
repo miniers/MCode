@@ -297,7 +297,7 @@ func renderKanbanNewTaskSheet(s *chatState) {
 
 	winSize := c.Size()
 	sz := winSize.Peek()
-	width, height := modalResizeSize(modalDragKanbanNewTask, 540, 480, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+	width, height := modalResizeSizePeek(modalDragKanbanNewTask, 540, 480, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
 
 	Sheet(SheetProps{Key: modalDragKanbanNewTask, PanelKey: "kanban-new-task-sheet", PanelLabel: "kanban-new-task-sheet", CardKey: "kanban-new-task-card", Label: "kanban-new-task-card", Open: openSig, Width: width, Height: height}, func() {
 		kanbanMu.Lock()
@@ -368,10 +368,10 @@ func renderKanbanNewTaskSheet(s *chatState) {
 					ui.Column().Key("kanban-new-task-notes-field").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 						notesLabel := locale.T("swmKanbanNotesLabel")
 						kanbanSheetLabel(notesLabel, notesLabel)
-						notesLineH := uiFont(TypeBody) * 1.4
+						notesLineH := func() float32 { return uiFont(TypeBody) * 1.4 }
 						ui.TextArea(notesSig).Key("kanban-new-task-notes").
 							Label("kanban-new-task-notes").
-							Style(style.Width(style.Fill), style.MinHeight(notesLineH*4+Space4), style.MaxHeight(notesLineH*6+Space4))
+							Style(style.Width(style.Fill), style.MinHeight(func() float32 { return notesLineH()*4 + Space4 }), style.MaxHeight(func() float32 { return notesLineH()*6 + Space4 }))
 					})
 
 				})
@@ -492,7 +492,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 
 	winSize := c.Size()
 	sz := winSize.Peek()
-	width, height := modalResizeSize(modalDragKanbanNewGoal, 560, 520, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+	width, height := modalResizeSizePeek(modalDragKanbanNewGoal, 560, 520, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
 
 	Sheet(SheetProps{Key: modalDragKanbanNewGoal, PanelKey: "kanban-new-goal-sheet", PanelLabel: "kanban-new-goal-sheet", CardKey: "kanban-new-goal-card", Label: "kanban-new-goal-card", Open: openSig, Width: width, Height: height}, func() {
 		kanbanMu.Lock()
@@ -531,12 +531,12 @@ func renderKanbanNewGoalSheet(s *chatState) {
 					ui.Column().Key("kanban-new-goal-prompt-card").
 						Style(style.Width(style.Fill), style.Radius(RadiusXL), style.Background(style.Palette.Text.Alpha(0.04)), style.BorderWidth(1), style.BorderColor(style.Palette.Text.Alpha(0.10))).
 						Children(func() {
-							promptLineH := uiFont(TypeProse) * 1.4
+							promptLineH := func() float32 { return uiFont(TypeProse) * 1.4 }
 							ui.TextArea(promptSig).
 								Placeholder(locale.T("swmGoalPromptPlaceholder")).
 								Key("kanban-new-goal-prompt").
 								Label("kanban-new-goal-prompt").
-								Style(style.FontSize(uiFontBind(TypeProse)), style.Width(style.Fill), style.MinHeight(promptLineH*5+Space4), style.MaxHeight(promptLineH*9+Space4)).
+								Style(style.FontSize(uiFontBind(TypeProse)), style.Width(style.Fill), style.MinHeight(func() float32 { return promptLineH()*5 + Space4 }), style.MaxHeight(func() float32 { return promptLineH()*9 + Space4 })).
 								AutoFocus()
 							ui.Row().Key("kanban-new-goal-toolbar").
 								Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.BorderColor(style.Palette.Text.Alpha(0.06)), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0)).

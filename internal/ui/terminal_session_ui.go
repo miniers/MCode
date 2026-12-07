@@ -319,7 +319,7 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 					Style(style.Width(IconLG), style.Height(IconLG), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).
 					Children(func() {
 						if sess.Active {
-							renderRunningGlyph(rowKey+"-running", IconSM, ThemeAccent())
+							renderRunningGlyph(rowKey+"-running", IconSM, style.Palette.Accent)
 						} else {
 							renderProviderIcon(sess.Agent, IconSM)
 						}

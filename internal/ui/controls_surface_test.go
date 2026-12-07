@@ -20,7 +20,9 @@ func TestBannerTonesAndAction(t *testing.T) {
 	clicked := 0
 	var colors []s.Color
 	tt := ui.NewTester(func() {
-		palette := bannerPalette{ThemeAccent(), ThemeWarning(), ThemeDanger(), ThemeSuccess()}
+		palette := ui.Untrack(func() bannerPalette {
+			return bannerPalette{ThemeAccent(), ThemeWarning(), ThemeDanger(), ThemeSuccess()}
+		})
 		colors = nil
 		ui.Column().Children(func() {
 			for _, tone := range []Tone{ToneAccent, ToneWarning, ToneDanger, ToneSuccess} {

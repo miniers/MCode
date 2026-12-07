@@ -312,7 +312,7 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 		Label(name).
 		Tooltip(name).
 		Children(func() {
-			LoadingIndicator(nil, "", 18, ThemeSecondaryText())
+			LoadingIndicator(nil, "", 18, style.Palette.TextMuted)
 		})
 }
 
@@ -456,7 +456,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 
 			// 保留用户气泡自身的对齐与间距。
 			bubble := ui.Column().Key("msg-user-bubble-"+m.ID).
-				Style(style.Align(style.End), style.Gap(Space1), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor()))
+				Style(style.Align(style.End), style.Gap(Space1), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor))
 			bubble.Children(func() {
 				// 正文包一层，方便把渐隐层错定在正文底部（而不是气泡底部，那里是胶囊）。
 				// MaxWidthPercent(100)：气泡是 AlignItems(End) 的列，子元素不拉伸，只按固有宽度排版，
@@ -492,14 +492,23 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 						renderUserBodyText(previewText)
 						// 折叠态在正文底部叠一层渐隐：左右负偏移越过气泡内边距，和气泡内框对齐；
 						// PassThrough 让指针落到底下的文字上，不影响选中。
-						fadeColor := userBubbleColor()
-						ui.Box().Key("msg-user-fade-"+m.ID).
-							Style(style.Position(style.Absolute), style.Left(-Space5), style.Right(-Space5), style.Bottom(0), style.Height(userFadeHeight), ui.GradientFill(&ui.LinearGradient{
-								Angle: 180,
-								From:  fadeColor.Alpha(0),
-								To:    fadeColor,
-							})).
+						fadeBox := ui.Box().Key("msg-user-fade-"+m.ID).
+							Style(style.Position(style.Absolute), style.Left(-Space5), style.Right(-Space5), style.Bottom(0), style.Height(userFadeHeight)).
 							PassThrough(true)
+						ui.Effect(func() {
+							_ = userBubbleColor()
+							fadeBox.Repaint()
+						})
+						fadeBox.Draw(func(p *ui.Painter, r ui.Rect) {
+							fadeColor := userBubbleColor()
+							p.FillGradient(r, ui.LinearGradient{
+								Angle: 180,
+								Stops: []ui.GradientStop{
+									{Color: fadeColor.Alpha(0), At: 0},
+									{Color: fadeColor, At: 1},
+								},
+							}, 0)
+						})
 					})
 				})
 
@@ -620,9 +629,7 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 		s.submitInlineEdit(st.msgID, draftSig.Peek())
 	}
 
-	lineH := scaledFont(TypeBody) * 1.45
-	minH := 2*lineH + 2*Space3
-	maxH := 8*lineH + 2*Space3
+	lineHeight := func() float32 { return scaledFont(TypeBody) * 1.45 }
 
 	return ui.Row().Key("msg-user-edit-"+m.ID).Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 		ui.Spacer()
@@ -651,8 +658,8 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 					style.Radius(RadiusLG),
 					style.Padding(Space3, Space4),
 					style.Width(style.Fill),
-					style.MinHeight(minH),
-					style.MaxHeight(maxH),
+					style.MinHeight(func() float32 { return 2*lineHeight() + 2*Space3 }),
+					style.MaxHeight(func() float32 { return 8*lineHeight() + 2*Space3 }),
 				).
 				AutoFocus()
 

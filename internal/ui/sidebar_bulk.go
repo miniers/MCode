@@ -71,8 +71,8 @@ func bulkThreadsSnapshotLocked(s *chatState, projectID string) []Thread {
 func renderBulkPopover(s *chatState, projectID string) {
 	layoutSig := s.sidebarLayoutSignal()
 	catalogSig := s.catalogSignal()
-	primaryText := ThemePrimaryText()
-	secondaryText := ThemeSecondaryText()
+	primaryText := style.Palette.Text
+	secondaryText := style.Palette.TextMuted
 
 	ranges := []struct {
 		label string

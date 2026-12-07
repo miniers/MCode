@@ -29,7 +29,6 @@ const (
 	automationPromptMinHeight float32 = 90
 )
 
-// TODO(mygo 1.0): listScroll 被 automation_runnow_test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 // automationState 维护自动化工作区列表、表单与运行记录的本地状态。
 type automationState struct {
 	projectID       string
@@ -53,8 +52,8 @@ type automationState struct {
 	selectionVersion int
 	confirmRun       bool
 	runAfterSave     bool
-	listScroll       ui.ScrollState
-	historyScroll    ui.ScrollState
+	listScroll       *ui.ScrollState
+	historyScroll    *ui.ScrollState
 	keyboardFocusID  string
 
 	selectedID   string // 当前选中的自动化 ID，为空且 isNew 为 true 时为新建
@@ -154,10 +153,32 @@ func getAutomationState(s *chatState) *automationState {
 			catchUp:          true,
 			runningIDs:       make(map[string]bool),
 			busyIDs:          make(map[string]bool),
+			listScroll:       ui.NewScrollState(),
+			historyScroll:    ui.NewScrollState(),
 		}
 		automationStates[s] = st
 	}
 	return st
+}
+
+func (as *automationState) listScrollState() *ui.ScrollState {
+	automationMu.Lock()
+	if as.listScroll == nil {
+		as.listScroll = ui.NewScrollState()
+	}
+	scroll := as.listScroll
+	automationMu.Unlock()
+	return scroll
+}
+
+func (as *automationState) historyScrollState() *ui.ScrollState {
+	automationMu.Lock()
+	if as.historyScroll == nil {
+		as.historyScroll = ui.NewScrollState()
+	}
+	scroll := as.historyScroll
+	automationMu.Unlock()
+	return scroll
 }
 
 func (as *automationState) projectListState() *searchListState {

@@ -80,6 +80,8 @@ type timelineRowRenderKey struct {
 	structRev       uint64
 	statsInComposer bool
 	paneW           float32
+	swarmRev        uint64
+	capsuleKey      string
 }
 
 func timelineRowHasReactiveText(s *chatState, d timelineRowData) bool {
@@ -183,18 +185,30 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
 			_ = s.composerInputSignal().Get()
 			key.statsInComposer = sessionStatsRowInComposer(s, d.item.threadID)
 		}
+		if s != nil {
+			switch d.item.kind {
+			case timelineItemBackgroundWait, timelineItemSwarmDispatch:
+				key.swarmRev = swarmStateSignal(s).Get()
+			case timelineItemSwarmCapsules:
+				_ = swarmStateSignal(s).Get()
+				leadID, bees := swarmTimelineCapsuleData(s, d.item.capsuleSpan)
+				bees = swarmCapsuleHideReported(s, bees)
+				var b strings.Builder
+				b.WriteString(leadID)
+				for _, h := range bees {
+					b.WriteByte('\x00')
+					b.WriteString(swarmCapsuleKey(leadID, h, h.Index))
+				}
+				key.capsuleKey = b.String()
+			}
+		}
 		return key
 	}, func(timelineRowRenderKey) {
-		ui.Dynamic(func() {
-			d := rowSig.Peek()
-			if s != nil && d.item.kind == timelineItemBackgroundWait {
-				_ = swarmStateSignal(s).Get()
-			}
-			if timelineRowRenderHook != nil {
-				timelineRowRenderHook(d.item)
-			}
-			renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
-		})
+		d := rowSig.Peek()
+		if timelineRowRenderHook != nil {
+			timelineRowRenderHook(d.item)
+		}
+		renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
 	})
 }
 
@@ -223,23 +237,6 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	var capsuleLeadID string
 	var capsuleBees []SwarmBee
 	if item.kind == timelineItemSwarmCapsules {
-		if s != nil {
-			sig := swarmStateSignal(s)
-			span := item.capsuleSpan
-			capsuleMemo := ui.NewMemo(func() string {
-				_ = sig.Get()
-				leadID, bees := swarmTimelineCapsuleData(s, span)
-				bees = swarmCapsuleHideReported(s, bees)
-				var b strings.Builder
-				b.WriteString(leadID)
-				for _, h := range bees {
-					b.WriteByte('\x00')
-					b.WriteString(swarmCapsuleKey(leadID, h, h.Index))
-				}
-				return b.String()
-			})
-			_ = capsuleMemo.Get()
-		}
 		capsuleRes := ui.Untrack(func() swarmCapsuleRowData {
 			leadID, bees := swarmTimelineCapsuleData(s, item.capsuleSpan)
 			// 汇报已经出现在时间线里的子代理不再显示胶囊：普通会话里汇报行本身已有同名胶囊。
@@ -254,9 +251,6 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	// 派发占位行在没有占位内容时整行不渲染：列表项仍在（Key 稳定），但既不占高度也不留间距。
 	var dispatchView swarmDispatchPlaceholderView
 	if item.kind == timelineItemSwarmDispatch {
-		if s != nil {
-			_ = swarmStateSignal(s).Get()
-		}
 		dispatchView = swarmDispatchPlaceholder(s, liveID)
 		if !dispatchView.Visible {
 			return ui.Element{}
@@ -509,7 +503,7 @@ func turnStartTimeFor(s *chatState, turnIndex int) time.Time {
 // 在时间线末尾提示正在等待回复（低频点阵图标，只重绘该图形）。key 为元素唯一 Key。
 func renderRunningIndicator(key string) ui.Element {
 	return ui.Row().Key(key).Style(style.Gap(Space3), style.Align(style.Center), style.Padding(Space0, 0)).Children(func() {
-		renderRunningGlyph("timeline-reply-run", 12, ThemeSecondaryText())
+		renderRunningGlyph("timeline-reply-run", 12, style.Palette.TextMuted)
 		ui.Text(locale.T("tlReplying")).Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 	})
 }
@@ -580,7 +574,7 @@ func renderForwardedTurn(s *chatState, key string, turn forwardedTurn) {
 	switch turn.Role {
 	case "user":
 		ui.Row().Key(key).Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
-			ui.Column().Key(key+"-bubble").Style(style.MaxWidth(userBubbleMaxWidth(s)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor())).Children(func() {
+			ui.Column().Key(key+"-bubble").Style(style.MaxWidth(userBubbleMaxWidth(s)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor)).Children(func() {
 				ui.Text(turn.Text).Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.Text)).Selectable()
 			})
 		})
@@ -602,9 +596,9 @@ func renderForwardedOriginRow(s *chatState, key string, info continuationStartIn
 	label := locale.T("tlOriginWithTitle", "label", info.Label, "title", info.DisplayTitle)
 	ui.Row().Key(key+"-origin-row").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3), style.Margin(0, 0, 10, 0)).Children(func() {
 		ui.Box().Key(key+"-origin-left").Style(style.Height(Hairline), style.Grow(1), style.Background(style.Palette.BorderStrong))
-		color := ThemeSecondaryText()
+		color := style.Palette.TextMuted
 		if info.TargetThreadID != "" {
-			color = ThemeAccent()
+			color = style.Palette.Accent
 		}
 		content := func() {
 			ui.Icon(IconGitBranch()).Style(style.Width(timelineContextMetaIconSize), style.Height(timelineContextMetaIconSize), style.TextColor(color))
@@ -790,7 +784,7 @@ func renderPlanHandoffCard(s *chatState, m Message, plan string) {
 							style.Rotate(func() float32 { return float32(chevronAnim.Get()) }),
 						)
 						if isToolRunning(m) {
-							renderRunningGlyph(key+"-run", timelineTodoDotSize, ThemeAccent())
+							renderRunningGlyph(key+"-run", timelineTodoDotSize, style.Palette.Accent)
 						} else {
 							ui.Icon(IconClipboardList()).Style(
 								style.Width(IconSM),
@@ -1337,14 +1331,14 @@ func renderTerminalOriginCard(s *chatState, threadID string) bool {
 					Style(style.Width(style.Fill), style.Padding(0, 0, 0, Space7), style.Gap(Space2), motionListItem()).
 					Children(func() {
 						for _, turn := range previewTurns {
-							fontSize := scaledFont(TypeFootnote)
-							color := ThemeSecondaryText()
+							fontSizeFn := scaledFontBind(TypeFootnote)
+							color := style.Palette.TextMuted
 							if turn.Role == "user" {
-								fontSize = scaledFont(TypeBody)
-								color = ThemePrimaryText()
+								fontSizeFn = scaledFontBind(TypeBody)
+								color = style.Palette.Text
 							}
 							ui.Text(turn.Text).
-								Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(fontSize), style.TextColor(color), style.MaxLines(3), style.Ellipsis("…"))
+								Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(fontSizeFn), style.TextColor(color), style.MaxLines(3), style.Ellipsis("…"))
 						}
 					})
 			}

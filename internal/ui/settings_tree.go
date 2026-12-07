@@ -463,7 +463,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 			changed := *measure != previous
 			curContent := measure.content
 			settingsSheetMeasureMu.Unlock()
-			if sh.FitContent && changed && headHeight > 0 && curContent > 0 && !modalResizeUserHeight(key) {
+			if sh.FitContent && changed && headHeight > 0 && curContent > 0 && !modalResizeUserHeightPeek(key) {
 				sz := size.Peek()
 				nextH := max(float32(240), min(headHeight+curContent+footerHeight, min(float32(640), sz.Height-modalDragPanelInset)))
 				if nextH != height && c != nil {
@@ -711,7 +711,7 @@ func applySettingsRowFocus(row ui.Element, key string) ui.Element {
 		}
 	}
 	if jump {
-		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
 		settingsRowFocus.jumpID = ""
 		if onJump := settingsRowFocus.onJump; onJump != nil {
 			onJump(key)

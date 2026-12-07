@@ -70,6 +70,44 @@ var (
 		s.Exit(s.Scale(0.96), s.Opacity(0)),
 	)
 	motionSidePanelStyles = [2]s.Attr{motionSidePanelStyle(100), motionSidePanelStyle(-100)}
+
+	motionFadeFastStyle      = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Opacity: true})
+	motionChevronRotateStyle = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: motionFast, Ease: motionEaseStandard}, Pose: true})
+	motionFastColorStyle     = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true})
+
+	// buttonMotionStyle 让按钮的底色与按下缩放一起过渡；减少动效时用 motionStyle 清零。
+	buttonMotionStyle = ui.Animate(&ui.Transition{
+		Animation: ui.Animation{Duration: DurFast, Ease: EaseSnap}, Colors: true, Pose: true,
+	})
+	// tabButtonMotionStyle 是页签按钮的过渡：颜色用反馈时长，进出场沿用列表项的位移与淡入淡出。
+	tabButtonMotionStyle = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
+			ExitDuration: DurSnap, ExitEase: EaseOut,
+		}),
+		s.Enter(motionListItemEnter),
+		s.Exit(motionListItemExit),
+	)
+	themeFeedbackFadeStyle = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: DurFast, Ease: EaseOut},
+			Opacity:      true,
+			ExitDuration: DurFast,
+			ExitEase:     EaseOut,
+		}),
+		s.Enter(s.Opacity(0)),
+		s.Exit(s.Opacity(0)),
+	)
+	// swarmPanelExitTransition 是浮窗卡片收起或关闭时轻微下沉并淡出的样式：
+	// 显式只开 Colors 与 Opacity/Pose 过渡，不参与位置插值，以免与停靠滑动、拖拽缩放打架。
+	swarmPanelExitTransition = s.Of(
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true}),
+		s.Exit(s.Of(s.Y(motionRiseOffset*2), s.Scale(0.98), s.Opacity(0))),
+	)
+	backgroundTaskExit = s.Of(
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: ui.EaseOut}, Opacity: true}),
+		s.Exit(motionCollapsed),
+	)
 )
 
 func motionSidePanelStyle(x float32) s.Attr {

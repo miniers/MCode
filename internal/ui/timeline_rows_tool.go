@@ -20,18 +20,6 @@ import (
 
 const timelineToolRowIconSize float32 = 11
 
-// afterNextSecond 对齐整秒，避免中间重建推迟计时刷新。
-func afterNextSecond() {
-	afterNextSecondWith(ui.Current())
-}
-
-func afterNextSecondWith(c *ui.Context) {
-	if c == nil {
-		return
-	}
-	c.After(time.Second-time.Duration(c.Now().UnixNano()%int64(time.Second)), func() {})
-}
-
 // timelineSecond supplies a reactive clock aligned to whole seconds.
 func timelineSecond(c *ui.Context) *ui.Signal[time.Time] {
 	now := ui.NewSignal(c.Now())
@@ -49,43 +37,36 @@ func timelineSecond(c *ui.Context) *ui.Signal[time.Time] {
 	return now
 }
 
-// toolBackgroundRunDuration 计算后台任务从创建到现在的运行时长，并按秒请求下一帧，
-// 让时长像运行中的命令一样每秒刷新；时间戳缺失或解析失败时 ok 为 false。
-func toolBackgroundRunDuration(m Message) (string, bool) {
-	return toolBackgroundRunDurationWith(ui.Current(), m)
-}
-
-func toolBackgroundRunDurationWith(c *ui.Context, m Message) (string, bool) {
-	if c == nil {
-		return "", false
-	}
+// toolBackgroundRunDurationAt 计算后台任务从创建到 now 的运行时长；时间戳缺失或解析失败时 ok 为 false。
+func toolBackgroundRunDurationAt(now time.Time, m Message) (string, bool) {
 	start, okStart := parseRFC3339Time(m.CreatedAt)
 	if !okStart {
 		return "", false
 	}
-	elapsed := c.Now().Sub(start)
+	elapsed := now.Sub(start)
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	afterNextSecondWith(c)
 	return formatDuration(elapsed), true
 }
 
-// toolBackgroundBadge 返回后台任务胶囊上的状态文本「后台 · 12s」；不是后台任务时 ok 为 false。
-// 缺少创建时间时只显示「后台」，时长由下一秒的刷新补上。
-func toolBackgroundBadge(m Message) (text string, ok bool) {
-	return toolBackgroundBadgeWith(ui.Current(), m)
-}
-
-func toolBackgroundBadgeWith(c *ui.Context, m Message) (text string, ok bool) {
+// toolBackgroundBadgeAt 返回后台任务胶囊在 now 时刻的状态文本「后台 · 12s」；不是后台任务时 ok 为 false。
+func toolBackgroundBadgeAt(m Message, now time.Time) (text string, ok bool) {
 	if !isToolBackground(m) {
 		return "", false
 	}
-	duration, okStart := toolBackgroundRunDurationWith(c, m)
+	duration, okStart := toolBackgroundRunDurationAt(now, m)
 	if !okStart {
 		return locale.T("tlBackground"), true
 	}
 	return locale.T("tlBackgroundDuration", "duration", duration), true
+}
+
+func toolBackgroundBadgeWith(c *ui.Context, m Message) (text string, ok bool) {
+	if c == nil {
+		return "", false
+	}
+	return toolBackgroundBadgeAt(m, c.Now())
 }
 
 // toolElapsedText 由工具消息的创建与完成时间计算显示用耗时；缺少时间戳时返回空。
@@ -219,11 +200,6 @@ func (s *chatState) runningCommandBadge(c *ui.Context, m Message) (text string, 
 		requestCommandActivity(s, threadID, now)
 	}
 	activity := commandActivitySnapshot(s, m.ID)
-	// 后台任务与状态明确为 running 的工具照旧每秒刷新时长；其余靠兜底判为运行中的工具，
-	// 只有当前会话仍在跑（IsRunning 或 SwarmBusy）时才继续每秒重建。
-	if background || isToolRunning(m) || s.threadIsBusy(threadID) {
-		afterNextSecondWith(c)
-	}
 	text = formatDuration(elapsed)
 	if activity.estimateSet && activity.estimate > elapsed {
 		text += " / ~" + formatDuration(activity.estimate)
@@ -607,24 +583,26 @@ func toolStateMarker(state ToolState) (toolMarkerShape, Tone) {
 // renderToolChipStatus 渲染工具状态形状及语义色。
 func renderToolChipStatus(m Message) {
 	shape, tone := toolStateMarker(toolMessageState(m))
-	color := ThemeTertiaryText()
+	if shape == toolMarkerSpinner {
+		LoadingIndicator(nil, "", IconSM, style.Palette.Accent)
+		return
+	}
+	colorFn := ThemeTertiaryText
 	switch tone {
 	case ToneAccent:
-		color = ThemeAccent()
+		colorFn = func() style.Color { return style.Palette.Accent }
 	case ToneSuccess:
-		color = ThemeSuccess()
+		colorFn = func() style.Color { return style.Palette.Success }
 	case ToneDanger:
-		color = ThemeDanger()
+		colorFn = func() style.Color { return style.Palette.Danger }
 	}
 	switch shape {
-	case toolMarkerSpinner:
-		LoadingIndicator(nil, "", IconSM, color)
 	case toolMarkerHollow:
-		ui.Box().Style(style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusPill), style.BorderWidth(Space1/4), style.BorderColor(color))
+		ui.Box().Style(style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusPill), style.BorderWidth(Space1/4), style.BorderColor(colorFn))
 	case toolMarkerCheck:
-		ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+		ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(colorFn))
 	case toolMarkerAlert:
-		ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+		ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(colorFn))
 	}
 }
 
@@ -856,7 +834,6 @@ func renderToolDetail(s *chatState, m Message) {
 		appCfg = st.cfg.Appearance
 	}
 	fontFam := codeFontFamily(appCfg)
-	codeSz := codeFontSize()
 
 	// 详情区卡片的内边距跟界面密度走；outputMax 是正文滚动区的最大高度，紧凑档更矮，避免占满时间线。
 	dens := currentDensity(s)
@@ -872,7 +849,7 @@ func renderToolDetail(s *chatState, m Message) {
 				Style(style.Width(style.Fill), style.Padding(detailPad), style.Radius(RadiusMD), style.Background(style.Palette.Text.Alpha(0.08)), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
 				Children(func() {
 					if toolMessageState(m) == ToolPending && strings.TrimSpace(m.ToolInput) != "" {
-						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.TextColor(style.Palette.TextMuted)).Selectable()
+						ui.Text(m.ToolInput).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.TextColor(style.Palette.TextMuted)).Selectable()
 					}
 					// 编辑类工具：胶囊展开后直接看到这次改动的行级 diff，顶部保留收起入口
 					if diffOpen {
@@ -935,10 +912,10 @@ func renderToolDetail(s *chatState, m Message) {
 						}
 						ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
 							ui.ScrollView().Key("tool-output-scroll-"+m.ID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(st).Children(func() {
-								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledFontBind(codeSz)), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
+								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
 							})
 							ui.Show(foldedFn, func() {
-								color := ThemeHover()
+								color := style.Palette.Text.Alpha(0.08)
 								ui.Box().Key("tool-output-fade-"+m.ID).Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(toolOutputFadeHeight), ui.GradientFill(&ui.LinearGradient{Angle: 180, From: color.Alpha(0), To: color})).PassThrough(true)
 							})
 						})

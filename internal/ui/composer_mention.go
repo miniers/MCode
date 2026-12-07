@@ -971,11 +971,11 @@ func renderMentionListPane(
 		ui.Column().Key("mention-loading-state").
 			Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space4), style.Gap(Space2)).
 			Children(func() {
-				if reduceMotion() {
+				ui.Show(reduceMotion, func() {
 					ui.Icon(IconLoader()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.TextMuted))
-				} else {
-					renderRunningGlyph("mention-loading-glyph", IconMD, ThemeSecondaryText())
-				}
+				}, func() {
+					renderRunningGlyph("mention-loading-glyph", IconMD, style.Palette.TextMuted)
+				})
 				ui.Text(locale.T("cmpMentionSearching")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 			})
 		return
@@ -1002,7 +1002,7 @@ func renderMentionListPane(
 	sv.Children(func() {
 		listKey := "composer-complete-list"
 		var slideStyle style.Attr
-		if !reduceMotion() && dirAnimRun > 0 && dirAnim != "" {
+		if !reduceMotionPeek() && dirAnimRun > 0 && dirAnim != "" {
 			listKey = fmt.Sprintf("composer-complete-list-%d", dirAnimRun)
 			startX := mentionMenuDirSlideOffset
 			if dirAnim == "back" {

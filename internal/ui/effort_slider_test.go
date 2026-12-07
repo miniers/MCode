@@ -610,7 +610,7 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 	var selectBeesCalls, openLeadCalls int
 	var favClicked bool
 	tt := ui.NewTester(func() {
-		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg())).Children(func() {
+		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg)).Children(func() {
 			renderEffortSliderCard(EffortSliderCardProps{
 				KeyPrefix:     "roster-",
 				ProviderID:    "claude",

@@ -28,6 +28,11 @@ func currentThemeFonts() themeFonts {
 	return themeFontsFor(activeTheme())
 }
 
+// currentThemeFontsPeek 读取字号配置但不订阅 activeTheme，用于已被上层监听或一次性估算路径。
+func currentThemeFontsPeek() themeFonts {
+	return themeFontsFor(activeThemePeek())
+}
+
 func themeFontsFor(theme *resolvedTheme) themeFonts {
 	if theme.fixedFonts != nil {
 		return *theme.fixedFonts
@@ -41,15 +46,21 @@ func themeFontsFor(theme *resolvedTheme) themeFonts {
 func sidebarScaleFactor() float32      { return float32(currentThemeFonts().sidebar) / 100 }
 func chatScaleFactor() float32         { return float32(currentThemeFonts().conversation) / 100 }
 func uiScaleFactor() float32           { return float32(currentThemeFonts().inter) / 100 }
+func uiScaleFactorPeek() float32       { return float32(currentThemeFontsPeek().inter) / 100 }
 func uiSize(size float32) float32      { return size * uiScaleFactor() }
 func sidebarFont(size float32) float32 { return size * sidebarScaleFactor() }
 func chatFont(size float32) float32    { return size * chatScaleFactor() }
 func uiFont(size float32) float32      { return size * uiScaleFactor() }
+func uiFontPeek(size float32) float32  { return size * uiScaleFactorPeek() }
 func scaledFont(size float32) float32  { return chatFont(size) }
-func textScaleFactor() float32         { return chatScaleFactor() }
-func codeFontSize() float32            { return float32(currentThemeFonts().code) }
-func terminalFontSize() int            { return currentThemeFonts().terminal }
-func editorFontSize() float32          { return float32(currentThemeFonts().editor) }
+func scaledFontPeek(size float32) float32 {
+	return size * (float32(currentThemeFontsPeek().conversation) / 100)
+}
+func textScaleFactor() float32  { return chatScaleFactor() }
+func codeFontSize() float32     { return float32(currentThemeFonts().code) }
+func codeFontSizePeek() float32 { return float32(currentThemeFontsPeek().code) }
+func terminalFontSize() int     { return currentThemeFonts().terminal }
+func editorFontSize() float32   { return float32(currentThemeFonts().editor) }
 
 var (
 	fontBindMu       sync.Mutex
@@ -79,6 +90,8 @@ func scaledFontBind(size float32) func() float32 {
 	return cachedFloatBind(scaledFontBinds, size, scaledFont)
 }
 func uiSizeBind(size float32) func() float32 { return cachedFloatBind(uiSizeBinds, size, uiSize) }
+func uiCodeFontBind() float32                { return uiFont(codeFontSize()) }
+func scaledCodeFontBind() float32            { return scaledFont(codeFontSize()) }
 
 func uiSizeLen(size float32) func() s.Length {
 	fontBindMu.Lock()

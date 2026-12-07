@@ -246,7 +246,6 @@ func renderTasksShell(s *chatState) {
 	if ks == nil {
 		return
 	}
-	ensureScrollState(&ks.columnsScroll)
 
 	initial := ui.Untrack(func() tasksShellViewData {
 		return computeTasksShellViewData(s, ks, true)
@@ -707,7 +706,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 			})
 		},
 	})
-	background := ThemeSurfacePopover()
+	background := style.Palette.Inverse
 	native := flyoutHostWindow(ui.Current()) != nil
 	appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Placement: mygo.PlacementBottomEnd, Background: &background}, func() {
 		ui.DynamicOn(func() string {
@@ -1106,7 +1105,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			}
 			colWidth := kanbanColumnWidthFor(max(0, boardWidth-2*Space5), len(kanbanColumnDefs)-collapsed, collapsed)
 			ui.Row().Key("kanban-columns-row").
-				TrackScroll(ensureScrollState(&ks.columnsScroll)).
+				TrackScroll(ks.columnsScrollState()).
 				Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Gap(kanbanColumnSpacing), style.Overflow(style.ScrollX)).
 				Children(func() {
 					for _, colDef := range kanbanColumnDefs {
