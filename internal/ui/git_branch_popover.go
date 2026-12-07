@@ -173,7 +173,7 @@ type branchPopoverItem struct {
 }
 
 func branchPopoverDivider() {
-	ui.Box().Style(style.Height(Hairline), style.Width(style.Fill), style.Background(ThemeHairline()))
+	ui.Box().Style(style.Height(Hairline), style.Width(style.Fill), style.Background(style.Palette.Text.Alpha(0.10)))
 }
 
 func branchPopoverGitPane(s *chatState, threadID string) *gitPaneState {
@@ -588,16 +588,18 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 
 	col := ui.Column().Key("git-branch-content")
 	if withCard {
-		col = popoverCard(col).Style(style.Width(max(280, min(width, 360))), style.MaxWidth(style.Percent(100)), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()))
+		col = popoverCard(col).Style(style.Width(max(280, min(width, 360))), style.MaxWidth(style.Percent(100)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border))
 	} else {
-		col.Style(style.Dynamic(func() style.Attr {
-			winW := c.Size().Get().Width
-			w := width
-			if winW > 0 {
-				w = max(240, min(width, winW-Space6))
-			}
-			return style.Of(style.Width(w), style.MaxWidth(style.Percent(100)))
-		}))
+		col.Style(
+			style.Width(func() float32 {
+				winW := c.Size().Get().Width
+				if winW > 0 {
+					return max(240, min(width, winW-Space6))
+				}
+				return width
+			}),
+			style.MaxWidth(style.Percent(100)),
+		)
 	}
 
 	monoFont := branchPopoverMonoFont(s)
@@ -679,7 +681,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 
 		// b. 内联新建表单（展开时渲染）
 		ui.Show(createOpenSig.Get, func() {
-			ui.Column().Key("git-branch-inline-create").Style(style.Width(style.Fill), style.Padding(Space2), style.Gap(Space2), style.Background(ThemeSurfaceMain())).Children(func() {
+			ui.Column().Key("git-branch-inline-create").Style(style.Width(style.Fill), style.Padding(Space2), style.Gap(Space2), style.Background(ThemeSurfaceMain)).Children(func() {
 				TextField(TextFieldProps{
 					Key:         "git-branch-create-input",
 					Value:       createNameSig,
@@ -721,7 +723,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 							baseLabel = curSnap.state.Head
 						}
 						return locale.T("gitBranchBasedOn", "base", baseLabel)
-					}).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+					}).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					ui.Row().Key("git-branch-create-buttons").Style(style.Gap(Space1), style.NoShrink(true)).Children(func() {
 						Button(ButtonOpts{
 							Key:      "git-branch-create-cancel",
@@ -791,10 +793,10 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			}
 			return syncLabel
 		}
-		ui.Row().Key("git-branch-sync-strip").Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), style.Background(ThemeOverlayHover())).Children(func() {
+		ui.Row().Key("git-branch-sync-strip").Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), style.Background(style.Palette.SurfaceHover)).Children(func() {
 			ui.Column().Key("git-branch-sync-meta").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).Children(func() {
 				ui.Row().Key("git-branch-sync-branch-row").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space1)).Children(func() {
-					ui.Text(curBranchFn).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					ui.Text(curBranchFn).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 					ui.Box().Style(style.NoShrink(true)).Children(func() {
 						IconButton(IconButtonProps{
 							Key:      "git-branch-copy-current",
@@ -812,7 +814,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 						})
 					})
 				})
-				ui.Text(syncStatusFn).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(syncStatusFn).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
 			})
 			ui.Box().Style(style.NoShrink(true)).Children(func() {
 				ui.DynamicOn(syncBtnTextFn, func(syncBtnText string) {
@@ -855,25 +857,20 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			ui.Row().Key("git-branch-tabs").Role(ui.RoleTabList).Style(style.Width(style.Fill), style.Padding(Space1, Space2), style.Gap(Space0), style.Align(style.Center)).Children(func() {
 				for _, t := range tabs {
 					tb := t
+					active := func() bool { return tabSig.Get() == tb.id }
 					tabBtn := ui.ButtonBase().Key("git-branch-tab-" + tb.id).
 						Role(ui.RoleTab).
 						Label(tb.label).
-						Style(style.Dynamic(func() style.Attr {
-							active := tabSig.Get() == tb.id
-							st := style.Of(
-								style.Height(ControlXS),
-								style.Padding(0, Space2),
-								style.Radius(RadiusSM),
-								style.Gap(Space1),
-								style.Align(style.Center), motionFeedback(),
-							)
-							if active {
-								st = style.Of(st, style.Background(ThemeOverlaySelected()))
-							} else {
-								st = style.Of(st, style.Hover(style.Background(ThemeOverlayHover())))
-							}
-							return st
-						})).
+						Style(
+							style.Height(ControlXS),
+							style.Padding(0, Space2),
+							style.Radius(RadiusSM),
+							style.Gap(Space1),
+							style.Align(style.Center),
+							motionFeedback(),
+							style.When(active, style.Background(style.Palette.Text.Alpha(0.10))),
+							style.When(func() bool { return !active() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.05)))),
+						).
 						OnClick(func() {
 							p.mu.Lock()
 							p.tab = tb.id
@@ -884,17 +881,16 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 						})
 					focusRing(tabBtn)
 					tabBtn.Children(func() {
-						ui.Text(tb.label).Style(style.Dynamic(func() style.Attr {
-							active := tabSig.Get() == tb.id
-							fg := ThemeSecondaryText()
-							st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(fg), style.SingleLine(true))
-							if active {
-								st = style.Of(st, style.TextColor(ThemePrimaryText()))
-								st = style.Of(st, style.FontWeight(style.Weight(weightFor(500))))
-							}
-							return st
-						}))
-						ui.Text(func() string { return strconv.Itoa(tb.countFn()) }).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+						ui.Text(tb.label).Style(
+							style.FontSize(uiFontBind(TypeCaption)),
+							style.TextColor(style.Palette.TextMuted),
+							style.SingleLine(true),
+							style.When(active, style.Of(
+								style.TextColor(style.Palette.Text),
+								style.FontWeight(style.Weight(weightFor(500))),
+							)),
+						)
+						ui.Text(func() string { return strconv.Itoa(tb.countFn()) }).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
 					})
 				}
 			})
@@ -980,7 +976,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 				})
 				ui.Show(func() bool { return listModeMemo.Get() == "empty" }, func() {
 					ui.Row().Key("git-branch-empty").Style(style.Width(style.Fill), style.Padding(Space4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-						ui.Text(locale.T("gitNoMatches")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
+						ui.Text(locale.T("gitNoMatches")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeTertiaryText))
 					})
 				})
 				ui.For(listEntriesMemo, func(e branchListEntry) string {
@@ -991,7 +987,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 				}, func(e branchListEntry) {
 					if e.isLabel {
 						ui.Row().Key("branch-group-label-"+e.title).Style(style.Width(style.Fill), style.Padding(Space1, Space2)).Children(func() {
-							ui.Text(e.title).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeTertiaryText()), style.SingleLine(true))
+							ui.Text(e.title).Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
 						})
 						return
 					}
@@ -1110,49 +1106,38 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 						}
 					}
 
-					rowHoverSig := ui.NewSignal(false)
-					moreHoverSig := ui.NewSignal(false)
 					menuOpenSig := ui.NewSignal(e.menuOpen)
-					row := ui.Row().Key(key + "-row").Style(style.Dynamic(func() style.Attr {
-						sel := idx == selectedSig.Get()
-						st := style.Of(
-							style.Width(style.Fill),
-							style.Height(RowHeight),
-							style.Align(style.Center),
-							style.Radius(RadiusSM), motionFeedback(),
-						)
-						switch {
-						case sel && e.needle != "":
-							st = style.Of(st, style.Background(ThemeHover()))
-						case current:
-							st = style.Of(st, style.Background(ThemeSelected()))
-						case sel:
-							st = style.Of(st, style.Background(ThemeHover()))
-						default:
-							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-						}
-						return st
-					})).OnHover(rowHoverSig.Set)
+					rowIsPlain := func() bool { return !current && idx != selectedSig.Get() }
+					row := ui.Row().Key(key + "-row").Group().Style(
+						style.Width(style.Fill),
+						style.Height(RowHeight),
+						style.Align(style.Center),
+						style.Radius(RadiusSM),
+						motionFeedback(),
+						style.Background(func() style.Color {
+							sel := idx == selectedSig.Get()
+							switch {
+							case sel && e.needle != "":
+								return ThemeHover()
+							case current:
+								return ThemeSelected()
+							case sel:
+								return ThemeHover()
+							default:
+								return style.Transparent
+							}
+						}),
+						style.When(rowIsPlain, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+					)
 					row.Children(func() {
-						btn := ui.ButtonBase().Key(key).Label(locale.T("gitBranchSwitchTo", "name", item.name)).Disabled(busySig.Get).Style(style.Dynamic(func() style.Attr {
-							off := busySig.Get()
-							st := style.Of(
-								style.Grow(1),
-								style.MinWidth(0),
-								style.Height(RowHeight),
-								style.Padding(0, Space2),
-								style.Justify(style.Start),
-							)
-							still := reduceMotion()
-							if !still {
-								st = style.Of(st, motionStyle(buttonMotionStyle))
-								st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-							}
-							if !off && !still {
-								st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-							}
-							return st
-						}))
+						btn := ui.ButtonBase().Key(key).Label(locale.T("gitBranchSwitchTo", "name", item.name)).Disabled(busySig.Get).Style(
+							style.Grow(1),
+							style.MinWidth(0),
+							style.Height(RowHeight),
+							style.Padding(0, Space2),
+							style.Justify(style.Start),
+							composerPressStyleBind(func() bool { return !busySig.Get() }),
+						)
 						btn.OnClick(func() { choose(item) })
 						if len(actions) > 0 {
 							btn.ContextMenu(func(m *ui.Menu) {
@@ -1166,26 +1151,26 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 							ui.Row().Key(key+"-text").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 								ui.Box().Key(key+"-check-slot").Style(style.Width(IconSM), style.Height(IconSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 									if current {
-										ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+										ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Accent))
 									}
 								})
-								ui.Text(item.name).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+								ui.Text(item.name).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 								if e.showBusy {
 									LoadingIndicator(nil, "", IconSM)
 								}
 								if branchOtherWorktree(item.branch, e.workDir) {
-									ui.Row().Key(key+"-wt-badge").Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeOverlayHover()), style.NoShrink(true)).Tooltip(item.branch.WorktreePath).Children(func() {
-										ui.Text("WT").Style(style.Font(monoFont), style.FontSize(uiFont(TypeMicro)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+									ui.Row().Key(key+"-wt-badge").Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(style.Palette.SurfaceHover), style.NoShrink(true)).Tooltip(item.branch.WorktreePath).Children(func() {
+										ui.Text("WT").Style(style.Font(monoFont), style.FontSize(uiFontBind(TypeMicro)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 									})
 								}
 								if item.branch.Ahead > 0 {
-									ui.Textf("↑%d", item.branch.Ahead).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()), style.NoShrink(true))
+									ui.Textf("↑%d", item.branch.Ahead).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Success), style.NoShrink(true))
 								}
 								if item.branch.Behind > 0 {
-									ui.Textf("↓%d", item.branch.Behind).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()), style.NoShrink(true))
+									ui.Textf("↓%d", item.branch.Behind).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Warning), style.NoShrink(true))
 								}
 								if item.branch.UpstreamGone {
-									ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning())).Tooltip(locale.T("gitBranchUpstreamGone"))
+									ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Warning)).Tooltip(locale.T("gitBranchUpstreamGone"))
 								}
 							})
 						})
@@ -1199,13 +1184,12 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 								}
 								p.mu.Unlock()
 							})
-							moreWrap := ui.Box().Style(style.Dynamic(func() style.Attr {
-								st := style.NoShrink(true)
-								if !rowHoverSig.Get() && !moreHoverSig.Get() && !menuOpenSig.Get() {
-									st = style.Of(st, style.Opacity(0))
-								}
-								return st
-							})).OnHover(moreHoverSig.Set)
+							moreWrap := ui.Box().Style(
+								style.NoShrink(true),
+								style.Opacity(0),
+								style.GroupHover(style.Opacity(1)),
+								style.When(menuOpenSig.Get, style.Opacity(1)),
+							)
 							var moreBtn ui.Element
 							moreWrap.Children(func() {
 								moreBtn = IconButton(IconButtonProps{Key: key + "-more", Icon: IconMoreHorizontal(), Label: locale.T("gitBranchActionsFor", "name", item.name), Disabled: busySig.Get, Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
@@ -1254,7 +1238,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			stash, canPop := s.client.(gitStashClient)
 			ui.Column().Key("git-branch-dirty-alert").Style(style.Width(style.Fill), style.Padding(Space1)).Children(func() {
 				ui.Column().Key("git-branch-dirty-box").
-					Style(style.Width(style.Fill), style.Padding(Space2), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeWarning().Alpha(branchPopoverDirtyBgAlpha)), style.BorderWidth(Hairline), style.BorderColor(ThemeWarning().Alpha(branchPopoverDirtyLineAlpha))).
+					Style(style.Width(style.Fill), style.Padding(Space2), style.Gap(Space2), style.Radius(RadiusMD), style.Background(style.Palette.Warning.Alpha(branchPopoverDirtyBgAlpha)), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Warning.Alpha(branchPopoverDirtyLineAlpha))).
 					Children(func() {
 						ui.Text(func() string {
 							target, _ := dirtyTargetFn()
@@ -1263,7 +1247,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 								return locale.T("gitBranchDirtyAlertCount", "count", changes, "target", target)
 							}
 							return locale.T("gitBranchDirtyAlert", "target", target)
-						}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+						}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text))
 						ui.Row().Key("git-branch-dirty-actions").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 							Button(ButtonOpts{
 								Key:      "branch-stash-switch",
@@ -1336,7 +1320,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 					renderGitError("branch-error", title)
 				})
 				ui.Show(func() bool { return errHintMemo.Get() != "" }, func() {
-					ui.Text(errHintMemo).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					ui.Text(errHintMemo).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})

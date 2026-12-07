@@ -158,25 +158,20 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 		Label(locale.T("sideFileOpenInBrowser")).
 		Disabled(isLoading).
 		Tooltip(locale.T("sideFileOpenInBrowser")).
-		Style(style.Dynamic(func() style.Attr {
-			st := style.Of(
-				style.Width(ControlSM),
-				style.Height(ControlSM),
-				style.Radius(RadiusSM),
-				style.Align(style.Center),
-				style.Justify(style.Center),
-				style.NoShrink(true),
-				style.Hover(style.Background(ThemeHover())),
-			)
-			if !isLoading() {
-				pressed := motionPressScale(true)
-				st = style.Of(st, style.Pressed(pressed))
-				if !reduceMotion() {
-					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-				}
-			}
-			return style.Of(st, motionPressScale(false))
-		})).
+		Style(
+			style.Width(ControlSM),
+			style.Height(ControlSM),
+			style.Radius(RadiusSM),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.NoShrink(true),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+			style.When(func() bool { return !isLoading() && !reduceMotion() }, style.Of(
+				motionPressStyle,
+				style.Pose(style.Transform{Scale: 1}),
+				style.Pressed(style.Scale(0.975)),
+			)),
+		).
 		OnClick(func() {
 			if tid := fileManagerThreadID(s); tid != "" {
 				s.openInspectorPreview(tid, tab.path)
@@ -186,9 +181,7 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 		ui.Show(isLoading, func() {
 			LoadingIndicator(nil, "", IconSM)
 		}, func() {
-			ui.Icon(IconExternalLink()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-			}))
+			ui.Icon(IconExternalLink()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 }

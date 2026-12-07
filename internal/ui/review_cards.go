@@ -94,7 +94,7 @@ func bindListController[T any, K comparable](c *listController, l *ui.ListElemen
 // reviewCardNote 是卡片正文里一行灰字说明（二进制、过大、读取失败等），可带重试。
 func reviewCardNote(key, text string, retry func()) {
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2), style.Align(style.Center)).Children(func() {
-		ui.Text(text).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0))
+		ui.Text(text).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
 		if retry != nil {
 			Button(ButtonOpts{Key: key + "-retry", Text: locale.T("commonRetry"), Variant: ButtonGhost, Size: ControlSM, OnClick: retry})
 		}
@@ -105,7 +105,7 @@ func reviewCardNote(key, text string, retry func()) {
 func reviewCardLoading(key string) {
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 		LoadingIndicator(key+"-spinner", "", IconSM)
-		ui.Text(locale.T("gitLoading")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+		ui.Text(locale.T("gitLoading")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -282,7 +282,7 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 				})
 			}
 			if railWidth > 0 {
-				ui.Row().Key("git-all-file-body-row-"+file.Path).Style(style.Width(style.Fill), style.Align(style.Stretch), style.Background(ThemeWindowBg())).Children(func() {
+				ui.Row().Key("git-all-file-body-row-"+file.Path).Style(style.Width(style.Fill), style.Align(style.Stretch), style.Background(style.Palette.Background)).Children(func() {
 					renderGitTimelineRailLine(railWidth)
 					ui.Column().Key("git-all-file-body-content-"+file.Path).Style(style.Grow(1), style.MinWidth(0)).Children(renderBody)
 				})
@@ -336,7 +336,7 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 		})
 	}
 
-	headStyle := func() style.Attr {
+	headBg := func() style.Color {
 		// 吸顶时下方正文会滚过，底色必须不透明。
 		bg := ThemeWindowBg()
 		if rh.dialog {
@@ -345,25 +345,29 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 		if selectedSig.Get() {
 			bg = bg.Mix(ThemeAccent(), 0.08)
 		}
-		st := style.Of(
-			style.Width(style.Fill),
-			style.Height(reviewCardHeadHeight),
-			style.Align(style.Center),
-			style.Background(bg),
-			style.Hover(style.Background(bg.Mix(ThemePrimaryText(), 0.04))),
-		)
-		if railWidth > 0 {
-			st = style.Of(st, style.Gap(0))
-		} else {
-			st = style.Of(st, style.Padding(0, Space2, 0, Space1))
-			st = style.Of(st, style.Gap(Space1))
-			st = style.Of(st, style.BorderWidth(0, 0, Hairline, 0))
-			st = style.Of(st, style.BorderColor(ThemeBorder()))
+		if hoveredSig.Get() {
+			bg = bg.Mix(ThemePrimaryText(), 0.04)
 		}
-		return st
+		return bg
 	}
-
-	head := ui.Row().Key("review-card-head-" + file.Path).Label(file.Path).Style(style.Dynamic(headStyle)).OnHover(hoveredSig.Set).Focusable().OnClick(onToggle)
+	var headBorder []style.Attr
+	if railWidth > 0 {
+		headBorder = []style.Attr{style.Gap(0)}
+	} else {
+		headBorder = []style.Attr{
+			style.Padding(0, Space2, 0, Space1),
+			style.Gap(Space1),
+			style.BorderWidth(0, 0, Hairline, 0),
+			style.BorderColor(style.Palette.Border),
+		}
+	}
+	headAttrs := append([]style.Attr{
+		style.Width(style.Fill),
+		style.Height(reviewCardHeadHeight),
+		style.Align(style.Center),
+		style.Background(headBg),
+	}, headBorder...)
+	head := ui.Row().Key("review-card-head-" + file.Path).Label(file.Path).Style(headAttrs...).OnHover(hoveredSig.Set).Focusable().OnClick(onToggle)
 	head.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || k.Key != ui.KeyEnter || !head.Focused() {
 			return false
@@ -379,49 +383,55 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 		}
 		label := ui.Row().Key("review-file-"+file.Path).Style(style.Grow(1), style.MinWidth(0), style.Height(reviewCardHeadHeight), style.Padding(0, Space1), style.Gap(Space2), style.Justify(style.Start), style.Align(style.Center))
 		label.Children(func() {
-			ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-				deg := float32(0)
-				if openSig.Get() {
-					deg = 90
-				}
-				st := style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true), style.Rotate(deg))
-				if !reduceMotion() {
-					st = style.Of(st, ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true}))
-				}
-				return st
-			}))
+			ui.Icon(IconChevronRight()).Style(
+				style.Width(IconSM),
+				style.Height(IconSM),
+				style.TextColor(ThemeTertiaryText),
+				style.NoShrink(true),
+				style.Rotate(func() float32 {
+					if openSig.Get() {
+						return 90
+					}
+					return 0
+				}),
+				style.When(func() bool { return !reduceMotion() }, ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true})),
+			)
 			letter, color := gitStatusPresentation(reviewStatusCode(file.Status))
-			ui.Text(letter).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(color), style.Width(Space3), style.NoShrink(true))
+			ui.Text(letter).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(600), style.TextColor(color), style.Width(Space3), style.NoShrink(true))
 			if threadTouched {
-				ui.Box().Key("review-thread-dot-"+file.Path).Label(locale.T("gitReviewChatChangeAria", "path", file.Path)).Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeAccent()), style.NoShrink(true))
+				ui.Box().Key("review-thread-dot-"+file.Path).Label(locale.T("gitReviewChatChangeAria", "path", file.Path)).Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.Accent), style.NoShrink(true))
 			}
 			name := path.Base(file.Path)
-			ui.Text(name).Style(style.Dynamic(func() style.Attr {
-				nameColor := ThemePrimaryText()
-				if readSig.Get() {
-					nameColor = ThemeTertiaryText()
-				}
-				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(nameColor), style.SingleLine(true), style.MinWidth(0))
-			}))
+			ui.Text(name).Style(
+				style.FontSize(uiFontBind(TypeFootnote)),
+				style.TextColor(func() style.Color {
+					if readSig.Get() {
+						return ThemeTertiaryText()
+					}
+					return ThemePrimaryText()
+				}),
+				style.SingleLine(true),
+				style.MinWidth(0),
+			)
 			if dir := path.Dir(file.Path); dir != "." {
-				ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.MinWidth(0)).TruncateStart()
+				ui.Text(dir).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.MinWidth(0)).TruncateStart()
 			}
 		})
 		if file.Additions > 0 {
-			ui.Text("+"+strconv.Itoa(file.Additions)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()), style.NoShrink(true))
+			ui.Text("+"+strconv.Itoa(file.Additions)).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Success), style.NoShrink(true))
 		}
 		if file.Deletions > 0 {
-			ui.Text("−"+strconv.Itoa(file.Deletions)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.NoShrink(true))
+			ui.Text("−"+strconv.Itoa(file.Deletions)).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.NoShrink(true))
 		}
 		if g != nil {
 			g.renderFileAction(s, dp, file.Path, hoveredSig.Get)
 		}
 		moreFocusedSig := ui.NewSignal(false)
-		ui.Box().Style(style.Dynamic(func() style.Attr {
+		ui.Box().Style(style.Opacity(func() float32 {
 			if !hoveredSig.Get() && !moreFocusedSig.Get() {
-				return style.Opacity(0)
+				return 0
 			}
-			return style.Attr{}
+			return 1
 		})).Children(func() {
 			more := IconButton(IconButtonProps{Key: "review-file-more-" + file.Path, Icon: IconMoreHorizontal(), Label: locale.T("gitMoreOps"), Variant: ButtonGhost, Size: ControlXS})
 			more.OnFocus(moreFocusedSig.Set)
@@ -432,7 +442,7 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 	if railWidth > 0 {
 		head.Children(func() {
 			renderGitTimelineRailLine(railWidth)
-			ui.Row().Key("review-card-head-content-"+file.Path).Style(style.Grow(1), style.MinWidth(0), style.Height(reviewCardHeadHeight), style.Padding(0, Space2, 0, Space1), style.Gap(Space1), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(renderContent)
+			ui.Row().Key("review-card-head-content-"+file.Path).Style(style.Grow(1), style.MinWidth(0), style.Height(reviewCardHeadHeight), style.Padding(0, Space2, 0, Space1), style.Gap(Space1), style.Align(style.Center), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, Hairline, 0)).Children(renderContent)
 		})
 		return
 	}
@@ -448,18 +458,20 @@ func renderReviewReadButton(filePath string, read, hovered func() bool, onClick 
 		}
 		return locale.T("gitReviewMarkViewed")
 	}
-	button := ui.ButtonBase().Key("review-read-" + filePath).Label(label).Tooltip(label).Style(style.Dynamic(func() style.Attr {
-		st := style.Of(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusSM), style.Justify(style.Center), style.Align(style.Center))
-		if !read() && !hovered() && !focusedSig.Get() {
-			st = style.Of(st, style.Opacity(0))
-		}
-		if !reduceMotion() {
-			st = style.Of(st, motionStyle(buttonMotionStyle))
-			st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-			st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-		}
-		return st
-	}))
+	button := ui.ButtonBase().Key("review-read-" + filePath).Label(label).Tooltip(label).Style(
+		style.Width(ControlXS),
+		style.Height(ControlXS),
+		style.Radius(RadiusSM),
+		style.Justify(style.Center),
+		style.Align(style.Center),
+		style.Opacity(func() float32 {
+			if !read() && !hovered() && !focusedSig.Get() {
+				return 0
+			}
+			return 1
+		}),
+		composerPressStyle(true),
+	)
 	button.OnFocus(focusedSig.Set)
 	button.OnClick(func() {
 		onClick()
@@ -631,17 +643,17 @@ func (g *reviewGit) renderStageBox(s *chatState, p string) {
 				style.Align(style.Center), motionFeedback(),
 			)
 			if all || partial {
-				markStyle = style.Of(markStyle, style.Background(ThemeAccent()))
+				markStyle = style.Of(markStyle, style.Background(style.Palette.Accent))
 			} else {
-				markStyle = style.Of(markStyle, style.BorderWidth(1), style.BorderColor(ThemeTertiaryText()), style.Hover(style.BorderColor(ThemeSecondaryText())))
+				markStyle = style.Of(markStyle, style.BorderWidth(1), style.BorderColor(ThemeTertiaryText), style.Hover(style.BorderColor(style.Palette.TextMuted)))
 			}
 			mark := ui.Box().Key("mark").Style(markStyle)
 			mark.Children(func() {
 				switch {
 				case all:
-					ui.Icon(IconCheck()).Style(style.Width(Space3), style.Height(Space3), style.TextColor(ThemeOnAccent()))
+					ui.Icon(IconCheck()).Style(style.Width(Space3), style.Height(Space3), style.TextColor(style.Palette.AccentText))
 				case partial:
-					ui.Box().Style(style.Width(Space2), style.Height(Space0), style.Radius(RadiusPill), style.Background(ThemeOnAccent()))
+					ui.Box().Style(style.Width(Space2), style.Height(Space0), style.Radius(RadiusPill), style.Background(style.Palette.AccentText))
 				}
 			})
 		})
@@ -670,11 +682,11 @@ func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string,
 	}
 	key := "discard:" + p
 	focusedSig := ui.NewSignal(false)
-	ui.Box().Style(style.Dynamic(func() style.Attr {
+	ui.Box().Style(style.Opacity(func() float32 {
 		if !hovered() && !focusedSig.Get() && !(g.pending == key && g.pendingShown) {
-			return style.Opacity(0)
+			return 0
 		}
-		return style.Attr{}
+		return 1
 	})).Children(func() {
 		b := IconButton(IconButtonProps{
 			Key:      "review-discard-" + p,

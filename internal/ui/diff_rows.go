@@ -71,14 +71,14 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 			}
 		})
 		btn.Children(func() {
-			ui.Text(path).Style(style.SingleLine(true), style.FontSize(uiFont(TypeFootnote)))
+			ui.Text(path).Style(style.SingleLine(true), style.FontSize(uiFontBind(TypeFootnote)))
 			adds, dels := file.Additions, file.Deletions
 			if adds == 0 && dels == 0 {
 				stats := toolDiffFileStatsFor(file)
 				adds, dels = stats.adds, stats.dels
 			}
-			ui.Textf("+%d", adds).Style(style.TextColor(ThemeSuccess()), style.FontSize(uiFont(TypeFootnote)))
-			ui.Textf("-%d", dels).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
+			ui.Textf("+%d", adds).Style(style.TextColor(style.Palette.Success), style.FontSize(uiFontBind(TypeFootnote)))
+			ui.Textf("-%d", dels).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeFootnote)))
 		})
 		ui.Show(func() bool { return !collapsedSig.Get() }, func() {
 			ui.Column().Key("diff-file-body-"+path).Style(style.Width(style.Fill), motionCollapse()).Children(func() {
@@ -146,7 +146,7 @@ func renderLegacyPatch(_ *diffPanelState, path string, file git.FileDiff) {
 	}
 	ui.List(rows, func(r legacyPatchRow) string { return r.key }, func(r legacyPatchRow, _ ui.ListRow) {
 		if r.line == nil {
-			ui.Text(r.header).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true))
+			ui.Text(r.header).Style(style.Font("monospace"), style.FontSize(codeFontSize), style.SingleLine(true))
 			return
 		}
 		renderPatchLine(*r.line)
@@ -168,10 +168,10 @@ func renderPatchLine(line git.Line) {
 			if no > 0 {
 				text = strconv.Itoa(no)
 			}
-			ui.Text(text).Style(style.Width(toolDiffLineNumberWidth), style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemeSecondaryText()))
+			ui.Text(text).Style(style.Width(toolDiffLineNumberWidth), style.Font("monospace"), style.FontSize(codeFontSize), style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
 		}
-		ui.Text(string(line.Kind)).Style(style.Width(Space4), style.Font("monospace"), style.FontSize(codeFontSize()))
-		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemePrimaryText())).Selectable()
+		ui.Text(string(line.Kind)).Style(style.Width(Space4), style.Font("monospace"), style.FontSize(codeFontSize))
+		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(codeFontSize), style.SingleLine(true), style.TextColor(style.Palette.Text)).Selectable()
 	})
 }
 
@@ -190,7 +190,7 @@ func renderPatchSummary(key string, file git.FileDiff) {
 		if shown >= toolDiffMaxLines {
 			break
 		}
-		ui.Text(hunk.Header).Key(fmt.Sprintf("%s-hunk-%d", key, hi)).Style(style.Font("monospace"), style.FontSize(codeFontSize()), style.SingleLine(true), style.TextColor(ThemeSecondaryText()))
+		ui.Text(hunk.Header).Key(fmt.Sprintf("%s-hunk-%d", key, hi)).Style(style.Font("monospace"), style.FontSize(codeFontSize), style.SingleLine(true), style.TextColor(style.Palette.TextMuted))
 		for _, line := range hunk.Lines {
 			if shown >= toolDiffMaxLines {
 				break
@@ -200,6 +200,6 @@ func renderPatchSummary(key string, file git.FileDiff) {
 		}
 	}
 	if remaining := diffFileLineCount(file) - shown; remaining > 0 {
-		ui.Text(locale.T("gitDiffLinesTruncated", "count", remaining)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
+		ui.Text(locale.T("gitDiffLinesTruncated", "count", remaining)).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Warning))
 	}
 }

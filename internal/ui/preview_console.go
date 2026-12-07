@@ -287,16 +287,15 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 		})
 
 		ui.Column().Key("preview-console-drawer").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Height(previewConsoleDrawerHeight),
-					style.Width(style.Fill),
-					style.NoShrink(true),
-					style.Background(ThemeWindowBg()),
-					style.BorderColor(ThemeBorder()),
-					style.BorderWidth(Hairline, 0, 0, 0), motionCollapse(),
-				)
-			})).
+			Style(
+				style.Height(previewConsoleDrawerHeight),
+				style.Width(style.Fill),
+				style.NoShrink(true),
+				style.Background(style.Palette.Background),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(Hairline, 0, 0, 0),
+				motionCollapse(),
+			).
 			Children(func() {
 				ui.Row().Key("preview-console-header").Style(style.Height(ControlMD), style.Align(style.Center)).Children(func() {
 					Segmented("preview-console-filter-", filterIdx, segments, func(idx int) {
@@ -317,14 +316,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 				ui.Row().Key("preview-console-actions").Style(style.Height(ControlMD), style.Gap(Space2), style.Padding(0, Space2), style.Align(style.Center)).Children(func() {
 					ui.Spacer()
 					copyBtn := ui.ButtonBase().Key("preview-console-copy").Label(locale.T("commonCopy")).Disabled(func() bool { return !hasSelected() }).
-						Style(style.Dynamic(func() style.Attr {
-							pressed := motionPressScale(true)
-							stBtn := style.Pressed(pressed)
-							if !reduceMotion() {
-								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
-							}
-							return style.Of(stBtn, motionPressScale(false))
-						})).
+						Style(composerPressStyle(true)).
 						OnClick(func() {
 							cur, _ := readSnap()
 							selected := previewConsoleSelectedEntries(cur)
@@ -335,17 +327,10 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 							c.WriteClipboard(strings.Join(lines, "\n"))
 							s.setToast(locale.T("commonCopied"))
 						})
-					copyBtn.Children(func() { ui.Text(locale.T("commonCopy")).Style(style.FontSize(uiFont(TypeCaption))) })
+					copyBtn.Children(func() { ui.Text(locale.T("commonCopy")).Style(style.FontSize(uiFontBind(TypeCaption))) })
 
 					add := ui.ButtonBase().Key("preview-console-add").Label(locale.T("sidePreviewAddToChat")).Disabled(func() bool { return !hasSelected() }).
-						Style(style.Dynamic(func() style.Attr {
-							pressed := motionPressScale(true)
-							stBtn := style.Pressed(pressed)
-							if !reduceMotion() {
-								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
-							}
-							return style.Of(stBtn, motionPressScale(false))
-						})).
+						Style(composerPressStyle(true)).
 						OnClick(func() {
 							cur, _ := readSnap()
 							var threadID string
@@ -358,17 +343,10 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 								s.setToast(locale.T("sidePreviewConsoleAddFailed"))
 							}
 						})
-					add.Children(func() { ui.Text(locale.T("sidePreviewAddToChat")).Style(style.FontSize(uiFont(TypeCaption))) })
+					add.Children(func() { ui.Text(locale.T("sidePreviewAddToChat")).Style(style.FontSize(uiFontBind(TypeCaption))) })
 
 					clear := ui.ButtonBase().Key("preview-console-clear").Label(locale.T("sideFileClearShort")).
-						Style(style.Dynamic(func() style.Attr {
-							pressed := motionPressScale(true)
-							stBtn := style.Pressed(pressed)
-							if !reduceMotion() {
-								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
-							}
-							return style.Of(stBtn, motionPressScale(false))
-						})).
+						Style(composerPressStyle(true)).
 						OnClick(func() {
 							_, activeTab := readSnap()
 							if activeTab == nil {
@@ -376,7 +354,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 							}
 							clearPreviewConsoleErrors(s, activeTab)
 						})
-					clear.Children(func() { ui.Text(locale.T("sideFileClearShort")).Style(style.FontSize(uiFont(TypeCaption))) })
+					clear.Children(func() { ui.Text(locale.T("sideFileClearShort")).Style(style.FontSize(uiFontBind(TypeCaption))) })
 				})
 				threadID, workDir := getSelectedThreadWorkDir(s)
 				list := ui.List(visibleSig, func(entry previewConsoleError) previewConsoleRowKey {

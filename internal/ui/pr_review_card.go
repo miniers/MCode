@@ -571,10 +571,8 @@ func renderPRReviewStatusCapsule(key string, status prReviewStatus) {
 }
 
 func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen func() bool, onToggle func()) {
-	ui.Column().Key(itemKey + "-patch").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(style.Fill), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain()), style.Overflow(style.Clip))
-		})).
+	ui.Column().Key(itemKey+"-patch").
+		Style(style.Width(style.Fill), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD), style.Background(ThemeSurfaceMain), style.Overflow(style.Clip)).
 		Children(func() {
 			toggleText := func() string {
 				if diffOpen() {
@@ -582,37 +580,28 @@ func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen func() b
 				}
 				return locale.T("gitExpand")
 			}
-			toggleBtn := ui.ButtonBase().Key(itemKey + "-patch-toggle").
+			toggleBtn := ui.ButtonBase().Key(itemKey+"-patch-toggle").
 				Label(locale.T("gitPRReviewSuggestedFix")).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Width(style.Fill), style.MinHeight(ControlSM), style.Padding(Space1, Space3),
-						style.Align(style.Center), style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(ThemeOverlayHover())), motionFeedback(),
-					)
-				})).
+				Style(style.Width(style.Fill), style.MinHeight(ControlSM), style.Padding(Space1, Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)), motionFeedback()).
 				OnClick(onToggle)
 			toggleBtn.Children(func() {
 				ui.Text(locale.T("gitPRReviewSuggestedFix")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-					})).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).
 					Unselectable()
 				ui.Spacer()
 				ui.Text(toggleText).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
-					})).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText)).
 					Unselectable()
 			})
 			ui.Show(diffOpen, func() {
 				ui.Column().Key(itemKey + "-patch-lines").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(style.Fill),
-							style.BorderColor(ThemeHairline()), style.Padding(Space1, 0), style.BorderWidth(Hairline, 0, 0, 0), motionCollapse(),
-						)
-					})).
+					Style(
+						style.Width(style.Fill),
+						style.BorderColor(style.Palette.Text.Alpha(0.10)),
+						style.Padding(Space1, 0),
+						style.BorderWidth(Hairline, 0, 0, 0),
+						motionCollapse(),
+					).
 					Children(func() {
 						for li, line := range strings.Split(patch, "\n") {
 							line = strings.TrimSuffix(line, "\r")
@@ -627,14 +616,10 @@ func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen func() b
 								bgFn = func() style.Color { return ThemeDanger().Alpha(0.12) }
 							}
 							ui.Box().Key(fmt.Sprintf("%s-patch-line-%d", itemKey, li)).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(style.Fill), style.Padding(Hairline, Space3), style.Background(bgFn()))
-								})).
+								Style(style.Width(style.Fill), style.Padding(Hairline, Space3), style.Background(func() style.Color { return bgFn() })).
 								Children(func() {
 									ui.Text(line).
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.Font(codeFont), style.FontSize(scaledFont(TypeCode)), style.LineHeight(1.5), style.TextColor(fgFn()), style.Width(style.Fill), style.MinWidth(0))
-										})).
+										Style(style.Font(codeFont), style.FontSize(scaledFontBind(TypeCode)), style.LineHeight(1.5), style.TextColor(func() style.Color { return fgFn() }), style.Width(style.Fill), style.MinWidth(0)).
 										Selectable()
 								})
 						}
@@ -682,14 +667,11 @@ func renderPRReviewIssueRow(
 		}
 	}
 
-	row := ui.Column().Key(itemKey).Style(style.Dynamic(func() style.Attr {
-		st := style.Width(style.Fill)
-		if !firstInGroup {
-			st = style.Of(st, style.BorderWidth(Hairline, 0, 0, 0))
-			st = style.Of(st, style.BorderColor(ThemeHairline()))
-		}
-		return st
-	}))
+	rowStyle := style.Width(style.Fill)
+	if !firstInGroup {
+		rowStyle = style.Of(rowStyle, style.BorderWidth(Hairline, 0, 0, 0), style.BorderColor(style.Palette.Text.Alpha(0.10)))
+	}
+	row := ui.Column().Key(itemKey).Style(rowStyle)
 	row.Children(func() {
 		ui.Column().Key(itemKey+"-head").
 			Style(style.Width(style.Fill), style.Padding(Space2, Space4), style.Gap(Space1)).
@@ -729,17 +711,9 @@ func renderPRReviewIssueRow(
 							ui.Checkbox(checkedSig, "").Key(itemKey + "-select").
 								Label(locale.T("gitPRReviewSelectItem", "n", entry.index+1))
 						})
-						toggleBtn := ui.ButtonBase().Key(itemKey + "-toggle").
+						toggleBtn := ui.ButtonBase().Key(itemKey+"-toggle").
 							Label(headline).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(
-									style.Grow(1), style.MinWidth(0), style.MinHeight(ControlSM),
-									style.Padding(Space0, Space1), style.Radius(RadiusSM),
-									style.Justify(style.Start), style.Align(style.Center), style.Gap(Space2),
-									style.Cursor(style.CursorPointer),
-									style.Hover(style.Background(ThemeOverlayHover())), motionFeedback(),
-								)
-							})).
+							Style(style.Grow(1), style.MinWidth(0), style.MinHeight(ControlSM), style.Padding(Space0, Space1), style.Radius(RadiusSM), style.Justify(style.Start), style.Align(style.Center), style.Gap(Space2), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)), motionFeedback()).
 							OnClick(func() {
 								_, curOpen := getPRReviewItemState(stateKey, defaultOpen)
 								updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
@@ -754,23 +728,22 @@ func renderPRReviewIssueRow(
 								return open
 							}
 							ui.Show(itemOpenFn, func() {
-								ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
-								}))
+								ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 							}, func() {
-								ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
-								}))
+								ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 							})
 							ui.Text(headline).
-								Style(style.Dynamic(func() style.Attr {
-									st, _ := readState()
-									headlineColor := ThemePrimaryText()
-									if st.status == prReviewStatusIgnored || st.status == prReviewStatusSent {
-										headlineColor = ThemeSecondaryText()
-									}
-									return style.Of(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(headlineColor), style.Grow(1), style.MinWidth(0))
-								}))
+								Style(
+									style.FontSize(scaledFontBind(TypeBody)),
+									style.LineHeight(1.45),
+									style.TextColor(style.Palette.Text),
+									style.When(func() bool {
+										st, _ := readState()
+										return st.status == prReviewStatusIgnored || st.status == prReviewStatusSent
+									}, style.TextColor(style.Palette.TextMuted)),
+									style.Grow(1),
+									style.MinWidth(0),
+								)
 							ui.Dynamic(func() {
 								status := statusMemo.Get()
 								if status != prReviewStatusPending {
@@ -784,29 +757,18 @@ func renderPRReviewIssueRow(
 					ui.Row().Key(itemKey+"-loc-row").
 						Style(style.Width(style.Fill), style.Padding(0, 0, 0, Space6)).
 						Children(func() {
-							locBtn := ui.ButtonBase().Key(itemKey + "-loc").
+							locBtn := ui.ButtonBase().Key(itemKey+"-loc").
 								Label(loc).
 								Tooltip(loc).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.MinHeight(ControlXS), style.Padding(Space0, Space2),
-										style.Radius(RadiusSM), style.Justify(style.Start), style.Align(style.Center),
-										style.Gap(Space1), style.Cursor(style.CursorPointer),
-										style.Hover(style.Background(ThemeOverlayHover())), motionFeedback(),
-									)
-								}))
+								Style(style.MinHeight(ControlXS), style.Padding(Space0, Space2), style.Radius(RadiusSM), style.Justify(style.Start), style.Align(style.Center), style.Gap(Space1), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)), motionFeedback())
 							itemPath, itemLine := item.Path, item.Line
 							locBtn.OnClick(func() {
 								openPRReviewLocation(s, itemPath, itemLine)
 							})
 							locBtn.Children(func() {
-								ui.Icon(IconFile()).Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(Space4), style.Height(Space4), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
-								}))
+								ui.Icon(IconFile()).Style(style.Width(Space4), style.Height(Space4), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 								ui.Text(loc).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.Font(codeFont), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-									}))
+									Style(style.Font(codeFont), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 							})
 						})
 				}
@@ -817,23 +779,17 @@ func renderPRReviewIssueRow(
 			return open
 		}, func() {
 			ui.Column().Key(itemKey + "-detail").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(style.Fill), style.Padding(0, Space4, Space3, Space8), style.Gap(Space2), motionCollapse())
-				})).
+				Style(style.Width(style.Fill), style.Padding(0, Space4, Space3, Space8), style.Gap(Space2), motionCollapse()).
 				Children(func() {
 					if item.Impact != "" {
 						ui.Row().Key(itemKey+"-impact").
 							Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(locale.T("gitPRReviewImpactLabel")).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
-									})).
+									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.NoShrink(true)).
 									Unselectable()
 								ui.Text(item.Impact).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0))
-									})).
+									Style(style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0)).
 									Selectable()
 							})
 					}
@@ -842,14 +798,10 @@ func renderPRReviewIssueRow(
 							Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(locale.T("gitPRReviewSuggestionLabel")).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.NoShrink(true))
-									})).
+									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.NoShrink(true)).
 									Unselectable()
 								ui.Text(item.Fix).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0))
-									})).
+									Style(style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0)).
 									Selectable()
 							})
 					}
@@ -960,24 +912,16 @@ func renderPRReviewIssueGroup(
 		return
 	}
 	ui.Column().Key(groupKey).Style(style.Width(style.Fill)).Children(func() {
-		ui.Row().Key(groupKey + "-header").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.Width(style.Fill), style.Padding(Space1, Space4), style.Background(ThemeOverlayHover()), style.Align(style.Center), style.Gap(Space2))
-			})).
+		ui.Row().Key(groupKey+"-header").
+			Style(style.Width(style.Fill), style.Padding(Space1, Space4), style.Background(style.Palette.SurfaceHover), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				ui.Box().Key(groupKey + "-dot").Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(dotColor()))
-				}))
+				ui.Box().Key(groupKey+"-dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(func() style.Color { return dotColor() }))
 				ui.Text(title).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-					})).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).
 					Unselectable()
 				ui.Spacer()
 				ui.Textf("%d", len(entries)).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
-					})).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText)).
 					Unselectable()
 			})
 		for i, entry := range entries {
@@ -1052,17 +996,10 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 
 		ui.Column().Key(key).
 			Direction(ui.LeftToRight).
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(style.AlignSelf(style.Stretch), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Radius(RadiusLG), style.Overflow(style.Clip))
-			})).
+			Style(style.AlignSelf(style.Stretch), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Radius(RadiusLG), style.Overflow(style.Clip)).
 			Children(func() {
-				ui.Column().Key(key + "-header").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2),
-							style.Background(prReviewVerdictHeaderBg(res.Verdict)), style.BorderColor(ThemeHairline()), style.BorderWidth(0, 0, Hairline, 0),
-						)
-					})).
+				ui.Column().Key(key+"-header").
+					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space2), style.Background(func() style.Color { return prReviewVerdictHeaderBg(res.Verdict) }), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(0, 0, Hairline, 0)).
 					Children(func() {
 						ui.Row().Key(key+"-topline").
 							Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
@@ -1079,16 +1016,12 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 											})
 										} else if len(res.Comments) == 0 {
 											ui.Text(locale.T("gitPRReviewNoIssues")).
-												Style(style.Dynamic(func() style.Attr {
-													return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-												})).
+												Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).
 												Unselectable()
 										}
 										if countText := prReviewCountText(len(blockingEntries), len(suggestionEntries)); countText != "" {
 											ui.Text(countText).
-												Style(style.Dynamic(func() style.Attr {
-													return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-												})).
+												Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted)).
 												Unselectable()
 										}
 									})
@@ -1144,9 +1077,7 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 
 						if res.Reason != "" {
 							ui.Text(res.Reason).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()), style.Width(style.Fill), style.MinWidth(0))
-								})).
+								Style(style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.Text), style.Width(style.Fill), style.MinWidth(0)).
 								Selectable()
 						}
 					})
@@ -1210,14 +1141,8 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 					})
 				}
 
-				ui.Row().Key(key + "-footer").
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(
-							style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(Space2),
-							style.Padding(Space2, Space4), style.Background(ThemeSurfaceMain()), style.BorderColor(ThemeHairline()),
-							style.BorderWidth(Hairline, 0, 0, 0),
-						)
-					})).
+				ui.Row().Key(key+"-footer").
+					Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(Space2), style.Padding(Space2, Space4), style.Background(ThemeSurfaceMain), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(Hairline, 0, 0, 0)).
 					Children(func() {
 						ui.Dynamic(func() {
 							_ = footerItemsKeyMemo.Get()

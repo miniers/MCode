@@ -369,50 +369,58 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig *ui.Signal[bool], activeCountFn func() int) ui.Element {
 	disabled := s == nil || st == nil
 	winActive := ui.Current().WindowActive()
-	btn := ui.ButtonBase().Key("modal-git-pr-filter").
-		Style(style.Dynamic(func() style.Attr {
-			open := !disabled && filterOpenSig != nil && filterOpenSig.Get()
-			activeCount := activeCountFn()
+	openFn := func() bool { return !disabled && filterOpenSig != nil && filterOpenSig.Get() }
+	activeFn := func() bool { return activeCountFn() > 0 }
+	btnStyle := style.Of(
+		style.Height(ControlMD),
+		style.Radius(RadiusMD),
+		style.Padding(0, Space2),
+		style.Gap(Space1),
+		style.NoShrink(true),
+		style.BorderWidth(1),
+		style.BorderColor(style.Palette.Border),
+		style.Background(func() style.Color {
+			open := openFn()
+			win := winActive.Get()
+			if activeFn() {
+				return inactiveAccentFor(win, ThemeAccentSubtle(), ThemeTertiaryText())
+			}
 			colors := buttonColors{
 				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			}
-			win := winActive.Get()
-			fg := ThemePrimaryText()
-			border := ThemeBorder()
-			bg := buttonBackground(ButtonSecondary, open, win, 0, 0, colors)
-			hoverBg := buttonBackground(ButtonSecondary, open, win, 1, 0, colors)
-			pressBg := buttonBackground(ButtonSecondary, open, win, 1, 1, colors)
-			if activeCount > 0 {
-				fg = ThemeAccent()
-				border = ThemeAccent().Alpha(0.4)
-				bg = inactiveAccentFor(win, ThemeAccentSubtle(), ThemeTertiaryText())
-				hoverBg = bg.Mix(ThemeAccent().Alpha(0.14), 1)
-				pressBg = bg.Mix(ThemeAccent().Alpha(0.20), 1)
-			} else if disabled {
-				fg = ThemeTertiaryText()
-			}
-			out := style.Of(
-				style.Height(ControlMD), style.Radius(RadiusMD), style.Padding(0, Space2),
-				style.Gap(Space1), style.NoShrink(true), style.TextColor(fg),
-				style.Background(bg), style.BorderWidth(1), style.BorderColor(border),
-			)
-			still := reduceMotion()
-			if !still {
-				out = style.Of(out, motionStyle(buttonMotionStyle))
-				out = style.Of(out, style.Pose(style.Transform{Scale: 1}))
-			}
-			if !disabled {
-				out = style.Of(out, style.Hover(style.Background(hoverBg)))
-				if !still {
-					out = style.Of(out, style.Pressed(style.Background(pressBg), style.Scale(buttonPressScale)))
-				} else {
-					out = style.Of(out, style.Pressed(style.Background(pressBg)))
-				}
-			}
-			return out
-		})).
+			return buttonBackground(ButtonSecondary, open, win, 0, 0, colors)
+		}),
+	)
+	if disabled {
+		btnStyle = style.Of(
+			btnStyle,
+			style.TextColor(ThemeTertiaryText),
+			style.When(activeFn, style.Of(style.TextColor(style.Palette.Accent), style.BorderColor(style.Palette.Accent.Alpha(0.4)))),
+		)
+	} else {
+		btnStyle = style.Of(
+			btnStyle,
+			style.TextColor(style.Palette.Text),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.05))),
+			style.Pressed(style.Background(style.Palette.Text.Alpha(0.14))),
+			style.When(openFn, style.Of(
+				style.Background(style.Palette.Text.Alpha(0.10)),
+				style.Hover(style.Background(style.Palette.Text.Alpha(0.14))),
+				style.Pressed(style.Background(style.Palette.Text.Alpha(0.18))),
+			)),
+			style.When(activeFn, style.Of(
+				style.TextColor(style.Palette.Accent),
+				style.BorderColor(style.Palette.Accent.Alpha(0.4)),
+				style.Hover(style.Background(style.Palette.Accent.Alpha(0.14))),
+				style.Pressed(style.Background(style.Palette.Accent.Alpha(0.20))),
+			)),
+			composerPressStyle(true),
+		)
+	}
+	btn := ui.ButtonBase().Key("modal-git-pr-filter").
+		Style(btnStyle).
 		Label(locale.T("gitFilter")).
 		Tooltip(locale.T("gitFilterPR")).
 		Disabled(disabled)
@@ -436,12 +444,8 @@ func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig 
 			}
 			return ThemePrimaryText()
 		}
-		ui.Icon(IconFilter()).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg()))
-		}))
-		ui.Text(locale.T("gitFilter")).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()), style.SingleLine(true))
-		}))
+		ui.Icon(IconFilter()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(func() style.Color { return fg() }))
+		ui.Text(locale.T("gitFilter")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(func() style.Color { return fg() }), style.SingleLine(true))
 		ui.DynamicOn(activeCountFn, func(n int) {
 			if n > 0 {
 				Badge("modal-git-pr-filter-badge", strconv.Itoa(n), ToneAccent)
@@ -476,25 +480,14 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 	}
 
 	popoverCard(ui.Column().Key("modal-git-pr-filter-card")).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(264), style.MaxHeight(420), style.Padding(Space2), style.Gap(Space2))
-		})).
+		Style(style.Width(264), style.MaxHeight(420), style.Padding(Space2), style.Gap(Space2)).
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			ui.Row().Key("modal-git-pr-filter-head").
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.Width(style.Fill), style.Align(style.Center),
-						style.Padding(0, Space1, Space1, Space1),
-						style.BorderColor(ThemeHairline()),
-						style.BorderWidth(0, 0, Hairline, 0),
-					)
-				})).
+				Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(0, Space1, Space1, Space1), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(0, 0, Hairline, 0)).
 				Children(func() {
 					ui.Text(locale.T("gitFilters")).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-						}))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 					ui.Spacer()
 					Button(ButtonOpts{
 						Key:      "modal-git-pr-filter-popover-clear",
@@ -575,19 +568,10 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 							})
 
 							ui.Row().Key("modal-git-pr-filter-draft-row").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.Width(style.Fill), style.Align(style.Center),
-										style.Padding(Space1, Space2, 0, Space2),
-										style.BorderColor(ThemeHairline()),
-										style.BorderWidth(Hairline, 0, 0, 0),
-									)
-								})).
+								Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(Space1, Space2, 0, Space2), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(Hairline, 0, 0, 0)).
 								Children(func() {
 									ui.Text(locale.T("gitHideDrafts")).
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.SingleLine(true))
-										}))
+										Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.Grow(1), style.SingleLine(true))
 									Switch("modal-git-pr-filter-hide-draft", hideDraftSig, locale.T("gitToggleHideDrafts"), func(next bool) {
 										st.mu.Lock()
 										changed := st.hideDraft != next
@@ -605,9 +589,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 
 func renderGitPRFilterSectionLabel(title string) {
 	ui.Text(title).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeTertiaryText()), style.Padding(0, Space1), style.SingleLine(true))
-		}))
+		Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeTertiaryText), style.Padding(0, Space1), style.SingleLine(true))
 }
 
 func renderGitPRFilterMenuSection(title, prefix string, readFn func() (string, []string), onSelect func(string)) {
@@ -628,15 +610,8 @@ func renderGitPRFilterMenuSection(title, prefix string, readFn func() (string, [
 		return out
 	}, slices.Equal)
 
-	ui.Column().Key("modal-git-pr-filter-sec-" + prefix).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(style.Fill),
-				style.Padding(Space1, 0, 0, 0),
-				style.BorderColor(ThemeHairline()),
-				style.BorderWidth(Hairline, 0, 0, 0),
-			)
-		})).
+	ui.Column().Key("modal-git-pr-filter-sec-"+prefix).
+		Style(style.Width(style.Fill), style.Padding(Space1, 0, 0, 0), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(Hairline, 0, 0, 0)).
 		Children(func() {
 			renderGitPRFilterSectionLabel(title)
 			ui.DynamicOn(allSelectedMemo.Get, func(selected bool) {
@@ -669,9 +644,7 @@ func renderGitPRListEmptyState(s *chatState, threadID, view string, hasFilterOrQ
 			Style(style.Width(style.Fill), style.Height(listH), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 			Children(func() {
 				ui.Text(locale.T("gitPRNoFilterMatches")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-					}))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				Button(ButtonOpts{
 					Key:      "modal-git-pr-empty-clear",
 					Text:     locale.T("gitPRClearFilters"),
@@ -688,9 +661,7 @@ func renderGitPRListEmptyState(s *chatState, threadID, view string, hasFilterOrQ
 			Style(style.Width(style.Fill), style.Height(listH), style.Align(style.Center), style.Justify(style.Center)).
 			Children(func() {
 				ui.Text(locale.T("gitPRNoPendingReviews")).
-					Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-					}))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 		return
 	}

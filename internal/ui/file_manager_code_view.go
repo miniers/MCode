@@ -55,45 +55,24 @@ func fileManagerCodePreviewTab(tab fileManagerTabSnapshot) bool {
 // renderFileManagerEditorFindBar 渲染代码预览内嵌查找条：复用 FindBar 控制，
 // 在输入框获焦时自动全选现有查询文本，便于再次点击「搜索」或按 ⌘F 时直接替换。
 func renderFileManagerEditorFindBar(bar ui.Element, f *editor.FindBar) {
-	bar.Style(style.Dynamic(func() style.Attr {
-		return style.Of(
-			style.Gap(4),
-			style.Padding(Space2),
-			style.Background(ThemeSurfacePopover()),
-			style.BorderWidth(1),
-			style.BorderColor(ThemeBorder()),
-			style.Radius(RadiusMD),
-		)
-	}))
+	bar.Style(style.Gap(4), style.Padding(Space2), style.Background(style.Palette.Inverse), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusMD))
 	bar = applyElevation(bar, ElevPopover)
 	size := f.Size()
-	fieldStyle := style.Dynamic(func() style.Attr {
-		bc := ThemeBorder()
-		if f.Invalid().Get() {
-			bc = ThemeDanger()
-		}
-		return style.Of(
-			style.Width(220),
-			style.MinWidth(0),
-			style.MinHeight(24),
-			style.Padding(settingsBadgePadY, Space2),
-			style.FontSize(uiFont(TypeFootnote)),
-			style.BorderColor(bc),
-		)
-	})
-	btnStyle := style.Of(style.Padding(Space0, Space2), style.MinHeight(22), style.FontSize(uiFont(TypeFootnote)))
+	fieldStyle := style.Of(
+		style.Width(220),
+		style.MinWidth(0),
+		style.MinHeight(24),
+		style.Padding(settingsBadgePadY, Space2),
+		style.FontSize(uiFontBind(TypeFootnote)),
+		style.BorderColor(style.Palette.Border),
+		style.When(f.Invalid().Get, style.BorderColor(style.Palette.Danger)),
+	)
+	btnStyle := style.Of(style.Padding(Space0, Space2), style.MinHeight(22), style.FontSize(uiFontBind(TypeFootnote)))
 	button := func(label, tip string, fn func()) ui.Element {
 		return ui.Button(label).Label(tip).Tooltip(tip).Style(btnStyle).OnClick(fn)
 	}
 	toggle := func(on *ui.Signal[bool], label, tip string) {
-		ui.Button(label).Label(tip).Tooltip(tip).Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Padding(Space0, settingsPillPadX),
-				style.MinHeight(22),
-				style.FontSize(uiFont(TypeCaption)),
-				style.Checked(style.Background(ThemeAccent()), style.TextColor(ThemeOnAccent())),
-			)
-		})).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
+		ui.Button(label).Label(tip).Tooltip(tip).Style(style.Padding(Space0, settingsPillPadX), style.MinHeight(22), style.FontSize(uiFontBind(TypeCaption)), style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
 	}
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		in := f.QueryInput(ui.TextInput(f.Query()).Placeholder(locale.T("commonSearch")))
@@ -109,13 +88,7 @@ func renderFileManagerEditorFindBar(bar ui.Element, f *editor.FindBar) {
 			toggle(f.InSelection(), "[ ]", "Find in Selection")
 		})
 		ui.Show(func() bool { return size.Get() > 1 }, func() {
-			ui.Text(f.Status()).Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.FontSize(uiFont(TypeCaption)),
-					style.TextColor(ThemeSecondaryText()),
-					style.MinWidth(64),
-				)
-			})).Role(ui.RoleStatus)
+			ui.Text(f.Status()).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.MinWidth(64)).Role(ui.RoleStatus)
 		})
 		ui.Show(func() bool { return size.Get() > 0 }, func() {
 			button("↑", "Previous Match", f.Previous)

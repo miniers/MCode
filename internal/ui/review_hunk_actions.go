@@ -90,19 +90,11 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 			return p
 		}
 		bar.Children(func() {
-			btn := ui.ButtonBase().Key(fmt.Sprintf("review-revert-hunk-%d", a.Index)).Label(locale.T("gitRevertHunk")).Disabled(isPending).Style(style.Dynamic(func() style.Attr {
-				off := isPending()
-				st := style.Of(style.Padding(Space1, Space2), style.Radius(RadiusXS))
-				still := reduceMotion()
-				if !still {
-					st = style.Of(st, motionStyle(buttonMotionStyle))
-					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-				}
-				if !off && !still {
-					st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-				}
-				return st
-			}))
+			btn := ui.ButtonBase().Key(fmt.Sprintf("review-revert-hunk-%d", a.Index)).Label(locale.T("gitRevertHunk")).Disabled(isPending).Style(
+				style.Padding(Space1, Space2),
+				style.Radius(RadiusXS),
+				composerPressStyleBind(func() bool { return !isPending() }),
+			)
 			btn.Children(func() { ui.Icon(iconRotateCcw).Style(style.Width(IconSM), style.Height(IconSM)) })
 			btn.OnClick(func() {
 				if isPending() {
@@ -193,7 +185,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 					}})
 			}
 			if actionErr != "" {
-				ui.Text(actionErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+				ui.Text(actionErr).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 			}
 		}
 	})

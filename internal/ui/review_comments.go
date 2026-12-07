@@ -240,19 +240,10 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 						actionLabel = locale.T("commonSave")
 					}
 					isDisabled := func() bool { return strings.TrimSpace(bodySig.Get()) == "" }
-					button := ui.ButtonBase().Key("review-comment-add").Label(actionLabel).Disabled(isDisabled).Style(style.Dynamic(func() style.Attr {
-						off := isDisabled()
-						st := style.Padding(Space2)
-						still := reduceMotion()
-						if !still {
-							st = style.Of(st, motionStyle(buttonMotionStyle))
-							st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-						}
-						if !off && !still {
-							st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-						}
-						return st
-					}))
+					button := ui.ButtonBase().Key("review-comment-add").Label(actionLabel).Disabled(isDisabled).Style(
+						style.Padding(Space2),
+						composerPressStyleBind(func() bool { return !isDisabled() }),
+					)
 					button.OnClick(func() {
 						if isDisabled() {
 							return
@@ -273,7 +264,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 							invalidateGitPaneArea(s, "pane")
 						}
 					})
-					button.Children(func() { ui.Text(actionLabel).Style(style.FontSize(uiFont(TypeFootnote))) })
+					button.Children(func() { ui.Text(actionLabel).Style(style.FontSize(uiFontBind(TypeFootnote))) })
 				})
 			})
 			return
@@ -307,7 +298,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 		ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) { syncComment() })
 	}
 
-	ui.Column().Key(fmt.Sprintf("review-comment-%d", comment.id)).Style(style.Width(style.Fill), style.Background(ThemeHover()), motionCollapse()).Children(func() {
+	ui.Column().Key(fmt.Sprintf("review-comment-%d", comment.id)).Style(style.Width(style.Fill), style.Background(style.Palette.Text.Alpha(0.08)), motionCollapse()).Children(func() {
 		fg := func() style.Color {
 			if staleSig.Get() {
 				return ThemeSecondaryText()
@@ -316,7 +307,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 		}
 		ui.Row().Key("header").Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(Space2), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 			ui.Show(staleSig.Get, func() {
-				ui.Text(locale.T("gitCommentOutdated")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
+				ui.Text(locale.T("gitCommentOutdated")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Warning))
 			})
 			summary := ui.ButtonBase().Key("expand").Label(func() string {
 				if expandedSig.Get() {
@@ -337,9 +328,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 				invalidateGitPaneArea(s, "pane")
 			})
 			summary.Children(func() {
-				ui.Text(bodySig.Get).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.SingleLine(true), style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()))
-				}))
+				ui.Text(bodySig.Get).Style(style.SingleLine(true), style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(func() style.Color { return fg() }))
 			})
 			if comment.key.path != "" {
 				line := max(1, comment.lines.Start+1)
@@ -407,15 +396,10 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 				})
 			})
 			ui.Show(func() bool { return !confirmSig.Get() }, func() {
-				editButton := ui.ButtonBase().Key("edit").Label(locale.T("commonEdit")).Style(style.Dynamic(func() style.Attr {
-					st := style.Padding(Space1)
-					if !reduceMotion() {
-						st = style.Of(st, motionStyle(buttonMotionStyle))
-						st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-						st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-					}
-					return st
-				}))
+				editButton := ui.ButtonBase().Key("edit").Label(locale.T("commonEdit")).Style(
+					style.Padding(Space1),
+					composerPressStyle(true),
+				)
 				editButton.OnClick(func() {
 					saveReviewCommentDraft(dp, dp.commentDraft)
 					dp.commentDraft = &reviewCommentDraft{
@@ -429,18 +413,13 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 					invalidateGitPaneArea(s, "pane")
 				})
 				editButton.Children(func() {
-					ui.Icon(IconPencilLine()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+					ui.Icon(IconPencilLine()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 				})
 
-				button := ui.ButtonBase().Key("delete").Label(locale.T("gitDeleteComment")).Style(style.Dynamic(func() style.Attr {
-					st := style.Padding(Space1)
-					if !reduceMotion() {
-						st = style.Of(st, motionStyle(buttonMotionStyle))
-						st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-						st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
-					}
-					return st
-				}))
+				button := ui.ButtonBase().Key("delete").Label(locale.T("gitDeleteComment")).Style(
+					style.Padding(Space1),
+					composerPressStyle(true),
+				)
 				button.OnClick(func() {
 					diffPanelMu.Lock()
 					for _, current := range dp.comments {
@@ -454,15 +433,13 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 					invalidateGitPaneArea(s, "pane")
 				})
 				button.Children(func() {
-					ui.Icon(IconX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+					ui.Icon(IconX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})
 		ui.Show(expandedSig.Get, func() {
 			ui.ScrollView().Key("body").Style(style.Width(style.Fill), style.Height(reviewCommentBodyHeight), style.Padding(Space2), motionCollapse()).Children(func() {
-				ui.Text(bodySig.Get).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()))
-				}))
+				ui.Text(bodySig.Get).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(func() style.Color { return fg() }))
 			})
 		})
 	})
@@ -947,7 +924,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 			ui.Show(func() bool { return countSig.Get() > 0 }, func() {
 				ui.Text(func() string {
 					return locale.T("gitReviewCommentsCount", "count", countSig.Get())
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			})
 		})
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(Space2)).Children(func() {
@@ -1023,10 +1000,10 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 			})
 		})
 		ui.Show(func() bool { return aiErrSig.Get() != "" }, func() {
-			ui.Text(aiErrSig.Get).Style(style.Width(style.Fill), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MinWidth(0))
+			ui.Text(aiErrSig.Get).Style(style.Width(style.Fill), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.MinWidth(0))
 		})
 		ui.Show(func() bool { return errTextSig.Get() != "" }, func() {
-			ui.Text(errTextSig.Get).Style(style.Width(style.Fill), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MinWidth(0))
+			ui.Text(errTextSig.Get).Style(style.Width(style.Fill), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger), style.MinWidth(0))
 		})
 	})
 }

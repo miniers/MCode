@@ -692,15 +692,7 @@ func renderFileManagerPanel(s *chatState) {
 
 	initThreadID, _ := getSelectedThreadWorkDir(s)
 	panel := inspectorFollowSurface(s, initThreadID, "file-manager-panel").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(style.Fill),
-				style.Height(style.Fill),
-				style.Background(ThemeWindowBg()),
-				style.BorderColor(ThemeBorder()),
-				style.BorderWidth(0, 0, 0, Hairline),
-			)
-		}))
+		Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 0, Hairline))
 	fileManagerMu.Lock()
 	st.panel = panel
 	fileManagerMu.Unlock()
@@ -768,23 +760,30 @@ func renderFileManagerPanel(s *chatState) {
 						if !layoutMemo.Peek().treeOnly {
 							navCol.Style(motionCollapse())
 						}
-						navCol.Style(style.Dynamic(func() style.Attr {
-							lk, _, curW, curNavW := readLayout()
-							if lk.treeOnly {
-								return style.Of(style.Width(style.Fill), style.Height(style.Fill))
-							}
+						isTreeOnly := func() bool {
+							lk, _, _, _ := readLayout()
+							return lk.treeOnly
+						}
+						navWidth := func() float32 {
+							_, _, curW, curNavW := readLayout()
 							if st.tree != nil && st.tree.navWidthSig != nil {
 								if sigNavW := st.tree.navWidthSig.Get(); sigNavW > 0 {
 									curNavW = sigNavW
 								}
 							}
-							return style.Of(
-								style.Width(fileTreeClampNavWidth(curNavW, curW)),
-								style.NoShrink(true),
-								style.Height(style.Fill),
-								style.Overflow(style.Clip),
-							)
-						})).
+							return fileTreeClampNavWidth(curNavW, curW)
+						}
+						navCol.Style(
+							style.Height(style.Fill),
+							style.Width(func() style.Length {
+								if isTreeOnly() {
+									return style.Fill
+								}
+								return style.Length(navWidth())
+							}),
+							style.NoShrink(func() bool { return !isTreeOnly() }),
+							style.When(func() bool { return !isTreeOnly() }, style.Overflow(style.Clip)),
+						).
 							Children(func() {
 								renderFileManagerNavigation(s, td.threadID, td.workDir)
 							})
@@ -874,7 +873,7 @@ func renderFileManagerSearchResults(s *chatState, st *fileManagerState, threadID
 		case "loading":
 			LoadingIndicator("file-manager-search-loading", locale.T("sideFileSearching"), IconSM).Style(style.Margin(style.AutoMargin))
 		case "truncated-empty":
-			ui.Text(locale.T("sideFileSearchTruncated")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Margin(style.AutoMargin))
+			ui.Text(locale.T("sideFileSearchTruncated")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning), style.Margin(style.AutoMargin))
 		case "empty":
 			EmptyState(EmptyStateProps{Icon: iconFileSearch, Title: locale.T("sideFileNoMatchingFiles"), Compact: true}).Style(style.Margin(style.AutoMargin))
 		case "results":
@@ -927,9 +926,7 @@ func renderFileManagerSearchResults(s *chatState, st *fileManagerState, threadID
 					})
 					ui.Show(func() bool { return searchSig.Get().truncated }, func() {
 						ui.Text(locale.T("sideFileSearchTruncated")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Padding(Space2, Space1, 0, Space1))
-							}))
+							Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning), style.Padding(Space2, Space1, 0, Space1))
 					})
 				})
 		}
@@ -1021,41 +1018,52 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 		rowHovered := ui.NewSignal(false)
 		morePressed := false
 		var row ui.Element
+		hasRenameErr := func() bool { return isRenaming() && renameErr() != "" }
+		canRowHover := func() bool { return !isDropValid() && !isSelected() && !props.protected && !isRenaming() }
+		rowAttrs := []style.Attr{
+			style.Width(style.Fill),
+			style.Radius(RadiusXS),
+			style.Gap(Space2),
+			style.Height(func() style.Length {
+				if hasRenameErr() {
+					return style.Auto
+				}
+				return style.Length(RowHeightCompact)
+			}),
+			style.When(hasRenameErr, style.Of(
+				style.MinHeight(RowHeightCompact),
+				style.Padding(Space0, Space2),
+				style.Align(style.Start),
+			)),
+			style.When(func() bool { return !hasRenameErr() }, style.Of(
+				style.Padding(0, Space2),
+				style.Align(style.Center),
+			)),
+			style.Background(func() style.Color {
+				if isDropValid() {
+					return ThemeAccentSubtle()
+				}
+				if isSelected() && !props.inTree {
+					return ThemeSelected()
+				}
+				return style.Transparent
+			}),
+			style.When(canRowHover, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+		}
+		if props.inTree && !props.deleted {
+			rowAttrs = append(rowAttrs,
+				style.BorderWidth(1.5),
+				style.BorderColor(func() style.Color {
+					if isDropValid() {
+						return ThemeAccent()
+					}
+					return style.Transparent
+				}),
+				motionFeedback(),
+			)
+		}
 		row = ui.Row().Key(props.key).
-			Style(style.Dynamic(func() style.Attr {
-				sel := isSelected()
-				drop := isDropValid()
-				renaming := isRenaming()
-				hasRenameErr := renaming && renameErr() != ""
-				base := style.Of(
-					style.Width(style.Fill),
-					style.Height(RowHeightCompact),
-					style.Padding(0, Space2),
-					style.Radius(RadiusXS),
-					style.Gap(Space2),
-					style.Align(style.Center),
-				)
-				if hasRenameErr {
-					base = style.Of(base, style.Height(style.Auto))
-					base = style.Of(base, style.MinHeight(RowHeightCompact))
-					base = style.Of(base, style.Padding(Space0, Space2))
-					base = style.Of(base, style.Align(style.Start))
-				}
-				if props.inTree && !props.deleted {
-					base = style.Of(base, style.BorderWidth(1.5))
-					base = style.Of(base, style.BorderColor(style.Transparent))
-					base = style.Of(base, motionFeedback())
-				}
-				if drop {
-					base = style.Of(base, style.Background(ThemeAccentSubtle()))
-					base = style.Of(base, style.BorderColor(ThemeAccent()))
-				} else if sel && !props.inTree {
-					base = style.Of(base, style.Background(ThemeSelected()))
-				} else if !sel && !props.protected && !renaming {
-					base = style.Of(base, style.Hover(style.Background(ThemeHover())))
-				}
-				return base
-			})).
+			Style(rowAttrs...).
 			OnHover(rowHovered.Set)
 		if props.scrollIntoView {
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -1108,13 +1116,11 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 		}
 
 		row.Children(func() {
-			ui.Icon(props.icon).Style(style.Dynamic(func() style.Attr {
-				iconColor := ThemeSecondaryText()
-				if props.isDir {
-					iconColor = ThemeAccent()
-				}
-				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor), style.NoShrink(true))
-			}))
+			iconColor := style.Palette.TextMuted
+			if props.isDir {
+				iconColor = style.Palette.Accent
+			}
+			ui.Icon(props.icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor), style.NoShrink(true))
 
 			ui.Show(isRenaming, func() {
 				if st == nil {
@@ -1139,24 +1145,23 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 							})
 						in.Key(props.key + "-rename-input").
 							Label(locale.T("commonRename")).
-							Style(style.Dynamic(func() style.Attr {
-								borderColor := ThemeAccent()
-								if renameErr() != "" {
-									borderColor = ThemeDanger()
-								}
-								return style.Of(
-									style.FontSize(uiFont(TypeFootnote)),
-									style.TextColor(ThemePrimaryText()),
-									style.Background(ThemeSurfaceCard()),
-									style.BorderWidth(1.5),
-									style.BorderColor(borderColor),
-									style.Radius(RadiusXS),
-									style.Padding(0, Space1),
-									style.Height(ControlXS),
-									style.Width(style.Fill),
-									style.MinWidth(0),
-								)
-							})).
+							Style(
+								style.FontSize(uiFontBind(TypeFootnote)),
+								style.TextColor(style.Palette.Text),
+								style.Background(style.Palette.Surface),
+								style.BorderWidth(1.5),
+								style.BorderColor(func() style.Color {
+									if renameErr() != "" {
+										return ThemeDanger()
+									}
+									return ThemeAccent()
+								}),
+								style.Radius(RadiusXS),
+								style.Padding(0, Space1),
+								style.Height(ControlXS),
+								style.Width(style.Fill),
+								style.MinWidth(0),
+							).
 							Disabled(renameBusy).
 							AutoFocus().
 							OnFocus(func(focused bool) {
@@ -1190,38 +1195,33 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 							return renameErr() != ""
 						}, func() {
 							ui.Row().Key(props.key + "-rename-error").
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(
-										style.Width(style.Fill),
-										style.Padding(Space0, Space2),
-										style.Radius(RadiusXS),
-										style.Background(ThemeDanger().Alpha(0.10)),
-										style.BorderWidth(Hairline),
-										style.BorderColor(ThemeDanger().Alpha(0.28)),
-									)
-								})).
+								Style(
+									style.Width(style.Fill),
+									style.Padding(Space0, Space2),
+									style.Radius(RadiusXS),
+									style.Background(style.Palette.Danger.Alpha(0.10)),
+									style.BorderWidth(Hairline),
+									style.BorderColor(style.Palette.Danger.Alpha(0.28)),
+								).
 								Children(func() {
-									ui.Text(renameErr).Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
-									}))
+									ui.Text(renameErr).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 								})
 						})
 					})
 			}, func() {
 				renderName := func(grow bool) {
+					var growAttr style.Attr
+					if grow {
+						growAttr = style.Grow(1)
+					}
 					nameText := ui.Text(props.name).
-						Style(style.Dynamic(func() style.Attr {
-							stText := style.Of(
-								style.FontSize(uiFont(TypeFootnote)),
-								style.TextColor(nameColor()),
-								style.SingleLine(true),
-								style.MinWidth(0),
-							)
-							if grow {
-								stText = style.Of(stText, style.Grow(1))
-							}
-							return stText
-						})).TruncateMiddle()
+						Style(
+							style.FontSize(uiFontBind(TypeFootnote)),
+							style.TextColor(nameColor),
+							style.SingleLine(true),
+							style.MinWidth(0),
+							growAttr,
+						).TruncateMiddle()
 					if props.entry.Path != "" {
 						trunc := nameText.Truncated()
 						nameText.Tooltip(func() string {
@@ -1238,9 +1238,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 						Children(func() {
 							renderName(false)
 							ui.Icon(IconLock()).
-								Style(style.Dynamic(func() style.Attr {
-									return style.Of(style.Width(fileManagerIconLock), style.Height(fileManagerIconLock), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
-								}))
+								Style(style.Width(fileManagerIconLock), style.Height(fileManagerIconLock), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 						})
 				} else {
 					renderName(true)
@@ -1291,20 +1289,22 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 				}
 				if metaText != "" || hasGit {
 					ui.Row().Key(props.key + "-trailing").
-						Style(style.Dynamic(func() style.Attr {
-							stTrail := style.Of(style.NoShrink(true), style.Align(style.Center), style.Gap(Space1))
-							if showMore() {
-								stTrail = style.Of(stTrail, style.Opacity(0))
-							}
-							return stTrail
-						})).
+						Style(
+							style.NoShrink(true),
+							style.Align(style.Center),
+							style.Gap(Space1),
+							style.Opacity(func() float32 {
+								if showMore() {
+									return 0
+								}
+								return 1
+							}),
+						).
 						Hidden(isRenaming).
 						Children(func() {
 							if metaText != "" {
 								ui.Text(metaText).
-									Style(style.Dynamic(func() style.Attr {
-										return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
-									}))
+									Style(style.FontSize(uiFontBind(TypeCaption)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 							}
 							if hasGit {
 								renderFileTreeGitTag("file-tree-git-"+entry.Path, git)
@@ -1322,20 +1322,13 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 				more = ui.ButtonBase().Key(props.key + "-more").
 					Label(locale.T("sideSidebarMoreActions")).
 					Tooltip(locale.T("sideSidebarMoreActions")).
-					Style(style.Dynamic(func() style.Attr {
-						pressed := motionPressScale(true)
-						stMore := style.Of(
-							style.Radius(RadiusXS),
-							style.Padding(Hairline, Space1),
-							style.Cursor(style.CursorPointer),
-							style.Hover(style.Background(ThemeSelected())),
-							style.Pressed(pressed),
-						)
-						if !reduceMotion() {
-							stMore = style.Of(stMore, style.Pose(style.Transform{Scale: 1}))
-						}
-						return style.Of(stMore, motionPressScale(false))
-					})).
+					Style(
+						style.Radius(RadiusXS),
+						style.Padding(Hairline, Space1),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(style.Palette.Text.Alpha(0.12))),
+						composerPressStyle(true),
+					).
 					OnFocus(moreFocused.Set).
 					OnPointer(func(ev ui.PointerEvent) {
 						switch ev.Kind {
@@ -1351,9 +1344,7 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 				more.Menu(fileManagerEntryMenu(s, props.threadID, props.entry))
 				more.Children(func() {
 					ui.Icon(IconMoreHorizontal()).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
-						}))
+						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		})
@@ -1369,7 +1360,7 @@ func renderFileManagerTag(key, label string, color style.Color) {
 		Style(style.Padding(Hairline, Space1), style.Radius(RadiusXS), style.Background(color.Alpha(0.12)), style.NoShrink(true)).
 		Children(func() {
 			ui.Text(label).
-				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(color))
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(500), style.TextColor(color))
 		})
 }
 
@@ -1388,11 +1379,11 @@ func renderFileManagerError(s *chatState, keyPrefix, errMsg string, onRetry func
 		Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3), style.Margin(style.AutoMargin)).
 		Children(func() {
 			ui.Icon(IconOctagonAlert()).
-				Style(style.Width(fileManagerIconAlert), style.Height(fileManagerIconAlert), style.TextColor(ThemeDanger().Alpha(0.6)))
+				Style(style.Width(fileManagerIconAlert), style.Height(fileManagerIconAlert), style.TextColor(style.Palette.Danger.Alpha(0.6)))
 			ui.Text(locale.T("sideFileReadFailed")).
-				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+				Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text))
 			ui.Text(errMsg).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.MaxWidth(fileManagerErrorMaxWidth), style.TextAlign(style.Center), style.TextColor(ThemeSecondaryText()))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.MaxWidth(fileManagerErrorMaxWidth), style.TextAlign(style.Center), style.TextColor(style.Palette.TextMuted))
 			if onRetry != nil {
 				Button(ButtonOpts{
 					Key:     keyPrefix + "file-manager-error-retry",
@@ -1468,7 +1459,7 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 			Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3), style.Margin(style.AutoMargin)).
 			Children(func() {
 				ui.Text(locale.T("sideFileCannotPreview")).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 				if tab.binaryLocal {
 					Button(ButtonOpts{
 						Key:     keyPrefix + "file-manager-binary-open",
@@ -1492,7 +1483,7 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 		mdPreview := tab.mdPreview && isMarkdownPath(tab.path)
 		if mdPreview && tab.content == "" {
 			ui.Text(locale.T("sideFileEmptyFile")).
-				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Margin(style.AutoMargin))
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.Margin(style.AutoMargin))
 			return
 		}
 		if mdPreview {
@@ -1522,7 +1513,7 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 			}
 			if cur.limitReached {
 				ui.Text(locale.T("sideFilePreviewLimitReached")).
-					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Padding(Space3, 0, 0, 0))
+					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning), style.Padding(Space3, 0, 0, 0))
 				return
 			}
 			if cur.hasMore {

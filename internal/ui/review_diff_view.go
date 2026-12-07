@@ -435,7 +435,7 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 		return state
 	}, func(a, b bodyState) bool { return reflect.DeepEqual(a, b) })
 
-	panel := ui.Column().Key("review-panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()))
+	panel := ui.Column().Key("review-panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
 			c.Post(func() { invalidateGitPaneArea(s, "pane") })

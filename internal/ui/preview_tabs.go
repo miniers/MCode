@@ -683,19 +683,7 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 			}
 		})
 		ui.Row().Key("browser-tabs-row").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Width(style.Fill),
-					style.Height(ControlLG),
-					style.Padding(Space1, Space2, 0, Space2),
-					style.Gap(Space1),
-					style.Align(style.Center),
-					style.Background(ThemeSurfaceCanvas()),
-					style.BorderColor(ThemeHairline()),
-					style.NoShrink(true),
-					style.BorderWidth(0, 0, Hairline, 0),
-				)
-			})).
+			Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(Space1, Space2, 0, Space2), style.Gap(Space1), style.Align(style.Center), style.Background(style.Palette.Background), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.NoShrink(true), style.BorderWidth(0, 0, Hairline, 0)).
 			Children(func() {
 				ui.Dynamic(func() {
 					items := itemsMemo.Get()
@@ -707,7 +695,6 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 								idx := i
 								id := item.id
 								isActive := func() bool { return selection.Get() == idx }
-								hovered := ui.NewSignal(false)
 								ink := motionAnimateTo(func() float32 {
 									if isActive() {
 										return 1
@@ -715,25 +702,27 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 									return 0
 								}, DurSheet, EaseOut)
 								tabRow := ui.Row().Key(fmt.Sprintf("browser-tab-%d", id)).
-									Style(style.Dynamic(func() style.Attr {
-										stRow := style.Of(
-											style.Height(style.Fill),
-											style.Align(style.Center),
-											style.MinWidth(0),
-											style.MaxWidth(184),
-											style.Padding(0, Space1, 0, 0),
-											style.Radius(RadiusSM, RadiusSM, 0, 0),
-										)
-										if isActive() {
-											stRow = style.Of(stRow, style.Background(ThemeSurfaceMain()))
-											stRow = style.Of(stRow, style.BorderWidth(Hairline, Hairline, 0, Hairline))
-											stRow = style.Of(stRow, style.BorderColor(ThemeHairline()))
-										} else {
-											stRow = style.Of(stRow, style.Hover(style.Background(ThemeOverlayHover())))
-										}
-										return style.Of(stRow, motionListItem())
-									})).
-									OnHover(hovered.Set)
+									Group().
+									Style(
+										style.Height(style.Fill),
+										style.Align(style.Center),
+										style.MinWidth(0),
+										style.MaxWidth(184),
+										style.Padding(0, Space1, 0, 0),
+										style.Radius(RadiusSM, RadiusSM, 0, 0),
+										style.Background(func() style.Color {
+											if isActive() {
+												return ThemeSurfaceMain()
+											}
+											return style.Transparent
+										}),
+										style.When(func() bool { return !isActive() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.05)))),
+										style.When(isActive, style.Of(
+											style.BorderWidth(Hairline, Hairline, 0, Hairline),
+											style.BorderColor(style.Palette.Text.Alpha(0.10)),
+										)),
+										motionListItem(),
+									)
 								tabRow.Children(func() {
 									tabs.Tab().
 										Label(item.title).
@@ -745,40 +734,37 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 											style.MinWidth(0),
 										).
 										Children(func() {
-											ui.Box().Style(style.Dynamic(func() style.Attr {
-												dotColor := ThemeTertiaryText()
-												if item.hasErr {
-													dotColor = ThemeDanger()
-												} else if isActive() {
-													dotColor = ThemeSuccess()
-												}
-												return style.Of(
-													style.Width(Space2),
-													style.Height(Space2),
-													style.Radius(RadiusPill),
-													style.Background(dotColor),
-													style.NoShrink(true),
-												)
-											}))
+											ui.Box().Style(
+												style.Width(Space2),
+												style.Height(Space2),
+												style.Radius(RadiusPill),
+												style.Background(func() style.Color {
+													if item.hasErr {
+														return ThemeDanger()
+													}
+													if isActive() {
+														return ThemeSuccess()
+													}
+													return ThemeTertiaryText()
+												}),
+												style.NoShrink(true),
+											)
 											ui.Text(item.title).
-												Style(style.Dynamic(func() style.Attr {
-													active := isActive()
-													textColor := ThemeSecondaryText()
-													if active || hovered.Get() {
-														textColor = ThemePrimaryText()
-													}
-													stText := style.Of(
-														style.FontSize(uiFont(TypeCaption)),
-														style.TextColor(textColor),
-														style.SingleLine(true),
-														style.Ellipsis("…"),
-														style.MinWidth(0),
-													)
-													if active {
-														stText = style.Of(stText, style.FontWeight(style.Weight(weightFor(500))))
-													}
-													return stText
-												}))
+												Style(
+													style.FontSize(uiFontBind(TypeCaption)),
+													style.TextColor(style.Palette.TextMuted),
+													style.GroupHover(style.TextColor(style.Palette.Text)),
+													style.When(isActive, style.TextColor(style.Palette.Text)),
+													style.SingleLine(true),
+													style.Ellipsis("…"),
+													style.MinWidth(0),
+													style.FontWeight(func() style.Weight {
+														if isActive() {
+															return style.Weight(weightFor(500))
+														}
+														return style.Weight(400)
+													}),
+												)
 										})
 									IconButton(IconButtonProps{
 										Key:     fmt.Sprintf("browser-close-%d", id),
@@ -790,17 +776,7 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 										OnClick: func() { browserCloseTab(s, st, id) },
 									}).Style(style.NoShrink(true))
 									ui.Box().
-										Style(style.Dynamic(func() style.Attr {
-											return style.Of(
-												style.Position(style.Absolute),
-												style.Left(Space2),
-												style.Right(Space2),
-												style.Bottom(0),
-												style.Height(Space0),
-												style.Radius(RadiusPill),
-												style.Background(ThemeAccent().Alpha(ink.Get())),
-											)
-										}))
+										Style(style.Position(style.Absolute), style.Left(Space2), style.Right(Space2), style.Bottom(0), style.Height(Space0), style.Radius(RadiusPill), style.Background(func() style.Color { return ThemeAccent().Alpha(ink.Get()) }))
 								})
 							}
 						})

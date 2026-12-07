@@ -660,19 +660,19 @@ func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, b
 		var dragging bool
 		var lastX, lastY float32
 		img := previewStageElement(src, player).
-			Style(style.Dynamic(func() style.Attr {
-				cur, ok := readSnap()
-				zoom := previewMinZoom
-				var ox, oy float32
-				if ok {
-					zoom = previewClampZoom(cur.zoom)
-					ox, oy = cur.offsetX, cur.offsetY
-				}
-				return style.Of(
-					style.Width(dispW), style.Height(dispH), style.Cursor(style.CursorPointer),
-					style.Pose(style.Transform{OriginX: style.Frac(0.5), OriginY: style.Frac(0.5), Scale: zoom, X: ox, Y: oy}),
-				)
-			})).Label(pv.alt).
+			Style(
+				style.Width(dispW), style.Height(dispH), style.Cursor(style.CursorPointer),
+				ui.LivePose(func() style.Transform {
+					cur, ok := readSnap()
+					zoom := previewMinZoom
+					var ox, oy float32
+					if ok {
+						zoom = previewClampZoom(cur.zoom)
+						ox, oy = cur.offsetX, cur.offsetY
+					}
+					return style.Transform{OriginX: style.Frac(0.5), OriginY: style.Frac(0.5), Scale: zoom, X: ox, Y: oy}
+				}),
+			).Label(pv.alt).
 			// 空点击处理器让图片本身成为点击目标，点图片不会落到遮罩上关掉浮层。
 			OnClick(func() {}).
 			OnPinch(func(p ui.Pinch) {

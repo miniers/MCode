@@ -598,13 +598,23 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 				return
 			}
 			renderGitHistoryFilters(ps, h)
-			listPane := ui.Column().Key("git-history-list-pane").Style(style.Dynamic(func() style.Attr {
-				if viewKeySig.Get().mode == "commit" {
-					hh := heightSig.Get()
-					return style.Of(style.Width(style.Fill), style.Height(max(RowHeight, hh*.45)), style.MinHeight(0), style.NoShrink(true))
-				}
-				return style.Of(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
-			}))
+			listPane := ui.Column().Key("git-history-list-pane").Style(
+				style.Width(style.Fill),
+				style.Height(func() style.Length {
+					if viewKeySig.Get().mode == "commit" {
+						return style.Px(max(RowHeight, heightSig.Get()*.45))
+					}
+					return style.Auto
+				}),
+				style.Grow(func() float32 {
+					if viewKeySig.Get().mode == "commit" {
+						return 0
+					}
+					return 1
+				}),
+				style.MinHeight(0),
+				style.When(func() bool { return viewKeySig.Get().mode == "commit" }, style.NoShrink(true)),
+			)
 			listPane.Children(func() {
 				renderGitHistoryListWith(s, ps, h, client, func() float32 {
 					if w := widthSig.Get(); w > 0 {
@@ -617,7 +627,7 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 				}, branchSig.Get)
 			})
 			ui.Show(func() bool { return viewKeySig.Get().mode == "commit" }, func() {
-				ui.Column().Key("git-history-detail-pane").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
+				ui.Column().Key("git-history-detail-pane").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
 					renderGitHistoryDetail(s, ps, h, client)
 				})
 			})
@@ -630,7 +640,7 @@ func gitHistoryBackBar(key string, title string, back func()) {
 	ui.Row().Key(key+"-bar").Style(style.Width(style.Fill), style.Height(diffHeaderHeight), style.Gap(Space2), style.Align(style.Center), style.Padding(0, Space3), style.NoShrink(true)).Children(func() {
 		IconButton(IconButtonProps{Key: key, Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: back})
 		if title != "" {
-			ui.Text(title).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(title).Style(style.FontSize(uiFontBind(TypeFootnote)), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		}
 	})
 }
@@ -718,10 +728,10 @@ func renderGitHistorySearchButton(ps *gitPaneState, h *gitHistoryState) {
 			style.Justify(style.Center),
 			style.Align(style.Center),
 			style.NoShrink(true),
-			style.Hover(style.Background(ThemeHover())), motionFeedback(),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionFeedback(),
 		)
 	b.Children(func() {
-		ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
 	})
 	b.OnClick(func() { h.mu.Lock(); h.searchOpen = true; h.mu.Unlock(); gitHistoryInvalidate(ps) })
 }
@@ -752,10 +762,10 @@ func renderGitHistoryScopeDropdown(ps *gitPaneState, h *gitHistoryState, all boo
 			style.Gap(Space1),
 			style.Align(style.Center),
 			style.NoShrink(true),
-			style.Hover(style.Background(ThemeHover())),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
 		)
 	b.Children(func() {
-		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true))
+		ui.Text(label).Style(style.FontSize(uiFontBind(TypeFootnote)), style.SingleLine(true))
 		ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true))
 	})
 	b.Menu(func(m *ui.Menu) {
@@ -785,13 +795,13 @@ func renderGitHistoryFileChip(ps *gitPaneState, h *gitHistoryState, path string)
 			style.MinWidth(0),
 			style.Padding(0, Space2),
 			style.Radius(RadiusPill),
-			style.Background(ThemeHover()),
+			style.Background(style.Palette.Text.Alpha(0.08)),
 			style.Gap(Space1),
 			style.Align(style.Center),
 		)
 
 	chip.Children(func() {
-		ui.Text(filepath.Base(path)).Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.FontSize(uiFont(TypeCaption)))
+		ui.Text(filepath.Base(path)).Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.FontSize(uiFontBind(TypeCaption)))
 		ui.Icon(IconX()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true))
 	})
 	chip.OnClick(func() { h.mu.Lock(); h.opts.Path = ""; h.resetLocked(); h.mu.Unlock(); gitHistoryInvalidate(ps) })
@@ -864,28 +874,24 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 		}
 		return ThemeWindowBg()
 	}
-	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(style.Dynamic(func() style.Attr {
-		st := style.Of(
-			style.Width(style.Fill),
-			style.Height(RowHeight),
-			style.Align(style.Center),
-			style.Gap(Space2),
-			style.Padding(0, Space2, 0, 0),
-			style.Background(background()), motionFeedback(),
-		)
-		if !chosen.Get() {
-			st = style.Of(st, style.Hover(style.Background(ThemeHover())))
-		}
-		return st
-	})).OnHover(hoveredSig.Set)
+	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(
+		style.Width(style.Fill),
+		style.Height(RowHeight),
+		style.Align(style.Center),
+		style.Gap(Space2),
+		style.Padding(0, Space2, 0, 0),
+		style.Background(background),
+		motionFeedback(),
+		style.When(func() bool { return !chosen.Get() }, style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))),
+	).OnHover(hoveredSig.Set)
 	menu := gitHistoryMenu(s, ps, h, client, commit)
 	row.ContextMenu(menu)
 	row.Children(func() {
 		renderGitGraphRow(graphRow, graphWidth, commit.Unpushed, background, connectTop)
-		ui.Text(commit.Subject).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+		ui.Text(commit.Subject).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		refs, extra := gitHistoryRefs(commit.Refs, branch)
 		for n, ref := range refs {
-			ui.Row().Key(fmt.Sprintf("git-history-ref-%s-%d", commit.SHA, n)).Style(style.Height(ControlXS), style.MaxWidth(TasksSearchWidth), style.MinWidth(0), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center), style.Radius(RadiusXS), style.Background(ThemeHover())).Children(func() {
+			ui.Row().Key(fmt.Sprintf("git-history-ref-%s-%d", commit.SHA, n)).Style(style.Height(ControlXS), style.MaxWidth(TasksSearchWidth), style.MinWidth(0), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center), style.Radius(RadiusXS), style.Background(style.Palette.Text.Alpha(0.08))).Children(func() {
 				colors := gitLaneColors()
 				color := colors[0]
 				if ref.Kind == "tag" {
@@ -894,14 +900,14 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 					color = colors[1]
 				}
 				ui.Box().Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(color), style.NoShrink(true))
-				ui.Text(ref.Name).Style(style.FontSize(uiFont(TypeCaption)), style.SingleLine(true), style.MinWidth(0))
+				ui.Text(ref.Name).Style(style.FontSize(uiFontBind(TypeCaption)), style.SingleLine(true), style.MinWidth(0))
 			})
 		}
 		if extra > 0 {
-			ui.Textf("+%d", extra).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
+			ui.Textf("+%d", extra).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText))
 		}
 		ui.Show(func() bool { return showTime && !hoveredSig.Get() }, func() {
-			ui.Text(formatRelativeTime(commit.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
+			ui.Text(formatRelativeTime(commit.AuthorTime)).Style(style.FontSize(uiFontBind(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeTertiaryText), style.NoShrink(true))
 		})
 		ui.Show(hoveredSig.Get, func() {
 			IconButton(IconButtonProps{Key: "git-history-more-" + commit.SHA, Icon: IconMoreHorizontal(), Label: locale.T("gitCommitActions"), Tooltip: locale.T("gitCommitActions"), Variant: ButtonGhost, Size: ControlXS}).Menu(menu)
@@ -1126,17 +1132,15 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 		}
 		ui.ScrollView().Key("git-history-detail-scroll-"+detail.SHA).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 			ui.Column().Key("git-history-detail-body-"+detail.SHA).Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2)).Children(func() {
-				ui.Text(detail.Subject).Style(style.FontSize(uiFont(TypeTitle)), style.TextColor(ThemePrimaryText())).Selectable()
+				ui.Text(detail.Subject).Style(style.FontSize(uiFontBind(TypeTitle)), style.TextColor(style.Palette.Text)).Selectable()
 				body := strings.TrimSpace(strings.TrimPrefix(detail.Body, detail.Subject))
 				if body != "" {
 					bodyWidthSig := ui.NewSignal(float32(0))
-					text := ui.Text(body).Style(style.Dynamic(func() style.Attr {
-						st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
-						if !expandedSig.Get() {
-							st = style.Of(st, style.MaxLines(6))
-						}
-						return st
-					})).Selectable()
+					text := ui.Text(body).Style(
+						style.FontSize(uiFontBind(TypeFootnote)),
+						style.TextColor(style.Palette.Text),
+						style.When(func() bool { return !expandedSig.Get() }, style.MaxLines(6)),
+					).Selectable()
 					text.Draw(func(_ *ui.Painter, r ui.Rect) {
 						w := float32(int(r.W))
 						if w > 0 && w != bodyWidthSig.Peek() {
@@ -1161,8 +1165,8 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 					if initial == utf8.RuneError || initial == 0 {
 						initial = '?'
 					}
-					ui.Box().Style(style.Width(ControlSM), style.Height(ControlSM), style.Radius(RadiusPill), style.Background(ThemeHover()), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text(strings.ToUpper(string(initial))).Style(style.FontSize(uiFont(TypeCaption))) })
-					ui.Text(detail.Author+" · "+detail.AuthorTime.Local().Format("2006-01-02 15:04")+" ·").Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					ui.Box().Style(style.Width(ControlSM), style.Height(ControlSM), style.Radius(RadiusPill), style.Background(style.Palette.Text.Alpha(0.08)), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text(strings.ToUpper(string(initial))).Style(style.FontSize(uiFontBind(TypeCaption))) })
+					ui.Text(detail.Author+" · "+detail.AuthorTime.Local().Format("2006-01-02 15:04")+" ·").Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
 					CopyButton(CopyButtonProps{Key: "git-history-copy-sha", Label: locale.T("gitCopySHA"), Text: gitHistoryShortSHA(detail.SHA), Mode: CopyInline, Copied: copiedSig.Get, Value: func() string { return detail.SHA }, OnCopy: func() {
 						h.mu.Lock()
 						h.copiedUntil = time.Now().Add(3 * DurBase)
@@ -1183,7 +1187,7 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 						style.Gap(Space2),
 						style.Align(style.Center),
 						style.Radius(RadiusSM),
-						style.Hover(style.Background(ThemeHover())), motionFeedback(),
+						style.Hover(style.Background(style.Palette.Text.Alpha(0.08))), motionFeedback(),
 					)
 					row.Children(func() {
 						status := byte(' ')
@@ -1191,17 +1195,17 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 							status = f.Status[0]
 						}
 						letter, color := gitStatusPresentation(status)
-						ui.Text(letter).Style(style.Width(IconMD), style.FontSize(uiFont(TypeCaption)), style.TextColor(color))
-						ui.Text(filepath.Base(f.Path)).Style(style.FontSize(uiFont(TypeFootnote)), style.SingleLine(true), style.MinWidth(0))
+						ui.Text(letter).Style(style.Width(IconMD), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(color))
+						ui.Text(filepath.Base(f.Path)).Style(style.FontSize(uiFontBind(TypeFootnote)), style.SingleLine(true), style.MinWidth(0))
 						dir := filepath.Dir(f.Path)
 						if dir != "." {
-							ui.Text(dir).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+							ui.Text(dir).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 						} else {
 							ui.Spacer()
 						}
 						if !f.Binary {
-							ui.Textf("+%d", f.Added).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()))
-							ui.Textf("−%d", f.Deleted).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+							ui.Textf("+%d", f.Added).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Success))
+							ui.Textf("−%d", f.Deleted).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 						}
 					})
 					row.OnClick(func() { h.openDiff(ps, client, f.Path) })
@@ -1511,13 +1515,13 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 	})
 
 	modalDragModal("git-history-dialog", h.dialogOpenSig, func() {
-		ui.Column().Key("git-history-dialog-card").Style(style.Width(KanbanDetailMinWidth), style.MaxWidth(KanbanDetailMaxWidth), style.Padding(Space5), style.Gap(Space4), style.Radius(RadiusLG), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), motionDialog()).Children(func() {
+		ui.Column().Key("git-history-dialog-card").Style(style.Width(KanbanDetailMinWidth), style.MaxWidth(KanbanDetailMaxWidth), style.Padding(Space5), style.Gap(Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), motionDialog()).Children(func() {
 			ui.Text(func() string {
 				if kindSig.Get() == "tag" {
 					return locale.T("gitCreateTagTitle")
 				}
 				return locale.T("gitNewBranchFromCommitTitle")
-			}).Style(style.FontSize(uiFont(TypeTitle)), style.TextColor(ThemePrimaryText()))
+			}).Style(style.FontSize(uiFontBind(TypeTitle)), style.TextColor(style.Palette.Text))
 			TextField(TextFieldProps{Key: "git-history-name", Label: locale.T("gitName"), Value: h.dialogNameSig, AutoFocus: true, FillWidth: true, OnChange: func(value string) { h.mu.Lock(); h.dialogName = value; h.mu.Unlock() }})
 			ui.Row().Key("git-history-dialog-actions").Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space2)).Children(func() {
 				Button(ButtonOpts{Key: "git-history-dialog-cancel", Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: close})

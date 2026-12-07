@@ -332,22 +332,30 @@ func renderGitStashDialog(f *gitStashDialog) {
 	size := ui.Current().Size()
 	modalDragModal(modalDragGitStash, openSig, func() {
 		ui.Column().Key("modal-git-stash-card").
-			Style(style.Dynamic(func() style.Attr {
-				sz := size.Get()
-				width, height := modalResizeSize(modalDragGitStash, gitStashCardWidth, max(400, sz.Height-120), 360, 240, sz.Width, sz.Height)
-				return style.Of(
-					style.Width(width), style.Height(height),
-					style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline),
-					style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4), motionDialog(),
-				)
-			})).
+			Style(
+				style.Width(func() float32 {
+					sz := size.Get()
+					w, _ := modalResizeSize(modalDragGitStash, gitStashCardWidth, max(400, sz.Height-120), 360, 240, sz.Width, sz.Height)
+					return w
+				}),
+				style.Height(func() float32 {
+					sz := size.Get()
+					_, h := modalResizeSize(modalDragGitStash, gitStashCardWidth, max(400, sz.Height-120), 360, 240, sz.Width, sz.Height)
+					return h
+				}),
+				style.Background(style.Palette.Surface),
+				style.BorderColor(style.Palette.Border),
+				style.BorderWidth(Hairline),
+				style.Radius(RadiusLG),
+				style.Padding(Space5),
+				style.Gap(Space4),
+				motionDialog(),
+			).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(modalDragGitStash, ui.Row().Key("modal-git-stash-title-row").Style(style.Width(style.Fill), style.Align(style.Center), modalDragHandleStyle).Children(func() {
 					ui.Text(locale.T("gitStashListTitle")).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
-						}))
+						Style(style.FontSize(uiFontBind(TypeTitle)), style.FontWeight(600), style.TextColor(style.Palette.Text))
 					ui.Spacer()
 					ui.Show(func() bool {
 						gitPaneAreaSignal(f.s, "stash").Get()
@@ -423,9 +431,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 							})
 					case "empty":
 						ui.Text(locale.T("gitStashEmpty")).
-							Style(style.Dynamic(func() style.Attr {
-								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
-							}))
+							Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
 					case "list":
 						renderGitStashList(f)
 					}
@@ -439,9 +445,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 				})
 				ui.Show(func() bool { return errMemo.Get() != "" }, func() {
 					ui.Text(errMemo).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(3))
-						}))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.MaxLines(3))
 				})
 
 				ui.Row().Key("modal-git-stash-actions").
@@ -526,25 +530,15 @@ func renderGitStashRow(f *gitStashDialog, entry git.StashEntry) {
 	}
 
 	ui.Row().Key(key).
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Width(style.Fill), style.Padding(Space3, Space3),
-				style.Radius(RadiusMD), style.Gap(Space3), style.Align(style.Center),
-				style.Background(ThemeHover().Alpha(0.35)), motionListItem(),
-			)
-		})).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Gap(Space3), style.Align(style.Center), style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.35)), motionListItem()).
 		Children(func() {
 			ui.Column().Key(key+"-text").
 				Style(style.Grow(1), style.Gap(Space0)).
 				Children(func() {
 					ui.Text(title).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.SingleLine(true))
-						}))
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true))
 					ui.Text(gitStashEntryMeta(entry)).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
-						}))
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				})
 
 			ui.Show(isConfirming, func() {

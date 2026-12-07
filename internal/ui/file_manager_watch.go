@@ -630,10 +630,8 @@ func fileTreeAccessibilityLabel(file GitChangedFile) string {
 // renderFileTreeGitTag 渲染单字符状态标记，完整含义放在无障碍名称里。
 func renderFileTreeGitTag(key string, file GitChangedFile) {
 	letter, _, color := fileTreeStatusPresentation(file.Status)
-	ui.Box().Key(key + "-status").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.NoShrink(true), motionFeedback())
-		})).
+	ui.Box().Key(key+"-status").
+		Style(style.NoShrink(true), motionFeedback()).
 		Label(fileTreeAccessibilityLabel(file)).
 		Children(func() {
 			renderFileManagerTag(key, letter, color)

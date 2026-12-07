@@ -422,7 +422,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 			d.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 				barStyle := style.Of(style.Direction(style.Horizontal), style.Gap(Space1), style.Cursor(style.CursorDefault))
 				if a.Index == st.currentHunk {
-					barStyle = style.Of(barStyle, style.Background(ThemeSelected()))
+					barStyle = style.Of(barStyle, style.Background(style.Palette.Text.Alpha(0.12)))
 				}
 				bar.Style(barStyle)
 				renderGitHunkActions(s, ps, st, client, key, f, a.Hunk, disabledSig.Get)
@@ -562,13 +562,13 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 				}
 				ui.Text(func() string {
 					return gitDiffTruncatedPath(path, st.widthSig.Get())
-				}).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				}).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				ui.Text(func() string {
 					return fmt.Sprintf("+%d", statsSig.Get()[0])
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSuccess()))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Success))
 				ui.Text(func() string {
 					return fmt.Sprintf("−%d", statsSig.Get()[1])
-				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				}).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 				modeKey := fmt.Sprintf("git-diff-unified-%s-%t-%d", path, staged, version)
 				ui.DynamicOn(func() bool { return st.widthSig.Get() >= gitDiffSplitWidth }, func(wide bool) {
 					Segmented(modeKey, st.modeSig, []Segment{
@@ -724,7 +724,7 @@ func gitDiffTruncatedPath(path string, width float32) string {
 }
 
 func gitDiffPath(path string, width float32) {
-	ui.Text(gitDiffTruncatedPath(path, width)).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+	ui.Text(gitDiffTruncatedPath(path, width)).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 }
 
 func renderGitHunkActions(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled func() bool) {
@@ -866,7 +866,7 @@ func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 	for _, sel := range sels {
 		n += sel.End - sel.Start + 1
 	}
-	ui.Row().Key("git-diff-selection").Style(style.Radius(RadiusPill), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), motionPopover(motionRiseOffset)).Children(func() {
+	ui.Row().Key("git-diff-selection").Style(style.Radius(RadiusPill), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), motionPopover(motionRiseOffset)).Children(func() {
 		s.mu.Lock()
 		current := s.selectedThreadID == key.threadID
 		s.mu.Unlock()
@@ -875,7 +875,7 @@ func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 				clearGitDiffSelection(s, st.view)
 			}
 		}})
-		ui.Text(locale.T("gitSelectedLines", "count", selectedCount)).Style(style.FontSize(uiFont(TypeFootnote)))
+		ui.Text(locale.T("gitSelectedLines", "count", selectedCount)).Style(style.FontSize(uiFontBind(TypeFootnote)))
 		label := locale.T("gitStage")
 		if key.staged {
 			label = locale.T("gitUnstage")

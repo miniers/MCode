@@ -818,47 +818,42 @@ func renderPreviewBadgeButton(p previewBadgeButtonProps) ui.Element {
 	}
 
 	winActive := ui.Current().WindowActive()
-	btn := ui.ButtonBase().Key(p.Key).
-		Label(p.Label).
-		Tooltip(p.Tooltip).
-		Style(style.Dynamic(func() style.Attr {
-			hv, pr := hover.Get(), press.Get()
-			bg := buttonBackground(ButtonGhost, false, winActive.Get(), hv, pr, buttonColors{
+	btnBg := func() style.Color {
+		hv, pr := hover.Get(), press.Get()
+		switch {
+		case p.Danger:
+			return ThemeDanger().Alpha(0.14).
+				Mix(ThemeDanger().Alpha(0.20), hv).
+				Mix(ThemeDanger().Alpha(0.26), pr)
+		case p.Active:
+			base := ThemeAccentSubtle()
+			return base.Mix(buttonOverlay(base, ThemeOverlayHover()), hv).
+				Mix(buttonOverlay(base, ThemeOverlayPressed()), pr)
+		default:
+			return buttonBackground(ButtonGhost, false, winActive.Get(), hv, pr, buttonColors{
 				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			})
-			switch {
-			case p.Danger:
-				bg = ThemeDanger().Alpha(0.14).
-					Mix(ThemeDanger().Alpha(0.20), hv).
-					Mix(ThemeDanger().Alpha(0.26), pr)
-			case p.Active:
-				base := ThemeAccentSubtle()
-				bg = base.Mix(buttonOverlay(base, ThemeOverlayHover()), hv).
-					Mix(buttonOverlay(base, ThemeOverlayPressed()), pr)
-			}
-			st := style.Of(
-				style.Height(ControlSM),
-				style.Radius(RadiusSM),
-				style.Align(style.Center),
-				style.Justify(style.Center),
-				style.NoShrink(true),
-				style.Background(bg),
-			)
-			if p.Count > 0 {
-				st = style.Of(st, style.Padding(0, Space2))
-				st = style.Of(st, style.Gap(Space1))
-			} else {
-				st = style.Of(st, style.Width(ControlSM))
-			}
-			pressStyle := motionPressScale(true)
-			st = style.Of(st, style.Pressed(pressStyle))
-			if !reduceMotion() {
-				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-			}
-			return style.Of(st, motionPressScale(false))
-		})).
+		}
+	}
+	sizeStyle := style.Width(ControlSM)
+	if p.Count > 0 {
+		sizeStyle = style.Of(style.Padding(0, Space2), style.Gap(Space1))
+	}
+	btn := ui.ButtonBase().Key(p.Key).
+		Label(p.Label).
+		Tooltip(p.Tooltip).
+		Style(
+			style.Height(ControlSM),
+			style.Radius(RadiusSM),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.NoShrink(true),
+			style.Background(btnBg),
+			sizeStyle,
+			composerPressStyle(true),
+		).
 		OnHover(hovered.Set).
 		OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
@@ -876,19 +871,15 @@ func renderPreviewBadgeButton(p previewBadgeButtonProps) ui.Element {
 	}
 
 	btn.Children(func() {
-		ui.Icon(p.Icon).Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(fgColor()))
-		}))
+		ui.Icon(p.Icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(func() style.Color { return fgColor() }))
 		if p.Count > 0 {
 			ui.Text(fmt.Sprint(p.Count)).
-				Style(style.Dynamic(func() style.Attr {
-					return style.Of(
-						style.FontSize(uiFont(TypeCaption)),
-						style.FontWeight(style.Weight(weightFor(600))),
-						style.FontFeatures("tnum"),
-						style.TextColor(fgColor().Alpha(numAnim.fade.Get())),
-					)
-				}))
+				Style(
+					style.FontSize(uiFontBind(TypeCaption)),
+					style.FontWeight(style.Weight(weightFor(600))),
+					style.FontFeatures("tnum"),
+					style.TextColor(func() style.Color { return fgColor().Alpha(numAnim.fade.Get()) }),
+				)
 		}
 	})
 	return btn
@@ -977,15 +968,7 @@ func renderPreviewPanel(s *chatState) {
 	})
 
 	panel := ui.Column().Key("preview-panel").
-		Style(style.Dynamic(func() style.Attr {
-			return style.Of(
-				style.Grow(1),
-				style.Height(style.Fill),
-				style.Background(ThemeWindowBg()),
-				style.BorderColor(ThemeBorder()),
-				style.BorderWidth(0, 0, 0, Hairline),
-			)
-		}))
+		Style(style.Grow(1), style.Height(style.Fill), style.Background(style.Palette.Background), style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 0, Hairline))
 	previewMu.Lock()
 	if st.owner != nil {
 		st.owner.panel = panel
@@ -1029,67 +1012,58 @@ func renderPreviewPanel(s *chatState) {
 		renderBrowserTabs(s, st.owner)
 		// 顶栏 Toolbar
 		ui.Row().Key("preview-toolbar").
-			Style(style.Dynamic(func() style.Attr {
-				return style.Of(
-					style.Height(previewToolbarHeight),
-					style.Padding(0, Space2),
-					style.Gap(Space1),
-					style.NoShrink(true),
-					style.Align(style.Center),
-					style.Background(ThemeSurfaceMain()),
-					style.BorderColor(ThemeHairline()),
-					style.BorderWidth(0, 0, Hairline, 0),
-				)
-			})).
+			Style(style.Height(previewToolbarHeight), style.Padding(0, Space2), style.Gap(Space1), style.NoShrink(true), style.Align(style.Center), style.Background(ThemeSurfaceMain), style.BorderColor(style.Palette.Text.Alpha(0.10)), style.BorderWidth(0, 0, Hairline, 0)).
 			Children(func() {
 				// 导航与地址栏合成一体化胶囊
 				capsule := ui.Row().Key("preview-nav-capsule").
-					Style(style.Dynamic(func() style.Attr {
-						capsuleBg := ThemeSurfaceCanvas()
-						capsuleBorder := ThemeHairline()
-						var hover style.Attr
-						if addrFocusedSig.Get() {
-							capsuleBg = ThemeSurfaceCard()
-							capsuleBorder = ThemeAccent()
-						} else {
-							hover = style.BorderColor(ThemeBorder())
-						}
-						return style.Of(
-							style.Grow(1),
-							style.MinWidth(0),
-							style.Height(previewNavCapsuleHeight),
-							style.Padding(0, Space2, 0, Space1),
-							style.Gap(Space1),
-							style.Align(style.Center),
-							style.Radius(RadiusMD),
-							style.Background(capsuleBg),
-							style.BorderWidth(Hairline),
-							style.BorderColor(capsuleBorder),
-							style.Hover(hover),
-						)
-					}))
+					Style(
+						style.Grow(1),
+						style.MinWidth(0),
+						style.Height(previewNavCapsuleHeight),
+						style.Padding(0, Space2, 0, Space1),
+						style.Gap(Space1),
+						style.Align(style.Center),
+						style.Radius(RadiusMD),
+						style.Background(func() style.Color {
+							if addrFocusedSig.Get() {
+								return ThemeSurfaceCard()
+							}
+							return ThemeSurfaceCanvas()
+						}),
+						style.BorderWidth(Hairline),
+						style.BorderColor(func() style.Color {
+							if addrFocusedSig.Get() {
+								return ThemeAccent()
+							}
+							return ThemeHairline()
+						}),
+						style.When(func() bool { return !addrFocusedSig.Get() }, style.Hover(style.BorderColor(style.Palette.Border))),
+					)
 				capsule.Children(func() {
 					ui.Row().Key("preview-nav-group").
 						Style(style.Gap(Space0), style.Align(style.Center), style.NoShrink(true)).
 						Children(func() {
 							renderBrowserHistory(s, st, initSnap)
 						})
-					ui.Box().Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.Width(Hairline), style.Height(IconSM), style.Background(ThemeHairline()), style.NoShrink(true))
-					}))
-					ui.Icon(IconGlobe()).Style(style.Dynamic(func() style.Attr {
-						_, snap, _ := readTab()
-						statusColor := ThemeTertiaryText()
-						switch {
-						case snap.err != "":
-							statusColor = ThemeDanger()
-						case snap.loading:
-							statusColor = ThemeAccent()
-						case snap.url != "" || snap.html != "":
-							statusColor = ThemeSuccess()
-						}
-						return style.Of(style.Width(previewAddressStatusSize), style.Height(previewAddressStatusSize), style.TextColor(statusColor), style.NoShrink(true))
-					}))
+					ui.Box().Style(style.Width(Hairline), style.Height(IconSM), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
+					ui.Icon(IconGlobe()).Style(
+						style.Width(previewAddressStatusSize),
+						style.Height(previewAddressStatusSize),
+						style.TextColor(func() style.Color {
+							_, snap, _ := readTab()
+							switch {
+							case snap.err != "":
+								return ThemeDanger()
+							case snap.loading:
+								return ThemeAccent()
+							case snap.url != "" || snap.html != "":
+								return ThemeSuccess()
+							default:
+								return ThemeTertiaryText()
+							}
+						}),
+						style.NoShrink(true),
+					)
 					in := ui.TextInput(addrSig).
 						Placeholder(locale.T("sidePreviewAddressPlaceholder")).
 						OnSubmit(func() {
@@ -1097,18 +1071,7 @@ func renderPreviewPanel(s *chatState) {
 						})
 					in.Key(fmt.Sprintf("preview-addr-input-%p-%d", st.owner, st.tabID)).
 						Label(locale.T("sidePreviewAddressLabel")).
-						Style(style.Dynamic(func() style.Attr {
-							return style.Of(
-								style.PlaceholderColor(ThemeTertiaryText()),
-								style.FontSize(uiFont(TypeCaption)),
-								style.TextColor(ThemePrimaryText()),
-								style.Background(style.Transparent),
-								style.Padding(0),
-								style.MinWidth(0),
-								style.Grow(1),
-								style.BorderWidth(0),
-							)
-						})).
+						Style(style.PlaceholderColor(ThemeTertiaryText), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Text), style.Background(style.Transparent), style.Padding(0), style.MinWidth(0), style.Grow(1), style.BorderWidth(0)).
 						OnFocus(func(on bool) {
 							addrFocusedSig.Set(on)
 							_, snap, _ := readTab()
@@ -1177,9 +1140,7 @@ func renderPreviewPanel(s *chatState) {
 					})
 				})
 
-				ui.Box().Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.Width(Hairline), style.Height(IconSM), style.Background(ThemeHairline()), style.NoShrink(true))
-				}))
+				ui.Box().Style(style.Width(Hairline), style.Height(IconSM), style.Background(style.Palette.Text.Alpha(0.10)), style.NoShrink(true))
 
 				background := ThemeSurfacePopover()
 				native := flyoutHostWindow(c) != nil
@@ -1370,9 +1331,7 @@ func renderPreviewPanel(s *chatState) {
 										})
 									}
 									if len(snap.annotations) > 0 {
-										ui.Box().Style(style.Dynamic(func() style.Attr {
-											return style.Of(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(Space1, 0))
-										}))
+										ui.Box().Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)), style.Margin(Space1, 0))
 										menuRow(menuRowProps{
 											Key:    "preview-clear-annotations-menu-btn",
 											Icon:   IconTrash2(),
@@ -1403,9 +1362,7 @@ func renderPreviewPanel(s *chatState) {
 					ui.Text(func() string {
 						_, snap, _ := readTab()
 						return snap.err
-					}).Style(style.Dynamic(func() style.Attr {
-						return style.Of(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)), style.Grow(1), style.MinWidth(0))
-					}))
+					}).Style(style.TextColor(style.Palette.Danger), style.FontSize(uiFontBind(TypeFootnote)), style.Grow(1), style.MinWidth(0))
 					Button(ButtonOpts{
 						Key:     "preview-retry-btn",
 						Text:    locale.T("commonRetry"),
@@ -1516,23 +1473,32 @@ func renderPreviewViewport(s *chatState, web *mygo.WebView) {
 		defer previewMu.Unlock()
 		return cur.viewport
 	}
+	hasFixedViewport := func() bool { return previewViewportWidth(readViewport()) > 0 }
 	ui.Row().Key("preview-viewport-row").
-		Style(style.Dynamic(func() style.Attr {
-			mode := readViewport()
-			st := style.Of(style.Grow(1), style.Width(style.Fill))
-			if previewViewportWidth(mode) > 0 {
-				st = style.Of(st, style.Justify(style.Center))
-				st = style.Of(st, style.Background(ThemeSidebarBg()))
-			}
-			return st
-		})).
+		Style(
+			style.Grow(1),
+			style.Width(style.Fill),
+			style.When(hasFixedViewport, style.Of(
+				style.Justify(style.Center),
+				style.Background(style.Palette.Background),
+			)),
+		).
 		Children(func() {
-			ui.WebView(web).Style(style.Dynamic(func() style.Attr {
-				width := previewViewportWidth(readViewport())
-				if width <= 0 {
-					return style.Grow(1)
-				}
-				return style.Of(style.Width(width), style.NoShrink(true))
-			}))
+			ui.WebView(web).Style(
+				style.Width(func() style.Length {
+					width := previewViewportWidth(readViewport())
+					if width <= 0 {
+						return style.Auto
+					}
+					return style.Length(width)
+				}),
+				style.Grow(func() float32 {
+					if hasFixedViewport() {
+						return 0
+					}
+					return 1
+				}),
+				style.NoShrink(hasFixedViewport),
+			)
 		})
 }

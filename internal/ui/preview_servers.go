@@ -316,27 +316,23 @@ func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []s
 		d.mu.Unlock()
 		render := func(key, label, target string) {
 			btn := ui.ButtonBase().Key(key).Label(label).Tooltip(target).
-				Style(style.Dynamic(func() style.Attr {
-					pressed := motionPressScale(true)
-					st := style.Of(
-						style.Radius(RadiusXS),
-						style.Padding(Space0, Space2),
-						style.Background(ThemeOverlay(.06)),
-						style.Hover(style.Background(ThemeHover())),
-						style.Pressed(pressed),
-					)
-					if !reduceMotion() {
-						st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
-					}
-					return style.Of(st, motionListItem())
-				})).
+				Style(
+					style.Radius(RadiusXS),
+					style.Padding(Space0, Space2),
+					style.Background(style.Palette.Text.Alpha(0.06)),
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
+					style.When(func() bool { return !reduceMotion() }, style.Of(
+						motionPressStyle,
+						style.Pose(style.Transform{Scale: 1}),
+						style.Pressed(style.Scale(0.975)),
+					)),
+					motionListItem(),
+				).
 				OnClick(func() {
 					openPreviewURL(s, target)
 				})
 			btn.Children(func() {
-				ui.Text(label).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(codeFontSize()), style.Font("monospace"), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
-				}))
+				ui.Text(label).Style(style.FontSize(codeFontSize), style.Font("monospace"), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 		for _, x := range discovered {
@@ -352,10 +348,8 @@ func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []s
 				numAnim.Play()
 			}
 			ui.Row().Key("preview-server-discovery-badge").Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
-				ui.Text("+").Style(style.FontSize(uiFont(TypeCaption)))
-				ui.Text(strconv.Itoa(count)).Style(style.Dynamic(func() style.Attr {
-					return style.Of(style.FontSize(codeFontSize()), style.TextColor(ThemeAccent().Alpha(numAnim.fade.Get())))
-				}))
+				ui.Text("+").Style(style.FontSize(uiFontBind(TypeCaption)))
+				ui.Text(strconv.Itoa(count)).Style(style.FontSize(codeFontSize), style.TextColor(func() style.Color { return ThemeAccent().Alpha(numAnim.fade.Get()) }))
 			})
 		}
 	})

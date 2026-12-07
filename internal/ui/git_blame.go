@@ -265,21 +265,18 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 	uncommitted := strings.Trim(line.SHA, "0") == ""
 	row := ui.Row().Key(fmt.Sprintf("git-blame-line-%d", line.Line)).Style(style.Width(style.Fill), style.Height(Space6), style.Align(style.Center))
 	row.Children(func() {
-		ui.Row().Style(style.Width(Space0), style.Height(Space6), style.Background(ThemeAccent().Alpha(gitBlameTimeAlpha(earliest, latest, line.AuthorTime))))
-		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", line.Line)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(style.Dynamic(func() style.Attr {
-			s := style.Of(
-				style.Width(168),
-				style.Height(Space6),
-				style.Padding(0), motionFeedback(),
-			)
-			if hoverBlockSig.Get() == blockIndex {
-				s = style.Of(s, style.Background(ThemeHover()))
-			}
-			if first && i > 0 {
-				s = style.Of(s, style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0))
-			}
-			return s
-		})).OnHover(func(in bool) {
+		ui.Row().Style(style.Width(Space0), style.Height(Space6), style.Background(style.Palette.Accent.Alpha(gitBlameTimeAlpha(earliest, latest, line.AuthorTime))))
+		infoStyle := style.Of(
+			style.Width(168),
+			style.Height(Space6),
+			style.Padding(0),
+			motionFeedback(),
+			style.When(func() bool { return hoverBlockSig.Get() == blockIndex }, style.Background(style.Palette.Text.Alpha(0.08))),
+		)
+		if first && i > 0 {
+			infoStyle = style.Of(infoStyle, style.BorderColor(style.Palette.Border), style.BorderWidth(Hairline, 0, 0, 0))
+		}
+		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", line.Line)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(infoStyle).OnHover(func(in bool) {
 			if in {
 				st.hoverRow = i
 				hoverBlockSig.Set(blockIndex)
@@ -299,15 +296,15 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 				return
 			}
 			if uncommitted {
-				ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
+				ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				return
 			}
-			ui.Text(blameInitials(line.Author)).Style(style.Width(Space5), style.Height(Space5), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.2)), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
-			ui.Text(formatRelativeTime(line.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
-			ui.Text(line.Summary).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(blameInitials(line.Author)).Style(style.Width(Space5), style.Height(Space5), style.Radius(RadiusPill), style.Background(style.Palette.Accent.Alpha(0.2)), style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Accent))
+			ui.Text(formatRelativeTime(line.AuthorTime)).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			ui.Text(line.Summary).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		})
-		ui.Textf("%d", line.Line).Style(style.Width(Space8+Space4), style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeTertiaryText()), style.TextAlign(style.End), style.SingleLine(true))
-		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.SingleLine(true), style.MinWidth(0))
+		ui.Textf("%d", line.Line).Style(style.Width(Space8+Space4), style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.TextColor(ThemeTertiaryText), style.TextAlign(style.End), style.SingleLine(true))
+		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(uiFontBind(TypeCode)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.MinWidth(0))
 	})
 }
 
