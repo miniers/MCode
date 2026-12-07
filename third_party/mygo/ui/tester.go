@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/reactive"
@@ -218,6 +219,8 @@ func NewTester(view func(), width, height float32) *Tester {
 // newTesterWith is NewTester with setup changing the window's host first.
 func newTesterWith(setup func(h *testHost), view func(), width, height float32) *Tester {
 	watchGraph()
+	// The language of the Tester before, which the app's catalogs said.
+	i18nlink.TesterLocale.Store(nil)
 	h := &testHost{native: true}
 	if setup != nil {
 		setup(h)

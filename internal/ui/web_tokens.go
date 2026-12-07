@@ -199,7 +199,7 @@ func webMix(c, o style.Color, pct int) style.Color {
 	mix := func(a, b uint8) uint8 {
 		return uint8((int(a)*(100-pct) + int(b)*pct + 50) / 100)
 	}
-	return style.Color{R: mix(c.R, o.R), G: mix(c.G, o.G), B: mix(c.B, o.B), A: mix(c.A, o.A)}
+	return style.RGBA(mix(c.R, o.R), mix(c.G, o.G), mix(c.B, o.B), float32(mix(c.A, o.A))/255)
 }
 
 // webCSSColor 输出 #RRGGBB；不透明以外的颜色输出 rgba()。

@@ -1189,7 +1189,6 @@ func (b *Bitmap) showPicture(pic media.Picture) {
 	b.repaint()
 }
 
-// repaint paints the Images showing the bitmap again.
 // resized has the Images showing the bitmap take its new size, but where
 // their styles size them.
 func (b *Bitmap) resized() {
@@ -1205,9 +1204,15 @@ func (b *Bitmap) resized() {
 	}
 }
 
+// repaint paints the Images showing the bitmap again. What they paint
+// changed, not only their Draw: the layer of one with an effect, a Cache
+// or a blur renders again (dirtyPaint), where a Repaint (dirtyRedraw)
+// would paint the layer as it was, with the picture before.
 func (b *Bitmap) repaint() {
 	b.views = slices.DeleteFunc(b.views, func(el Element) bool { return !el.Valid() })
 	for _, el := range b.views {
-		el.Repaint()
+		if id := el.node(); id != 0 {
+			el.c.e.mark(id, dirtyPaint)
+		}
 	}
 }

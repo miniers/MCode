@@ -313,8 +313,12 @@ func (d *dragger) over(p Point) {
 	if dr == nil {
 		return
 	}
-	id, _ := d.target(dr, p)
+	id, r := d.target(dr, p)
+	entered := id != dr.valueOver
 	d.setOver(id, d.active.value)
+	if id != 0 {
+		dr.moved(r, d.active.value, p, entered)
+	}
 }
 
 // target returns the element taking the value dragged at p, and its

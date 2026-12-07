@@ -384,7 +384,7 @@ func renderOnboardingDialog(s *chatState) {
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		backdrop.Style(
 			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-			style.Align(style.Center), style.Justify(style.Center), style.Background(style.Color{}.Alpha(ScrimOpacity)),
+			style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
 		)
 		panel.Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()

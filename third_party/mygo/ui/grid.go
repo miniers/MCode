@@ -220,13 +220,17 @@ func (g *gridState) GridHeight(k int, w, ah float32, stretch bool) float32 {
 	if _, set := cs.Height.Resolve(ah); stretch && !set && ah < inf {
 		return clampSize(room, cs.MinHeight, cs.MaxHeight, ah) + my
 	}
-	w = max(w-mx, 0)
 	if _, set := cs.Width.Resolve(1); set {
 		// Its width is a percentage of its cell, or its own.
-		w = max(g.area[k]-mx, 0)
+		_, v := e.measure(c, max(g.area[k]-mx, 0), room)
+		return v + my
 	}
-	_, v := e.measure(c, w, room)
-	return v + my
+	// Its width is the one GridWidth gave it, stretched to its cell or
+	// fitting its content: its height is at that width. Measured again to
+	// fit, a column whose children are as wide as a share of it, as an
+	// image of an aspect ratio a share of its width, would be as narrow as
+	// nothing, and as high.
+	return e.heightAt(c, max(w-mx, 0), room) + my
 }
 
 func (g *gridState) GridArrange(k int, x, y, w, h float32) {

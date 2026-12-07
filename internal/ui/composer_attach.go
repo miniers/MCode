@@ -41,7 +41,7 @@ const (
 )
 
 // 图片上的遮罩必须与主题无关：压在照片上的永远是黑色遮罩，换成 ThemeOverlay 在深色主题下会变白。
-var composerAttachScrim = style.Color{}.Alpha(0.55) // 缩略图上 × 按钮的底
+var composerAttachScrim = style.RGBA(0, 0, 0, 0.55) // 缩略图上 × 按钮的底
 
 // attachmentThumbDecodeLimit 限制参与解码的图片字节数，避免大图拖慢输入框。
 const attachmentThumbDecodeLimit = 16 * 1024 * 1024
@@ -1983,7 +1983,7 @@ func renderAttachmentManageModal(s *chatState) {
 			style.Bottom(0),
 			style.Align(style.Center),
 			style.Justify(style.Center),
-			style.Background(style.Color{}.Alpha(ScrimOpacity)),
+			style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
 		)
 		panel.Style(style.Dynamic(func() style.Attr {
 			sz := c.Size().Get()

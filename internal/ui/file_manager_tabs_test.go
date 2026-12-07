@@ -622,3 +622,71 @@ func TestFileManagerTabDragReorder(t *testing.T) {
 		t.Fatal("标签重排动画结束后不应继续请求下一帧")
 	}
 }
+
+func TestFileManagerTabDragInsertLineFollowsPointer(t *testing.T) {
+	setAppReduceMotion(t, true)
+	fake, s, tt := openFileManagerForTest(t)
+	fake.SetFileContents(map[string]FileContent{
+		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
+		"c.txt": {Path: "c.txt", Kind: "text", Text: "again", TotalSize: 5},
+	})
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
+		openTestFileManagerFile(t, s, path, true)
+	}
+	waitForFileManagerText(t, tt, s, "c.txt", "again")
+	tt.Frame()
+
+	from, ok := tt.Find("a.txt")
+	if !ok {
+		t.Fatalf("找不到标签 a.txt")
+	}
+	bBox, ok := tt.Find("b.txt")
+	if !ok {
+		t.Fatalf("找不到标签 b.txt")
+	}
+	cBox, ok := tt.Find("c.txt")
+	if !ok {
+		t.Fatalf("找不到标签 c.txt")
+	}
+	findAccentX := func(minX, maxX, yMid float32) (int, bool) {
+		img := tt.Image()
+		y := int(yMid + 0.5)
+		// 拖动时上方会叠 0.75 不透明度的拖拽缩影，按蓝色强调色主导程度定位插入线 X。
+		bestX, bestScore := -1, 0
+		for x := int(minX); x <= int(maxX); x++ {
+			got := img.RGBAAt(x, y)
+			score := int(got.B) - max(int(got.R), int(got.G))
+			if int(got.B)-int(got.R) >= 60 && int(got.B)-int(got.G) >= 30 && score > bestScore {
+				bestScore = score
+				bestX = x
+			}
+		}
+		return bestX, bestX >= 0
+	}
+
+	// 按住 a.txt 并拖到 c.txt 左半区，插入线应在 b.txt 与 c.txt 之间。
+	tt.Press(ui.Point{X: from.X + from.W/2, Y: from.Y + from.H/2}, 0)
+	tt.MoveTo(ui.Point{X: cBox.X + 2, Y: cBox.Y + cBox.H/2})
+	leftInsertX, ok := findAccentX(bBox.X, cBox.X+cBox.W+40, cBox.Y+cBox.H/2)
+	if !ok || float32(leftInsertX) < bBox.X+bBox.W-4 || float32(leftInsertX) > cBox.X+8 {
+		t.Fatalf("拖到 c.txt 左半区时插入线 X=%d (ok=%v)，期望落在 b.txt(%v) 与 c.txt(%v) 之间", leftInsertX, ok, bBox, cBox)
+	}
+
+	// 再拖到 c.txt 右侧空白区（tabsScroll 范围内），插入线应移动到 c.txt 末尾并同步落点。
+	tailPt := ui.Point{X: cBox.X + cBox.W + 24, Y: cBox.Y + cBox.H/2}
+	tt.MoveTo(tailPt)
+	tailInsertX, ok := findAccentX(bBox.X, cBox.X+cBox.W+40, cBox.Y+cBox.H/2)
+	if !ok || float32(tailInsertX) < cBox.X+cBox.W-4 || tailInsertX <= leftInsertX {
+		t.Fatalf("拖到末尾空白区时插入线 X=%d (ok=%v)，期望移动到 c.txt(%v) 右侧且大于 %d", tailInsertX, ok, cBox, leftInsertX)
+	}
+	tt.Release(tailPt)
+	tt.Frame()
+
+	paths, _, _, _, _, _ := fileManagerTabsForTest(s)
+	if len(paths) != 3 || paths[0] != "b.txt" || paths[1] != "c.txt" || paths[2] != "a.txt" {
+		t.Fatalf("尾部空白区松手后顺序不符：got %v", paths)
+	}
+}

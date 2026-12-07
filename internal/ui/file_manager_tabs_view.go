@@ -352,14 +352,36 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 				dragOverIdx, dragFromIdx = -1, -1
 				s.moveFileManagerTab(fromIdx, toIdx)
 			}
+			updateDragInsert := func(payload fileManagerTabDragPayload, at ui.Point) {
+				ws := currentWrappers()
+				if payload.owner != s || len(ws) == 0 {
+					return
+				}
+				snapNow := readSnap()
+				from := -1
+				for j, other := range snapNow.tabs {
+					if other.path == payload.path {
+						from = j
+						break
+					}
+				}
+				if from < 0 {
+					return
+				}
+				nextInsert := fileManagerTabInsertIndex(ws, at.X)
+				if dragOverIdx != nextInsert || dragFromIdx != from {
+					dragOverIdx, dragFromIdx = nextInsert, from
+					tabsScroll.Repaint()
+				}
+			}
 			tabsScroll.OnDragOver(func(payload fileManagerTabDragPayload, over bool) {
 				if !over || payload.owner != s {
-					if dragOverIdx >= 0 {
+					if dragOverIdx >= 0 || dragFromIdx >= 0 {
 						dragOverIdx, dragFromIdx = -1, -1
 						tabsScroll.Repaint()
 					}
 				}
-			}).OnDrop(handleTabDrop).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			}).OnDragMove(updateDragInsert).OnDrop(handleTabDrop).DrawOver(func(p *ui.Painter, r ui.Rect) {
 				ws := currentWrappers()
 				if dragOverIdx >= 0 && dragFromIdx >= 0 && dragOverIdx != dragFromIdx && dragOverIdx != dragFromIdx+1 && len(ws) > 0 {
 					lineX := fileManagerTabInsertLineX(ws, dragOverIdx, r)
@@ -386,42 +408,6 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 									delete(wrapperByPath, t.path)
 								}
 							})
-							w.OnDragOver(func(payload fileManagerTabDragPayload, over bool) {
-								if payload.owner != s {
-									return
-								}
-								snapNow := readSnap()
-								idx := -1
-								from := -1
-								for j, other := range snapNow.tabs {
-									if other.path == t.path {
-										idx = j
-									}
-									if other.path == payload.path {
-										from = j
-									}
-								}
-								if idx < 0 {
-									return
-								}
-								if !over {
-									if dragOverIdx == idx {
-										dragOverIdx, dragFromIdx = -1, -1
-										tabsScroll.Repaint()
-									}
-									return
-								}
-								if from >= 0 {
-									nextInsert := idx
-									if from < idx {
-										nextInsert = idx + 1
-									}
-									if dragOverIdx != nextInsert || dragFromIdx != from {
-										dragOverIdx, dragFromIdx = nextInsert, from
-										tabsScroll.Repaint()
-									}
-								}
-							}).OnDrop(handleTabDrop)
 						})
 					})
 			})

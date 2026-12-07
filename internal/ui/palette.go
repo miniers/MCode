@@ -1232,7 +1232,7 @@ func renderCommandPalette(s *chatState) {
 		backdrop.Style(
 			style.Align(style.Center),
 			style.Justify(style.Center),
-			style.Background(style.Color{}.Alpha(ScrimOpacity)),
+			style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
 		)
 		panel.Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()

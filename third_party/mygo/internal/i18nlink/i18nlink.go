@@ -33,3 +33,9 @@ var Translated atomic.Bool
 // binding, which says it again as the language changes. It is called on
 // whatever goroutine said the message.
 var Said atomic.Pointer[func(s string, at uint64, say func(locale string) string)]
+
+// TesterLocale, while set, is the language a ui.Tester shows
+// (Tester.SetLocale), which i18n.Locale reports over the app's, so that
+// the functions of an app's catalogs say their messages in it as a
+// window's do in the language the app shows.
+var TesterLocale atomic.Pointer[string]

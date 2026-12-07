@@ -592,7 +592,7 @@ func ThemeHairline() s.Color        { return ThemeOverlay(0.10) }
 func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 	accent := colors.Accent
 	accent.A = 255
-	black, white := s.Color{A: 255}, s.Color{R: 255, G: 255, B: 255, A: 255}
+	black, white := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
 	base.Background, base.Surface = colors.Background, colors.Surface
 	base.SurfaceHover, base.SurfacePressed = colors.SurfaceHover, colors.SurfacePressed
 	base.Border, base.Text, base.TextMuted = colors.Border, colors.Text, colors.TextMuted

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -89,10 +90,17 @@ func (t *Tester) FailOpenURL(err error) { t.h.openErr = err }
 // SetLocale sets the language of the window's interface, as a BCP 47 tag
 // (Context.Locale), which text naming no language of its own is shaped
 // in, as a window does when the system's changes: a new language makes
-// the view anew, as a window's. The text system is the Tester's own: the
-// next Tester starts with none.
+// the view anew, as a window's. The app's catalogs say their messages in
+// it too (i18n.Locale), as they do in the language the app shows, until
+// SetLocale("") or the next Tester. The text system is the Tester's own:
+// the next Tester starts with none.
 func (t *Tester) SetLocale(tag string) {
 	t.h.lang = tag
+	if tag == "" {
+		i18nlink.TesterLocale.Store(nil)
+	} else {
+		i18nlink.TesterLocale.Store(&tag)
+	}
 	t.e.setLanguage(tag)
 	if fn := t.e.localeChanged; fn != nil {
 		t.e.handle(fn)
