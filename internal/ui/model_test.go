@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"mcode/internal/testenv"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestUpsertMessages(t *testing.T) {
@@ -626,4 +628,137 @@ func TestWatchUpdateFetchesUsageOnContextChange(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("ContextWindow 变化且 Messages 非空时应拉取用量")
+}
+
+func TestOnWatchUpdateNonSelectedThreadSkipsTimelinePublish(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, true)
+
+	fake := NewFakeClient()
+	now := time.Now()
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "proj1", Path: "/tmp/p1"}},
+		map[string][]Thread{
+			"p1": {
+				{ID: "tA", ProjectID: "p1", Title: "会话 A", UpdatedAt: now},
+				{ID: "tB", ProjectID: "p1", Title: "会话 B", UpdatedAt: now.Add(-time.Minute)},
+			},
+		},
+	)
+
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	s.mu.Lock()
+	s.projects = []Project{{ID: "p1", Name: "proj1", Path: "/tmp/p1"}}
+	s.threads = []Thread{
+		{ID: "tA", ProjectID: "p1", Title: "会话 A", UpdatedAt: now},
+		{ID: "tB", ProjectID: "p1", Title: "会话 B", UpdatedAt: now.Add(-time.Minute)},
+	}
+	s.threadsByProj["p1"] = append([]Thread(nil), s.threads...)
+	s.selectedThreadID = "tA"
+	s.mu.Unlock()
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		_ = s.catalogSignal().Get()
+		_ = s.timelineSignal().Get()
+	}, 600, 200)
+	tt.Frame()
+
+	catBefore := s.catalogSignal().Peek().rev
+	revBefore := s.timelineSignal().Peek().rev
+
+	s.onWatchUpdate(ThreadUpdate{
+		ThreadID: "tB",
+		Thread: Thread{
+			ID:        "tB",
+			ProjectID: "p1",
+			Title:     "会话 B",
+			IsRunning: true,
+			UpdatedAt: now.Add(time.Second),
+		},
+		Messages: []Message{{
+			ID:        "mB1",
+			Role:      "assistant",
+			Text:      "会话 B 的消息",
+			TurnIndex: 1,
+		}},
+	})
+
+	waitFor(t, tt, func() bool {
+		return s.catalogSignal().Peek().rev > catBefore
+	})
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+
+	if got := s.timelineSignal().Peek().rev; got != revBefore {
+		t.Fatalf("非当前会话推送不应触发时间线发布：before=%d after=%d", revBefore, got)
+	}
+}
+
+func TestOnWatchUpdateSelectedThreadPublishesTimeline(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, true)
+
+	fake := NewFakeClient()
+	now := time.Now()
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "proj1", Path: "/tmp/p1"}},
+		map[string][]Thread{
+			"p1": {
+				{ID: "tA", ProjectID: "p1", Title: "会话 A", UpdatedAt: now},
+			},
+		},
+	)
+
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	s.mu.Lock()
+	s.projects = []Project{{ID: "p1", Name: "proj1", Path: "/tmp/p1"}}
+	s.threads = []Thread{{ID: "tA", ProjectID: "p1", Title: "会话 A", UpdatedAt: now}}
+	s.threadsByProj["p1"] = append([]Thread(nil), s.threads...)
+	s.selectedThreadID = "tA"
+	s.mu.Unlock()
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		_ = s.timelineSignal().Get()
+	}, 600, 200)
+	tt.Frame()
+
+	tlBefore := s.timelineSignal().Peek()
+
+	s.onWatchUpdate(ThreadUpdate{
+		ThreadID: "tA",
+		Thread: Thread{
+			ID:        "tA",
+			ProjectID: "p1",
+			Title:     "会话 A",
+			IsRunning: true,
+			UpdatedAt: now.Add(time.Second),
+		},
+		Messages: []Message{{
+			ID:        "mA1",
+			Role:      "assistant",
+			Text:      "会话 A 的新消息",
+			TurnIndex: 1,
+		}},
+	})
+
+	waitFor(t, tt, func() bool {
+		return s.timelineSignal().Peek().rev > tlBefore.rev
+	})
+
+	tlAfter := s.timelineSignal().Peek()
+	if tlAfter.messageCount != 1 || tlAfter.messagesRev <= tlBefore.messagesRev {
+		t.Fatalf("当前会话推送应更新并发布时间线快照：before=%+v after=%+v", tlBefore, tlAfter)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.messages) != 1 || s.messages[0].ID != "mA1" {
+		t.Fatalf("当前会话消息列表应包含新消息，got=%+v", s.messages)
+	}
 }

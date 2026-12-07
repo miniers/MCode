@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -366,9 +367,30 @@ func (s *chatState) ensureSwarm() {
 	if load {
 		s.loadSwarm(tid)
 	}
-	if running {
-		cancel := c.After(2*time.Second, func() { invalidateSwarmState(s) })
-		ui.OnCleanup(cancel)
+	if running && c != nil {
+		var cancel func()
+		stopped := false
+		var schedule func()
+		schedule = func() {
+			if stopped {
+				return
+			}
+			cancel = c.After(2*time.Second, func() {
+				if stopped {
+					return
+				}
+				s.loadSwarm(tid)
+				schedule()
+			})
+		}
+		schedule()
+		ui.OnCleanup(func() {
+			stopped = true
+			if cancel != nil {
+				cancel()
+				cancel = nil
+			}
+		})
 	}
 }
 
@@ -425,13 +447,17 @@ func (s *chatState) loadSwarm(threadID string) {
 		invalidateSwarmState(s)
 		return
 	}
+	wasLoaded := hp.loaded
+	hadErr := hp.err != ""
 	hp.loading = true
 	hp.loadPending = false
 	hp.err = ""
 	swarmPanelMu.Unlock()
-	publishHeaderParent(s)
-	s.publishComposerAux()
-	invalidateSwarmState(s)
+	if changed || !wasLoaded || hadErr {
+		publishHeaderParent(s)
+		s.publishComposerAux()
+		invalidateSwarmState(s)
+	}
 
 	go func(tid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -445,6 +471,9 @@ func (s *chatState) loadSwarm(threadID string) {
 			swarmPanelMu.Unlock()
 			return
 		}
+		prevState := hp.state
+		prevErr := hp.err
+		prevLoaded := hp.loaded
 		hp.loading = false
 		hp.refreshed = time.Now()
 		if err != nil {
@@ -458,11 +487,14 @@ func (s *chatState) loadSwarm(threadID string) {
 		}
 		pending := hp.loadPending
 		hp.loadPending = false
+		publish := (!prevLoaded && hp.loaded) || hp.err != prevErr || !reflect.DeepEqual(prevState, hp.state)
 		swarmPanelMu.Unlock()
-		publishHeaderParent(s)
-		bumpSidebarBeesSignal(s)
-		s.publishComposerAux()
-		invalidateSwarmState(s)
+		if publish {
+			publishHeaderParent(s)
+			bumpSidebarBeesSignal(s)
+			s.publishComposerAux()
+			invalidateSwarmState(s)
+		}
 		if pending {
 			// 在途期间又有变更：补一次（此时已不在 loading 态，会真的发一次 RPC）。
 			s.loadSwarm(tid)

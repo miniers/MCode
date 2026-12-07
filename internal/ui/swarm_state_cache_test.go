@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // swarmCountingClient 包一层 FakeClient 统计 Swarm RPC 次数，并可让在途请求阻塞在 gate 上，
@@ -362,4 +364,110 @@ func TestThrottleBeeThreadsRefresh(t *testing.T) {
 			t.Fatalf("窗口内第 %d 次刷新应被合并", i+2)
 		}
 	}
+}
+
+// TestLoadSwarmUnchangedStateSkipsPublish 验证同一会话再次 loadSwarm 返回相同状态时，
+// 开始加载与加载完成都不应再发布 swarmStateSignal。
+func TestLoadSwarmUnchangedStateSkipsPublish(t *testing.T) {
+	fake := NewFakeClient()
+	fake.SetSwarmState("t1", SwarmState{
+		LeadThreadID: "t1",
+		Available:    true,
+		Enabled:      true,
+		Bees: []SwarmBee{
+			{ThreadID: "h1", Name: "Aspen", Status: "running", StartedAt: time.Unix(100, 0)},
+		},
+	})
+	client := &swarmCountingClient{Client: fake}
+	s := newChatState(client)
+	s.selectedThreadID = "t1"
+	t.Cleanup(func() { closeEmbeddedBees(s) })
+
+	var sig *ui.Signal[uint64]
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		sig = swarmStateSignal(s)
+	}, 800, 600)
+
+	s.loadSwarm("t1")
+	waitSwarmCalls(t, client, 1)
+	hp := getSwarmPanelState(s)
+	waitFor(t, tt, func() bool {
+		swarmPanelMu.Lock()
+		done := hp.loaded && !hp.loading
+		swarmPanelMu.Unlock()
+		return done && sig.Get() >= 2
+	})
+	rev := sig.Get()
+
+	s.loadSwarm("t1")
+	waitSwarmCalls(t, client, 2)
+	waitFor(t, tt, func() bool {
+		swarmPanelMu.Lock()
+		done := !hp.loading
+		swarmPanelMu.Unlock()
+		return done
+	})
+	time.Sleep(20 * time.Millisecond)
+	tt.Frame()
+	if got := sig.Get(); got != rev {
+		t.Fatalf("状态未变化时不应发布 swarmStateSignal：got %d, want %d", got, rev)
+	}
+	assertReactiveClean(t, tt, "swarm.go")
+}
+
+// TestLoadSwarmChangedStatePublishes 验证同一会话再次 loadSwarm 返回变更后的状态时，
+// 会发布新的 swarmStateSignal。
+func TestLoadSwarmChangedStatePublishes(t *testing.T) {
+	fake := NewFakeClient()
+	fake.SetSwarmState("t1", SwarmState{
+		LeadThreadID: "t1",
+		Available:    true,
+		Enabled:      true,
+		Bees: []SwarmBee{
+			{ThreadID: "h1", Name: "Aspen", Status: "running", StartedAt: time.Unix(100, 0)},
+		},
+	})
+	client := &swarmCountingClient{Client: fake}
+	s := newChatState(client)
+	s.selectedThreadID = "t1"
+	t.Cleanup(func() { closeEmbeddedBees(s) })
+
+	var sig *ui.Signal[uint64]
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		sig = swarmStateSignal(s)
+	}, 800, 600)
+
+	s.loadSwarm("t1")
+	waitSwarmCalls(t, client, 1)
+	hp := getSwarmPanelState(s)
+	waitFor(t, tt, func() bool {
+		swarmPanelMu.Lock()
+		done := hp.loaded && !hp.loading
+		swarmPanelMu.Unlock()
+		return done && sig.Get() >= 2
+	})
+	rev := sig.Get()
+
+	fake.SetSwarmState("t1", SwarmState{
+		LeadThreadID: "t1",
+		Available:    true,
+		Enabled:      true,
+		Bees: []SwarmBee{
+			{ThreadID: "h1", Name: "Aspen", Status: "completed", StartedAt: time.Unix(100, 0)},
+		},
+	})
+	s.loadSwarm("t1")
+	waitSwarmCalls(t, client, 2)
+	waitFor(t, tt, func() bool {
+		swarmPanelMu.Lock()
+		done := !hp.loading
+		swarmPanelMu.Unlock()
+		return done && sig.Get() > rev
+	})
+	if got := sig.Get(); got <= rev {
+		t.Fatalf("状态变化后应发布新的 swarmStateSignal：got %d, prev %d", got, rev)
+	}
+	assertReactiveClean(t, tt, "swarm.go")
 }

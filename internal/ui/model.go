@@ -1986,6 +1986,7 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 		return
 	}
 	prevComposer := s.composerInputSnapshotLocked(0)
+	prevTimeline := s.timelineSnapshotLocked(0)
 	if op := s.provisionalRetains[update.ThreadID]; op != nil && op.retained {
 		update.Thread.IsProvisional = false
 	}
@@ -2119,6 +2120,7 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 		s.catalogPublishedAt[update.ThreadID] = update.Thread.UpdatedAt
 	}
 	composerChanged := !reflect.DeepEqual(prevComposer, s.composerInputSnapshotLocked(0))
+	timelineChanged := s.selectedThreadID == update.ThreadID || !reflect.DeepEqual(prevTimeline, s.timelineSnapshotLocked(0))
 	// 推送里的会话摘要带着权威的 HasPendingRequest / IsRunning，待处理请求集合必须失效。
 	s.bumpThreadsRuntimeLocked()
 	s.mu.Unlock()
@@ -2135,7 +2137,9 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	if catalogChanged {
 		s.publishCatalog()
 	}
-	s.publishTimeline()
+	if timelineChanged {
+		s.publishTimeline()
+	}
 	if composerChanged {
 		s.publishComposerInput()
 	}
