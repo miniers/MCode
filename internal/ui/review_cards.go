@@ -494,7 +494,7 @@ func renderReviewReadButton(filePath string, read, hovered func() bool, onClick 
 func reviewFileMenu(m *ui.Menu, s *chatState, dp *diffPanelState, tid string, file ReviewFile, g *reviewGit, rh reviewHost) {
 	c := ui.Current()
 	if g != nil {
-		entry, ok := g.entries[file.Path]
+		entry, ok := g.entry(file.Path)
 		if !ok {
 			entry = git.StatusEntry{Path: file.Path}
 		}
@@ -584,8 +584,32 @@ func reviewGitSyncPaths(s *chatState, dp *diffPanelState, g *reviewGit, tid stri
 }
 
 // staged 返回文件的暂存状态：全部暂存、部分暂存（索引与工作区都有改动）。
-func (g *reviewGit) staged(p string) (all, partial bool) {
+func (g *reviewGit) entry(p string) (git.StatusEntry, bool) {
+	if g.ps != nil {
+		g.ps.mu.Lock()
+		defer g.ps.mu.Unlock()
+		for _, e := range g.ps.entries {
+			if e.Path == p {
+				return e, true
+			}
+		}
+		return git.StatusEntry{}, false
+	}
 	e, ok := g.entries[p]
+	return e, ok
+}
+
+func (g *reviewGit) state() (busy bool, pending string, pendingShown bool) {
+	if g.st != nil {
+		g.st.mu.Lock()
+		defer g.st.mu.Unlock()
+		return g.st.busy, g.st.pending, g.st.pendingShown
+	}
+	return g.busy, g.pending, g.pendingShown
+}
+
+func (g *reviewGit) staged(p string) (all, partial bool) {
+	e, ok := g.entry(p)
 	if !ok || e.Index == 0 || e.Index == ' ' || e.Index == '?' {
 		return false, false
 	}
@@ -596,8 +620,9 @@ func (g *reviewGit) staged(p string) (all, partial bool) {
 }
 
 func (g *reviewGit) toggleStage(s *chatState, p string) {
-	e, ok := g.entries[p]
-	if !ok || gitEntryConflicted(e) || g.busy {
+	e, ok := g.entry(p)
+	busy, _, _ := g.state()
+	if !ok || gitEntryConflicted(e) || busy {
 		return
 	}
 	all, _ := g.staged(p)
@@ -615,23 +640,31 @@ func (g *reviewGit) renderStageBox(s *chatState, p string) {
 	ui.Dynamic(func() {
 		if s != nil {
 			gitPaneAreaSignal(s, "pane").Get()
+			gitPaneAreaSignal(s, "changes").Get()
 		}
-		e, ok := g.entries[p]
+		e, ok := g.entry(p)
 		if !ok || gitEntryConflicted(e) {
 			ui.Box().Style(style.Width(ControlXS), style.Height(ControlXS), style.NoShrink(true))
 			return
 		}
 		all, partial := g.staged(p)
+		_, pending, pendingShown := g.state()
 		label := locale.T("gitStage")
 		if all {
 			label = locale.T("gitUnstage")
 		}
-		box := ui.ButtonBase().Key("review-stage-"+p).Label(label).Tooltip(label).Style(style.Width(ControlXS), style.Height(ControlXS), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).Disabled(func() bool { return g.busy })
+		box := ui.ButtonBase().Key("review-stage-"+p).Label(label).Tooltip(label).Style(style.Width(ControlXS), style.Height(ControlXS), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).Disabled(func() bool {
+			if s != nil {
+				gitPaneAreaSignal(s, "changes").Get()
+			}
+			busy, _, _ := g.state()
+			return busy
+		})
 		box.OnClick(func() {
 			g.toggleStage(s, p)
 		})
 		box.Children(func() {
-			if g.pending == "stage:"+p && g.pendingShown {
+			if pending == "stage:"+p && pendingShown {
 				LoadingIndicator("review-stage-loading", "", IconSM, ThemePrimaryText())
 				return
 			}
@@ -662,7 +695,7 @@ func (g *reviewGit) renderStageBox(s *chatState, p string) {
 
 // renderFileAction 是文件头的悬停操作：冲突文件常驻「解决冲突」，其余文件悬停出现「撤销文件」。
 func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string, hovered func() bool) {
-	e, ok := g.entries[p]
+	e, ok := g.entry(p)
 	if !ok {
 		return
 	}
@@ -683,20 +716,36 @@ func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string,
 	key := "discard:" + p
 	focusedSig := ui.NewSignal(false)
 	ui.Box().Style(style.Opacity(func() float32 {
-		if !hovered() && !focusedSig.Get() && !(g.pending == key && g.pendingShown) {
+		if s != nil {
+			gitPaneAreaSignal(s, "changes").Get()
+		}
+		_, pending, pendingShown := g.state()
+		if !hovered() && !focusedSig.Get() && !(pending == key && pendingShown) {
 			return 0
 		}
 		return 1
 	})).Children(func() {
 		b := IconButton(IconButtonProps{
-			Key:      "review-discard-" + p,
-			Icon:     iconRotateCcw,
-			Label:    locale.T("gitDiscardFileChanges"),
-			Tooltip:  tip,
-			Variant:  ButtonGhost,
-			Size:     ControlXS,
-			Disabled: func() bool { return g.busy || agentBusy },
-			Loading:  func() bool { return g.pending == key && g.pendingShown },
+			Key:     "review-discard-" + p,
+			Icon:    iconRotateCcw,
+			Label:   locale.T("gitDiscardFileChanges"),
+			Tooltip: tip,
+			Variant: ButtonGhost,
+			Size:    ControlXS,
+			Disabled: func() bool {
+				if s != nil {
+					gitPaneAreaSignal(s, "changes").Get()
+				}
+				busy, _, _ := g.state()
+				return busy || agentBusy
+			},
+			Loading: func() bool {
+				if s != nil {
+					gitPaneAreaSignal(s, "changes").Get()
+				}
+				_, pending, pendingShown := g.state()
+				return pending == key && pendingShown
+			},
 			OnClick: func() {
 				g.st.mu.Lock()
 				g.st.confirmDiscardPath = p

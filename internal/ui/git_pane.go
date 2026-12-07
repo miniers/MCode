@@ -72,7 +72,7 @@ type gitPaneState struct {
 	state     GitState
 	entries   []git.StatusEntry
 	op        git.OpState
-	// pathsSig 是最近一次状态里改动路径的签名，改动面板据此在文件增删时重取「未提交」。
+	// pathsSig 是最近一次状态里 HEAD 与改动路径的签名，改动面板据此在提交推进或文件增删时重取「未提交」。
 	pathsSig                     string
 	syncing                      bool
 	cancel                       context.CancelFunc
@@ -307,6 +307,10 @@ func (ps *gitPaneState) fail(err error) {
 	invalidateGitPaneAreaFor(ps, "pane")
 }
 
+func gitPanePathsSig(head string, entries []git.StatusEntry) string {
+	return head + "\x01" + strings.Join(gitChangesPaths(entries), "\x00")
+}
+
 // requestRefresh 将在途的任意多个请求合并为一次补跑。
 func (ps *gitPaneState) requestRefresh() {
 	client, ok := ps.owner.client.(gitPaneClient)
@@ -376,11 +380,12 @@ func (ps *gitPaneState) refresh(client gitPaneClient, seq uint64) {
 			if err == nil {
 				ps.state, ps.entries, ps.op = state, entries, op
 				ps.switchStash = switchStash
-				ps.pathsSig = strings.Join(gitChangesPaths(entries), "\x00")
+				ps.pathsSig = gitPanePathsSig(state.Head, entries)
 			}
 			if errors.Is(err, git.ErrNotRepo) {
 				ps.state, ps.entries, ps.op = GitState{}, nil, git.OpState{}
 				ps.switchStash = nil
+				ps.pathsSig = ""
 			}
 			if err != nil && !errors.Is(err, git.ErrNotRepo) && !errors.Is(err, context.Canceled) {
 				f := git.ClassifyError(err)
@@ -1274,12 +1279,16 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 			s.loadDiff(tid, "")
 		}
 		diffPanelMu.Lock()
-		diffLoading := dp.loading
 		detail = dp.gitDetail
 		diffPanelMu.Unlock()
 		g = reviewGitFor(s, "all")
 		if g != nil {
-			reviewGitSyncPaths(s, dp, g, tid, diffLoading)
+			ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) {
+				diffPanelMu.Lock()
+				diffLoading := dp.loading
+				diffPanelMu.Unlock()
+				reviewGitSyncPaths(s, dp, g, tid, diffLoading)
+			})
 		}
 	}
 	surface := inspectorFollowSurface(s, tid, "review-follow-surface")
@@ -1301,24 +1310,12 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 	var width, height float32
 	var mode, sha, blamePath string
 	if hasHist {
-		branch, width, height, mode, sha, blamePath = syncGitHistoryState(s, ps, h, histClient, surface, contentH)
-		if contentW > 0 {
-			width = contentW
-		}
 		ui.Watch(func() [2]uint64 {
 			return [2]uint64{gitPaneAreaSignal(s, "pane").Get(), gitPaneAreaSignal(s, "history").Get()}
 		}, func(_, _ [2]uint64) {
-			h.mu.Lock()
-			dirty, detailDirty, diffDirty, diffPath := h.dirty, h.detailDirty, h.diffDirty, h.diffPath
-			h.mu.Unlock()
-			if dirty {
-				h.load(ps, histClient, false)
-			}
-			if detailDirty {
-				h.loadDetail(ps, histClient)
-			}
-			if diffDirty && diffPath != "" {
-				h.openDiff(ps, histClient, diffPath)
+			branch, width, height, mode, sha, blamePath = syncGitHistoryState(s, ps, h, histClient, surface, contentH)
+			if surface.Bounds().W <= 0 && contentW > 0 {
+				width = contentW
 			}
 		})
 	} else {
@@ -1497,6 +1494,9 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 					key    any
 					label  string
 					header bool
+					status string
+					add    int
+					del    int
 					commit *git.LogCommit
 					graph  git.GraphRow
 					cTop   bool
@@ -1534,11 +1534,12 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey(fmt.Sprintf("wip-status|%t|%s", connectDown, lbl)), label: lbl}
 						case row >= ws.filesOffset && row < ws.filesOffset+ws.fileRowCount:
 							rel := row - ws.filesOffset
-							lbl := ""
+							f := ws.files[rel/2]
 							if rel%2 == 0 {
-								lbl = ws.files[rel/2].Path
+								items[row] = gitTimelineItem{row: row, key: reviewRowKey{f.Path, false}, label: f.Path, header: true, status: f.Status, add: f.Additions, del: f.Deletions}
+							} else {
+								items[row] = gitTimelineItem{row: row, key: reviewRowKey{f.Path, true}}
 							}
-							items[row] = gitTimelineItem{row: row, key: reviewRowKey{ws.files[rel/2].Path, rel%2 == 1}, label: lbl, header: rel%2 == 0}
 						case ws.composerRows == 1 && row == ws.composerOffset:
 							items[row] = gitTimelineItem{row: row, key: gitTimelineRowKey("composer"), label: locale.T("gitCommitMessage")}
 						default:
