@@ -16,6 +16,15 @@ const (
 	timelineThinkingChevronSize   float32 = 11
 )
 
+var assistantActionBarStyle = style.Of(
+	style.Align(style.Center),
+	style.Gap(Space3),
+	style.Margin(2, 0, 0, 0),
+	style.Opacity(0),
+	style.GroupHover(style.Opacity(1)),
+	style.GroupFocusWithin(style.Opacity(1)),
+)
+
 // renderMessageItem 渲染单条时间线消息。
 func renderMessageItem(s *chatState, m Message, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
 	switch {
@@ -143,20 +152,14 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 	// 正文已经可见时，补上头部不得重新播放整行入场。
 	enter := s.beginMessageEnter(m, isStreamingNow, c.Now()) && m.ID != lastLiveID
 
-	var enterAnim *ui.Animated
-	if enter && !reduceMotionPeek() {
-		enterAnim = motionEnter(0)
-	}
 	baseColStyle := style.Of(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Gap(Space1))
-	col := ui.Column().Key("msg-md-" + m.ID).Style(style.Dynamic(func() style.Attr {
-		return messageEnterStyle(baseColStyle, enterAnim)
-	})).Selectable()
+	col := ui.Column().Key("msg-md-" + m.ID).
+		Style(baseColStyle, motionMessageEnterAttr(messageEnterShift, enter)).
+		Group().
+		Selectable()
 	col = col.ContextMenu(messageContextMenuWithSelection(s, m, func() []ui.SelectedText {
 		return col.SelectedTexts()
 	}))
-	// 整行 hover 或键盘焦点进入：指针停在这条消息的正文、元信息或操作栏上，或键盘聚焦其中元素时，操作栏据此显隐
-	rowHovered := ui.NewSignal(false)
-	col.OnHover(func(in bool) { rowHovered.Set(in) })
 
 	col.Children(func() {
 		// 最终回复上方的元信息行：模型图标、模型名、耗时与时间戳
@@ -180,17 +183,14 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 			return shouldShowAssistantActions(msg, isStreamingNow, isLastAssistant || lastLiveAssistant, s.assistantRevealed(m.ID))
 		}, func() {
 			copyKey := "copy-btn-" + m.ID
+			copyActiveFn := func() bool {
+				if s != nil {
+					_ = s.timelineCopyFeedbackSignal().Get()
+				}
+				return copyFeedbackActive(copyKey, time.Now())
+			}
 			bar := ui.Row().Key("msg-actions-" + m.ID).
-				Style(style.Dynamic(func() style.Attr {
-					if s != nil {
-						_ = s.timelineCopyFeedbackSignal().Get()
-					}
-					st := style.Of(style.Align(style.Center), style.Gap(Space3), style.Margin(2, 0, 0, 0))
-					if !messageActionBarVisible(rowHovered.Get() || col.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
-						st = style.Of(st, style.Opacity(0))
-					}
-					return st
-				}))
+				Style(assistantActionBarStyle, style.When(copyActiveFn, style.Opacity(1)))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
 

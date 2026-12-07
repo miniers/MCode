@@ -19,6 +19,20 @@ const (
 	timelineUserExpandChevronSize float32 = 10
 )
 
+var (
+	userRowBaseStyle    = style.Of(style.Width(style.Fill), style.Justify(style.End))
+	userActionBarStyle  = style.Of(
+		style.Align(style.Center),
+		style.Gap(Space3),
+		style.MaxWidth(style.Percent(100)),
+		style.Wrap(true),
+		style.Justify(style.End),
+		style.Opacity(0),
+		style.GroupHover(style.Opacity(1)),
+		style.GroupFocusWithin(style.Opacity(1)),
+	)
+)
+
 // userCollapseLimits 返回当前会话的折叠阈值（行数、字数）。
 func userCollapseLimits(s *chatState) (maxLines, maxRunes int) {
 	if s != nil && s.embeddedBee {
@@ -375,25 +389,12 @@ func (s *chatState) beginMessageEnter(m Message, streaming bool, now time.Time) 
 	return animate
 }
 
-// messageEnterStyle 把消息入场进度应用到基础样式上，保留调用方的宽度/对齐等布局样式。
-func messageEnterStyle(base style.Attr, anim *ui.Animated) style.Attr {
-	if anim == nil {
-		return base
-	}
-	k := anim.Get()
-	return style.Of(base, style.Y((1-k)*messageEnterShift), style.Opacity(k))
-}
-
 // animateMessageEnter 给消息行挂入场动画：Y 方向从 messageEnterShift 上落到 0、透明度从 0 淡入到 1。
-func animateMessageEnter(el ui.Element, msgID string, play bool) ui.Element {
-	if !play || reduceMotionPeek() {
-		return el
+func animateMessageEnter(el ui.Element, _ string, play bool) ui.Element {
+	if st := motionMessageEnterAttr(messageEnterShift, play); st != (style.Attr{}) {
+		return el.Style(st)
 	}
-	anim := motionEnter(0)
-	return el.Style(style.Dynamic(func() style.Attr {
-		k := anim.Get()
-		return style.Of(style.Y((1-k)*messageEnterShift), style.Opacity(k))
-	}))
+	return el
 }
 
 var userMentionThreadsSnapshot = mentionThreadsSnapshot
@@ -442,17 +443,10 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 		return isUserMessageExpanded(m.ID)
 	}
 
-	var enterAnim *ui.Animated
-	if enter && !reduceMotionPeek() {
-		enterAnim = motionEnter(0)
-	}
-	baseRowStyle := style.Of(style.Width(style.Fill), style.Justify(style.End))
-	row := ui.Row().Key("msg-user-" + m.ID).Style(style.Dynamic(func() style.Attr {
-		return messageEnterStyle(baseRowStyle, enterAnim)
-	})).ContextMenu(messageContextMenu(s, m))
-	// 整行 hover 或键盘焦点进入：指针停在这个消息行上，或键盘聚焦其中按钮时，操作栏据此显隐
-	rowHovered := ui.NewSignal(false)
-	row.OnHover(func(in bool) { rowHovered.Set(in) })
+	row := ui.Row().Key("msg-user-" + m.ID).
+		Style(userRowBaseStyle, motionMessageEnterAttr(messageEnterShift, enter)).
+		Group().
+		ContextMenu(messageContextMenu(s, m))
 
 	row.Children(func() {
 		ui.Spacer()
@@ -521,16 +515,14 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 			// 与助手操作栏一样默认隐藏、hover 这一行才显示，
 			// 隐藏时只把不透明度置零以保留占位。
 			copyKey := "copy-btn-" + m.ID
-			bar := ui.Row().Key("msg-user-actions-" + m.ID).Style(style.Dynamic(func() style.Attr {
+			copyActiveFn := func() bool {
 				if s != nil {
 					_ = s.timelineCopyFeedbackSignal().Get()
 				}
-				st := style.Of(style.Align(style.Center), style.Gap(Space3), style.MaxWidth(style.Percent(100)), style.Wrap(true), style.Justify(style.End))
-				if !messageActionBarVisible(rowHovered.Get() || row.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
-					st = style.Of(st, style.Opacity(0))
-				}
-				return st
-			}))
+				return copyFeedbackActive(copyKey, time.Now())
+			}
+			bar := ui.Row().Key("msg-user-actions-" + m.ID).
+				Style(userActionBarStyle, style.When(copyActiveFn, style.Opacity(1)))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
 				renderEditMessageButton(s, m)
@@ -575,13 +567,17 @@ func renderUserMessageToggle(s *chatState, m Message, expandedFn func() bool, hi
 			ui.Row().Key("msg-user-toggle-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
 				ui.Text(labelFn).
 					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-				ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
-					var chevron float32 // 0 表示 chevron 向下，180 表示向上
-					if expandedFn() {
-						chevron = 180
-					}
-					return style.Of(style.Width(timelineUserExpandChevronSize), style.Height(timelineUserExpandChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(chevron))
-				}))
+				ui.Icon(IconChevronDown()).Style(
+					style.Width(timelineUserExpandChevronSize),
+					style.Height(timelineUserExpandChevronSize),
+					style.TextColor(ThemeSecondaryText()),
+					style.Rotate(func() float32 {
+						if expandedFn() {
+							return 180
+						}
+						return 0
+					}),
+				)
 			})
 		})
 }

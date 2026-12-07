@@ -15,7 +15,7 @@ func TestMotionTimelineMessageEnter(t *testing.T) {
 	options := ui.TesterOptions{ReduceMotion: true}
 	view := func(animate bool) func() {
 		return func() {
-			row := ui.Box().Key("message").Style(style.Width(40), style.Height(20), style.Background(style.Color{R: 255, A: 255})).Label("message")
+			row := ui.Box().Key("message").Style(style.Width(40), style.Height(20), style.Background(style.RGB(255, 0, 0))).Label("message")
 			animateMessageEnter(row, "new", animate)
 		}
 	}

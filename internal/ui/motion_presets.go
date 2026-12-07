@@ -226,3 +226,18 @@ func motionToast() s.Attr { return motionStyle(motionToastStyle) }
 func motionFeedback() s.Attr { return motionStyle(motionFeedbackStyle) }
 
 func motionCapsule() s.Attr { return motionStyle(motionCapsuleStyle) }
+
+// motionMessageEnterAttr 返回消息入场动画样式（Y 从 shift 上落到 0 并淡入）：
+// 使用 LivePose + LiveOpacity 绑定 *ui.Animated，每帧 0 binding；
+// 减少动效或无需入场时返回零值，不附加任何绑定。
+func motionMessageEnterAttr(shift float32, play bool) s.Attr {
+	if !play || reduceMotionPeek() {
+		return s.Attr{}
+	}
+	anim := ui.Animation{Duration: DurBase, Ease: EaseSnap}
+	y := ui.NewAnimated(shift, anim)
+	op := ui.NewAnimated(0, anim)
+	y.Set(0)
+	op.Set(1)
+	return s.Of(ui.LivePose(ui.AnimatedPose{Y: y}), ui.LiveOpacity(op))
+}
