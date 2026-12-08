@@ -329,14 +329,14 @@ func TestSidebarQuickChatsEarlierFold(t *testing.T) {
 	if _, ok := tt.Find("打开会话 三天前会话"); !ok {
 		t.Fatalf("展开更早后应显示三天前会话: %q", tt.Texts())
 	}
-	if !hasText(tt, "已休眠会话（1）") {
-		t.Fatalf("展开更早后应显示「已休眠会话（1）」子折叠行: %q", tt.Texts())
+	if !hasText(tt, "已休眠会话") || !hasText(tt, "1") {
+		t.Fatalf("展开更早后应显示已休眠会话底栏: %q", tt.Texts())
 	}
 	if _, ok := tt.Find("打开会话 休眠会话"); ok {
 		t.Fatalf("未展开已休眠子折叠行时不应直接显示休眠会话: %q", tt.Texts())
 	}
 
-	if err := tt.Click("展开已休眠会话"); err != nil {
+	if err := tt.Click("展开已休眠会话，共 1 条"); err != nil {
 		t.Fatalf("点击展开已休眠会话失败: %v", err)
 	}
 	tt.Frame()

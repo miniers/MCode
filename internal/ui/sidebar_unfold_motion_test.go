@@ -131,11 +131,11 @@ func TestUnfoldMotionSidebarDormantGroup(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "已休眠会话（2）") && hasText(tt, "项目二")
+		return hasText(tt, "已休眠会话") && hasText(tt, "2") && hasText(tt, "项目二")
 	})
 	settleSidebarUnfoldMotion(tt)
 
-	if err := tt.Click("已休眠会话（2）"); err != nil {
+	if err := tt.Click("展开已休眠会话，共 2 条"); err != nil {
 		t.Fatalf("点击已休眠会话组失败: %v", err)
 	}
 	tt.Frame()
@@ -414,10 +414,10 @@ func TestUnfoldMotionSidebarReducedMotion(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "已休眠会话（1）") && hasText(tt, "项目二")
+		return hasText(tt, "已休眠会话") && hasText(tt, "1") && hasText(tt, "项目二")
 	})
 
-	if err := tt.Click("已休眠会话（1）"); err != nil {
+	if err := tt.Click("展开已休眠会话，共 1 条"); err != nil {
 		t.Fatalf("点击展开已休眠会话失败: %v", err)
 	}
 	tt.Frame()

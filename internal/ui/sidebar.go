@@ -1463,6 +1463,7 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 			Style(style.Width(style.Fill), style.Height(ControlSM), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center))
 		row.Children(func() {
 			button := func(key string, label func() string, active func() bool, onClick func(), content func()) {
+				hoverBg := ui.Untrack(ThemeHover)
 				b := ui.ButtonBase().Key(key).Label(label).OnClick(onClick).Style(
 					style.Height(ControlSM), style.Padding(0, Space2), style.Radius(RadiusSM),
 					style.Background(func() style.Color {
@@ -1477,7 +1478,7 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 						}
 						return ThemeSecondaryText()
 					}),
-					style.Hover(style.Background(style.Palette.SurfaceHover)),
+					style.Hover(style.Background(hoverBg)),
 				)
 				focusRing(b)
 				b.Children(content)
@@ -1543,7 +1544,12 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 					}).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
 					ui.Text(func() string { return fmt.Sprint(dormantCount()) }).
 						Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
-					ui.Icon(IconChevronDown()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+					ui.Show(dormantOpen, func() {
+						ui.Icon(IconChevronDown()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+					})
+					ui.Show(func() bool { return !dormantOpen() }, func() {
+						ui.Icon(IconChevronRight()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+					})
 				})
 			})
 		})

@@ -334,9 +334,9 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
 
-	// 活跃会话可见，且显示已休眠折叠组标题「已休眠会话（1）」
+	// 活跃会话可见，且显示已休眠底栏与数量。
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "活跃会话A") && hasText(tt, "已休眠会话（1）")
+		return hasText(tt, "活跃会话A") && hasText(tt, "已休眠会话") && hasText(tt, "1")
 	})
 
 	// 初始折叠状态下，已休眠会话B不可见
@@ -345,8 +345,8 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 	}
 
 	// 点击折叠组展开
-	if err := tt.Click("已休眠会话（1）"); err != nil {
-		t.Fatalf("click '已休眠会话（1）' failed: %v", err)
+	if err := tt.Click("展开已休眠会话，共 1 条"); err != nil {
+		t.Fatalf("click '展开已休眠会话，共 1 条' failed: %v", err)
 	}
 
 	// 展开后已休眠会话B可见
@@ -355,8 +355,8 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 	})
 
 	// 再次点击折叠组收起
-	if err := tt.Click("已休眠会话（1）"); err != nil {
-		t.Fatalf("click '已休眠会话（1）' to collapse failed: %v", err)
+	if err := tt.Click("收起已休眠会话，共 1 条"); err != nil {
+		t.Fatalf("click '收起已休眠会话，共 1 条' to collapse failed: %v", err)
 	}
 
 	// 收起后已休眠会话B再次不可见

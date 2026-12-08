@@ -159,7 +159,7 @@ func TestSidebarP1BulkCheckAndPaginationKeyboard(t *testing.T) {
 		return hasText(tt, "加载更多")
 	})
 
-	moreAcc, ok := tt.AccessNamed("加载更多")
+	moreAcc, ok := tt.AccessNamed("加载更多，剩余 2 条")
 	if !ok {
 		t.Fatal("找不到「加载更多」无障碍节点")
 	}
@@ -240,11 +240,11 @@ func TestSidebarP1SortCacheUpdates(t *testing.T) {
 		tt := ui.NewTester(view, 1000, 700)
 
 		waitFor(t, tt, func() bool {
-			return hasText(tt, "活跃会话") && hasText(tt, "已休眠会话（2）")
+			return hasText(tt, "活跃会话") && hasText(tt, "已休眠会话") && hasText(tt, "2")
 		})
 		tt.Frame()
 
-		if err := tt.Click("已休眠会话（2）"); err != nil {
+		if err := tt.Click("展开已休眠会话，共 2 条"); err != nil {
 			t.Fatalf("展开已休眠会话失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
