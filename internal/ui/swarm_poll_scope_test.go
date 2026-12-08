@@ -177,6 +177,10 @@ func TestSwarmPanelSurvivesSwarmPoll(t *testing.T) {
 			},
 		},
 	}
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "mcode-test", Path: "/path/to/test"}},
+		map[string][]Thread{"p1": {{ID: "lead-panel-poll", ProjectID: "p1"}}},
+	)
 	fake.SetSwarmState("lead-panel-poll", initialState)
 
 	s := newChatState(fake)

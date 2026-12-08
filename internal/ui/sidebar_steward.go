@@ -393,13 +393,11 @@ func (s *chatState) stewardRowBusy(threadID string) bool {
 // 普通会话行用行首 3×3 点阵表示运行中，但总管行行首是识别用的头像，
 // 换成点阵会丢掉识别点，所以改成角标叠加、不动布局。
 func renderStewardSectionAvatarBusy(key, avatar string, color style.Color) {
-	c := ui.Current()
 	ui.Row().Key(key).
 		Style(style.Width(stewardSectionAvatarSize), style.Height(stewardSectionAvatarSize), style.NoShrink(true)).
 		Children(func() {
 			renderStewardSectionAvatar(key+"-img", avatar)
-			var dot ui.Element
-			dot = ui.Box().Key(key+"-busy").
+			dot := ui.Box().Key(key+"-busy").
 				Style(style.Width(stewardSectionBusyDotSize), style.Height(stewardSectionBusyDotSize), style.Attach(
 					style.AnchorTopRight, style.AnchorTopRight)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
@@ -407,20 +405,15 @@ func renderStewardSectionAvatarBusy(key, avatar string, color style.Color) {
 					alpha := float32(1)
 					if !(reduceMotionPeek() || p.ReduceMotion()) {
 						const period = 1000
-						requestMotionRepaint(c, dot, 9)
+						p.AnimationFrameRate(9)
 						ms := int(p.Now().UnixMilli() % period)
 						alpha = 0.35 + 0.65*(1-float32(ms)/period)
 					}
 					p.Fill(r, ThemeWindowBg(), 4.5)
 					p.Fill(ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: 6, H: 6}, color.Alpha(alpha), 3)
 				})
-			ui.OnCleanup(func() {
-				cancelMotionRepaint(c, dot)
-			})
 			ui.Effect(func() {
-				if reduceMotion() {
-					cancelMotionRepaint(c, dot)
-				}
+				_ = reduceMotion()
 				_ = activeTheme()
 				dot.Repaint()
 			})

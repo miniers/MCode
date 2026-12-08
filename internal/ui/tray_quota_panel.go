@@ -972,20 +972,15 @@ func renderTrayQuotaRefreshSpin() {
 	ui.Show(reduceMotion, func() {
 		ui.Icon(IconRefreshCw()).Style(iconStyle, s.TextColor(color))
 	}, func() {
-		c := ui.Current()
-		var spin ui.Element
-		spin = ui.Box().Key("tray-quota-refresh-spin").Style(iconStyle).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Key("tray-quota-refresh-spin").Style(iconStyle).Draw(func(p *ui.Painter, r ui.Rect) {
 			const period = 900
 			angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
 			p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 				p.Icon(IconRefreshCw(), r, color)
 			})
 			if !p.ReduceMotion() {
-				requestMotionRepaint(c, spin, 30)
+				p.AnimationFrameRate(30)
 			}
-		})
-		ui.OnCleanup(func() {
-			cancelMotionRepaint(c, spin)
 		})
 	})
 }

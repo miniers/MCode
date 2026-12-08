@@ -169,7 +169,7 @@ fi
 phase_done "收集待检查包"
 
 echo "==> gofmt 检查"
-unformatted="$(git ls-files -z '*.go' | xargs -0 gofmt -l)"
+unformatted="$(git ls-files -z '*.go' | while IFS= read -r -d '' f; do if [[ -f "$f" ]]; then printf '%s\0' "$f"; fi; done | xargs -0 gofmt -l)"
 if [[ -n "$unformatted" ]]; then
     echo "以下文件未格式化，请运行 gofmt -w:" >&2
     echo "$unformatted" >&2

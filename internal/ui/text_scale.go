@@ -28,9 +28,9 @@ func currentThemeFonts() themeFonts {
 	return themeFontsFor(activeTheme())
 }
 
-// currentThemeFontsPeek 读取字号配置但不订阅 activeTheme，用于已被上层监听或一次性估算路径。
+// currentThemeFontsPeek 读取字号配置但不订阅 activeTheme，可在后台 goroutine 安全调用。
 func currentThemeFontsPeek() themeFonts {
-	return themeFontsFor(activeThemePeek())
+	return themeFontsForPeek(activeThemePeek())
 }
 
 func themeFontsFor(theme *resolvedTheme) themeFonts {
@@ -38,6 +38,16 @@ func themeFontsFor(theme *resolvedTheme) themeFonts {
 		return *theme.fixedFonts
 	}
 	if isDark() {
+		return theme.darkFonts
+	}
+	return theme.lightFonts
+}
+
+func themeFontsForPeek(theme *resolvedTheme) themeFonts {
+	if theme.fixedFonts != nil {
+		return *theme.fixedFonts
+	}
+	if isDarkPeek() {
 		return theme.darkFonts
 	}
 	return theme.lightFonts

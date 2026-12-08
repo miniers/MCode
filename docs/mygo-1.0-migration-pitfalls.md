@@ -1,6 +1,6 @@
 # mygo 1.0 迁移踩坑记录
 
-基线范围：`b9016eaef`（迁移起点）至 `mygo-1.0` 当前提交（已同步上游 `egoist/mygo` `main` 提交 `db417d2a0cc4`，对应 `v1.0.0-beta.2` + `#2966`/`#2213`），分支 `mygo-1.0`。
+基线范围：`b9016eaef`（迁移起点）至 `mygo-1.0` 当前提交（已同步上游 `egoist/mygo` `main` 提交 `8a76aa61df14`，对应 `v1.0.0-beta.5`+），分支 `mygo-1.0`。
 
 ---
 
@@ -54,7 +54,7 @@
 - **现象**：前序测试销毁窗口不彻底时，其留在包级信号 `activeThemeSig`、`appReduceMotion` 上的订阅会被后续用例的 `setActiveTheme` 触发，用旧窗口的 `Dark` 值回写 `themeDark` 与 `openArtifactThemeSync`。
 - **根因**：全局信号跨测试共享；旧 `Tester` 仅取消局部树或未卸载根 `ui.Show` 时，其 `Watch`/`Effect` 仍在信号监听列表内。
 - **正确写法**：
-  1. 涉及主题的测试开始前调用 `resetRuntimeTheme(t)`（`internal/ui/theme_test.go:162`，提交 `48c1780c1`），并用 `ui.Show(mounted, ...)` 在 `t.Cleanup` 中置 `false` 再跑一帧以卸载旧订阅。
+  1. 涉及主题的测试开始前调用 `resetRuntimeTheme(t)`（`internal/ui/theme_test.go:162`，提交 `48c1780c1`），并用 `ui.Show(mounted, ...)` 在 `t.Cleanup` 中置 `false` 再跑一帧以卸载旧订阅；上游 `#2993`（`9cbeb086`）还新增了 `tt.Close()`，可在 `t.Cleanup(tt.Close)` 中立即关闭测试窗口并释放语言与全局信号订阅。
   2. 测试专测外观信号同步时显式隔离并恢复 `activeThemeSig` 与 `appReduceMotion`（`internal/ui/composer_open_artifact_test.go:491`，提交 `bc25a1672`）。
 - **怎么验证/防回归**：`internal/ui/composer_open_artifact_test.go:486` `TestOpenArtifactThemeSyncDeduplicatesAndUpdates`、`internal/ui/theme_test.go:975`。
 
@@ -155,11 +155,13 @@
 - **现象**：
   1. `ui.Effect` 内直接调用 `Signal.Set` 被 `go tool mygo vet` 报错拦截。
   2. 渲染闭包中执行文件/配置 IO 或直接调用 `ui.Transition`/`ui.AnimateTo`/`ui.Loop`/`ui.Keyframes`/`ui.RepeatForever`，导致卡顿或绕过 `reduceMotion`。
-- **根因**：1.0 的静态检查与运行时规范要求渲染函数保持纯度、副作用写入归口到 `ui.Watch`/事件回调，动效统一由应用预设托管。
+  3. 视图体直接读取 `c.Theme()`、`c.Preferences()`、`c.Zoom()`、`c.Modifiers()`、`c.Direction()` 会被上游 `#3005`（`c50af2ca`）纳入 `Tester.Untracked()` 与 `mygo vet` 诊断，并触发 `TestMain` 全局生产响应性门禁失败。
+- **根因**：1.0 的静态检查与运行时规范要求渲染函数保持纯度、副作用写入归口到 `ui.Watch`/事件回调，动效统一由应用预设托管；窗口值同样作为响应式值追踪，视图体只运行一次因此不得直接读取。
 - **正确写法**：
   1. 帧循环或跨状态同步从 `ui.Effect` 改用 `ui.Watch`（如 `internal/ui/chat.go:1137`）。
   2. 渲染闭包（`ui.Dynamic`/`Draw`/`Style`/`Text`）内不做同步 IO（`os`、`os/exec`、`database/sql`、`config.Load*`），移到后台 goroutine 后用 `c.Post` 回写信号。
   3. 业务代码不直接调用 `ui.Transition`/`AnimateTo`/`Loop`/`Keyframes`/`RepeatForever`，统一使用 `motion_presets.go` 与 `motion.go` 封装。
+  4. 视图体内禁止直接读 `c.Theme()`/`c.Preferences()`/`c.Zoom()`/`c.Modifiers()`/`c.Direction()`；随外观变化的属性改用属性绑定函数（如 `style.Width(turnFileStatColumnWidth)`），构建期一次性读取用 `ui.Untrack(...)` 包裹，字号与暗色估算统一走 `*Peek` / `isDarkPeek()`（`internal/ui/theme.go`、`internal/ui/text_scale.go`、`internal/ui/tokens.go`）。
 - **怎么验证/防回归**：`internal/ui/render_guard_test.go:216` `TestRenderPurityGuard`、`internal/ui/motion_guard_test.go:20` `TestMotionDirectCallGuard` 与 `go tool mygo vet ./internal/ui`。
 
 ## 18. Headless 测试主循环阻塞与浮层主题化断言变更（补充：`2e61d4a25`、`807a34d60`）

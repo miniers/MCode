@@ -159,16 +159,10 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 		pill := ui.Row().Key(key).
 			Style(style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL), style.Padding(Space1, Space3, Space1, Space3), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface), style.Align(style.Center), style.Gap(Space2))
 		pill.Children(func() {
-			c := ui.Current()
 			dot := ui.Box().Key(key+"-dot").
 				Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill))
-			ui.OnCleanup(func() {
-				cancelMotionRepaint(c, dot)
-			})
 			ui.Effect(func() {
-				if reduceMotion() {
-					cancelMotionRepaint(c, dot)
-				}
+				_ = reduceMotion()
 				ThemeAccent()
 				dot.Repaint()
 			})
@@ -176,7 +170,7 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 				pulse := 1.0
 				if !reduceMotionPeek() && !p.ReduceMotion() {
 					pulse = swarmDispatchPulseAlpha(p.Now())
-					requestMotionRepaint(c, dot, float32(swarmDispatchPulseSteps)/float32(swarmDispatchPulsePeriod.Seconds()))
+					p.AnimationFrameRate(float32(swarmDispatchPulseSteps) / float32(swarmDispatchPulsePeriod.Seconds()))
 				}
 				p.Fill(r, ThemeAccent().Alpha(float32(pulse)), r.H/2)
 			})

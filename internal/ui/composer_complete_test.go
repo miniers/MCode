@@ -1375,7 +1375,10 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 
 	var naturalLabelW float32
 	tt := ui.NewTester(func() {
-		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: style.FontSize(uiFontPeek(TypeBody))})
+		naturalLabelW = ui.Untrack(func() float32 {
+			w, _ := cachedMeasureText(0, ui.Span{Text: label, Style: style.FontSize(uiFontPeek(TypeBody))})
+			return w
+		})
 		renderComposer(s)
 	}, 900, 500)
 
@@ -1405,7 +1408,10 @@ func TestCompletionPreviewWrapsLongText(t *testing.T) {
 	tt := ui.NewTester(func() {
 		shortH = completionPreviewHeight(completionSlash, shortItems, composerCompleteWidth)
 		longH = completionPreviewHeight(completionSlash, longItems, composerCompleteWidth)
-		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFontPeek(TypeFootnote))})
+		threeLineH := ui.Untrack(func() float32 {
+			_, h := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFontPeek(TypeFootnote))})
+			return h
+		})
 		maxAllowed = threeLineH + 2*Space1 + Hairline
 	}, 400, 200)
 	tt.Frame()

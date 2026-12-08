@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.2.0.20261207054752-db417d2a0cc4
+	github.com/egoist/mygo v1.0.0-beta.5.0.20261207231309-8a76aa61df14
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.20.0
@@ -75,8 +75,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
-
-// shortcut: 本地补丁修 ui/layout.go 遍历浮层时 popLayer 导致的 nil 崩溃；升级 mygo 或上游修复后删除本 replace 和 third_party/mygo
-replace github.com/egoist/mygo => ./third_party/mygo
 
 tool github.com/egoist/mygo/cmd/mygo

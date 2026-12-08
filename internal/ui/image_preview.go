@@ -254,7 +254,7 @@ func imagePreviewBlockHookWithBaseDir(s *chatState, baseDir string, prev func(d 
 		if s == nil {
 			return false
 		}
-		items, hasInlineHTML, ok := collectParagraphImages(d, i, baseDir, isDark())
+		items, hasInlineHTML, ok := collectParagraphImages(d, i, baseDir, isDarkPeek())
 		if !ok || len(items) == 0 {
 			return false
 		}
@@ -352,7 +352,7 @@ func collectParagraphImages(d *parser.Document, i int, baseDir string, dark bool
 
 // renderImageParagraph 渲染只有图片的段落：提取段落内图片后复用 renderMarkdownImages 绘制。
 func renderImageParagraph(s *chatState, d *parser.Document, i int) {
-	items, _, ok := collectParagraphImages(d, i, "", isDark())
+	items, _, ok := collectParagraphImages(d, i, "", isDarkPeek())
 	if !ok {
 		return
 	}

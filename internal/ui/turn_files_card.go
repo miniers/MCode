@@ -368,7 +368,7 @@ func turnFileStatusInk(status string) style.Color {
 // turnFileStatColumnWidth 返回右侧增删数字列的宽度：按 4 个数字字符测量，
 // 各行共用同一宽度，右对齐后上下自然成列。
 func turnFileStatColumnWidth() float32 {
-	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: style.FontSize(scaledFontPeek(11))})
+	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: style.FontSize(scaledFont(11))})
 	if width < 24 {
 		return 24
 	}
@@ -418,7 +418,6 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 		ui.Text(f.name).
 			Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		ui.Spacer()
-		statWidth := turnFileStatColumnWidth()
 		adds, dels := "", ""
 		if f.hasStat {
 			if f.adds > 0 {
@@ -430,13 +429,13 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 		}
 		// 每列都用定宽容器占位：文件没有可信统计时也保留列宽，上下行才不会错位。
 		ui.Row().Key("turn-file-adds-"+key).
-			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
+			Style(style.Width(turnFileStatColumnWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(adds).
 					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Success))
 			})
 		ui.Row().Key("turn-file-dels-"+key).
-			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
+			Style(style.Width(turnFileStatColumnWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(dels).
 					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))

@@ -159,7 +159,7 @@ func swarmPulseGlowAlpha(t float32) float32 {
 
 // paintSwarmPulseGlow 在卡片外边框画一圈人设色光环；进度按 p.Now() 计算，
 // 到点后标记完成且不再调度重绘，保证真机与无头测试都能在约 1.5s 后停止重绘。
-func paintSwarmPulseGlow(c *ui.Context, el ui.Element, p *ui.Painter, r ui.Rect, pulseKey, beeName string, seq uint64, pulseSince time.Time) {
+func paintSwarmPulseGlow(p *ui.Painter, r ui.Rect, pulseKey, beeName string, seq uint64, pulseSince time.Time) {
 	if reduceMotionPeek() || p.ReduceMotion() {
 		return
 	}
@@ -218,7 +218,7 @@ func paintSwarmPulseGlow(c *ui.Context, el ui.Element, p *ui.Painter, r ui.Rect,
 	}
 
 	fps := max(1, int(time.Second/swarmPulseFrameInterval))
-	requestMotionRepaint(c, el, float32(fps))
+	p.AnimationFrameRate(float32(fps))
 }
 
 // swarmMenuFlag 返回某个面板子代理菜单的开合信号。
@@ -1387,7 +1387,6 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		return borderColor
 	}
 
-	c := ui.Current()
 	card := ui.Column().Key("swarm-panel-"+string(id)).
 		Style(
 			style.Position(style.Absolute),
@@ -1402,9 +1401,6 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 			elevationShadowAttr(ElevFloat),
 			swarmPanelExitStyle(),
 		)
-	ui.OnCleanup(func() {
-		cancelMotionRepaint(c, card)
-	})
 
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if reduceMotionPeek() || p.ReduceMotion() {
@@ -1418,7 +1414,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		}
 		pulsing, pulseSeq, pulseSince := swarmBeePulseInfo(s, f.leadID, cur.ThreadID)
 		if pulsing {
-			paintSwarmPulseGlow(c, card, p, r, f.leadID+"|"+cur.ThreadID, cur.Name, pulseSeq, pulseSince)
+			paintSwarmPulseGlow(p, r, f.leadID+"|"+cur.ThreadID, cur.Name, pulseSeq, pulseSince)
 		}
 	})
 

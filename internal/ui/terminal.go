@@ -314,7 +314,7 @@ func clampTerminalFontSize(size int) int {
 }
 
 // getTerminalFontSize 为终端启动和后台恢复读取主题快照。
-func getTerminalFontSize(s *chatState) int { return themeFontsFor(activeThemePeek()).terminal }
+func getTerminalFontSize(s *chatState) int { return currentThemeFontsPeek().terminal }
 
 // getTerminalConfiguredShell 从 chatState 关联的设置状态读取当前配置的终端 Shell。
 func getTerminalConfiguredShell(s *chatState) string {

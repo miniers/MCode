@@ -157,11 +157,14 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		tt := ui.NewTester(func() {
 			c := ui.Current()
 			ctx = c
-			for i := 0; i < textMeasureCacheMaxEntries+200; i++ {
-				text := fmt.Sprintf("row-%d", i)
-				cachedShapeText(text, font, 0)
-				cachedMeasureText(0, ui.Span{Text: text, Style: style.FontSize(13)})
-			}
+			ui.Untrack(func() struct{} {
+				for i := 0; i < textMeasureCacheMaxEntries+200; i++ {
+					text := fmt.Sprintf("row-%d", i)
+					cachedShapeText(text, font, 0)
+					cachedMeasureText(0, ui.Span{Text: text, Style: style.FontSize(13)})
+				}
+				return struct{}{}
+			})
 		}, 200, 80)
 		tt.Frame()
 		if ctx == nil {

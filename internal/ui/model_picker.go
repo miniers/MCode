@@ -1387,7 +1387,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 			anchor := trigger
 
 			if p.NativeMenu != nil {
-				p.NativeMenu(anchor.Bounds(), c.Zoom(), state.MenuOpen)
+				p.NativeMenu(anchor.Bounds(), ui.Untrack(c.Zoom), state.MenuOpen)
 				return
 			}
 			if flyoutHostWindow(c) != nil {

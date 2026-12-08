@@ -389,11 +389,11 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	marqueeActive := ui.NewSignal(false)
 
 	var family string
-	if t := c.Theme(); t != nil {
-		family = t.Font
-	}
 	var natural, textH float32
 	ui.Untrack(func() struct{} {
+		if t := c.Theme(); t != nil {
+			family = t.Font
+		}
 		l := cachedShapeText(title, style.Of(
 			style.Font(family),
 			style.FontSize(sidebarFont(size)),
@@ -420,9 +420,6 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 		return text
 	}
 
-	ui.OnCleanup(func() {
-		cancelMotionRepaint(c, clip)
-	})
 	clip.Draw(func(p *ui.Painter, r ui.Rect) {
 		avail := r.W
 		active := hovered && !(reduceMotionPeek() || p.ReduceMotion()) && sidebarMarqueeActive(natural, avail, reserved, hovered)
@@ -447,12 +444,10 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 				style.FontWeight(style.Weight(weight)),
 			), 0), r.X-over*k, r.Y+(r.H-textH)/2, color)
 		})
-		requestMotionRepaint(c, clip, 30)
+		p.AnimationFrameRate(30)
 	})
 	ui.Effect(func() {
-		if reduceMotion() {
-			cancelMotionRepaint(c, clip)
-		}
+		_ = reduceMotion()
 		clip.Repaint()
 	})
 	return text

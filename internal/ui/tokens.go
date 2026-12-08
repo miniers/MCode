@@ -189,7 +189,7 @@ func densityFor(s *chatState) Density {
 }
 
 func weightFor(w int) int {
-	return weightForTheme(w, isDark())
+	return weightForTheme(w, isDarkPeek())
 }
 
 func weightForTheme(w int, dark bool) int {

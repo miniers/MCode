@@ -456,8 +456,14 @@ func registerOpenArtifactThemeClient(client OpenArtifactClient) {
 		openArtifactThemeSync.sent = false
 	}
 	openArtifactThemeSync.mu.Unlock()
-	if c != nil && c.Theme() != nil {
-		syncOpenArtifactThemeFromContext(c, c.Theme().Dark)
+	if c != nil && ui.Untrack(func() bool {
+		t := c.Theme()
+		if t == nil {
+			return false
+		}
+		syncOpenArtifactThemeFromContext(c, t.Dark)
+		return true
+	}) {
 		return
 	}
 	syncOpenArtifactThemeFromResolved(activeThemePeek())
@@ -801,10 +807,19 @@ func watchDiffStateAppearance(d *editor.DiffState, fontSizeFn func() float32) {
 // isDark 辅助判断当前上下文是否处于深色模式。
 func isDark() bool {
 	c := themeContext()
-	if c == nil || c.Theme() == nil {
+	if c == nil {
 		return false // 未应用应用主题时跟随 mygo 默认浅色主题
 	}
-	return c.Theme().Dark
+	t := c.Theme()
+	if t == nil {
+		return false
+	}
+	return t.Dark
+}
+
+// isDarkPeek 读取当前深色模式快照但不追踪窗口主题，可在后台 goroutine 安全调用。
+func isDarkPeek() bool {
+	return themeDark.Load()
 }
 
 // ThemeOverlay 返回指定不透明度的主文本遮罩色 (浅色黑色遮罩，深色白色遮罩)。

@@ -226,16 +226,10 @@ func StatusDot(key any, st Status, label string) ui.Element {
 		}
 		return dot.Style(size, s.Background(bg))
 	}
-	c := ui.Current()
 	dot.Style(size)
-	ui.OnCleanup(func() {
-		cancelMotionRepaint(c, dot)
-	})
 	// Draw 不追踪信号：减少动效切换时由 Effect 重画，运行中按固定帧率请求下一帧。
 	ui.Effect(func() {
-		if reduceMotion() {
-			cancelMotionRepaint(c, dot)
-		}
+		_ = reduceMotion()
 		dot.Repaint()
 	})
 	return dot.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -247,7 +241,7 @@ func StatusDot(key any, st Status, label string) ui.Element {
 				phase = 1 - phase
 			}
 			alpha = 0.35 + 1.3*phase
-			requestMotionRepaint(c, dot, float32(statusDotPulseSteps)/float32(statusDotPulsePeriod.Seconds()))
+			p.AnimationFrameRate(float32(statusDotPulseSteps) / float32(statusDotPulsePeriod.Seconds()))
 		}
 		p.Fill(r, statusDotColor(st).Alpha(alpha), r.H/2)
 	})
