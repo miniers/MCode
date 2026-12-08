@@ -1452,9 +1452,9 @@ func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, 
 }
 
 // renderSidebarFooterBar 渲染分页操作与休眠会话开关共用的底栏。
-func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, hasMore, canFold func() bool, hiddenCount func() int, hasDormant func() bool, dormantCount func() int, dormantOpen func() bool, onToggleDormant func()) {
+func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, hasMore, canFold func() bool, hiddenCount func() int, hasDormant func() bool, dormantCount func() int, dormantOpen func() bool, onToggleDormant func()) ui.Element {
 	bar := ui.Column().Key("thread-footer-"+projectID).
-		Style(style.Width(style.Fill), style.Margin(Space1, ListInset, 0, ListInset+m.folderIndent), style.Gap(Space1))
+		Style(style.Margin(Space1, ListInset, 0, ListInset+m.folderIndent), style.Gap(Space1))
 	bar.Children(func() {
 		ui.Box().Key("thread-footer-divider-"+projectID).
 			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)))
@@ -1464,8 +1464,9 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 		row.Children(func() {
 			button := func(key string, label func() string, active func() bool, onClick func(), content func()) {
 				hoverBg := ui.Untrack(ThemeHover)
+				hoverText := ui.Untrack(ThemePrimaryText)
 				b := ui.ButtonBase().Key(key).Label(label).OnClick(onClick).Style(
-					style.Height(ControlSM), style.Padding(0, Space2), style.Radius(RadiusSM),
+					style.Height(ControlSM), style.Padding(0, Space2), style.Radius(RadiusSM), style.Gap(Space1), style.Align(style.Center),
 					style.Background(func() style.Color {
 						if active != nil && active() {
 							return ThemeSelected()
@@ -1478,7 +1479,7 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 						}
 						return ThemeSecondaryText()
 					}),
-					style.Hover(style.Background(hoverBg)),
+					style.Hover(style.Background(hoverBg), style.TextColor(hoverText)),
 				)
 				focusRing(b)
 				b.Children(content)
@@ -1503,7 +1504,7 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 					s.invalidate()
 				}, func() {
 					ui.Text(locale.T("sideSidebarLoadMore")).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)))
-					ui.Text(func() string { return fmt.Sprintf("+%d", hiddenCount()) }).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText))
+					ui.Text(func() string { return fmt.Sprintf("+%d", hiddenCount()) }).Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText))
 				})
 			})
 
@@ -1530,30 +1531,25 @@ func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, ha
 					}
 					return locale.T(key, "count", dormantCount())
 				}, dormantOpen, onToggleDormant, func() {
-					labelColor := func() style.Color {
-						if dormantOpen() {
-							return ThemePrimaryText()
-						}
-						return ThemeSecondaryText()
-					}
 					ui.Text(func() string {
 						if hasMore() || canFold() {
 							return locale.T("sideSidebarDormantShort")
 						}
 						return locale.T("sideSidebarDormantFull")
-					}).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
+					}).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)))
 					ui.Text(func() string { return fmt.Sprint(dormantCount()) }).
-						Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
+						Style(style.FontSize(sidebarFontBind(FontSizeRelativeTime)), style.FontFeatures("tnum"))
 					ui.Show(dormantOpen, func() {
-						ui.Icon(IconChevronDown()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+						ui.Icon(IconChevronDown()).Label("thread-dormant-chevron-down-"+projectID).AccessHidden(true).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize))
 					})
 					ui.Show(func() bool { return !dormantOpen() }, func() {
-						ui.Icon(IconChevronRight()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+						ui.Icon(IconChevronRight()).Label("thread-dormant-chevron-right-"+projectID).AccessHidden(true).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize))
 					})
 				})
 			})
 		})
 	})
+	return bar
 }
 
 // appendSidebarBulkMenuItems 向项目或临时会话标题行的右键菜单追加批量整理与撤销菜单项。
