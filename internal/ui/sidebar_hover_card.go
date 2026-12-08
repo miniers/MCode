@@ -168,7 +168,7 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 		showMoveToProject := moveToProject.Peek()
 		effHovered := hovered()
 		if showMoveToProject {
-			// shortcut: mygo#2634 同一锚点不能同时打开两个浮层，上游修复后删除这段判断
+			// 「移到项目」菜单打开时不显示悬停卡，两者同锚点会互相遮挡
 			effHovered = false
 		}
 		open, wait := sidebarHover.observe(c.Now(), thVal.ID, o.projectID, effHovered)

@@ -235,7 +235,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 		ui.For(tileItems, func(it themeTileKey) themeTileKey { return it }, func(it themeTileKey) {
 			renderThemeListItem(st, page, it.id)
 		})
-		// 两个菜单共用 trigger 作锚点，不能同时打开（mygo#2634）
+		// 两个菜单共用 trigger 作锚点，打开一个时关闭另一个
 		trigger := ui.ButtonBase().Key("theme-add-menu").
 			Label(locale.T("setCoreThemeAddMenu")).
 			Style(
