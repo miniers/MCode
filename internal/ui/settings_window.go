@@ -151,6 +151,17 @@ func resetSettingsWindowForTest() {
 	settingsWindowMu.Unlock()
 }
 
+func isSettingsWindowContext(c *ui.Context) bool {
+	if c == nil {
+		return false
+	}
+	settingsWindowMu.Lock()
+	entry := settingsWindow
+	settingsWindowMu.Unlock()
+	// flyout 测试会用 state == nil 的占位 entry 模拟宿主窗口，不视为独立设置窗。
+	return entry != nil && entry.win != nil && entry.state != nil && entry.ctx == c
+}
+
 func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 	var win *mygo.Window
 	mygo.RunOnMain(func() {
@@ -191,11 +202,9 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			StateKey:             "settings-window",
 			Content: ui.View(func() {
 				c := ui.Current()
+				markAuxiliaryUIContext(c)
 				applyAppTheme()
 				st.bindUI(c)
-				if owner != nil && owner.uiContext() == nil {
-					owner.bindUIContext(c)
-				}
 				settingsWindowMu.Lock()
 				entry.ctx = c
 				settingsWindowMu.Unlock()

@@ -131,6 +131,7 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	}
 	view := func() {
 		c := ui.Current()
+		markFlyoutUIContext(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session && session.model == model
 		if active {
@@ -262,6 +263,7 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 	}
 	view := func() {
 		c := ui.Current()
+		markFlyoutUIContext(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session
 		if active {

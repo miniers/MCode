@@ -188,7 +188,7 @@ func (p *TrayQuotaPanel) Toggle() {
 			Shadow:       true,
 			Vibrancy:     mygo.VibrancyPopover,
 			CornerRadius: int(RadiusLG),
-			Content:      ui.View(p.renderView),
+			Content:      ui.View(func() { markFlyoutUIContext(ui.Current()); p.renderView() }),
 		}, func() {
 			p.mu.Lock()
 			if p.panel == panel {

@@ -423,6 +423,7 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 	}
 	render := func() {
 		fc := ui.Current()
+		markFlyoutUIContext(fc)
 		appFlyoutPopoverMu.Lock()
 		active := appFlyoutPopovers[k] == entry
 		p := entry.props

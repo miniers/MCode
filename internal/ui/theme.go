@@ -658,7 +658,9 @@ type appThemeWatchKey struct {
 
 func applyAppTheme() {
 	c := ui.Current()
-	themeHost.Store(c)
+	if !isTransientUIContext(c) || themeHost.Load() == nil {
+		themeHost.Store(c)
+	}
 	// 窗口挂载前的外观设置只更新原子镜像。
 	c.Post(publishActiveAppearance)
 	c.Root().Style(s.FontFeatures("tnum"))

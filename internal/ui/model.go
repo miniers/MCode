@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -1012,9 +1013,48 @@ func (s *chatState) publishRootToast() {
 	}
 }
 
-// isTransientUIContext 报告 c 是否属于短命的原生浮窗或独立 PR 辅助窗口。
+type transientUIContextKind uint8
+
+const (
+	transientUIContextAuxiliary transientUIContextKind = iota + 1
+	transientUIContextFlyout
+)
+
+var (
+	transientUIContextsMu sync.Mutex
+	transientUIContexts   = make(map[weak.Pointer[ui.Context]]transientUIContextKind)
+)
+
+func markTransientUIContext(c *ui.Context, kind transientUIContextKind) {
+	if c == nil || kind == 0 {
+		return
+	}
+	transientUIContextsMu.Lock()
+	for wp := range transientUIContexts {
+		if wp.Value() == nil {
+			delete(transientUIContexts, wp)
+		}
+	}
+	transientUIContexts[weak.Make(c)] = kind
+	transientUIContextsMu.Unlock()
+}
+
+func markFlyoutUIContext(c *ui.Context)    { markTransientUIContext(c, transientUIContextFlyout) }
+func markAuxiliaryUIContext(c *ui.Context) { markTransientUIContext(c, transientUIContextAuxiliary) }
+
+func transientUIContextKindOf(c *ui.Context) transientUIContextKind {
+	if c == nil {
+		return 0
+	}
+	transientUIContextsMu.Lock()
+	kind := transientUIContexts[weak.Make(c)]
+	transientUIContextsMu.Unlock()
+	return kind
+}
+
+// isTransientUIContext 报告 c 是否属于短命的原生浮窗或辅助窗口。
 func isTransientUIContext(c *ui.Context) bool {
-	return c != nil && (isAppFlyoutServices(c) || isGitPRWindowContext(c))
+	return c != nil && (transientUIContextKindOf(c) != 0 || isAppFlyoutServices(c) || isGitPRWindowContext(c) || isSettingsWindowContext(c))
 }
 
 // bindUIContext 记录最近绑定的非空窗口上下文，可在持有 s.mu 时调用。
@@ -1022,14 +1062,14 @@ func (s *chatState) bindUIContext(c *ui.Context) {
 	if s == nil || c == nil {
 		return
 	}
-	// 短命浮窗与 PR 辅助窗口绝不覆写主窗口 s.uiCtx，避免关闭后主窗口更新投递丢失。
+	// 短命浮窗与辅助窗口绝不覆写主窗口 s.uiCtx，避免关闭后主窗口更新投递丢失。
 	if isAppFlyoutServices(c) {
 		s.uiContextMu.Lock()
 		s.flyoutCtx = c
 		s.uiContextMu.Unlock()
 		return
 	}
-	if isGitPRWindowContext(c) {
+	if isTransientUIContext(c) {
 		return
 	}
 	s.uiContextMu.Lock()

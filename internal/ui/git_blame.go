@@ -141,8 +141,11 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 		return
 	}
 	c := ui.Current()
+	transient := isTransientUIContext(c)
 	st.mu.Lock()
-	st.uiContext = c
+	if !transient || st.uiContext == nil {
+		st.uiContext = c
+	}
 	st.mu.Unlock()
 	s.bindUIContext(c)
 	viewSig := st.viewSignal()

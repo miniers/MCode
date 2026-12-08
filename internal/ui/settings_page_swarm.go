@@ -731,24 +731,7 @@ var pageSwarm = settingsPage{
 			{
 				ID: "row-swarm-policy-style", TitleKey: "setPageSwarmPolicyStyle",
 				AliasKeys: []string{"setPageSwarmPolicyClassic", "setPageSwarmPolicyLean"},
-				Control: swarmPickerControl{
-					key: "picker-swarm-policy-style",
-					optionsFn: func() []visualPickerOption {
-						return []visualPickerOption{
-							{value: config.PolicyStyleClassic, label: locale.T("setPageSwarmPolicyClassic"), icon: IconArchive()},
-							{value: config.PolicyStyleLean, label: locale.T("setPageSwarmPolicyLean"), icon: IconSparkles()},
-						}
-					},
-					value: func(st *SettingsState) string {
-						if st.cfg.Orchestration.PolicyStyle == config.PolicyStyleLean {
-							return config.PolicyStyleLean
-						}
-						return config.PolicyStyleClassic
-					},
-					set: func(st *SettingsState, value string) {
-						commitSettingsControl(st, func(cfg *config.Config) { cfg.Orchestration.PolicyStyle = value })
-					},
-				},
+				Control:   swarmPolicyStyleControl{},
 			},
 		}},
 		{ID: "swarm.pairs", Title: "模型配对", TitleKey: "setPageSwarmSecPairs", Rows: []setting{

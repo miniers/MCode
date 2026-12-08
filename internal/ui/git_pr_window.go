@@ -84,6 +84,7 @@ func openGitPRWindowImpl(s *chatState) {
 			StateKey:             gitPRWindowStateKey,
 			Content: ui.View(func() {
 				c := ui.Current()
+				markAuxiliaryUIContext(c)
 				setGitPRWindowContext(created, c)
 				ui.DynamicOn(gitPRWindowOwnerSig.Get, func(owner *chatState) {
 					if owner == nil {

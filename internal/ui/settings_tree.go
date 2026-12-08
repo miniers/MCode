@@ -994,6 +994,9 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 	case swarmProjectCommandControl:
 		ctl.renderDisabled(st, s, settingRowLocked(st, s))
 		return
+	case swarmPolicyStyleControl:
+		ctl.renderDisabled(st, s, settingRowLocked(st, s))
+		return
 	case projectMemorySpaceControl:
 		ctl.render(st, s)
 		return

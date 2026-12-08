@@ -181,3 +181,166 @@ func TestUIContextIgnoresGitPRWindow(t *testing.T) {
 		t.Fatalf("PR 窗口首帧覆写了主上下文: got=%v want=%v", got, mainCtx)
 	}
 }
+
+func TestUIContextIgnoresNativeSettingsWindowAndPreservesCompletionAndSelection(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	t.Cleanup(resetSettingsWindowForTest)
+
+	fake := NewFakeClient()
+	fake.SetCommands([]SlashCommand{{Name: "plan", Detail: "计划"}})
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	s.mu.Lock()
+	s.threads = []Thread{{ID: "t1"}, {ID: "t2"}}
+	s.selectedThreadID = "t1"
+	s.commandsCache["t1"] = []SlashCommand{{Name: "plan", Detail: "计划"}}
+	s.mu.Unlock()
+
+	st := NewSettingsState(settingsTestDir(t), nil, s)
+	setChatSettings(s, st)
+	t.Cleanup(func() { setChatSettings(s, nil) })
+
+	var mainCtx *ui.Context
+	mainTT := ui.NewTester(func() {
+		mainCtx = ui.Current()
+		s.bindUIContext(mainCtx)
+		st.bindUI(mainCtx)
+		_ = s.composerCompletionSignal().Get()
+		_ = s.selectionSignal().Get()
+	}, 400, 300)
+	t.Cleanup(mainTT.Close)
+	mainTT.Frame()
+	if mainCtx == nil {
+		t.Fatal("主窗口上下文未就绪")
+	}
+
+	st.Open()
+	entry := &settingsWindowEntry{
+		win:      new(mygo.Window),
+		owner:    s,
+		state:    st,
+		visitors: map[*chatState]bool{s: true},
+	}
+	settingsWindowMu.Lock()
+	settingsWindow = entry
+	settingsWindowMu.Unlock()
+
+	var settingsCtx *ui.Context
+	settingsTT := ui.NewTester(func() {
+		settingsCtx = ui.Current()
+		markAuxiliaryUIContext(settingsCtx)
+		settingsWindowMu.Lock()
+		entry.ctx = settingsCtx
+		settingsWindowMu.Unlock()
+		st.bindUI(settingsCtx)
+		renderSettingsWindow(st)
+	}, 900, 680)
+	t.Cleanup(settingsTT.Close)
+	settingsTT.Frame()
+
+	if !isSettingsWindowContext(settingsCtx) {
+		t.Fatal("独立原生设置窗口上下文未被识别")
+	}
+	if got := s.uiContext(); got != mainCtx {
+		t.Fatalf("打开独立原生设置窗口覆写了主窗口上下文: got=%v want=%v", got, mainCtx)
+	}
+
+	// 模拟独立设置窗口关闭：清空全局入口并按 settings_window.go 逻辑恢复 st.bindUI。
+	settingsWindowMu.Lock()
+	if settingsWindow == entry {
+		settingsWindow = nil
+	}
+	entry.ctx = nil
+	settingsWindowMu.Unlock()
+	st.Close()
+	st.bindUI(entry.owner.uiContext())
+
+	st.uiContextMu.Lock()
+	stCtx := st.uiContext
+	st.uiContextMu.Unlock()
+	if stCtx != mainCtx {
+		t.Fatalf("设置窗口关闭后 st.uiContext 未恢复到主窗口上下文: got=%v want=%v", stCtx, mainCtx)
+	}
+
+	// 关闭设置窗口后，主窗口触发补全与侧栏切会话应能投递并生效。
+	compBefore := s.composerCompletionSignal().Peek()
+	s.mu.Lock()
+	s.draft = "/pl"
+	s.completionCaret = len("/pl")
+	s.mu.Unlock()
+	s.updateCompletion("t1")
+	s.publishComposerCompletion()
+	s.selectThread("t2")
+	mainTT.Frame()
+
+	if got := s.composerCompletionSignal().Peek(); got <= compBefore {
+		t.Fatalf("关闭设置窗口后主窗口补全信号未更新: got=%d before=%d", got, compBefore)
+	}
+	if got := s.selectionSignal().Peek(); got != "t2" {
+		t.Fatalf("关闭设置窗口后主窗口切会话未投递: got=%q want=%q", got, "t2")
+	}
+}
+
+func TestUIContextIgnoresClosingFlyoutAfterTableRemoval(t *testing.T) {
+	var mainCtx, flyoutCtx *ui.Context
+	mainTT := ui.NewTester(func() { mainCtx = ui.Current() }, 10, 10)
+	t.Cleanup(mainTT.Close)
+	flyTT := ui.NewTester(func() { flyoutCtx = ui.Current() }, 10, 10)
+	t.Cleanup(flyTT.Close)
+
+	s := &chatState{}
+	s.bindUIContext(mainCtx)
+	st := &SettingsState{}
+	st.bindUI(mainCtx)
+
+	markFlyoutUIContext(flyoutCtx)
+	s.bindUIContext(flyoutCtx)
+	if got := s.uiContext(); got != mainCtx {
+		t.Fatalf("已从表移除的浮窗上下文覆写了 chatState.uiCtx: got=%v want=%v", got, mainCtx)
+	}
+
+	st.bindUI(flyoutCtx)
+	st.uiContextMu.Lock()
+	gotStCtx := st.uiContext
+	st.uiContextMu.Unlock()
+	if gotStCtx != mainCtx {
+		t.Fatalf("已从表移除的浮窗上下文覆写了 SettingsState.uiContext: got=%v want=%v", gotStCtx, mainCtx)
+	}
+}
+
+func TestApplyAppThemeDoesNotOverwriteThemeHostWithTransientContext(t *testing.T) {
+	prevHost := themeHost.Load()
+	t.Cleanup(func() { themeHost.Store(prevHost) })
+	themeHost.Store(nil)
+
+	var mainCtx, auxCtx, flyCtx *ui.Context
+	mainTT := ui.NewTester(func() {
+		mainCtx = ui.Current()
+		applyAppTheme()
+	}, 20, 20)
+	t.Cleanup(mainTT.Close)
+	if themeHost.Load() != mainCtx || mainCtx == nil {
+		t.Fatalf("主窗口未写入 themeHost: got=%v want=%v", themeHost.Load(), mainCtx)
+	}
+
+	auxTT := ui.NewTester(func() {
+		auxCtx = ui.Current()
+		markAuxiliaryUIContext(auxCtx)
+		applyAppTheme()
+	}, 20, 20)
+	t.Cleanup(auxTT.Close)
+	if themeHost.Load() != mainCtx {
+		t.Fatalf("辅助窗口上下文覆写了 themeHost: got=%v want=%v", themeHost.Load(), mainCtx)
+	}
+
+	flyTT := ui.NewTester(func() {
+		flyCtx = ui.Current()
+		markFlyoutUIContext(flyCtx)
+		applyAppTheme()
+	}, 20, 20)
+	t.Cleanup(flyTT.Close)
+	if themeHost.Load() != mainCtx {
+		t.Fatalf("浮窗上下文覆写了 themeHost: got=%v want=%v", themeHost.Load(), mainCtx)
+	}
+}

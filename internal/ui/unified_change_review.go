@@ -47,11 +47,14 @@ func (st *changeReviewState) bind(c *ui.Context) {
 	if st == nil {
 		return
 	}
+	transient := isTransientUIContext(c)
 	st.mu.Lock()
 	if st.uiSignal == nil {
 		st.uiSignal = ui.NewSignal(st.revision)
 	}
-	st.uiContext = c
+	if !transient || st.uiContext == nil {
+		st.uiContext = c
+	}
 	st.mu.Unlock()
 }
 

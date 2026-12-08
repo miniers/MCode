@@ -51,7 +51,7 @@ func (st *SettingsState) isFlyoutContext(c *ui.Context) bool {
 	if c == nil {
 		return false
 	}
-	if isAppFlyoutServices(c) {
+	if transientUIContextKindOf(c) == transientUIContextFlyout || isAppFlyoutServices(c) {
 		return true
 	}
 	st.mu.Lock()
