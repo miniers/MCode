@@ -457,36 +457,21 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 									makeChatRow(tid, false)
 								})
 						})
-						ui.Show(showChatsLimitBarMemo, func() {
-							renderSidebarThreadLimitBar(s, frameMemo.Peek().metrics, chatsProjID, hasMoreChatsMemo.Get, canFoldChatsMemo.Get)
-						})
 					})
 
-					ui.Show(hasEarlierDormantMemo, func() {
-						renderSidebarFoldRowReactive(
-							frameMemo.Peek().metrics,
-							"dormant-group-"+chatsProjID,
-							func() string {
-								return locale.T("sideProjDormantGroupCount", "count", dormantCountMemo.Get())
-							},
-							func() string {
-								if dormantOpenMemo.Get() {
-									return locale.T("sideProjCollapseDormant")
-								}
-								return locale.T("sideProjExpandDormant")
-							},
-							dormantOpenMemo.Get,
-							func() {
-								s.mu.Lock()
-								if s.expandedDormantProj == nil {
-									s.expandedDormantProj = make(map[string]bool)
-								}
-								s.expandedDormantProj[chatsProjID] = !s.expandedDormantProj[chatsProjID]
-								s.mu.Unlock()
-								s.publishSidebarLayout()
-								s.invalidate()
-							},
-						)
+					ui.Show(func() bool { return showChatsLimitBarMemo.Get() || hasEarlierDormantMemo.Get() }, func() {
+						renderSidebarFooterBar(s, frameMemo.Peek().metrics, chatsProjID, hasMoreChatsMemo.Get, canFoldChatsMemo.Get, func() int {
+							return frameMemo.Get().chatsData.hiddenEarlierThs
+						}, hasEarlierDormantMemo.Get, dormantCountMemo.Get, dormantOpenMemo.Get, func() {
+							s.mu.Lock()
+							if s.expandedDormantProj == nil {
+								s.expandedDormantProj = make(map[string]bool)
+							}
+							s.expandedDormantProj[chatsProjID] = !s.expandedDormantProj[chatsProjID]
+							s.mu.Unlock()
+							s.publishSidebarLayout()
+							s.invalidate()
+						})
 
 						motionUnfoldBody("dormant-group-body-"+chatsProjID, dormantOpenMemo, func() {
 							ui.For(earlierDormantIDsMemo, func(tid string) string { return tid }, func(tid string) {

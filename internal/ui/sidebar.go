@@ -1451,53 +1451,100 @@ func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, 
 	})
 }
 
-// renderSidebarThreadLimitBar 渲染超过默认展示条数时的「加载更多」「收起」操作栏。
-func renderSidebarThreadLimitBar(s *chatState, m sidebarMetrics, projectID string, hasMore, canFold func() bool) {
-	// 分页栏文字左边缘要与会话标题文字对齐：会话行是「状态图标 14 + Gap 8」之后再放标题
-	// （见 renderSidebarThreadRow），这里把同样的偏移追加到左内边距上。
-	limitBar := ui.Row().Key("thread-limit-"+projectID).
-		Style(style.Height(m.rowHeight), style.Padding(m.padY, m.padX+sidebarThreadTitleOffset), style.Margin(1, ListInset, 1, ListInset+m.folderIndent), style.Gap(Space4), style.Align(style.Center), style.Radius(RowCornerRadius))
+// renderSidebarFooterBar 渲染分页操作与休眠会话开关共用的底栏。
+func renderSidebarFooterBar(s *chatState, m sidebarMetrics, projectID string, hasMore, canFold func() bool, hiddenCount func() int, hasDormant func() bool, dormantCount func() int, dormantOpen func() bool, onToggleDormant func()) {
+	bar := ui.Column().Key("thread-footer-"+projectID).
+		Style(style.Width(style.Fill), style.Margin(Space1, ListInset, 0, ListInset+m.folderIndent), style.Gap(Space1))
+	bar.Children(func() {
+		ui.Box().Key("thread-footer-divider-"+projectID).
+			Style(style.Width(style.Fill), style.Height(Hairline), style.Background(style.Palette.Text.Alpha(0.10)))
 
-	limitBar.Children(func() {
-		barButton := func(key, label string, onClick func()) {
-			Button(ButtonOpts{
-				Key:     key,
-				Text:    label,
-				Label:   label,
-				Variant: ButtonGhost,
-				Size:    ControlXS,
-				OnClick: onClick,
+		row := ui.Row().Key("thread-footer-buttons-"+projectID).
+			Style(style.Width(style.Fill), style.Height(ControlSM), style.Padding(0, Space1), style.Gap(Space1), style.Align(style.Center))
+		row.Children(func() {
+			button := func(key string, label func() string, active func() bool, onClick func(), content func()) {
+				b := ui.ButtonBase().Key(key).Label(label).OnClick(onClick).Style(
+					style.Height(ControlSM), style.Padding(0, Space2), style.Radius(RadiusSM),
+					style.Background(func() style.Color {
+						if active != nil && active() {
+							return ThemeSelected()
+						}
+						return style.Transparent
+					}),
+					style.TextColor(func() style.Color {
+						if active != nil && active() {
+							return ThemePrimaryText()
+						}
+						return ThemeSecondaryText()
+					}),
+					style.Hover(style.Background(style.Palette.SurfaceHover)),
+				)
+				focusRing(b)
+				b.Children(content)
+			}
+			ui.Show(hasMore, func() {
+				button("thread-more-"+projectID, func() string {
+					return locale.T("sideSidebarLoadMoreLabel", "count", hiddenCount())
+				}, nil, func() {
+					s.mu.Lock()
+					if s.visibleThreadsProj == nil {
+						s.visibleThreadsProj = make(map[string]int)
+					}
+					curLimit := s.visibleThreadsProj[projectID]
+					if curLimit <= 0 {
+						curLimit = sidebarThreadPageInit
+					}
+					s.visibleThreadsProj[projectID] = curLimit + sidebarThreadPageStep
+					s.threadPageEnterProj = projectID
+					s.threadPageEnterAt = time.Now()
+					s.mu.Unlock()
+					s.publishSidebarLayout()
+					s.invalidate()
+				}, func() {
+					ui.Text(locale.T("sideSidebarLoadMore")).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)))
+					ui.Text(func() string { return fmt.Sprintf("+%d", hiddenCount()) }).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(ThemeSecondaryText))
+				})
 			})
-		}
 
-		// 还有没展示的会话：只给一个「加载更多」
-		ui.Show(hasMore, func() {
-			barButton("thread-more-"+projectID, locale.T("sideSidebarLoadMore"), func() {
-				s.mu.Lock()
-				if s.visibleThreadsProj == nil {
-					s.visibleThreadsProj = make(map[string]int)
-				}
-				curLimit := s.visibleThreadsProj[projectID]
-				if curLimit <= 0 {
-					curLimit = sidebarThreadPageInit
-				}
-				s.visibleThreadsProj[projectID] = curLimit + sidebarThreadPageStep
-				s.threadPageEnterProj = projectID
-				s.threadPageEnterAt = time.Now()
-				s.mu.Unlock()
-				s.publishSidebarLayout()
-				s.invalidate()
+			ui.Show(canFold, func() {
+				button("thread-fold-"+projectID, func() string { return locale.T("sideSidebarCollapse") }, nil, func() {
+					s.mu.Lock()
+					delete(s.visibleThreadsProj, projectID)
+					s.mu.Unlock()
+					s.publishSidebarLayout()
+					s.invalidate()
+				}, func() {
+					ui.Text(locale.T("sideSidebarCollapse")).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)))
+				})
 			})
-		})
 
-		// 已展开过（展示条数超过默认值）时在「加载更多」右侧提供「收起」，全部显示完只剩它
-		ui.Show(canFold, func() {
-			barButton("thread-fold-"+projectID, locale.T("sideSidebarCollapse"), func() {
-				s.mu.Lock()
-				delete(s.visibleThreadsProj, projectID)
-				s.mu.Unlock()
-				s.publishSidebarLayout()
-				s.invalidate()
+			ui.Show(func() bool { return hasDormant() && (hasMore() || canFold()) }, func() {
+				ui.Box().Key("thread-footer-spacer-"+projectID).Style(style.Grow(1), style.MinWidth(Space1))
+			})
+			ui.Show(hasDormant, func() {
+				button("thread-dormant-"+projectID, func() string {
+					key := "sideSidebarDormantExpand"
+					if dormantOpen() {
+						key = "sideSidebarDormantCollapse"
+					}
+					return locale.T(key, "count", dormantCount())
+				}, dormantOpen, onToggleDormant, func() {
+					labelColor := func() style.Color {
+						if dormantOpen() {
+							return ThemePrimaryText()
+						}
+						return ThemeSecondaryText()
+					}
+					ui.Text(func() string {
+						if hasMore() || canFold() {
+							return locale.T("sideSidebarDormantShort")
+						}
+						return locale.T("sideSidebarDormantFull")
+					}).Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
+					ui.Text(func() string { return fmt.Sprint(dormantCount()) }).
+						Style(style.FontSize(sidebarFontBind(FontSizeDormantTitle)), style.TextColor(labelColor))
+					ui.Icon(IconChevronDown()).Style(style.Width(sidebarTinyIconSize), style.Height(sidebarTinyIconSize), style.TextColor(labelColor))
+				})
 			})
 		})
 	})
@@ -3158,6 +3205,9 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 				canFoldMemo := ui.NewMemo(func() bool {
 					return frameMemo.Get().projBodies[projectID].threadLimit > sidebarThreadPageInit
 				})
+				hiddenCountMemo := ui.NewMemo(func() int {
+					return frameMemo.Get().projBodies[projectID].hiddenThs
+				})
 
 				hasDormantMemo := ui.NewMemo(func() bool {
 					return len(frameMemo.Get().projBodies[projectID].dormantThs) > 0
@@ -3235,39 +3285,20 @@ func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameDat
 							})
 					})
 
-					ui.Show(showLimitBarMemo, func() {
-						renderSidebarThreadLimitBar(s, frameMemo.Peek().metrics, projectID, hasMoreMemo.Get, canFoldMemo.Get)
-					})
-
-					ui.Show(hasDormantMemo, func() {
-						renderSidebarFoldRowReactive(
-							frameMemo.Peek().metrics,
-							keyPrefix+"dormant-group-"+projectID,
-							func() string {
-								return locale.T("sideProjDormantGroupCount", "count", dormantCountMemo.Get())
-							},
-							func() string {
-								if isDormantOpenMemo.Get() {
-									return locale.T("sideProjCollapseDormant")
-								}
-								return locale.T("sideProjExpandDormant")
-							},
-							isDormantOpenMemo.Get,
-							func() {
-								if frameMemo.Peek().lowerQuery != "" {
-									return
-								}
-								s.mu.Lock()
-								if s.expandedDormantProj == nil {
-									s.expandedDormantProj = make(map[string]bool)
-								}
-								s.expandedDormantProj[projectID] = !s.expandedDormantProj[projectID]
-								s.mu.Unlock()
-								s.publishSidebarLayout()
-								s.invalidate()
-							},
-						)
-
+					ui.Show(func() bool { return showLimitBarMemo.Get() || hasDormantMemo.Get() }, func() {
+						renderSidebarFooterBar(s, frameMemo.Peek().metrics, projectID, hasMoreMemo.Get, canFoldMemo.Get, hiddenCountMemo.Get, hasDormantMemo.Get, dormantCountMemo.Get, isDormantOpenMemo.Get, func() {
+							if frameMemo.Peek().lowerQuery != "" {
+								return
+							}
+							s.mu.Lock()
+							if s.expandedDormantProj == nil {
+								s.expandedDormantProj = make(map[string]bool)
+							}
+							s.expandedDormantProj[projectID] = !s.expandedDormantProj[projectID]
+							s.mu.Unlock()
+							s.publishSidebarLayout()
+							s.invalidate()
+						})
 						motionUnfoldBody(keyPrefix+"dormant-group-body-"+projectID, isDormantOpenMemo, func() {
 							ui.For(dormantThreadIDsMemo, func(tid string) string { return tid }, func(tid string) {
 								makeThreadRow(tid, true)
