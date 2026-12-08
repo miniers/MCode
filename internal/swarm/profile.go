@@ -103,14 +103,14 @@ type ResolveInput struct {
 	ThreadOverrides map[string]TierOverride
 	UserMessage     string
 	ProviderEnabled func(string) bool
-	// SessionBeeProvider/SessionBeeModel 是会话里显式选的子代理模型，优先于档位（含默认档位）自带的模型。
+	// SessionBeeProvider/SessionBeeModel 是会话里选的子代理模型；档位自带模型时优先用档位模型，否则用会话模型。
 	SessionBeeProvider string
 	SessionBeeModel    string
-	// SessionBeeEffort 是会话里选的子代理推理强度，跟着 SessionBeeModel 一起生效，同样优先于档位自带的强度。
+	// SessionBeeEffort 跟随会话模型生效；会话只选强度时，仍可覆盖档位强度。
 	SessionBeeEffort string
 }
 
-// ResolveBeeConfig 按「档位/Profile → 会话子代理模型 → 配对覆盖 → 线程覆盖 → 委派直属指定」的顺序逐层覆盖
+// ResolveBeeConfig 按「档位/Profile 模型优先于会话子代理模型 → 配对覆盖 → 线程覆盖 → 委派直属指定」的顺序逐层覆盖
 // （非空才覆盖），返回最终配置以及给 Lead 的中文提示。这里不套用任何全局默认 Provider。
 func ResolveBeeConfig(in ResolveInput) (BeeConfig, []string) {
 	var cfg BeeConfig
@@ -122,6 +122,7 @@ func ResolveBeeConfig(in ResolveInput) (BeeConfig, []string) {
 	}
 	var notes []string
 	d := in.Delegation
+	tierHasModel := false
 
 	// a. 确定档位引用
 	ref := strings.TrimSpace(d.Tier)
@@ -133,8 +134,9 @@ func ResolveBeeConfig(in ResolveInput) (BeeConfig, []string) {
 	}
 
 	applyTier := func(tier Tier) {
+		tierHasModel = strings.TrimSpace(tier.Provider) != "" || strings.TrimSpace(tier.Model) != ""
 		tierEffort := tier.Effort
-		if strings.TrimSpace(tier.Provider) == "" && strings.TrimSpace(tier.Model) == "" {
+		if !tierHasModel {
 			// 档位自身未指定模型时，自带 Effort 降为兜底：最终用默认模型且配了 DefaultEffort 时让位。
 			cfg.FallbackEffort = tierEffort
 			tierEffort = ""
@@ -158,6 +160,7 @@ func ResolveBeeConfig(in ResolveInput) (BeeConfig, []string) {
 		applyTier(tier)
 	} else if ref != "" {
 		if p, ok := FindProfile(in.Profiles, ref); ok {
+			tierHasModel = strings.TrimSpace(p.Provider) != "" || strings.TrimSpace(p.Model) != ""
 			apply(p.Provider, p.Model, p.Effort)
 			cfg.SystemPrompt = p.SystemPrompt
 			cfg.Profile = p.Name
@@ -171,13 +174,13 @@ func ResolveBeeConfig(in ResolveInput) (BeeConfig, []string) {
 		}
 	}
 
-	// b2. 会话里显式选的子代理模型优先于档位（包括默认档位）自带的模型；
-	// 配对/线程覆盖与委派明确授权的直属模型仍在后面覆盖。
+	// b2. 档位/Profile 自带模型时优先于会话模型；无模型时会话模型生效。
+	// 会话只选强度时仍可覆盖档位强度；配对/线程覆盖与委派明确授权的直属模型仍在后面覆盖。
 	sessionApplied := false
-	if in.SessionBeeModel != "" {
+	if in.SessionBeeModel != "" && !tierHasModel {
 		apply(in.SessionBeeProvider, in.SessionBeeModel, in.SessionBeeEffort)
 		sessionApplied = true
-	} else if in.SessionBeeEffort != "" {
+	} else if in.SessionBeeModel == "" && in.SessionBeeEffort != "" {
 		// 只选了强度没选模型时，仅沿用档位模型覆盖强度，不算会话模型生效。
 		apply("", "", in.SessionBeeEffort)
 	}

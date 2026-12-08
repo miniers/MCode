@@ -381,7 +381,7 @@ func TestManager_TierPreview(t *testing.T) {
 		t.Errorf("expected one entry per tier, got %d", len(got))
 	}
 
-	// 2. 会话里选的子代理模型覆盖档位模型，且不再回退默认推理强度。
+	// 2. 档位自带模型时优先于会话子代理模型；档位没有模型时用会话模型，且不再回退默认推理强度。
 	session := NewManager(Options{ThreadContext: func(lid string) ThreadContext {
 		if lid != leadID {
 			return ThreadContext{}
@@ -390,8 +390,11 @@ func TestManager_TierPreview(t *testing.T) {
 	}})
 	session.SetSettingsFunc(func() Settings { return baseSettings })
 	got = session.TierPreview(leadID)
-	if rt := got["fast"]; rt.Provider != "google" || rt.Model != "gemini-pro" || rt.Effort != "" {
-		t.Errorf("fast expected session override google/gemini-pro, got %+v", rt)
+	if rt := got["fast"]; rt.Provider != "openai" || rt.Model != "gpt-4o-mini" || rt.Effort != "" {
+		t.Errorf("fast expected tier model openai/gpt-4o-mini over session model, got %+v", rt)
+	}
+	if rt := got["bare"]; rt.Provider != "google" || rt.Model != "gemini-pro" || rt.Effort != "" {
+		t.Errorf("bare expected session override google/gemini-pro, got %+v", rt)
 	}
 
 	// 3. 会话配对里给该档位配了 bee_tiers 时用配对映射，未配置的档位保持原样。

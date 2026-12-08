@@ -1634,6 +1634,7 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 	readSnap := func() (previewSnapshot, bool) {
 		if s != nil {
 			s.previewSignal().Get()
+			swarmStateSignal(s).Get()
 		}
 		cur := snap
 		if s != nil && snap.token.state != nil {
@@ -1648,6 +1649,12 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 		previewMu.Unlock()
 		return cur, finalizing
 	}
+	ui.Effect(func() {
+		cur, _ := readSnap()
+		if cur.token.state != nil {
+			browserStartPolling(s, cur.token.state)
+		}
+	})
 	initSnap := ui.Untrack(func() previewSnapshot {
 		cur, _ := readSnap()
 		return cur

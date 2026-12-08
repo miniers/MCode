@@ -234,17 +234,17 @@ func TestResolveBeeConfig(t *testing.T) {
 			},
 		},
 		{
-			name: "会话子代理模型优先于档位模型",
+			name: "档位模型优先于会话子代理模型",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1"},
 				Tiers:              []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
 				SessionBeeProvider: "codex",
 				SessionBeeModel:    "gpt-5",
 			},
-			want: BeeConfig{Provider: "codex", Model: "gpt-5", Tier: "t1"},
+			want: BeeConfig{Provider: "claude", Model: "opus", Tier: "t1"},
 		},
 		{
-			name: "默认档位不覆盖会话子代理模型",
+			name: "默认档位模型优先于会话子代理模型",
 			in: ResolveInput{
 				Delegation:         Delegation{Task: "t"},
 				Tiers:              []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
@@ -252,34 +252,34 @@ func TestResolveBeeConfig(t *testing.T) {
 				SessionBeeProvider: "codex",
 				SessionBeeModel:    "gpt-5",
 			},
-			want: BeeConfig{Provider: "codex", Model: "gpt-5", Tier: "t1"},
+			want: BeeConfig{Provider: "claude", Model: "opus", Tier: "t1"},
 		},
 		{
-			name: "会话只有 model 时保留档位 provider",
+			name: "档位模型保留 provider 与 model",
 			in: ResolveInput{
 				Delegation:      Delegation{Tier: "t1"},
 				Tiers:           []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
 				SessionBeeModel: "gpt-5",
 			},
-			want: BeeConfig{Provider: "claude", Model: "gpt-5", Tier: "t1"},
+			want: BeeConfig{Provider: "claude", Model: "opus", Tier: "t1"},
 		},
 		{
 			name: "会话子代理强度优先于档位强度",
 			in: ResolveInput{
 				Delegation:         Delegation{},
-				Tiers:              []Tier{{ID: "t1", Provider: "codex", Model: "gpt-5.1-codex", Effort: "medium"}},
+				Tiers:              []Tier{{ID: "t1", Effort: "medium"}},
 				DefaultTier:        "t1",
 				SessionBeeProvider: "codex",
 				SessionBeeModel:    "gpt-6.1",
 				SessionBeeEffort:   "xhigh",
 			},
-			want: BeeConfig{Provider: "codex", Model: "gpt-6.1", Effort: "xhigh", Tier: "t1"},
+			want: BeeConfig{Provider: "codex", Model: "gpt-6.1", Effort: "xhigh", FallbackEffort: "medium", Tier: "t1"},
 		},
 		{
 			name: "线程档位覆盖的强度仍覆盖会话子代理强度",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1"},
-				Tiers:              []Tier{{ID: "t1", Provider: "codex", Model: "gpt-5.1-codex", Effort: "medium"}},
+				Tiers:              []Tier{{ID: "t1", Effort: "medium"}},
 				SessionBeeProvider: "codex",
 				SessionBeeModel:    "gpt-6.1",
 				SessionBeeEffort:   "xhigh",
@@ -287,17 +287,17 @@ func TestResolveBeeConfig(t *testing.T) {
 					"t1": {Effort: "high"},
 				},
 			},
-			want: BeeConfig{Provider: "codex", Model: "gpt-6.1", Effort: "high", Tier: "t1"},
+			want: BeeConfig{Provider: "codex", Model: "gpt-6.1", Effort: "high", FallbackEffort: "medium", Tier: "t1"},
 		},
 		{
-			name: "会话子代理强度为空时保留档位强度",
+			name: "档位模型和强度优先于会话模型及强度",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1"},
 				Tiers:              []Tier{{ID: "t1", Provider: "codex", Model: "gpt-5.1-codex", Effort: "medium"}},
 				SessionBeeProvider: "codex",
 				SessionBeeModel:    "gpt-6.1",
 			},
-			want: BeeConfig{Provider: "codex", Model: "gpt-6.1", Effort: "medium", Tier: "t1"},
+			want: BeeConfig{Provider: "codex", Model: "gpt-5.1-codex", Effort: "medium", Tier: "t1"},
 		},
 		{
 			name: "会话只选强度时保留档位模型",
@@ -309,7 +309,7 @@ func TestResolveBeeConfig(t *testing.T) {
 			want: BeeConfig{Provider: "codex", Model: "gpt-5.1-codex", Effort: "xhigh", Tier: "t1"},
 		},
 		{
-			name: "会话子代理模型被线程覆盖时不提示",
+			name: "线程覆盖优先于档位模型且不提示",
 			in: ResolveInput{
 				Delegation:      Delegation{Tier: "t1"},
 				Tiers:           []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
@@ -321,10 +321,10 @@ func TestResolveBeeConfig(t *testing.T) {
 			want: BeeConfig{Provider: "gemini", Model: "flash", Tier: "t1"},
 		},
 		{
-			name: "会话子代理模型被配对覆盖时不提示",
+			name: "配对覆盖优先于档位模型且不提示",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1"},
-				Tiers:              []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
+				Tiers:              []Tier{{ID: "t1"}},
 				PairID:             "pair-flash",
 				Pairs:              []Pair{{ID: "pair-flash", BeeTiers: map[string]TierOverride{"t1": {Provider: "gemini", Model: "flash"}}}},
 				SessionBeeProvider: "claude",
@@ -333,10 +333,10 @@ func TestResolveBeeConfig(t *testing.T) {
 			want: BeeConfig{Provider: "gemini", Model: "flash", Tier: "t1", PairID: "pair-flash"},
 		},
 		{
-			name: "委派直属模型覆盖时提示不带空的 provider",
+			name: "会话模型被委派直属模型覆盖时提示不带空的 provider",
 			in: ResolveInput{
 				Delegation:      Delegation{Tier: "t1", Provider: "codex", Model: "gpt"},
-				Tiers:           []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
+				Tiers:           []Tier{{ID: "t1"}},
 				SessionBeeModel: "gpt-5",
 				UserMessage:     "请用 gpt 跑",
 			},
@@ -347,7 +347,7 @@ func TestResolveBeeConfig(t *testing.T) {
 			name: "委派明确授权的直属模型仍覆盖会话子代理模型",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1", Provider: "codex", Model: "gpt"},
-				Tiers:              []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
+				Tiers:              []Tier{{ID: "t1"}},
 				SessionBeeProvider: "gemini",
 				SessionBeeModel:    "flash",
 				UserMessage:        "请用 gpt 跑",
@@ -356,7 +356,7 @@ func TestResolveBeeConfig(t *testing.T) {
 			wantNotes: []string{`Session bee model gemini/flash was overridden by a later setting; codex/gpt is used instead`},
 		},
 		{
-			name: "档位模型与会话子代理模型相同时不提示",
+			name: "档位模型与会话子代理模型相同时仍用档位模型",
 			in: ResolveInput{
 				Delegation:         Delegation{Tier: "t1"},
 				Tiers:              []Tier{{ID: "t1", Provider: "claude", Model: "opus"}},
@@ -376,6 +376,71 @@ func TestResolveBeeConfig(t *testing.T) {
 			}
 			if !reflect.DeepEqual(notes, tt.wantNotes) {
 				t.Errorf("notes = %v, want %v", notes, tt.wantNotes)
+			}
+		})
+	}
+}
+
+func TestResolveBeeConfigTierModelBeatsSessionModel(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   ResolveInput
+		want BeeConfig
+	}{
+		{
+			name: "档位模型和强度优先于会话模型和强度",
+			in: ResolveInput{
+				Delegation:         Delegation{Tier: "design"},
+				Tiers:              []Tier{{ID: "design", Provider: "agy", Model: "gemini-4-neon", Effort: "high"}},
+				SessionBeeProvider: "codex",
+				SessionBeeModel:    "gpt-5",
+				SessionBeeEffort:   "xhigh",
+			},
+			want: BeeConfig{Provider: "agy", Model: "gemini-4-neon", Effort: "high", Tier: "design"},
+		},
+		{
+			name: "未配置模型的档位使用会话模型",
+			in: ResolveInput{
+				Delegation:         Delegation{Tier: "execute"},
+				Tiers:              []Tier{{ID: "execute", Effort: "medium"}},
+				SessionBeeProvider: "codex",
+				SessionBeeModel:    "gpt-5",
+			},
+			want: BeeConfig{Provider: "codex", Model: "gpt-5", FallbackEffort: "medium", Tier: "execute"},
+		},
+		{
+			name: "配对档位覆盖优先于档位模型和会话模型",
+			in: ResolveInput{
+				Delegation:         Delegation{Tier: "design"},
+				Tiers:              []Tier{{ID: "design", Provider: "agy", Model: "gemini-4-neon", Effort: "high"}},
+				PairID:             "pair-worker",
+				Pairs:              []Pair{{ID: "pair-worker", BeeTiers: map[string]TierOverride{"design": {Provider: "claude", Model: "sonnet"}}}},
+				SessionBeeProvider: "codex",
+				SessionBeeModel:    "gpt-5",
+				SessionBeeEffort:   "xhigh",
+			},
+			want: BeeConfig{Provider: "claude", Model: "sonnet", Effort: "high", Tier: "design", PairID: "pair-worker"},
+		},
+		{
+			name: "默认档位模型优先于会话模型",
+			in: ResolveInput{
+				Delegation:         Delegation{Task: "task"},
+				Tiers:              []Tier{{ID: "design", Provider: "agy", Model: "gemini-4-neon", Effort: "high"}},
+				DefaultTier:        "design",
+				SessionBeeProvider: "codex",
+				SessionBeeModel:    "gpt-5",
+			},
+			want: BeeConfig{Provider: "agy", Model: "gemini-4-neon", Effort: "high", Tier: "design"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, _ := ResolveBeeConfig(tt.in)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("config = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

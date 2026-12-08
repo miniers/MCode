@@ -1878,6 +1878,62 @@ func TestPreviewFinalizeButton(t *testing.T) {
 	})
 }
 
+func TestPreviewFeedbackBarShowsFinalizeAfterSwarmStateChange(t *testing.T) {
+	const leadID = "preview-finalize-lead"
+	const beeID = "preview-finalize-bee"
+
+	s, _ := inspectorContextSetup(t)
+	s.mu.Lock()
+	s.threads = append(s.threads, Thread{ID: beeID, ProjectID: "p1", ParentThreadID: leadID})
+	s.mu.Unlock()
+
+	hp := getSwarmPanelState(s)
+	state := SwarmState{
+		LeadThreadID: leadID,
+		Available:    true,
+		Enabled:      true,
+		Bees: []SwarmBee{{
+			ThreadID: beeID,
+			Status:   "running",
+		}},
+	}
+	swarmPanelMu.Lock()
+	hp.loadedFor = leadID
+	hp.setStateLocked(state)
+	swarmPanelMu.Unlock()
+
+	tab := getPreviewState(s)
+	previewMu.Lock()
+	tab.visible = true
+	tab.localPreview = true
+	tab.owner = &previewState{threadID: leadID}
+	tab.previewThreadID = beeID
+	tab.designPick.Choices = []previewDesignPickChoice{{Question: "主视觉", Options: []string{"A", "B", "C"}}}
+	snap := previewSnapshotLocked(tab)
+	previewMu.Unlock()
+	if snap.feedbackThreadID != beeID {
+		t.Fatalf("feedbackThreadID = %q, want %q", snap.feedbackThreadID, beeID)
+	}
+
+	tester := ui.NewTesterWith(func() { renderPreviewFeedbackBar(s, snap) }, 800, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tester.Frame()
+	if _, ok := tester.AccessByRole(ui.RoleButton, "定稿"); ok {
+		t.Fatal("未待定稿的 bee 不应显示「定稿」按钮")
+	}
+
+	state.Bees[0].Status = "completed"
+	state.Bees[0].AwaitingFinalize = true
+	swarmPanelMu.Lock()
+	hp.setStateLocked(state)
+	swarmPanelMu.Unlock()
+	publishSwarmState(s)
+	tester.Frame()
+	if _, ok := tester.AccessByRole(ui.RoleButton, "定稿"); !ok {
+		t.Fatal("Swarm 状态更新后应显示「定稿」按钮")
+	}
+	assertReactiveClean(t, tester, "preview_annotate.go")
+}
+
 func TestPreviewLocalPathBeesPersist(t *testing.T) {
 	const leadID = "t-persist-lead"
 	const beeID = "bee-persist-1"
