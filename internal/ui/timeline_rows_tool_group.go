@@ -567,7 +567,20 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
 		if running {
 			ui.Show(func() bool { return !open() }, func() {
-				renderToolGroupPreview(s, tools, groupID)
+				previewTools := make([]Message, 0, len(tools))
+				for _, m := range tools {
+					if !isCommandCard(m) {
+						previewTools = append(previewTools, m)
+					}
+				}
+				renderToolGroupPreview(s, previewTools, groupID)
+				for _, m := range tools {
+					if isCommandCard(m) {
+						ui.Column().Key("group-running-command-"+m.ID).
+							Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
+							Children(func() { renderCommandCard(s, m, tools) })
+					}
+				}
 			})
 		}
 	})

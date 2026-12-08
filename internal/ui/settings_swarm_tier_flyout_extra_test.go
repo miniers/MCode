@@ -15,7 +15,7 @@ func TestSwarmTierFlyoutSaveUpdatesHost(t *testing.T) {
 	if state.editor == nil {
 		t.Fatal("没有打开编辑窗口")
 	}
-	editor := ui.NewTester(state.editor.view, 360, 1200)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
 	editor.Frame()
 	if err := editor.Click("编辑档位名称"); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestSwarmTierFlyoutScroll(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := getSwarmTiersUIState(st)
-	editor := ui.NewTester(state.editor.view, 360, 260)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 260)
 	editor.Frame()
 	editor.Scroll(ui.Point{X: 180, Y: 130}, 0, 2000)
 	if err := editor.Click("保存"); err != nil {
@@ -97,7 +97,7 @@ func TestSwarmTierFlyoutValidationFailureKeepsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := getSwarmTiersUIState(st)
-	editor := ui.NewTester(state.editor.view, 360, 1200)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
 	editor.Frame()
 	if err := editor.Click("保存"); err != nil {
 		t.Fatal(err)

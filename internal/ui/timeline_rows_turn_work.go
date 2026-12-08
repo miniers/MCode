@@ -336,6 +336,14 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 			} else {
 				renderHeader()
 			}
+			ui.Show(func() bool { return !openFn() }, func() {
+				for _, m := range turnWorkRunningCommands(item.workItems) {
+					tm := m
+					ui.Column().Key("turnwork-running-command-"+tm.ID).
+						Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
+						Children(func() { renderCommandCard(s, tm, []Message{tm}) })
+				}
+			})
 			// 展开体统一走 motionUnfoldBody：展开时高度从 0 长到完整高度，收起时反向收拢。
 			motionUnfoldBody("turnwork-body-"+item.id, openFn, func() {
 				for idx, inner := range item.workItems {
@@ -344,6 +352,32 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 				renderTurnWorkFooter(s, item, usage, hasUsage)
 			})
 		})
+}
+
+// turnWorkRunningCommands 返回回合工作项里仍在运行的命令卡片，并按消息 ID 去重。
+func turnWorkRunningCommands(items []timelineItem) []Message {
+	var commands []Message
+	seen := make(map[string]struct{})
+	add := func(m Message) {
+		if !isCommandCard(m) {
+			return
+		}
+		if _, ok := seen[m.ID]; ok {
+			return
+		}
+		seen[m.ID] = struct{}{}
+		commands = append(commands, m)
+	}
+	for _, item := range items {
+		add(item.msg)
+		for _, m := range item.tools {
+			add(m)
+		}
+		for _, m := range item.beatTools {
+			add(m)
+		}
+	}
+	return commands
 }
 
 // renderTurnChecklistToggle 渲染回合头右侧可独立点击的步骤清单入口：胶囊形小进度标记（标记 + done/total），

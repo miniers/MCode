@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -281,7 +282,9 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 			}
 		})
 		renderAppFlyout("swarm-tier-flyout-root", "swarm-tier-editor-scroll-"+session.key, swarmTierEditorWidth, nil, 0, func() {
-			renderSwarmTierEditorForm(st, state, session.key)
+			ui.Column().Key("swarm-tier-editor-width-"+session.key).
+				Style(s.MinWidth(swarmTierEditorWidth), s.Width(s.Fill)).
+				Children(func() { renderSwarmTierEditorForm(st, state, session.key) })
 		})
 	}
 	st.mu.Lock()

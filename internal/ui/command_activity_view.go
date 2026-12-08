@@ -1,9 +1,11 @@
 package mcodeui
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -326,9 +328,6 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 
 		output := commandOutputText(m)
 		hasSteps := len(st.steps) >= 2
-		if !hasSteps && strings.TrimSpace(output) == "" {
-			return
-		}
 		motionUnfoldBody("command-card-body-"+m.ID, open, func() {
 			dens := currentDensity(s)
 			outputMax := toolOutputMaxHeight
@@ -338,9 +337,79 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			ui.Column().Key("command-card-content-"+m.ID).Style(style.Width(style.Fill), style.Padding(0, Space3, Space3, Space3), style.Gap(Space2)).Children(func() {
 				if hasSteps {
 					renderCommandCardSteps(s, m, st, fontFam)
+				} else if rawCmd != "" {
+					ui.Text(rawCmd).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.MaxLines(3)).Selectable()
 				}
-				renderCommandCardOutput(s, m, output, fontFam, outputMax)
+				if background && strings.TrimSpace(output) == "" {
+					renderCommandCardBackgroundLog(s, c, m.ID)
+				} else {
+					renderCommandCardOutput(s, m, output, fontFam, outputMax)
+				}
 			})
+		})
+	})
+}
+
+// renderCommandCardBackgroundLog requests provider logs while the card is open.
+func renderCommandCardBackgroundLog(s *chatState, c *ui.Context, id string) {
+	if s == nil || c == nil {
+		return
+	}
+	log := ui.NewSignal("")
+	var mu sync.Mutex
+	pending := false
+	next := time.Time{}
+	active := true
+	ui.OnCleanup(func() {
+		mu.Lock()
+		active = false
+		mu.Unlock()
+	})
+	tick := timelineSecond(c)
+	ui.Effect(func() {
+		now := tick.Get()
+		if !s.toolMessageExpanded(Message{ID: id}) {
+			return
+		}
+		mu.Lock()
+		if !active || pending || now.Before(next) {
+			mu.Unlock()
+			return
+		}
+		s.mu.Lock()
+		client := s.client
+		threadID := s.selectedThreadID
+		s.mu.Unlock()
+		if client == nil || threadID == "" {
+			mu.Unlock()
+			return
+		}
+		pending = true
+		next = now.Add(time.Second)
+		mu.Unlock()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), killCommandTimeout)
+			defer cancel()
+			text, available, err := client.BackgroundTaskLog(ctx, threadID, id)
+			c.Post(func() {
+				mu.Lock()
+				pending = false
+				stillActive := active
+				mu.Unlock()
+				if stillActive && err == nil && available && s.toolMessageExpanded(Message{ID: id}) {
+					log.Set(text)
+				}
+			})
+		}()
+	})
+	ui.Show(func() bool { return log.Get() != "" }, func() {
+		scroll := ui.NewScrollState()
+		ui.ScrollView().Key("command-card-log-"+id).
+			Style(style.Width(style.Fill), style.MaxHeight(func() float32 {
+				return backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight
+			})).
+			TrackScroll(scroll).Children(func() {
+			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(style.Palette.TextMuted)).Selectable()
 		})
 	})
 }

@@ -127,6 +127,47 @@ func TestCommandCardBackground(t *testing.T) {
 	}
 }
 
+func TestCommandCardExpandsWithoutOutput(t *testing.T) {
+	setAppReduceMotion(t, true)
+	command := "printf 'complete command'"
+	m := commandCardTestMessage("card-no-output", command, "running", time.Second)
+	m.Text = "Bash " + m.ToolInput
+	s := commandCardTestState(m, commandCardTestActivity(command, false))
+	s.expandedTool[m.ID] = false
+	t.Cleanup(s.close)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	if err := tt.Click("$ " + command); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool { return hasText(tt, command) })
+	assertReactiveClean(t, tt, "command_activity_view")
+}
+
+func TestCommandCardBackgroundShowsLog(t *testing.T) {
+	setAppReduceMotion(t, true)
+	client := NewFakeClient()
+	client.backgroundTaskLogText = "后台命令日志"
+	client.backgroundTaskLogAvailable = true
+	m := backgroundTasksTestBackground("card-background-log")
+	s := commandCardTestState(m, commandCardTestActivity("npm run build", false))
+	s.client = client
+	s.selectedThreadID = "thread-1"
+	s.expandedTool[m.ID] = false
+	t.Cleanup(s.close)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	if err := tt.Click(commandCardTestTitle(m)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool { return hasText(tt, "后台命令日志") })
+	assertReactiveClean(t, tt, "command_activity_view")
+}
+
 func TestCommandCardGaugePopover(t *testing.T) {
 	setAppReduceMotion(t, true)
 	m := commandCardTestMessage("card-gauge", commandCardTestMultiStep, "running", 10*time.Second)

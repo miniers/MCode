@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mcode/internal/locale"
 	"mcode/internal/testenv"
 )
 
@@ -78,7 +79,7 @@ func TestSwarmTierModelFlyout(t *testing.T) {
 	}
 	state := getSwarmTiersUIState(st)
 	state.draft.Name = "保留草稿"
-	editor := ui.NewTester(state.editor.view, 360, 1200)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
 	editor.Advance(DurBase)
 	if err := editor.Click("选择档位模型"); err != nil {
 		t.Fatal(err)
@@ -181,7 +182,7 @@ func TestSwarmTierFlyoutEntrancesAndLifecycle(t *testing.T) {
 				t.Fatalf("FlyoutOptions: %+v", o)
 			}
 			state := getSwarmTiersUIState(st)
-			editor := ui.NewTester(state.editor.view, 360, 1200)
+			editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
 			editor.Frame()
 			if !hasText(editor, "保存") {
 				t.Fatalf("表单缺少保存按钮: %v", editor.Texts())
@@ -210,6 +211,25 @@ func TestSwarmTierEditorWidth(t *testing.T) {
 	}
 	if swarmTierEditorWidth != 520 || len(capture.options) != 1 || capture.options[0].Width != swarmTierEditorWidth {
 		t.Fatalf("编辑浮层宽度或选项错误: %d, %+v", swarmTierEditorWidth, capture.options)
+	}
+}
+
+func TestSwarmTierEditorRendersFullWidth(t *testing.T) {
+	st, host, _, _ := setupSwarmTierFlyoutTest(t)
+	if err := host.Click("添加档位"); err != nil {
+		t.Fatal(err)
+	}
+	state := getSwarmTiersUIState(st)
+	editor := ui.NewTester(state.editor.view, swarmTierEditorWidth, 1200)
+	editor.Frame()
+	assertReactiveClean(t, editor, "settings_swarm_tier")
+	field, ok := editor.AccessByRole(ui.RoleTextField, locale.T("setPageTierPurpose"))
+	if !ok {
+		t.Fatal("用途说明输入框未渲染")
+	}
+	want := float32(swarmTierEditorWidth - 2*int(Space5))
+	if field.Bounds.W < want-2 || field.Bounds.W > want+2 {
+		t.Fatalf("用途说明输入框宽度 = %.1f，期望约 %.1f", field.Bounds.W, want)
 	}
 }
 
