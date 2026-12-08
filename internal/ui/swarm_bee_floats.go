@@ -1217,6 +1217,8 @@ func renderSwarmBeeFloats(s *chatState) {
 	frameMemo := ui.NewMemoFunc(func() swarmFloatFrame {
 		_ = swarmStateSignal(s).Get()
 		_ = winSize.Get()
+		// 右栏和侧边栏开关只改主区宽度，不改窗口尺寸。
+		_ = chatPaneWidthSignal(s).Get()
 		// 子线程列表与运行状态都读派生视图（状态变化时才算一次），不再每帧拷贝整份 SwarmState。
 		view := swarmStateViewFor(s)
 		leadID := ""

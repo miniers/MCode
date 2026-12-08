@@ -203,6 +203,33 @@ func TestSwarmFloatFrameExcludesSidePane(t *testing.T) {
 	}
 }
 
+func TestSwarmFloatFollowsPaneWidth(t *testing.T) {
+	s := newFloatTestState(t)
+	label := locale.T("swmFloatDragA11y", "name", "Birch")
+	var ctx *ui.Context
+	tt := ui.NewTesterWith(func() {
+		ctx = ui.Current()
+		renderSwarmBeeFloats(s)
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	tt.Frame()
+
+	before, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("找不到子代理浮窗拖动手柄 %q", label)
+	}
+
+	ctx.Post(func() { setChatPaneWidth(s, 1100) })
+	tt.Frame()
+	tt.Frame()
+	after, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("主区宽度变化后找不到子代理浮窗拖动手柄 %q", label)
+	}
+	if after.X >= before.X {
+		t.Fatalf("主区变窄后浮窗未向左贴齐新右缘: before=%+v after=%+v", before, after)
+	}
+}
+
 // TestSwarmFloatDismissAndReappear 验证关闭浮窗与派出新 bee 时自动重新出现机制。
 func TestSwarmFloatDismissAndReappear(t *testing.T) {
 	leadID := "lead-dismiss-test"
