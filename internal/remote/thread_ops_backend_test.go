@@ -828,19 +828,21 @@ func TestThreadOps_ForwardThread(t *testing.T) {
 	}
 }
 
-func TestBuildForwardContextKeepsLastPlan(t *testing.T) {
+func TestBuildForwardContextTrimsEarlierPlans(t *testing.T) {
 	strPtr := func(s string) *string { return &s }
 	msgs := []wire.ThreadMessage{
-		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-A"}`), ToolStatus: strPtr("completed"), TurnIndex: 0},
-		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-B"}`), ToolStatus: strPtr("completed"), TurnIndex: 1},
+		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"head-A` + strings.Repeat("x", 3000) + `tail-A"}`), ToolStatus: strPtr("completed"), TurnIndex: 0},
+		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"head-B` + strings.Repeat("x", 3000) + `tail-B"}`), ToolStatus: strPtr("completed"), TurnIndex: 1},
 		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-C"}`), ToolStatus: strPtr("completed"), TurnIndex: 2},
 	}
 	out := buildForwardContext("计划会话", msgs)
-	if !strings.Contains(out, "plan-C") || !strings.Contains(out, "revised 3 times; earlier versions omitted") {
-		t.Fatalf("输出应保留最新计划并标记修订次数: %q", out)
+	for _, want := range []string{"head-A", "head-B", "plan-C", "latest of 3 versions"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("输出缺少 %q: %q", want, out)
+		}
 	}
-	if strings.Contains(out, "plan-A") || strings.Contains(out, "plan-B") {
-		t.Fatalf("输出不应包含旧计划: %q", out)
+	if strings.Contains(out, "tail-A") || strings.Contains(out, "tail-B") {
+		t.Fatalf("输出不应包含旧计划尾部: %q", out)
 	}
 }
 

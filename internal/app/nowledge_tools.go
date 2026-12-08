@@ -16,6 +16,7 @@ import (
 	"mcode/internal/locale"
 	"mcode/internal/memspace"
 	"mcode/internal/nmem"
+	"mcode/internal/remote"
 	"mcode/internal/store"
 )
 
@@ -71,6 +72,29 @@ func (n *nowledgeTools) searchThreads(ctx context.Context, projectPath, query st
 }
 
 func (n *nowledgeTools) fetchThread(ctx context.Context, projectPath, threadID string, offset, limit int) (nmem.ThreadPage, error) {
+	if n.store != nil {
+		localID := strings.TrimPrefix(threadID, "mcode-")
+		thread, err := n.store.GetThread(ctx, localID)
+		if err == nil {
+			projects, projectErr := n.store.ListProjects(ctx)
+			for _, project := range projects {
+				if projectErr == nil && project.ID == thread.ProjectID && project.Path == projectPath {
+					msgs, _, listErr := n.store.ListMessages(ctx, localID, 0, 2000)
+					if listErr == nil {
+						filtered := remote.NowledgeMessages(msgs)
+						pageOffset := max(offset, 0)
+						start := min(pageOffset, len(filtered))
+						end := len(filtered)
+						if limit > 0 {
+							end = min(start+limit, end)
+						}
+						return nmem.ThreadPage{ThreadID: threadID, Title: thread.Title, Total: len(filtered), Offset: pageOffset, Messages: filtered[start:end]}, nil
+					}
+					break
+				}
+			}
+		}
+	}
 	page, err := n.client.FetchThread(ctx, n.space(ctx, projectPath), threadID, offset, limit)
 	if isNmemStatus(err, http.StatusNotFound) && !strings.HasPrefix(threadID, "mcode-") {
 		return n.client.FetchThread(ctx, n.space(ctx, projectPath), "mcode-"+threadID, offset, limit)

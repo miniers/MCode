@@ -502,6 +502,9 @@ func nowledgeMessages(msgs []store.Message) []nmem.Message {
 	return out
 }
 
+// NowledgeMessages 保持本地读取的消息序号与同步到 Nowledge 的序号一致。
+func NowledgeMessages(msgs []store.Message) []nmem.Message { return nowledgeMessages(msgs) }
+
 // nowledgeMessageRole 返回消息在 Nowledge 对话中的角色；不属于对话正文时 ok 为 false。
 // 判断依据是 Message 的 Role 与 Kind：user 只接受正文（空/ text / user），assistant 只接受
 // 正文（空 / assistant / text），其余 kind（thinking、tool、error、info）与 system 角色一律跳过；

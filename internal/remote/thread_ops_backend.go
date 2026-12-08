@@ -1125,7 +1125,7 @@ func buildForwardContextWithPrior(sourceTitle, sourceThreadID, priorContinuation
 	units := make([]forwardUnit, 0, len(priorUnits)+len(currentUnits))
 	units = append(units, priorUnits...)
 	units = append(units, currentUnits...)
-	units = keepLastForwardPlan(units)
+	units = trimEarlierForwardPlans(units)
 
 	if len(units) == 0 {
 		return forwardedContextPrompt(sourceTitle, sourceThreadID, "", priorTruncated, countForwardedAttachments(msgs))
@@ -1232,29 +1232,32 @@ func buildForwardContextWithPrior(sourceTitle, sourceThreadID, priorContinuation
 	return forwardedContextPrompt(sourceTitle, sourceThreadID, content, hasOmitted || priorTruncated, countForwardedAttachments(msgs))
 }
 
-func keepLastForwardPlan(units []forwardUnit) []forwardUnit {
-	lastPlan, planCount := -1, 0
+const earlierPlanHeadRunes = 1500
+
+func trimEarlierForwardPlans(units []forwardUnit) []forwardUnit {
+	planIndexes := make([]int, 0)
 	for i, unit := range units {
 		if strings.HasPrefix(unit.text, "[Plan]\n") {
-			lastPlan = i
-			planCount++
+			planIndexes = append(planIndexes, i)
 		}
 	}
+	planCount := len(planIndexes)
 	if planCount < 2 {
 		return units
 	}
-	kept := make([]forwardUnit, 0, len(units)-planCount+1)
-	for i, unit := range units {
-		if !strings.HasPrefix(unit.text, "[Plan]\n") {
-			kept = append(kept, unit)
+	for version, index := range planIndexes {
+		unit := &units[index]
+		body := strings.TrimPrefix(unit.text, "[Plan]\n")
+		if version == planCount-1 {
+			unit.text = fmt.Sprintf("[Plan] (latest of %d versions)\n", planCount) + body
 			continue
 		}
-		if i == lastPlan {
-			unit.text = fmt.Sprintf("[Plan] (revised %d times; earlier versions omitted)\n", planCount) + strings.TrimPrefix(unit.text, "[Plan]\n")
-			kept = append(kept, unit)
+		if runes := []rune(body); len(runes) > earlierPlanHeadRunes {
+			body = string(runes[:earlierPlanHeadRunes]) + "\n[earlier plan version trimmed; the full text is in the original chat]"
 		}
+		unit.text = "[Plan] (earlier version)\n" + body
 	}
-	return kept
+	return units
 }
 
 // parsePriorForwardedUnits 把前序转发上下文的 User:/Assistant: 正文拆回轮次，
