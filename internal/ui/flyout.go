@@ -246,7 +246,7 @@ func isAppFlyoutServices(host *ui.Context) bool {
 	appFlyoutPopoverMu.Lock()
 	defer appFlyoutPopoverMu.Unlock()
 	for _, entry := range appFlyoutPopovers {
-		if entry.window != nil && entry.host == host && host != nil {
+		if (entry.window != nil || entry.creating) && entry.host == host && host != nil {
 			return true
 		}
 	}

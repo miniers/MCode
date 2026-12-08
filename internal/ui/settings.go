@@ -131,6 +131,7 @@ type SettingsState struct {
 	domainVersions map[settingsDomain]uint64
 	uiContextMu    sync.Mutex
 	uiContext      *ui.Context
+	flyoutCtx      *ui.Context
 	quotaSync      *settingsQuotaSync
 
 	open        bool

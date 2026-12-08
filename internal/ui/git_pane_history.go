@@ -496,14 +496,7 @@ type gitHistoryViewKey struct {
 
 func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 	c := ui.Current()
-	if s != nil {
-		s.bindUIContext(c)
-	}
-	if ps != nil {
-		ps.mu.Lock()
-		ps.uiContext = c
-		ps.mu.Unlock()
-	}
+	bindGitPaneStateContext(s, ps, c)
 	client, ok := s.client.(gitHistoryClient)
 	if !ok {
 		renderGitPaneEmpty(locale.T("gitNoCommits"), IconGitBranch())

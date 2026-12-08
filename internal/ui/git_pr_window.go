@@ -55,13 +55,9 @@ func openGitPRWindowImpl(s *chatState) {
 			if prevOwner != s {
 				gitPRWindowOwner = s
 			}
-			ctx := gitPRWindowContext
 			gitPRWindowMu.Unlock()
 			if prevOwner != nil && prevOwner != s {
 				prevOwner.resetGitPRDialogState()
-			}
-			if ctx != nil {
-				s.bindUIContext(ctx)
 			}
 			gitPRWindowOwnerSig.Set(s)
 			s.invalidate()
@@ -186,6 +182,16 @@ func setGitPRWindowContext(win *mygo.Window, c *ui.Context) {
 	gitPRWindowMu.Unlock()
 }
 
+// isGitPRWindowContext 报告 c 是否属于独立 PR 窗口的渲染上下文。
+func isGitPRWindowContext(c *ui.Context) bool {
+	if c == nil {
+		return false
+	}
+	gitPRWindowMu.Lock()
+	defer gitPRWindowMu.Unlock()
+	return gitPRWindowContext == c
+}
+
 func currentGitPRWindowOwner(fallback *chatState) *chatState {
 	gitPRWindowMu.Lock()
 	owner := gitPRWindowOwner
@@ -208,7 +214,6 @@ func invalidateGitPRWindow(s *chatState) {
 	}
 	gitPRWindowMu.Unlock()
 	if ctx != nil {
-		s.bindUIContext(ctx)
 		// 调用方可能已持有 s.mu，投递后再查找 Git 面板状态。
 		ctx.Post(func() {
 			gitPRWindowMu.Lock()

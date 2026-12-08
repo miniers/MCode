@@ -1010,16 +1010,24 @@ func (s *chatState) publishRootToast() {
 	}
 }
 
+// isTransientUIContext 报告 c 是否属于短命的原生浮窗或独立 PR 辅助窗口。
+func isTransientUIContext(c *ui.Context) bool {
+	return c != nil && (isAppFlyoutServices(c) || isGitPRWindowContext(c))
+}
+
 // bindUIContext 记录最近绑定的非空窗口上下文，可在持有 s.mu 时调用。
 func (s *chatState) bindUIContext(c *ui.Context) {
 	if s == nil || c == nil {
 		return
 	}
-	// 单独记住浮层上下文：浮层开着时优先投递给它，关闭后退回 s.uiCtx，避免覆盖主窗口。
+	// 短命浮窗与 PR 辅助窗口绝不覆写主窗口 s.uiCtx，避免关闭后主窗口更新投递丢失。
 	if isAppFlyoutServices(c) {
 		s.uiContextMu.Lock()
 		s.flyoutCtx = c
 		s.uiContextMu.Unlock()
+		return
+	}
+	if isGitPRWindowContext(c) {
 		return
 	}
 	s.uiContextMu.Lock()
@@ -1027,33 +1035,36 @@ func (s *chatState) bindUIContext(c *ui.Context) {
 	s.uiContextMu.Unlock()
 }
 
-// uiContext 返回当前有效的窗口上下文：浮层开着时优先返回浮层，关闭后退回主窗口；未绑定时为 nil。
-func (s *chatState) uiContext() *ui.Context {
+// uiContexts 返回当前主窗口上下文与仍活跃的原生浮窗上下文。
+func (s *chatState) uiContexts() (hostCtx, flyoutCtx *ui.Context) {
 	s.uiContextMu.Lock()
-	flyoutCtx, uiCtx := s.flyoutCtx, s.uiCtx
-	s.uiContextMu.Unlock()
-	if flyoutCtx != nil {
-		if isAppFlyoutServices(flyoutCtx) {
-			return flyoutCtx
-		}
-		s.uiContextMu.Lock()
-		if s.flyoutCtx == flyoutCtx {
-			s.flyoutCtx = nil
-		}
-		uiCtx = s.uiCtx
-		s.uiContextMu.Unlock()
+	flyoutCtx, hostCtx = s.flyoutCtx, s.uiCtx
+	if flyoutCtx != nil && !isAppFlyoutServices(flyoutCtx) {
+		s.flyoutCtx = nil
+		flyoutCtx = nil
 	}
-	return uiCtx
+	s.uiContextMu.Unlock()
+	return hostCtx, flyoutCtx
+}
+
+// uiContext 返回当前有效的窗口上下文：只要主窗口上下文已绑定就始终优先返回它，
+// 避免浮窗关闭竞态截断主窗口投递；仅主窗口未绑定时回退到活跃浮窗，未绑定时为 nil。
+func (s *chatState) uiContext() *ui.Context {
+	hostCtx, flyoutCtx := s.uiContexts()
+	if hostCtx != nil {
+		return hostCtx
+	}
+	return flyoutCtx
 }
 
 // hostUIContext 返回主窗口上下文：当前处于普通窗口上下文时直接返回 ui.Current()，
-// 处于原生浮层上下文时退回主窗口上下文 s.uiCtx；s 为 nil 时返回 ui.Current()。
+// 处于原生浮层或 PR 辅助窗口上下文时退回主窗口上下文 s.uiCtx；s 为 nil 时返回 ui.Current()。
 func (s *chatState) hostUIContext() *ui.Context {
 	c := ui.Current()
 	if s == nil {
 		return c
 	}
-	if c != nil && !isAppFlyoutServices(c) {
+	if c != nil && !isTransientUIContext(c) {
 		return c
 	}
 	s.uiContextMu.Lock()

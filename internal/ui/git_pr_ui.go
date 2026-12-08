@@ -729,7 +729,6 @@ func renderGitPRWindow(s *chatState) {
 		return
 	}
 	c := ui.Current()
-	s.bindUIContext(c)
 	applyAppTheme()
 	st := getGitPRDialogState(s)
 	size := c.Size()

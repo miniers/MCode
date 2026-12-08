@@ -178,16 +178,29 @@ func (ps *gitPaneState) areaSignalLocked(area string) *ui.Signal[uint64] {
 	return sig
 }
 
+func bindGitPaneStateContext(s *chatState, ps *gitPaneState, c *ui.Context) {
+	if c == nil {
+		return
+	}
+	if s != nil {
+		s.bindUIContext(c)
+	}
+	if ps == nil {
+		return
+	}
+	transient := isTransientUIContext(c)
+	ps.mu.Lock()
+	if !transient || ps.uiContext == nil {
+		ps.uiContext = c
+	}
+	ps.mu.Unlock()
+}
+
 func bindGitPaneUIContext(s *chatState, c *ui.Context) {
 	if s == nil || c == nil {
 		return
 	}
-	s.bindUIContext(c)
-	if ps := getGitPaneState(s); ps != nil {
-		ps.mu.Lock()
-		ps.uiContext = c
-		ps.mu.Unlock()
-	}
+	bindGitPaneStateContext(s, getGitPaneState(s), c)
 }
 
 func publishGitPaneArea(ps *gitPaneState, area string) {

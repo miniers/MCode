@@ -301,10 +301,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 	if ps == nil || s == nil || path == "" {
 		return
 	}
-	ps.mu.Lock()
-	ps.uiContext = c
-	ps.mu.Unlock()
-	s.bindUIContext(c)
+	bindGitPaneStateContext(s, ps, c)
 	st := gitDiffStateFor(ps)
 	bodyKeySig := ui.NewSignal(gitDiffBodyState{})
 	statsSig := ui.NewSignal([2]int{})

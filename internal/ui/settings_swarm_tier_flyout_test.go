@@ -311,3 +311,66 @@ func TestSwarmTierFlyoutInlineHost(t *testing.T) {
 	}
 	_ = host
 }
+
+func TestSettingsSidebarSwitchAfterSwarmTierFlyoutCloses(t *testing.T) {
+	st, host, capture, _ := setupSwarmTierFlyoutTest(t)
+	chat, _ := buildRoot(NewFakeClient())
+	chat.providers = []ProviderInfo{{ID: "claude", Name: "Claude", Available: true, Models: []ModelInfo{{
+		ID: "sonnet", Name: "Sonnet", Efforts: []string{"low", "high"}, SupportsFast: true,
+	}}}}
+	st.chat = chat
+
+	var hostCtx *ui.Context
+	hostTester := ui.NewTester(func() {
+		hostCtx = ui.Current()
+		st.bindUI(hostCtx)
+		ui.Text(func() string {
+			_ = st.domainSignal(settingsDomainPage).Get()
+			st.mu.Lock()
+			p := st.currentPage
+			st.mu.Unlock()
+			return p
+		})
+	}, 400, 200)
+	hostTester.Frame()
+
+	if err := host.Click("添加档位"); err != nil {
+		t.Fatal(err)
+	}
+	state := getSwarmTiersUIState(st)
+	editor := ui.NewTester(state.editor.view, 360, 1200)
+	editor.Frame()
+
+	st.uiContextMu.Lock()
+	gotCtx := st.uiContext
+	st.uiContextMu.Unlock()
+	if gotCtx != hostCtx {
+		t.Fatalf("档位浮窗覆写了宿主设置上下文: got=%v want=%v", gotCtx, hostCtx)
+	}
+
+	if err := editor.Click("选择档位模型"); err != nil {
+		t.Fatal(err)
+	}
+	editor.Frame()
+	menu := ui.NewTester(state.editor.model.view, 330, 800)
+	menu.Frame()
+
+	st.uiContextMu.Lock()
+	gotCtxAfterModel := st.uiContext
+	st.uiContextMu.Unlock()
+	if gotCtxAfterModel != hostCtx {
+		t.Fatalf("档位模型子浮窗覆写了宿主设置上下文: got=%v want=%v", gotCtxAfterModel, hostCtx)
+	}
+
+	// 模拟通过浮窗外关闭回调关掉浮窗后，再点设置侧栏切页。
+	capture.closed[0]()
+	st.selectSettingsPage("general")
+	hostTester.Frame()
+
+	if st.currentPage != "general" {
+		t.Fatalf("关闭浮窗后切页失败: got=%q want=%q", st.currentPage, "general")
+	}
+	if !hasText(hostTester, "general") {
+		t.Fatalf("设置宿主窗口未收到切页信号更新: texts=%v", hostTester.Texts())
+	}
+}

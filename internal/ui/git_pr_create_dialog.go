@@ -326,12 +326,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 		return
 	}
 	c := ui.Current()
-	d.s.bindUIContext(c)
-	if ps := getGitPaneState(d.s); ps != nil {
-		ps.mu.Lock()
-		ps.uiContext = c
-		ps.mu.Unlock()
-	}
+	bindGitPaneUIContext(d.s, c)
 	openSig := ui.NewSignal(false)
 	titleSig := ui.NewSignal("")
 	bodySig := ui.NewSignal("")

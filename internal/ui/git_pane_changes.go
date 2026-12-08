@@ -277,13 +277,11 @@ func renderGitChangesDialogsFor(s *chatState, threadID string, ps *gitPaneState)
 
 func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState, host ui.Element, withDialogs bool) {
 	c := ui.Current()
-	s.bindUIContext(c)
 	if _, ok := s.client.(gitChangesClient); !ok {
+		s.bindUIContext(c)
 		return
 	}
-	ps.mu.Lock()
-	ps.uiContext = c
-	ps.mu.Unlock()
+	bindGitPaneStateContext(s, ps, c)
 	st := gitChangesStateFor(ps)
 	cardModeSig := ui.NewSignal("none")
 	syncLabelSig := ui.NewSignal("")

@@ -52,9 +52,7 @@ func swarmTierModelProps(st *SettingsState, state *swarmTiersUIState, key string
 	return swarmModelCapsuleProps(st, "swarm-tier-model-capsule", "tier-model-"+key, sel, locale.T("setPageTierFollowChatBee"), locale.T("setPageTierSelectModel"), func(next ModelSelection) {
 		state.draft.Provider, state.draft.Model = next.Provider, next.Model
 		state.draft.Effort, state.draft.FastMode = next.Effort, next.Fast
-		// 设置页和浮窗共用状态，其他窗口重绘后可能成为当前发布目标。
-		st.bindUI(ui.Current())
-		st.publish(settingsDomainSwarm)
+		st.publishWithContext(ui.Current(), settingsDomainSwarm)
 	}, catalog, false)
 }
 
@@ -85,12 +83,11 @@ func closeSwarmTierModel(st *SettingsState, state *swarmTiersUIState, session *s
 	editorCtx := session.ctx
 	resetSwarmTierModelPicker(session.key)
 	st.mu.Unlock()
-	// 子窗口销毁后，仍要在档位编辑器中发布选中的模型。
-	st.bindUI(editorCtx)
+	// 子窗口销毁后，仍要在档位编辑器中发布选中的模型，但不覆写宿主设置窗口上下文。
 	if dispose != nil {
 		dispose()
 	}
-	st.publish(settingsDomainSwarm)
+	st.publishWithContext(editorCtx, settingsDomainSwarm)
 }
 
 func updateSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, session *swarmTierEditorSession, bounds ui.Rect, zoom float32, open bool) {
@@ -133,13 +130,13 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	}
 	view := func() {
 		c := ui.Current()
-		st.bindUI(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session && session.model == model
 		if active {
 			model.ctx = c
 		}
 		st.mu.Unlock()
+		st.bindUI(c)
 		if !active {
 			return
 		}
@@ -264,13 +261,13 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 	}
 	view := func() {
 		c := ui.Current()
-		st.bindUI(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session
 		if active {
 			session.ctx = c
 		}
 		st.mu.Unlock()
+		st.bindUI(c)
 		if !active {
 			return
 		}

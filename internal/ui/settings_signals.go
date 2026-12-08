@@ -1,6 +1,11 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+	"sync/atomic"
+
+	"github.com/egoist/mygo/ui"
+)
 
 type settingsDomain int
 
@@ -42,13 +47,43 @@ func (st *SettingsState) domainSignal(d settingsDomain) *ui.Signal[uint64] {
 	return st.domainSignals[d]
 }
 
+func (st *SettingsState) isFlyoutContext(c *ui.Context) bool {
+	if c == nil {
+		return false
+	}
+	if isAppFlyoutServices(c) {
+		return true
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.swarmTiersPage == nil || st.swarmTiersPage.editor == nil {
+		return false
+	}
+	ed := st.swarmTiersPage.editor
+	return ed.ctx == c || (ed.model != nil && ed.model.ctx == c)
+}
+
 func (st *SettingsState) publish(ds ...settingsDomain) {
+	st.publishWithContext(nil, ds...)
+}
+
+func (st *SettingsState) publishWithContext(extra *ui.Context, ds ...settingsDomain) {
 	if st == nil {
 		return
 	}
 	st.uiContextMu.Lock()
-	ctx := st.uiContext
+	hostCtx, flyCtx := st.uiContext, st.flyoutCtx
 	st.uiContextMu.Unlock()
+
+	var targets []*ui.Context
+	addTarget := func(c *ui.Context) {
+		if c != nil && !slices.Contains(targets, c) {
+			targets = append(targets, c)
+		}
+	}
+	addTarget(hostCtx)
+	addTarget(flyCtx)
+	addTarget(extra)
 
 	st.signalsMu.Lock()
 	if st.domainVersions == nil {
@@ -58,7 +93,7 @@ func (st *SettingsState) publish(ds ...settingsDomain) {
 	var sigs []*ui.Signal[uint64]
 	for _, d := range ds {
 		st.domainVersions[d]++
-		if ctx != nil {
+		if len(targets) > 0 {
 			if sig := st.domainSignals[d]; sig != nil {
 				pubDomains = append(pubDomains, d)
 				sigs = append(sigs, sig)
@@ -67,19 +102,24 @@ func (st *SettingsState) publish(ds ...settingsDomain) {
 	}
 	st.signalsMu.Unlock()
 
-	if ctx == nil {
+	if len(targets) == 0 {
 		st.notifySettingsDependents()
 		return
 	}
-	ctx.Post(func() {
-		for i, d := range pubDomains {
-			st.signalsMu.Lock()
-			next := st.domainVersions[d]
-			st.signalsMu.Unlock()
-			sigs[i].Set(next)
-		}
-		st.notifySettingsDependents()
-	})
+	var notified atomic.Bool
+	for _, target := range targets {
+		target.Post(func() {
+			for i, d := range pubDomains {
+				st.signalsMu.Lock()
+				next := st.domainVersions[d]
+				st.signalsMu.Unlock()
+				sigs[i].Set(next)
+			}
+			if notified.CompareAndSwap(false, true) {
+				st.notifySettingsDependents()
+			}
+		})
+	}
 }
 
 // publishIfBound 只在已绑定 UI 上下文时发布，避免未绑定组件在渲染期同步写信号。
@@ -88,9 +128,9 @@ func (st *SettingsState) publishIfBound(ds ...settingsDomain) {
 		return
 	}
 	st.uiContextMu.Lock()
-	ctx := st.uiContext
+	ctx, flyCtx := st.uiContext, st.flyoutCtx
 	st.uiContextMu.Unlock()
-	if ctx != nil {
+	if ctx != nil || flyCtx != nil {
 		st.publish(ds...)
 	}
 }
@@ -100,7 +140,16 @@ func (st *SettingsState) bindUI(c *ui.Context) {
 		return
 	}
 	st.subscribeSettingsQuota()
+	// 先在 uiContextMu 外判断是否为浮窗上下文，避免与 st.mu 交叉加锁。
+	flyout := st.isFlyoutContext(c)
 	st.uiContextMu.Lock()
+	if flyout {
+		st.flyoutCtx = c
+		if st.uiContext != nil {
+			st.uiContextMu.Unlock()
+			return
+		}
+	}
 	prev := st.uiContext
 	st.uiContext = c
 	st.uiContextMu.Unlock()

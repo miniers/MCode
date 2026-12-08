@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -260,14 +261,35 @@ func fileManagerTabsChanged(s *chatState) {
 }
 
 func postFileManagerUI(s *chatState, c *ui.Context, fn func()) {
-	if c == nil && s != nil {
-		c = s.uiContext()
-	}
 	if c != nil {
 		c.Post(fn)
 		return
 	}
-	fn()
+	if s == nil {
+		fn()
+		return
+	}
+	hostCtx, flyCtx := s.uiContexts()
+	if hostCtx == nil && flyCtx == nil {
+		fn()
+		return
+	}
+	if flyCtx == nil || flyCtx == hostCtx {
+		hostCtx.Post(fn)
+		return
+	}
+	if hostCtx == nil {
+		flyCtx.Post(fn)
+		return
+	}
+	var ran atomic.Bool
+	runOnce := func() {
+		if ran.CompareAndSwap(false, true) {
+			fn()
+		}
+	}
+	hostCtx.Post(runOnce)
+	flyCtx.Post(runOnce)
 }
 
 func fileManagerResetSignals(st *fileManagerState) {
