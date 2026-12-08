@@ -828,6 +828,59 @@ func TestThreadOps_ForwardThread(t *testing.T) {
 	}
 }
 
+func TestBuildForwardContextKeepsLastPlan(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	msgs := []wire.ThreadMessage{
+		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-A"}`), ToolStatus: strPtr("completed"), TurnIndex: 0},
+		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-B"}`), ToolStatus: strPtr("completed"), TurnIndex: 1},
+		{Role: "tool", Kind: strPtr("tool"), ToolName: strPtr("exit_plan_mode"), ToolInput: strPtr(`{"plan":"plan-C"}`), ToolStatus: strPtr("completed"), TurnIndex: 2},
+	}
+	out := buildForwardContext("计划会话", msgs)
+	if !strings.Contains(out, "plan-C") || !strings.Contains(out, "revised 3 times; earlier versions omitted") {
+		t.Fatalf("输出应保留最新计划并标记修订次数: %q", out)
+	}
+	if strings.Contains(out, "plan-A") || strings.Contains(out, "plan-B") {
+		t.Fatalf("输出不应包含旧计划: %q", out)
+	}
+}
+
+func TestForwardContextIncludesSourceThreadID(t *testing.T) {
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	sourceID := newUUID()
+	isFinal := true
+	backend.AddThread(wire.ThreadSummary{ID: sourceID, Title: "Source title"}, []wire.ThreadMessage{
+		{ID: "user-1", Role: "user", Text: "request"},
+		{ID: "assistant-1", Role: "assistant", Text: "answer", IsFinalResponse: &isFinal},
+	})
+
+	forward, err := backend.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: sourceID, ActionID: newUUID()})
+	if err != nil {
+		t.Fatalf("ForwardThread failed: %v", err)
+	}
+	forwarded := backend.threads[forward.ThreadID].continuation
+	if !strings.Contains(forwarded, "The original chat's thread_id is "+sourceID+".") || !strings.Contains(forwarded, "thread_search") {
+		t.Fatalf("转发 continuation 缺少来源 ID 检索说明: %q", forwarded)
+	}
+	fc, ok := parseForwardedContext(forwarded)
+	if !ok || fc.SourceTitle != "Source title" {
+		t.Fatalf("转发标题解析错误: %+v, %v", fc, ok)
+	}
+
+	branch, err := backend.BranchThread(ctx, wire.ThreadsBranchParams{ThreadID: sourceID, MessageID: "assistant-1", ActionID: newUUID()})
+	if err != nil {
+		t.Fatalf("BranchThread failed: %v", err)
+	}
+	branched := backend.threads[branch.ThreadID].continuation
+	if strings.Contains(branched, "The original chat's thread_id is ") {
+		t.Fatalf("分叉 continuation 不应包含来源 ID 检索说明: %q", branched)
+	}
+}
+
 // 覆盖：源会话标题为 'Continued: Continued: 修复登录' 时，转发出的新会话标题是 '修复登录'，ForkedFromThreadID 等于源会话 ID，ForkedFromMessageID 为 nil。
 func TestThreadOps_ForwardThread_StripLegacyPrefixes(t *testing.T) {
 	ctx := context.Background()
@@ -1341,7 +1394,7 @@ func TestThreadOps_BuildForwardContext(t *testing.T) {
 		t.Fatal("missing delimiters")
 	}
 
-	// 2. 消息过多超出 96000 字符，测试省略标记
+	// 2. 消息过多超出 48000 字符，测试省略标记
 	var manyMsgs []wire.ThreadMessage
 	manyMsgs = append(manyMsgs, wire.ThreadMessage{Role: "user", Text: "first question"})
 	for i := 0; i < 35; i++ {

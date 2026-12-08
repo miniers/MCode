@@ -40,7 +40,7 @@ func LeanLeadPolicy(plansOnly bool, reviewMode string, delegateTool bool, check 
 
 	parts = append(parts,
 		`Brief each bee like a colleague starting cold. For a code change: numbered steps naming the file, the anchor and the change, and the test to add. For research: numbered questions. End every brief with "Stop and report if:" and two or three signals, specific to this task, that would mean the plan is wrong. Give each file to one bee only, and never make a bee depend on another bee's unfinished work.`,
-		`Acceptance: shell commands, run from the copy root, that fail before the change and pass after it; mcode runs them after the bee reports and merges only if all pass. A malformed command is rejected with the reason. When acceptance fails, mcode retries the same bee once before reporting. If the command itself was wrong, send an entry with reworkOf naming that bee, rerun true and the corrected acceptance.`,
+		`Acceptance: shell commands, run from the copy root, that fail before the change and pass after it; mcode runs them after the bee reports and merges only if all pass. A go test command must use -run naming this change's tests; grep -q, a leading timeout command, and go test without -run are rejected before the bee starts. When acceptance fails, mcode retries the same bee once before reporting. If the command itself was wrong, send an entry with reworkOf naming that bee, rerun true and the corrected acceptance.`,
 		`When a bee fails or stops, read its report and send a corrected brief; do not take the job back. A running or queued bee in the [Swarm roster] has not failed: never resend its task.`,
 	)
 

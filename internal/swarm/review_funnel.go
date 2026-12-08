@@ -1219,12 +1219,14 @@ func (m *Manager) runAcceptance(ctx context.Context, leadThreadID string, h Bee)
 	return true, ""
 }
 
-// goTestRanAnyTest 判断 go test 输出中是否至少有一个包真正执行了测试
-// （存在以 ok 开头且不含 [no tests to run] 的行）。
+// goTestRanAnyTest 判断 go test 输出中是否至少有一个包真正执行了测试。
 func goTestRanAnyTest(output string) bool {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimRight(line, "\r")
 		if (strings.HasPrefix(line, "ok ") || strings.HasPrefix(line, "ok\t")) && !strings.Contains(line, "[no tests to run]") {
+			return true
+		}
+		if strings.HasPrefix(line, "--- PASS: ") {
 			return true
 		}
 	}

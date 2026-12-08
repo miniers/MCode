@@ -83,3 +83,15 @@ func TestRepoGitTool(t *testing.T) {
 		t.Fatalf("输出缺少提交标题:\n%s", okRes.Text)
 	}
 }
+
+func TestRepoGitTruncationHint(t *testing.T) {
+	long := strings.Repeat("x", workspaceInlineMaxBytes+100)
+	got := truncateRepoGitOutput(long)
+	if !strings.HasSuffix(got, repoGitTruncationHint) || len(got) > workspaceInlineMaxBytes {
+		t.Fatalf("长输出应带截断提示且不超过上限: len=%d", len(got))
+	}
+	short := "short output"
+	if got := truncateRepoGitOutput(short); got != short || strings.Contains(got, repoGitTruncationHint) {
+		t.Fatalf("短输出应保持不变: %q", got)
+	}
+}

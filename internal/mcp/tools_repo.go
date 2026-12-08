@@ -10,6 +10,7 @@ import (
 )
 
 const repoGitMaxArgs = 64
+const repoGitTruncationHint = "Output truncated. Narrow it: git grep -n PATTERN REV -- PATH, or git blame -L START,END REV -- PATH."
 
 func (r *Registry) registerRepoTools(s *Server) {
 	r.Register(ToolDefinition{
@@ -93,5 +94,13 @@ func handleRepoGit(tc ToolContext, args map[string]any) ToolResult {
 	if out == "" {
 		return toolSuccess("(no output)")
 	}
-	return toolSuccess(truncateWorkspaceOutput(out, workspaceInlineMaxBytes))
+	return toolSuccess(truncateRepoGitOutput(out))
+}
+
+func truncateRepoGitOutput(out string) string {
+	if len(out) <= workspaceInlineMaxBytes {
+		return out
+	}
+	reserve := len(repoGitTruncationHint) + 1
+	return truncateWorkspaceOutput(out, workspaceInlineMaxBytes-reserve) + "\n" + repoGitTruncationHint
 }

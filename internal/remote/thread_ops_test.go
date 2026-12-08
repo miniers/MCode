@@ -1098,7 +1098,7 @@ func TestThreadOps_UnsettleCascadesToHelperThreads(t *testing.T) {
 // TestParseForwardedContext 验证转发上下文的解析：正文取首尾标记之间，来源标题按句尾定界，
 // 截断提示只看导言，缺标记时视为不是转发上下文。
 func TestParseForwardedContext(t *testing.T) {
-	prompt := forwardedContextPrompt("原会话", "User:\n原来的第一句", false, 0)
+	prompt := forwardedContextPrompt("原会话", "", "User:\n原来的第一句", false, 0)
 	fc, ok := parseForwardedContext(prompt)
 	if !ok {
 		t.Fatalf("正常导言应解析成功: %q", prompt)
@@ -1114,7 +1114,7 @@ func TestParseForwardedContext(t *testing.T) {
 	}
 
 	// 标题里带引号：按句尾而不是第一个引号定界。
-	quoted := forwardedContextPrompt(`他说 "你好" 的那次`, "hello", false, 0)
+	quoted := forwardedContextPrompt(`他说 "你好" 的那次`, "", "hello", false, 0)
 	fc, ok = parseForwardedContext(quoted)
 	if !ok || fc.SourceTitle != `他说 "你好" 的那次` {
 		t.Fatalf("标题含引号时解析错误，got %+v, %v", fc, ok)
@@ -1122,15 +1122,15 @@ func TestParseForwardedContext(t *testing.T) {
 
 	// 正文里带截断提示、导言没有：不能算截断。
 	body := "Assistant:\n" + mentionTrimmedNotice
-	fc, ok = parseForwardedContext(forwardedContextPrompt("原会话", body, false, 0))
+	fc, ok = parseForwardedContext(forwardedContextPrompt("原会话", "", body, false, 0))
 	if !ok || fc.Truncated {
 		t.Fatalf("正文里的截断提示不应让 Truncated 为 true，got %+v, %v", fc, ok)
 	}
 
 	// 导言带截断提示：Truncated 为 true。
-	fc, ok = parseForwardedContext(forwardedContextPrompt("原会话", body, true, 0))
-	if !ok || !fc.Truncated {
-		t.Fatalf("导言带截断提示时 Truncated 应为 true，got %+v, %v", fc, ok)
+	fc, ok = parseForwardedContext(forwardedContextPrompt("原会话", "source-id", body, true, 0))
+	if !ok || !fc.Truncated || fc.SourceTitle != "原会话" {
+		t.Fatalf("新增来源 ID 行后标题和截断标记应正确解析，got %+v, %v", fc, ok)
 	}
 
 	// 缺标记：不是转发上下文。

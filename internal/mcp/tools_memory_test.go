@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -513,6 +514,48 @@ func TestThreadSearchAndFetch(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("结果应包含 %q, 实际为 %q", want, text)
 		}
+	}
+}
+
+func TestThreadSearchScopedToThread(t *testing.T) {
+	t.Parallel()
+	searchCalls, fetchCalls := 0, 0
+	srv, _, projDir := setupTestMCPWithOptions(t, func(o *Options) {
+		o.ThreadSearch = func(context.Context, string, string, int) ([]nmem.ThreadHit, error) {
+			searchCalls++
+			return nil, nil
+		}
+		o.ThreadFetch = func(_ context.Context, _, threadID string, offset, limit int) (nmem.ThreadPage, error) {
+			fetchCalls++
+			if threadID == "missing" {
+				return nmem.ThreadPage{}, &nmem.APIError{Status: http.StatusNotFound}
+			}
+			messages := make([]nmem.Message, 0, limit)
+			for i := offset; i < offset+limit && i < 120; i++ {
+				content := "ordinary message"
+				if i%10 == 0 {
+					content = "KEYWORD found here"
+				}
+				messages = append(messages, nmem.Message{Role: "user", Content: content})
+			}
+			return nmem.ThreadPage{ThreadID: threadID, Title: "Thread", Total: 120, Offset: offset, Messages: messages}, nil
+		}
+	})
+	text, isError, _ := callMemoryTool(t, srv, projDir, "thread_search", map[string]any{"query": "keyword", "thread_id": "t1"})
+	if isError || searchCalls != 0 || fetchCalls != 3 {
+		t.Fatalf("搜索回调或分页不符合预期: err=%v searchCalls=%d fetchCalls=%d text=%q", isError, searchCalls, fetchCalls, text)
+	}
+	for i := 20; i <= 110; i += 10 {
+		if !strings.Contains(text, fmt.Sprintf("[#%d user]", i)) {
+			t.Fatalf("结果缺少最近命中 #%d: %q", i, text)
+		}
+	}
+	if strings.Contains(text, "[#0 user]") || strings.Contains(text, "[#10 user]") || strings.Count(text, "[ #") > 10 || strings.Count(text, "[#") != 10 {
+		t.Fatalf("结果应只含最近 10 条: %q", text)
+	}
+	text, isError, payload := callMemoryTool(t, srv, projDir, "thread_search", map[string]any{"query": "keyword", "thread_id": "missing"})
+	if !isError || payload["code"] != CodeNotFound || !strings.Contains(text, "was not found") {
+		t.Fatalf("不存在的会话应返回 not found: %q %+v", text, payload)
 	}
 }
 

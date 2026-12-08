@@ -123,7 +123,7 @@ func (r *Registry) registerSwarmTools(s *Server) {
 							"model":      str("Model override."),
 							"profile":    str("Profile override."),
 							"pair":       str("Lead and bee model pair."),
-							"acceptance": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Shell commands mcode runs from the root of the bee's copy after it reports; use relative paths; the change merges only if every command exits 0"},
+							"acceptance": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Shell commands mcode runs from the root of the bee's copy after it reports; use relative paths; the change merges only if every command exits 0; go test must use -run for this change's tests; grep -q, a leading timeout and go test without -run are rejected"},
 							"skills":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 							"files":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional repo-relative paths of files this bee will edit; used to queue overlapping edits while letting disjoint bees run in parallel."},
 						},

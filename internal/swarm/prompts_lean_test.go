@@ -50,6 +50,15 @@ func TestLeanLeadPolicyVariants(t *testing.T) {
 	}
 }
 
+func TestLeanPromptStatesAcceptanceRules(t *testing.T) {
+	got := LeanLeadPolicy(false, "off", false, "")
+	for _, want := range []string{"-run", "grep -q", "timeout"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lean prompt missing acceptance rule %q", want)
+		}
+	}
+}
+
 func TestBeePromptLeanRules(t *testing.T) {
 	d := Delegation{Task: "t", Prompt: "p", Acceptance: []string{"go test ./x/ -run TestX"}}
 	classic := beePrompt("Aspen", d, BeeConfig{}, false)

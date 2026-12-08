@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"mcode/internal/config"
@@ -79,7 +80,11 @@ func (l *localMemoryTools) searchThreads(ctx context.Context, projectPath, query
 	return l.threads.Search(ctx, projectPath, query, limit)
 }
 func (l *localMemoryTools) fetchThread(ctx context.Context, projectPath, id string, offset, limit int) (nmem.ThreadPage, error) {
-	return l.threads.Fetch(ctx, projectPath, id, offset, limit)
+	page, err := l.threads.Fetch(ctx, projectPath, id, offset, limit)
+	if errors.Is(err, localmem.ErrNotFound) && strings.HasPrefix(id, "mcode-") {
+		return l.threads.Fetch(ctx, projectPath, strings.TrimPrefix(id, "mcode-"), offset, limit)
+	}
+	return page, err
 }
 func (l *localMemoryTools) commit(ctx context.Context, id string) (store.MemoryProposal, string, error) {
 	if l.store == nil {

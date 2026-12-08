@@ -71,7 +71,11 @@ func (n *nowledgeTools) searchThreads(ctx context.Context, projectPath, query st
 }
 
 func (n *nowledgeTools) fetchThread(ctx context.Context, projectPath, threadID string, offset, limit int) (nmem.ThreadPage, error) {
-	return n.client.FetchThread(ctx, n.space(ctx, projectPath), threadID, offset, limit)
+	page, err := n.client.FetchThread(ctx, n.space(ctx, projectPath), threadID, offset, limit)
+	if isNmemStatus(err, http.StatusNotFound) && !strings.HasPrefix(threadID, "mcode-") {
+		return n.client.FetchThread(ctx, n.space(ctx, projectPath), "mcode-"+threadID, offset, limit)
+	}
+	return page, err
 }
 
 // commit 立即写入一条提议（用户在对话里明确要求记住时），返回更新后的提议与写入的空间。

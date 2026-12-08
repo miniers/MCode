@@ -308,12 +308,23 @@ const (
 
 // AcceptanceRejection 检查委派条目的验收命令是否合规；有问题时返回给主代理的拒绝提示，没问题返回空串。
 func AcceptanceRejection(d Delegation) string {
+	var problems []string
+	var firstCmd, firstReason string
 	for _, cmd := range d.Acceptance {
 		if reason := acceptanceProblem(cmd); reason != "" {
-			return fmt.Sprintf("Entry %q was not started: acceptance command `%s` is rejected: %s. Fix it and dispatch again.", acceptanceEntryLabel(d), cmd, reason)
+			if len(problems) == 0 {
+				firstCmd, firstReason = cmd, reason
+			}
+			problems = append(problems, fmt.Sprintf("`%s`: %s", cmd, reason))
 		}
 	}
-	return ""
+	if len(problems) == 0 {
+		return ""
+	}
+	if len(problems) == 1 {
+		return fmt.Sprintf("Entry %q was not started: acceptance command `%s` is rejected: %s. Fix it and dispatch again.", acceptanceEntryLabel(d), firstCmd, firstReason)
+	}
+	return fmt.Sprintf("Entry %q was not started: acceptance commands are rejected: %s. Fix them and dispatch again.", acceptanceEntryLabel(d), strings.Join(problems, "; "))
 }
 
 func acceptanceEntryLabel(d Delegation) string {

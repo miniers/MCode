@@ -50,8 +50,9 @@ const (
 	memorySearchDescription  = "Search the user's long-term memories before starting unfamiliar work and before proposing a new memory. The search covers the long-term memory space of the current project together with the shared global space, and returns past decisions, preferences, pitfalls and procedures. Treat the result as reference only: the current code is the source of truth."
 	memoryGetDescription     = "Read one memory in full by its ID or by a nowledgemem://memory/<id> link, such as the links in the Working Memory briefing or the IDs that memory_search returns. Only memories in the current project's space or the global space can be read."
 	memoryForgetDescription  = "Forget a memory. Use this only when the user explicitly asks to forget or delete a specific memory, passing its ID or a nowledgemem://memory/<id> link; it is the counterpart of memory_propose ('remember'). mcode first tries to delete the memory in long-term memory. When the server does not support deletion, the memory is marked as deprecated instead: its title gets a [已废弃] prefix, its content and importance stay unchanged, and it no longer appears in memory_search or the memory panel. Tell the user which of the two happened."
-	threadSearchDescription  = "Search past agent conversations of the current project that were synced to long-term memory, for example how a bug was fixed or why a design was chosen. Returns matching threads with message snippets; read a thread with thread_fetch_messages. Treat the result as reference only: the current code is the source of truth."
-	threadFetchDescription   = "Read the messages of one synced conversation of the current project, by the thread_id that thread_search returns. Messages are returned in order from offset; use offset to page through long threads."
+	threadSearchDescription  = "Search past agent conversations of the current project that were synced to long-term memory, for example how a bug was fixed or why a design was chosen. Returns matching threads with message snippets; read a thread with thread_fetch_messages. Treat the result as reference only: the current code is the source of truth. Pass thread_id to search inside one thread."
+	threadFetchDescription   = "Read the messages of one synced conversation of the current project, by the thread_id that thread_search returns. Messages are returned in order from offset; use offset to page through long threads. To read one match, use its index as offset with a small limit."
+	threadScopedMatchMax     = 10
 )
 
 func (r *Registry) registerMemoryTools(s *Server) {
@@ -206,6 +207,10 @@ func (r *Registry) registerMemoryTools(s *Server) {
 					"maximum":     threadSearchMaxLimit,
 					"default":     threadSearchDefaultLimit,
 					"description": "Maximum number of threads to return. Defaults to 5, clamped to 1-20.",
+				},
+				"thread_id": map[string]any{
+					"type":        "string",
+					"description": "Limit the search to this one thread and return up to 10 matching messages in it.",
 				},
 			},
 			"required": []string{"query"},
@@ -431,13 +436,33 @@ func formatMemoryDetail(m nmem.Memory) string {
 
 // handleThreadSearch 全文检索当前项目已同步的对话，只读。
 func handleThreadSearch(tc ToolContext, args map[string]any) ToolResult {
-	if tc.Server == nil || tc.Server.opts.ThreadSearch == nil {
+	if tc.Server == nil {
 		return toolError(CodeInternal, "Long-term memory is not configured in mcode.", false)
 	}
 	query, _ := args["query"].(string)
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return toolError(CodeInvalidArguments, "Missing required argument: 'query'.", false)
+	}
+	threadID, _ := args["thread_id"].(string)
+	threadID = strings.TrimSpace(threadID)
+	if threadID != "" {
+		if tc.Server.opts.ThreadFetch == nil {
+			return toolError(CodeInternal, "Long-term memory is not configured in mcode.", false)
+		}
+		ctx, cancel := memoryCallContext(tc)
+		defer cancel()
+		result, err := searchWithinThread(ctx, tc.Server.opts.ThreadFetch, tc.Project.Path, threadID, query)
+		if isNmemNotFound(err) {
+			return toolError(CodeNotFound, fmt.Sprintf("Thread %s was not found in this project's space.", threadID), false)
+		}
+		if err != nil {
+			return toolError(CodeInternal, "Thread search failed: "+err.Error(), true)
+		}
+		return toolSuccess(result)
+	}
+	if tc.Server.opts.ThreadSearch == nil {
+		return toolError(CodeInternal, "Long-term memory is not configured in mcode.", false)
 	}
 	limit := clampIntArg(args["limit"], threadSearchDefaultLimit, 1, threadSearchMaxLimit)
 
@@ -466,6 +491,79 @@ func handleThreadSearch(tc ToolContext, args map[string]any) ToolResult {
 		}
 	}
 	return toolSuccess(strings.TrimRight(b.String(), "\n"))
+}
+
+func searchWithinThread(ctx context.Context, fetch func(context.Context, string, string, int, int) (nmem.ThreadPage, error), projectPath, threadID, query string) (string, error) {
+	words := strings.Fields(strings.ToLower(query))
+	var (
+		page    nmem.ThreadPage
+		matches []nmem.ThreadMatch
+	)
+	for offset := 0; ; {
+		var err error
+		page, err = fetch(ctx, projectPath, threadID, offset, threadFetchMaxLimit)
+		if err != nil {
+			return "", err
+		}
+		if len(page.Messages) == 0 {
+			break
+		}
+		for i, message := range page.Messages {
+			lower := strings.ToLower(message.Content)
+			word := ""
+			idx := -1
+			for _, candidate := range words {
+				if found := strings.Index(lower, candidate); found >= 0 {
+					word, idx = candidate, found
+					break
+				}
+			}
+			if idx >= 0 {
+				matches = append(matches, nmem.ThreadMatch{Index: page.Offset + i, Role: message.Role, Snippet: threadSearchExcerpt(message.Content, idx, len([]rune(word)))})
+			}
+		}
+		offset = page.Offset + len(page.Messages)
+		if offset >= page.Total {
+			break
+		}
+	}
+	if len(matches) == 0 {
+		return fmt.Sprintf("No matching messages in thread %s.", threadID), nil
+	}
+	if len(matches) > threadScopedMatchMax {
+		matches = matches[len(matches)-threadScopedMatchMax:]
+	}
+	var b strings.Builder
+	title := strings.TrimSpace(page.Title)
+	if title == "" {
+		title = "(untitled)"
+	}
+	fmt.Fprintf(&b, "# %s\n\nthread_id: %s · messages %d\n", title, page.ThreadID, page.Total)
+	for _, match := range matches {
+		fmt.Fprintf(&b, "[#%d %s] %s\n", match.Index, match.Role, match.Snippet)
+	}
+	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+func threadSearchExcerpt(content string, byteIndex, matchRunes int) string {
+	runes := []rune(content)
+	matchIndex := utf8.RuneCountInString(content[:byteIndex])
+	start, end := matchIndex-60, matchIndex+matchRunes+60
+	if start < 0 {
+		start = 0
+	}
+	if end > len(runes) {
+		end = len(runes)
+	}
+	excerpt := ""
+	if start > 0 {
+		excerpt = "…"
+	}
+	excerpt += string(runes[start:end])
+	if end < len(runes) {
+		excerpt += "…"
+	}
+	return excerpt
 }
 
 // handleThreadFetch 分页读取当前项目一条已同步对话的消息，只读。

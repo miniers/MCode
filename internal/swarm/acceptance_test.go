@@ -797,6 +797,23 @@ func TestAcceptanceProblem(t *testing.T) {
 	}
 }
 
+func TestAcceptanceRejectionListsAllProblems(t *testing.T) {
+	first := "go test ./internal/x -count=1"
+	second := "go test ./internal/x -run '^TestA$' -v | grep -q PASS"
+	got := AcceptanceRejection(Delegation{Task: "T", Acceptance: []string{first, second}})
+	for _, want := range []string{first, acceptanceErrGoTestRun, second, acceptanceErrGrepQuiet} {
+		if !strings.Contains(got, want) {
+			t.Errorf("AcceptanceRejection missing %q in %q", want, got)
+		}
+	}
+
+	single := AcceptanceRejection(Delegation{Task: "T", Acceptance: []string{first}})
+	wantSingle := "Entry \"T\" was not started: acceptance command `" + first + "` is rejected: " + acceptanceErrGoTestRun + ". Fix it and dispatch again."
+	if single != wantSingle {
+		t.Errorf("single-problem output changed: got %q, want %q", single, wantSingle)
+	}
+}
+
 func TestAcceptanceLintRejectsEntryBeforeStart(t *testing.T) {
 	t.Parallel()
 	m, dir := newFunnelManager(t, &funnelFake{})
