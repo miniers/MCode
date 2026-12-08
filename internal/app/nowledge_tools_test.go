@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -64,6 +66,68 @@ func TestNowledgeFetchThreadPrefersLocalStore(t *testing.T) {
 	page, err := n.fetchThread(ctx, projectPath, "missing", 0, 0)
 	if err != nil || page.Title != "Remote title" || len(page.Messages) != 1 || page.Messages[0].Content != "remote message" || requests != 1 {
 		t.Fatalf("远端回退结果 = %+v, requests=%d, err=%v", page, requests, err)
+	}
+}
+
+func TestNowledgeFetchThreadLocalAcrossWorktree(t *testing.T) {
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git 可执行文件未找到，跳过测试")
+	}
+
+	ctx := context.Background()
+	mainDir := t.TempDir()
+	mainDir, err = filepath.EvalSymlinks(mainDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(gitBin, args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v 失败: %v\n%s", args, err, out)
+		}
+	}
+	runGit(mainDir, "init")
+	runGit(mainDir, "config", "user.name", "test-user")
+	runGit(mainDir, "config", "user.email", "test@localhost")
+	if err := os.WriteFile(filepath.Join(mainDir, "seed.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(mainDir, "add", "seed.txt")
+	runGit(mainDir, "commit", "-m", "initial commit")
+	worktreePath := filepath.Join(t.TempDir(), "wt")
+	runGit(mainDir, "worktree", "add", worktreePath)
+
+	st, err := store.OpenTestPath(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.UpsertProject(ctx, store.Project{ID: "p1", Name: "P", Path: mainDir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateThread(ctx, store.Thread{ID: "local-1", ProjectID: "p1", Title: "Local title"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendMessage(ctx, store.Message{ID: "m1", ThreadID: "local-1", Role: "assistant", Kind: "text", Text: "local message"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = io.WriteString(w, `{"thread":{"thread_id":"remote-1","title":"Remote title","message_count":1},"total_messages":1,"messages":[{"role":"assistant","content":"remote message"}]}`)
+	}))
+	defer srv.Close()
+	n := &nowledgeTools{client: nmem.New(srv.URL, "test"), store: st}
+	page, err := n.fetchThread(ctx, worktreePath, "local-1", 0, 0)
+	if err != nil || page.Title != "Local title" || page.Total != 1 || len(page.Messages) != 1 || page.Messages[0].Content != "local message" {
+		t.Fatalf("worktree 本地读取: page=%+v err=%v", page, err)
+	}
+	if requests != 0 {
+		t.Fatalf("worktree 本地读取触发远端请求 %d 次", requests)
 	}
 }
 

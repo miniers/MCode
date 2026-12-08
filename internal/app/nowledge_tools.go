@@ -16,6 +16,7 @@ import (
 	"mcode/internal/locale"
 	"mcode/internal/memspace"
 	"mcode/internal/nmem"
+	"mcode/internal/projctx"
 	"mcode/internal/remote"
 	"mcode/internal/store"
 )
@@ -77,8 +78,9 @@ func (n *nowledgeTools) fetchThread(ctx context.Context, projectPath, threadID s
 		thread, err := n.store.GetThread(ctx, localID)
 		if err == nil {
 			projects, projectErr := n.store.ListProjects(ctx)
+			mainCheckout := projctx.MainCheckout(projectPath)
 			for _, project := range projects {
-				if projectErr == nil && project.ID == thread.ProjectID && project.Path == projectPath {
+				if projectErr == nil && project.ID == thread.ProjectID && projctx.MainCheckout(project.Path) == mainCheckout {
 					msgs, _, listErr := n.store.ListMessages(ctx, localID, 0, 2000)
 					if listErr == nil {
 						filtered := remote.NowledgeMessages(msgs)
