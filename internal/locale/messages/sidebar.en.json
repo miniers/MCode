@@ -408,6 +408,8 @@
   "sidePreviewFeedbackLabel": "Feedback",
   "sidePreviewFeedbackPlaceholder": "Enter feedback",
   "sidePreviewFinalize": "Finalize",
+  "sidePreviewFinalizeNoBee": "Cannot identify the design bee to finalize",
+  "sidePreviewFinalizeNoLead": "Cannot find the lead session for this design bee",
   "sidePreviewFinalized": "Finalized",
   "sidePreviewFinalizing": "Finalizing",
   "sidePreviewFindClose": "Close Find",

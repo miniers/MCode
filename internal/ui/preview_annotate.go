@@ -863,14 +863,18 @@ func (s *chatState) previewFeedbackLeadID(beeThreadID string) string {
 		return ""
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for _, th := range s.threads {
 		parentID := strings.TrimSpace(th.ParentThreadID)
 		if th.ID == beeID && parentID != "" && parentID != beeID {
+			s.mu.Unlock()
 			return parentID
 		}
 	}
-	return ""
+	s.mu.Unlock()
+
+	getSwarmPanelState(s)
+	leadID, _ := swarmLeadForPreviewBee([]previewWindowEntry{{state: s}}, nil, beeID)
+	return leadID
 }
 
 // previewSwarmLeadEnabled 只读内存中的当前窗口编排状态，判断指定主会话是否开启了编排。
@@ -1383,6 +1387,7 @@ func previewInitDesignPickOnLoad(s *chatState, token previewPageToken, page prev
 		_, _ = page.Eval(previewDesignPickLockScript)
 	}
 	previewPollDesignPickLockedOps(s, token, page)
+	browserStartPolling(s, token.state)
 }
 
 func previewClearDesignPickPolling(s *chatState, token previewPageToken) {
@@ -1407,8 +1412,12 @@ func previewPollDesignPick(s *chatState, token previewPageToken, page previewPag
 func previewPollDesignPickLockedOps(s *chatState, token previewPageToken, page previewPage) {
 	previewMu.Lock()
 	current := previewStateForTokenLocked(s, token)
-	valid := current != nil && current.page != nil
-	if !valid {
+	if current == nil {
+		previewMu.Unlock()
+		return
+	}
+	if current.page == nil {
+		current.designPickPolling = false
 		previewMu.Unlock()
 		return
 	}
@@ -1423,11 +1432,15 @@ func previewPollDesignPickLockedOps(s *chatState, token previewPageToken, page p
 
 	previewMu.Lock()
 	st := previewStateForTokenLocked(s, token)
-	if st == nil || st.page == nil {
+	if st == nil {
 		previewMu.Unlock()
 		return
 	}
 	st.designPickPolling = false
+	if st.page == nil {
+		previewMu.Unlock()
+		return
+	}
 	var changed, startPolling bool
 	if ok {
 		hadValid := st.designPickValid
@@ -1542,10 +1555,12 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 	beeID := previewFeedbackThreadIDLocked(st, ownerThreadID)
 	previewMu.Unlock()
 	if beeID == "" {
+		s.setToast(locale.T("sidePreviewFinalizeNoBee"))
 		return
 	}
 	leadID := s.previewFeedbackLeadID(beeID)
 	if leadID == "" {
+		s.setToast(locale.T("sidePreviewFinalizeNoLead"))
 		return
 	}
 
@@ -1566,11 +1581,13 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 		var page previewPage
 		var rawText string
 		var items []previewAnnotation
+		var cachedPick previewDesignPickState
 		annotRev := token.annotRevision
 		if current != nil {
 			page = current.page
 			rawText = current.feedbackText
 			items = append([]previewAnnotation(nil), current.annotations...)
+			cachedPick = previewDesignPickClone(current.designPick)
 			annotRev = current.annotRevision
 		}
 		previewMu.Unlock()
@@ -1583,6 +1600,9 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 					choices = previewDesignChoicesFromState(parsed)
 				}
 			}
+		}
+		if len(choices) == 0 {
+			choices = previewDesignChoicesFromState(cachedPick)
 		}
 
 		note := strings.TrimSpace(rawText)

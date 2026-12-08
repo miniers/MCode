@@ -502,7 +502,7 @@ func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
 var previewDesignPickPollInterval = 400 * time.Millisecond
 
 func previewTabNeedsDesignPickPollingLocked(tab *browserTab, view *swarmStateView) bool {
-	if tab == nil || !tab.visible || tab.page == nil || len(tab.designPick.Choices) == 0 || view == nil {
+	if tab == nil || !tab.visible || tab.page == nil || view == nil {
 		return false
 	}
 	beeID := previewFeedbackThreadIDLocked(tab, "")

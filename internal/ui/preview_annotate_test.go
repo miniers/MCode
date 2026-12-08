@@ -1878,6 +1878,78 @@ func TestPreviewFinalizeButton(t *testing.T) {
 	})
 }
 
+func TestPreviewDesignPickPollsWhileAwaitingWithoutChoices(t *testing.T) {
+	s, _, tab := setupPreviewDesignPickState(t, "completed", true, false)
+	page := &designPickTestPage{evalFn: func(script string) (any, error) {
+		if strings.Contains(script, "window.__mcodePick.state()") {
+			return `{"version":1,"changed":0,"choices":[{"question":"布局","option":"B","recommended":false,"options":["A","B"]}]}`, nil
+		}
+		return nil, nil
+	}}
+	view := swarmStateViewFor(s)
+	previewMu.Lock()
+	tab.page = page
+	tab.designPick = previewDesignPickState{}
+	if !previewTabNeedsDesignPickPollingLocked(tab, view) {
+		previewMu.Unlock()
+		t.Fatal("待定稿且尚无方案时应允许轮询")
+	}
+	token := previewPageTokenLocked(tab)
+	previewMu.Unlock()
+
+	previewPollDesignPick(s, token, page)
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	if len(tab.designPick.Choices) != 1 || tab.designPick.Choices[0].Option != "B" {
+		t.Fatalf("轮询未写入页面方案: %+v", tab.designPick)
+	}
+}
+
+func TestPreviewFinalizeLeadFromSwarmPanel(t *testing.T) {
+	s, client, tab := setupPreviewDesignPickState(t, "completed", true, false)
+	s.mu.Lock()
+	for i, thread := range s.threads {
+		if thread.ID == "bee-1" {
+			s.threads = append(s.threads[:i], s.threads[i+1:]...)
+			break
+		}
+	}
+	s.mu.Unlock()
+	page := &designPickTestPage{evalFn: func(script string) (any, error) {
+		if strings.Contains(script, "window.__mcodePick.state()") {
+			return `{"version":2,"changed":1,"choices":[{"question":"主色","option":"B","recommended":false,"options":["A","B"]}]}`, nil
+		}
+		return nil, nil
+	}}
+	previewMu.Lock()
+	tab.page = page
+	tab.designPick = previewDesignPickState{Choices: []previewDesignPickChoice{{Question: "主色", Option: "A"}}}
+	token := previewPageTokenLocked(tab)
+	previewMu.Unlock()
+
+	if leadID := s.previewFeedbackLeadID("bee-1"); leadID != "t1" {
+		t.Fatalf("previewFeedbackLeadID = %q, want t1", leadID)
+	}
+	previewFinalizeFeedback(s, token)
+	waitDesignPickUntil(t, 2*time.Second, func() bool {
+		client.mu.Lock()
+		defer client.mu.Unlock()
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		return len(client.calls) == 1 && !previewFinalizing[tab]
+	})
+
+	client.mu.Lock()
+	call := client.calls[0]
+	client.mu.Unlock()
+	if call.LeadID != "t1" || call.BeeID != "bee-1" {
+		t.Fatalf("FinalizeDesignBee target = lead %q bee %q", call.LeadID, call.BeeID)
+	}
+	if len(call.Choices) != 1 || call.Choices[0].Question != "主色" || call.Choices[0].Option != "B" {
+		t.Fatalf("FinalizeDesignBee choices = %+v, want page selection B", call.Choices)
+	}
+}
+
 func TestPreviewFeedbackBarShowsFinalizeAfterSwarmStateChange(t *testing.T) {
 	const leadID = "preview-finalize-lead"
 	const beeID = "preview-finalize-bee"

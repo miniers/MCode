@@ -289,7 +289,7 @@ func TestPreviewDesignPickLoadAndPolling(t *testing.T) {
 		t.Fatalf("加载完成后未调用 setReduceMotion(true) 或 state(): %v", scripts)
 	}
 
-	// 验证轮询条件：仅标签可见、bee 待定稿且页面有题时轮询。
+	// 验证轮询条件：标签可见且 bee 待定稿时轮询。
 	view := swarmStateViewFor(s)
 	previewMu.Lock()
 	if !previewTabNeedsDesignPickPollingLocked(tab, view) {

@@ -408,6 +408,8 @@
   "sidePreviewFeedbackLabel": "修改意见",
   "sidePreviewFeedbackPlaceholder": "输入修改意见",
   "sidePreviewFinalize": "定稿",
+  "sidePreviewFinalizeNoBee": "无法确定要定稿的设计子代理",
+  "sidePreviewFinalizeNoLead": "无法找到设计子代理所属的主会话",
   "sidePreviewFinalized": "已定稿",
   "sidePreviewFinalizing": "定稿中",
   "sidePreviewFindClose": "关闭查找",
