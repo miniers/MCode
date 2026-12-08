@@ -2271,10 +2271,7 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 			messages = slices.Clone(s.messages)
 		}
 		curUsage := s.threadUsage
-		needScrollToEnd := s.scrollToEnd && len(s.messages) > 0
-		if needScrollToEnd {
-			s.scrollToEnd = false
-		}
+		needScrollToEnd := s.takeScrollToEndLocked()
 		expanded := cloneBoolMap(s.expandedTool)
 		s.mu.Unlock()
 		if needScrollToEnd {
