@@ -132,7 +132,7 @@ func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
 	return timelineRowDataEqual(a, b)
 }
 
-func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
+func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth ...*ui.Signal[float32]) {
 	initial := rowSig.Peek()
 	msgID := initial.item.msg.ID
 	if s != nil && msgID != "" && (initial.item.msg.Role == "assistant" || isReasoningMessage(initial.item.msg)) {
@@ -179,6 +179,9 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
 			if setting, _, _ := contentWidthPrefs(s); setting == config.ContentWidthFull {
 				key.paneW = chatPaneWidthSignal(s).Get()
 			}
+		}
+		if len(rowWidth) > 0 && rowWidth[0] != nil {
+			key.paneW = rowWidth[0].Get()
 		}
 		if d.item.kind == timelineItemSessionUsage && s != nil {
 			_ = s.composerAuxSignal().Get()

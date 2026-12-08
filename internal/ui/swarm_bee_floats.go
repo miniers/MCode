@@ -2397,6 +2397,7 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 	root.Children(func() {
 		ui.Show(hasMessagesSig, func() {
 			var listEl *ui.ListElement[string, string]
+			rowWidth := ui.NewSignal(float32(0))
 			listEl = ui.List(rowIDsSig, func(id string) string { return id }, func(id string, _ ui.ListRow) {
 				initial, ok := latestRows[id]
 				if !ok {
@@ -2407,8 +2408,9 @@ func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 				ui.OnCleanup(func() {
 					delete(rowSigs, id)
 				})
-				mountTimelineRow(s, rowSig)
+				mountTimelineRow(s, rowSig, rowWidth)
 			})
+			listEl.OnWidth(func(w float32) { rowWidth.Set(w) })
 			listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
 				s.chatHoldPlace.Store(false)
 				first, last := listEl.Visible()

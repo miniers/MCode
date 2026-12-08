@@ -139,6 +139,55 @@ func TestSwarmFloatAcceptanceProgress(t *testing.T) {
 	}
 }
 
+func TestSwarmFloatTimelineRowsNoOverlap(t *testing.T) {
+	setAppReduceMotion(t, true)
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	longText := strings.Join([]string{
+		"--- FAIL: TestExample (0.00s)",
+		"panic: unexpected error [recovered]",
+		"goroutine 18 [running]:",
+		"example.com/project/internal/ui.TestExample(0xc00012)",
+		"/tmp/project/internal/ui/example_test.go:42 +0x1a",
+		"Fix it in the current worktree so the acceptance command passes. Please inspect the complete stack trace, update the implementation, and report the result after the command succeeds.",
+	}, "\n")
+	long := Message{ID: "bee-long-user", Role: "user", Text: longText, TurnIndex: 1, IsFinal: true}
+	next := Message{ID: "bee-next-assistant", Role: "assistant", Text: "后续助手正文", TurnIndex: 1, IsFinal: true}
+	toggleUserMessageExpanded(nil, long.ID)
+	t.Cleanup(func() {
+		if isUserMessageExpanded(long.ID) {
+			toggleUserMessageExpanded(nil, long.ID)
+		}
+	})
+	items := []timelineItem{
+		{kind: timelineItemSingle, id: long.ID, msg: long},
+		{kind: timelineItemSingle, id: next.ID, msg: next},
+	}
+	ids := []string{long.ID, next.ID}
+	rows := map[string]timelineRowData{
+		long.ID: {item: items[0]},
+		next.ID: {item: items[1]},
+	}
+	elements := map[string]ui.Element{}
+	width := ui.NewSignal(float32(0))
+	tt := ui.NewTester(func() {
+		list := ui.List(ui.NewSignalFunc(ids, slices.Equal[[]string]), func(id string) string { return id }, func(id string, r ui.ListRow) {
+			elements[id] = r.Element()
+			mountTimelineRow(s, ui.NewSignalFunc(rows[id], timelineRowDataEqual), width)
+		})
+		list.OnWidth(func(w float32) { width.Set(w) })
+		list.Key("bee-overlap-test").Style(style.Width(style.Fill), style.Height(style.Fill))
+	}, 900, 900)
+	tt.Frame()
+	tt.Resize(420, 900)
+	settleLayoutFrames(tt)
+	longRect, nextRect := elements[long.ID].Bounds(), elements[next.ID].Bounds()
+	if nextRect.Y+0.5 < longRect.Y+longRect.H {
+		t.Fatalf("窄浮窗时间线行重叠: long=%+v next=%+v", longRect, nextRect)
+	}
+	assertReactiveClean(t, tt, "timeline_rows_context.go", "swarm_bee_floats.go")
+}
+
 // TestSwarmFloatFrameReservesSpaceBesideComposer 验证面板按场景从聊天列右侧让出宽度，关闭后归还。
 func TestSwarmFloatFrameReservesSpaceBesideComposer(t *testing.T) {
 	s := newFloatTestState(t)
