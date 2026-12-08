@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -66,6 +67,42 @@ func LeanLeadPolicy(plansOnly bool, reviewMode string, delegateTool bool, check 
 		parts = append(parts, `[Swarm · planning-only lead] You never edit code, config or tests yourself, not even a one-line fix a review turns up: every change goes to a bee. Reading, answering, builds and checks stay yours. For work of more than one dispatch round, keep the steps in your native todo tool and mark each done as its bee merges.`)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// LeanTierPromptSection returns the shorter tier guidance for the lead.
+func LeanTierPromptSection(tiers []Tier, defaultTier string, resolved map[string]ResolvedTier) string {
+	if len(tiers) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Bee tiers:\n")
+	writeOnly := false
+	for _, t := range tiers {
+		if len(t.WritePaths) > 0 {
+			writeOnly = true
+		}
+		if chore, ok := resolved["chore"]; t.ID == "chore" && ok {
+			if defaultResolved, defaultOK := resolved[defaultTier]; defaultOK && chore == defaultResolved {
+				// chore runs on the same model as the default tier here, and its own prompt only makes it stop sooner.
+				continue
+			}
+		}
+		ro := ""
+		if t.ReadOnly {
+			ro = " (read-only)"
+		}
+		if len(t.WritePaths) > 0 {
+			ro += " (writes only " + strings.Join(t.WritePaths, ", ") + ")"
+		}
+		desc, _ := t.promptTexts()
+		b.WriteString(fmt.Sprintf("- %s%s: %s%s\n", t.ID, ro, desc, tierRuntimeSuffix(t.ID, resolved)))
+	}
+	b.WriteString(fmt.Sprintf(`Every entry carries "tier" with one of the ids above; an entry without it runs on the default tier %s. A read-only tier can run only read-only commands and scoped go build, go test and go vet: use it when reading, search, git history and those checks can answer. Diagnosis that needs other commands (scripts, non-Go tests, a temporary repro file) goes to the default tier, with the brief telling the bee to keep repro files under $TMPDIR, change no file in the repo and report only the root cause. A brief that names the files and the change goes to the default tier or a cheaper one whose description fits; settled steps that need careful reasoning (concurrency and locking, lifecycles, cross-package refactors) go to the tier described for hard changes. Re-sending a failed or stopped task keeps its tier; never raise it.`, defaultTier))
+	if writeOnly {
+		b.WriteByte(' ')
+		b.WriteString(tierWriteOnlyRule)
+	}
+	return b.String()
 }
 
 // leanBeeWorkRules 是精简版 bee 工作规则：保留工具与安全约束，换成明确的失败预算与回交条件。

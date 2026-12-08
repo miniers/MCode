@@ -3,6 +3,8 @@ package swarm
 import (
 	"strings"
 	"testing"
+
+	"mcode/internal/config"
 )
 
 func TestLeanLeadPolicyVariants(t *testing.T) {
@@ -63,5 +65,71 @@ func TestBeePromptLeanRules(t *testing.T) {
 		if n := len(leanBeeWorkRules(cfg, true)) + len(leanBeeReportRules(cfg, true)); n > 2400 {
 			t.Errorf("%+v: 精简 bee 规则 %d 字节，超出预算", cfg, n)
 		}
+	}
+}
+
+func TestLeanTierPromptSection(t *testing.T) {
+	t.Parallel()
+	if got := LeanTierPromptSection(nil, config.DefaultSwarmTierID, nil); got != "" {
+		t.Fatalf("empty tiers should return empty text, got %q", got)
+	}
+
+	var tiers []Tier
+	for _, tier := range config.DefaultSwarmTiers() {
+		tiers = append(tiers, Tier{
+			ID: tier.ID, Name: tier.Name, Description: tier.Description,
+			ReadOnly: tier.ReadOnly, SharedWorkspace: tier.SharedWorkspace,
+			Interactive: tier.Interactive, WritePaths: tier.WritePaths,
+			Provider: tier.Provider, Model: tier.Model, Effort: tier.Effort,
+			FastMode: tier.FastMode, SystemPrompt: tier.SystemPrompt,
+		})
+	}
+
+	got := LeanTierPromptSection(tiers, config.DefaultSwarmTierID, nil)
+	for _, want := range []string{"$TMPDIR", "scoped go build", "- read (read-only):"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lean tier section missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "quoted source line") {
+		t.Errorf("lean tier section includes the classic citation requirement:\n%s", got)
+	}
+	if len(got) >= len(TierPromptSection(tiers, config.DefaultSwarmTierID, nil)) {
+		t.Errorf("lean tier section should be shorter than classic")
+	}
+
+	choreTiers := []Tier{{ID: "chore", Description: "Chore"}, {ID: "edit", Description: "Edit"}}
+	base := ResolvedTier{Provider: "p", Model: "m", Effort: "medium"}
+	identical := LeanTierPromptSection(choreTiers, "edit", map[string]ResolvedTier{
+		"chore": base,
+		"edit":  base,
+	})
+	if strings.Contains(identical, "- chore:") {
+		t.Errorf("chore should be omitted when it resolves like the default tier:\n%s", identical)
+	}
+	for name, resolved := range map[string]map[string]ResolvedTier{
+		"effort differs": {"chore": base, "edit": {Provider: "p", Model: "m", Effort: "high"}},
+		"model differs":  {"chore": base, "edit": {Provider: "p", Model: "other", Effort: "medium"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if section := LeanTierPromptSection(choreTiers, "edit", resolved); !strings.Contains(section, "- chore: Chore") {
+				t.Errorf("chore should be listed when %s:\n%s", name, section)
+			}
+		})
+	}
+	if section := LeanTierPromptSection(choreTiers, "edit", nil); !strings.Contains(section, "- chore: Chore") {
+		t.Errorf("chore should be listed without resolved tiers:\n%s", section)
+	}
+
+	guarded := LeanTierPromptSection([]Tier{{ID: "docs", Description: "Docs", WritePaths: []string{"docs/*.md"}}}, "docs", nil)
+	if !strings.Contains(guarded, tierWriteOnlyRule) {
+		t.Errorf("write path rule missing:\n%s", guarded)
+	}
+	skippedGuarded := LeanTierPromptSection([]Tier{
+		{ID: "chore", Description: "Chore", WritePaths: []string{"docs/*.md"}},
+		{ID: "edit", Description: "Edit"},
+	}, "edit", map[string]ResolvedTier{"chore": base, "edit": base})
+	if !strings.Contains(skippedGuarded, tierWriteOnlyRule) {
+		t.Errorf("write path rule missing when the guarded chore tier is omitted:\n%s", skippedGuarded)
 	}
 }

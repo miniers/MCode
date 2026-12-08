@@ -1600,7 +1600,12 @@ func wireSwarmWithModes(ctx context.Context, mgr *swarm.Manager, backend *remote
 		if backend.TurnInteractionMode(threadID) == "plan" {
 			leadPolicy += "\n\n[Swarm · plan mode] This turn is in plan mode: only read-only tier bees may be dispatched; entries for other tiers are refused. Send editing bees after the plan is approved."
 		}
-		tiers = swarm.TierPromptSection(settings.Tiers, settings.DefaultTier, mgr.TierPreview(threadID))
+		resolved := mgr.TierPreview(threadID)
+		if settings.LeanPolicy {
+			tiers = swarm.LeanTierPromptSection(settings.Tiers, settings.DefaultTier, resolved)
+		} else {
+			tiers = swarm.TierPromptSection(settings.Tiers, settings.DefaultTier, resolved)
+		}
 		return
 	}
 	backend.SetSystemPolicyFunc(func(threadID string) string {
