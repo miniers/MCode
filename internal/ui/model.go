@@ -698,9 +698,11 @@ type chatState struct {
 	toolOutputDialog *toolOutputDialogState
 	// revealProgress 按消息 ID 记录本窗口的逐字揭示进度：打开会话时已存在的正文记为
 	// “已完整显示”；只有打开之后新到达的增量才逐字展示，避免重开会话把整条回答重播一遍。
-	revealProgress map[string]*messageReveal
-	revealFrame    uint64 // 主/子会话时间线每帧渲染计数，受 s.mu 保护
-	scrollToEnd    bool   // 切换会话或发送消息后，下一帧把时间线滚到底并恢复跟随
+	revealProgress        map[string]*messageReveal
+	revealFrame           uint64 // 主/子会话时间线每帧渲染计数，受 s.mu 保护
+	scrollToEnd           bool   // 切换会话或发送消息后，下一帧把时间线滚到底并恢复跟随
+	scrollToEndPrevUserID string // 发送前最后一条用户消息 ID
+	scrollToEndWaiting    bool
 	// timelineUnread 按会话记录离开时间线底部那一刻的未读基线，
 	// 供“回到底部”按钮显示未读条数（受 s.mu 保护）。
 	timelineUnread timelineUnreadState
@@ -1764,6 +1766,8 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 	s.stopping = false
 	s.stoppingSince = time.Time{}
 	s.scrollToEnd = true
+	s.scrollToEndWaiting = false
+	s.scrollToEndPrevUserID = ""
 	s.mu.Unlock()
 	if oldThreadID != threadID {
 		// shortcut: 未绑定窗口时没有可见的选择器，跳过全局复位；若出现窗口打开前就需复位的场景再改为延迟到绑定后执行
@@ -2804,6 +2808,8 @@ func (s *chatState) finishOutgoingMessageLocked(tid, text string, localIDs []str
 		s.clearDraftLocked(tid)
 		s.sendingThreadMentions = nil
 	} else {
+		s.scrollToEndPrevUserID = ""
+		s.scrollToEndWaiting = false
 		// 发送失败：回滚乐观运行中标记，避免界面一直停在“回复中”。
 		s.clearThreadRunningOptimisticallyLocked(tid, true)
 		// 首条消息没发出去：撤掉透视标记，布局退回居中的 Hero（反向翻转为瞬时，不播动画）。
@@ -2830,6 +2836,8 @@ func (s *chatState) sendMessage(text string) {
 	tid, localIDs, ok := s.prepareOutgoingMessageLocked(outgoing)
 	mentions := append([]ThreadMention(nil), s.draftThreadMentions...)
 	if ok {
+		s.scrollToEndPrevUserID = latestUserMessageID(s.messages)
+		s.scrollToEndWaiting = true
 		// 引用胶囊只消费一次；发送被拒绝时保留，发送失败时随草稿一起回滚。
 		s.sendingThreadMentions = mentions
 		s.draftThreadMentions = nil
@@ -3059,6 +3067,8 @@ func (s *chatState) sendTextOnly(text string) {
 	}
 	s.sending = true
 	s.scrollToEnd = true
+	s.scrollToEndPrevUserID = latestUserMessageID(s.messages)
+	s.scrollToEndWaiting = true
 	s.armChatAnchor(tid)
 	s.mu.Unlock()
 	s.publishComposerInput()
@@ -3081,6 +3091,8 @@ func (s *chatState) sendTextOnly(text string) {
 				s.markThreadRunningOptimisticallyLocked(tid)
 			}
 		} else {
+			s.scrollToEndPrevUserID = ""
+			s.scrollToEndWaiting = false
 			// 发送失败：回滚乐观运行中标记，避免界面一直停在“回复中”。
 			s.clearThreadRunningOptimisticallyLocked(tid, true)
 			s.disarmComposerDockPromote(tid)

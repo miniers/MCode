@@ -304,13 +304,23 @@ func syncChatAnchorAndScroll(s *chatState) chatScrollAction {
 	selectedID := s.selectedThreadID
 	// 发送后锚定刚发出的消息：sending 或乐观运行中时先记下锚点，等消息到达后顶对齐（见 chat_anchor.go）。
 	holdAnchor := s.syncChatAnchorLocked(selectedID, pinEnabled)
-	// 切换会话或发送消息后滚到底并恢复跟随；等消息到达后再消费，其余时候不干预用户的滚动。
-	needScrollToEnd := s.scrollToEnd && len(s.messages) > 0
+	// 发送时等新用户消息进入时间线，避免用历史消息提前消费滚动请求。
+	messageReady := !s.scrollToEndWaiting
+	if s.scrollToEndWaiting {
+		latestUserID := latestUserMessageID(s.messages)
+		messageReady = latestUserID != "" && latestUserID != s.scrollToEndPrevUserID
+	}
+	// 切换会话仍按原行为滚到底；发送请求则等对应用户消息落入时间线。
+	needScrollToEnd := s.scrollToEnd && len(s.messages) > 0 && messageReady
 	if needScrollToEnd {
 		s.scrollToEnd = false
+		s.scrollToEndPrevUserID = ""
+		s.scrollToEndWaiting = false
 	}
 	if holdAnchor {
 		s.scrollToEnd = false
+		s.scrollToEndPrevUserID = ""
+		s.scrollToEndWaiting = false
 	}
 	s.mu.Unlock()
 
