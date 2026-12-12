@@ -3509,6 +3509,10 @@
           "type": "string",
           "description": "结构化工具调用完整输入（按字符截断，仅当 role 为 tool 时出现）"
         },
+        "toolTitle": {
+          "type": "string",
+          "description": "provider 给这次工具调用的一句意图说明（如 ACP tool_call.title，仅当 role 为 tool 且 provider 提供时出现）；为空时界面按输入推导标题"
+        },
         "toolStatus": {
           "type": "string",
           "enum": [

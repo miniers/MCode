@@ -23,6 +23,7 @@ type toolParseCacheEntry struct {
 	Text            string
 	ToolName        string
 	ToolInput       string
+	ToolTitle       string
 	ToolStatus      string
 	ToolCompletedAt string
 	CreatedAt       string
@@ -51,6 +52,7 @@ func newToolParseCacheEntry(m Message) *toolParseCacheEntry {
 		Text:            m.Text,
 		ToolName:        m.ToolName,
 		ToolInput:       m.ToolInput,
+		ToolTitle:       m.ToolTitle,
 		ToolStatus:      m.ToolStatus,
 		ToolCompletedAt: m.ToolCompletedAt,
 		CreatedAt:       m.CreatedAt,
@@ -65,6 +67,7 @@ func (e *toolParseCacheEntry) matches(m Message) bool {
 		e.Text == m.Text &&
 		e.ToolName == m.ToolName &&
 		e.ToolInput == m.ToolInput &&
+		e.ToolTitle == m.ToolTitle &&
 		e.ToolStatus == m.ToolStatus &&
 		e.ToolCompletedAt == m.ToolCompletedAt &&
 		e.CreatedAt == m.CreatedAt

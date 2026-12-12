@@ -188,7 +188,7 @@ func (h *Harness) runACP(ctx context.Context, turn harness.Turn, emit func(harne
 					if strings.TrimSpace(event.SessionID) != "" {
 						sessionID = event.SessionID
 					}
-				case harness.EventText, harness.EventToolStart, harness.EventToolOutput, harness.EventToolEnd, harness.EventFileChange:
+				case harness.EventText, harness.EventToolStart, harness.EventToolOutput, harness.EventToolTitle, harness.EventToolEnd, harness.EventFileChange:
 					streamedText = true
 				}
 				eventMu.Unlock()

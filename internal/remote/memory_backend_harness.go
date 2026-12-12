@@ -987,6 +987,10 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 					}
 					toolInput = &inp
 				}
+				var toolTitle *string
+				if title := strings.TrimSpace(e.Title); title != "" {
+					toolTitle = &title
+				}
 				toolStatus := "running"
 				toolMsgID := newUUID()
 				toolMsgIDs[e.ToolID] = toolMsgID
@@ -1002,6 +1006,7 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 					Kind:       &kind,
 					ToolName:   toolName,
 					ToolInput:  toolInput,
+					ToolTitle:  toolTitle,
 					ToolStatus: &toolStatus,
 				}
 				td.messages = append(td.messages, msg)
@@ -1041,9 +1046,33 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 					title:    toolText,
 				}
 
+			case harness.EventToolTitle:
+				// 同一工具分多帧上报时，标题到得比 tool_start 晚：补到已有条目上，首帧的标题优先。
+				// 命中才发布，并带上当时的运行摘要。零值摘要的 IsRunning 是 false，
+				// 完成提醒会把还在跑的回合当成已经结束。
+				for idx := range td.messages {
+					if td.messages[idx].ID == toolMsgIDs[e.ToolID] && td.messages[idx].ToolTitle == nil {
+						title := strings.Join(strings.Fields(e.Title), " ")
+						td.messages[idx].ToolTitle = &title
+						msgToPublish = []wire.ThreadMessage{td.messages[idx]}
+						currentSummary = b.summaryForPublishLocked(td)
+						break
+					}
+				}
+
 			case harness.EventToolOutput:
 				// 运行中的增量输出：按 tool_id 追加到对应条目上，同一 ToolID 的片段先合并节流再下发；
 				// 找不到对应条目（tool_start 还没到或条目已结束）时静默忽略。
+				// provider 补发的意图标题（ACP tool_call_update 的 title）先落到条目上，剩余逻辑不变。
+				if title := strings.TrimSpace(e.Title); title != "" {
+					for idx := range td.messages {
+						if td.messages[idx].ID == toolMsgIDs[e.ToolID] && td.messages[idx].ToolTitle == nil {
+							td.messages[idx].ToolTitle = &title
+							msgToPublish = []wire.ThreadMessage{td.messages[idx]}
+							break
+						}
+					}
+				}
 				if b.logHub == nil {
 					b.logHub = NewLogStreamHub()
 				}
@@ -1104,6 +1133,17 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 
 			case harness.EventToolEnd:
 				toolMsgID, exists := toolMsgIDs[e.ToolID]
+				// provider 只在结束帧带来意图标题时补到条目上（tool_call_update 的 title）。
+				if exists {
+					if title := strings.TrimSpace(e.Title); title != "" {
+						for idx := range td.messages {
+							if td.messages[idx].ID == toolMsgID && td.messages[idx].ToolTitle == nil {
+								td.messages[idx].ToolTitle = &title
+								break
+							}
+						}
+					}
+				}
 				if b.logHub == nil {
 					b.logHub = NewLogStreamHub()
 				}

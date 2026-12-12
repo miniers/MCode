@@ -306,7 +306,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			ui.Row().Key("command-card-title-"+m.ID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				renderToolChipTitle(m, func() ui.Element {
 					nameStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					if toolChipDescription(m) == "" {
+					if !toolChipCommandDescription(m) {
 						nameStyle = style.Of(nameStyle, style.Font(fontFam))
 					}
 					return ui.Text(title).Style(nameStyle)

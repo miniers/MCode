@@ -247,6 +247,7 @@ type Message struct {
 	// 工具调用结构化字段（来自 wire.ThreadMessage，仅在 role 为 tool 时出现，旧消息中可能为空）。
 	ToolName        string // 工具名称（如 bash、edit_file 等）
 	ToolInput       string // 完整输入 JSON 字符串（最长 16000 字符）
+	ToolTitle       string // provider 给的工具调用意图说明（来自 wire.ThreadMessage.toolTitle），空表示没有
 	ToolStatus      string // 执行状态（running、background、completed、failed、blocked）
 	ToolCompletedAt string // 工具执行完成时间（RFC3339）
 	// ErrKind 是错误消息的失败类别（来自 wire.ThreadMessage.errKind，取值见 errKind* 常量）；

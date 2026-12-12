@@ -691,7 +691,7 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 		renderToolChipStatus(m)
 		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
 		titleStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		if cmdInfo.IsCommand && toolChipDescription(m) == "" {
+		if cmdInfo.IsCommand && !toolChipCommandDescription(m) {
 			titleStyle = style.Of(titleStyle, style.Font(fontFam))
 		}
 		ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)

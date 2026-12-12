@@ -1,8 +1,10 @@
 package mcodeui
 
 // messageFingerprint 保存单条消息的廉价变更指纹。
-// 选取 ID、角色、类型、回合、内容长度、完成状态与工具执行状态/输入长度，
+// 选取 ID、角色、类型、回合、内容长度、完成状态、工具执行状态/输入长度与意图标题，
 // 以 O(1) 复杂度捕捉流式打字、工具调用完成及内容变更。
+// toolTitle 必须在内：ACP 的 description 晚于 tool_start 到达，正文和输入长度都不变，
+// 漏掉它时增量重建会复用旧条目，胶囊一直停在工具名。
 type messageFingerprint struct {
 	id              string
 	role            string
@@ -18,6 +20,7 @@ type messageFingerprint struct {
 	toolInputLen    int
 	todoInput       string
 	toolName        string
+	toolTitle       string
 	toolCompletedAt string
 }
 
@@ -48,6 +51,7 @@ func makeMessageFingerprint(m Message) messageFingerprint {
 		toolInputLen:    len(m.ToolInput),
 		todoInput:       todoInput,
 		toolName:        m.ToolName,
+		toolTitle:       m.ToolTitle,
 		toolCompletedAt: m.ToolCompletedAt,
 	}
 }

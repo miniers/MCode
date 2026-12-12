@@ -290,6 +290,8 @@ var migrations = []string{
 	ALTER TABLE messages ADD COLUMN tool_status TEXT NOT NULL DEFAULT '';
 	ALTER TABLE messages ADD COLUMN tool_completed_at TEXT NOT NULL DEFAULT '';
 	`,
+	// provider 给工具调用的一句意图说明（如 ACP tool_call.title）；存量行留空，界面按输入推导。
+	`ALTER TABLE messages ADD COLUMN tool_title TEXT NOT NULL DEFAULT '';`,
 	// 用户最后发消息时间：侧边栏排序依据，重启后仍能保持顺序。
 	`ALTER TABLE threads ADD COLUMN last_user_message_at TEXT;`,
 	// 应用级键值设置（如演示项目只种一次的标记），与项目/线程无关。
@@ -1307,7 +1309,7 @@ type rowScanner interface {
 // text_z/tool_input_z 存 zstd（或旧版 gzip）压缩后的正文，text_encoding 非空时由 scanMessageRow 解压还原明文。
 const messageSelectCols = `
 	id, thread_id, seq, role, kind, text, turn_index, turn_id, is_final, created_at, media,
-	tool_name, tool_input, tool_status, tool_completed_at, err_kind, text_encoding, text_z, tool_input_z, output_bytes
+	tool_name, tool_input, tool_title, tool_status, tool_completed_at, err_kind, text_encoding, text_z, tool_input_z, output_bytes
 `
 
 const threadSelectCols = `
@@ -2402,8 +2404,8 @@ func (s *Store) AppendMessage(ctx context.Context, m Message) (Message, error) {
 
 	// 插入新消息
 	insertQuery := `
-	INSERT INTO messages (id, thread_id, seq, role, kind, text, turn_index, turn_id, is_final, created_at, media, tool_name, tool_input, tool_status, tool_completed_at, err_kind, output_bytes)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO messages (id, thread_id, seq, role, kind, text, turn_index, turn_id, is_final, created_at, media, tool_name, tool_input, tool_title, tool_status, tool_completed_at, err_kind, output_bytes)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	if _, err := tx.ExecContext(ctx, insertQuery,
 		m.ID,
@@ -2419,6 +2421,7 @@ func (s *Store) AppendMessage(ctx context.Context, m Message) (Message, error) {
 		mediaJSON,
 		derefString(m.ToolName),
 		derefString(m.ToolInput),
+		derefString(m.ToolTitle),
 		derefString(m.ToolStatus),
 		derefString(m.ToolCompletedAt),
 		derefString(m.ErrKind),
@@ -2482,7 +2485,7 @@ func (s *Store) updateMessageTx(ctx context.Context, tx *sql.Tx, m Message) erro
 		return fmt.Errorf("encode media for message %s: %w", m.ID, err)
 	}
 
-	query := `UPDATE messages SET text = ?, kind = ?, is_final = ?, media = ?, tool_name = ?, tool_input = ?, tool_status = ?, tool_completed_at = ?, err_kind = ?, text_z = ?, tool_input_z = ?, text_encoding = ?, output_bytes = ? WHERE id = ?`
+	query := `UPDATE messages SET text = ?, kind = ?, is_final = ?, media = ?, tool_name = ?, tool_input = ?, tool_title = ?, tool_status = ?, tool_completed_at = ?, err_kind = ?, text_z = ?, tool_input_z = ?, text_encoding = ?, output_bytes = ? WHERE id = ?`
 	textVal := m.Text
 	toolInputVal := derefString(m.ToolInput)
 	var textZ, toolInputZ []byte
@@ -2504,7 +2507,7 @@ func (s *Store) updateMessageTx(ctx context.Context, tx *sql.Tx, m Message) erro
 		log.Printf("store: message %s has unknown encoding %q, rewritten as plaintext", m.ID, currentEncoding)
 	}
 
-	res, err := tx.ExecContext(ctx, query, textVal, m.Kind, isFinalInt, mediaJSON, derefString(m.ToolName), toolInputVal, derefString(m.ToolStatus), derefString(m.ToolCompletedAt), derefString(m.ErrKind), textZ, toolInputZ, newEncoding, m.OutputBytes, m.ID)
+	res, err := tx.ExecContext(ctx, query, textVal, m.Kind, isFinalInt, mediaJSON, derefString(m.ToolName), toolInputVal, derefString(m.ToolTitle), derefString(m.ToolStatus), derefString(m.ToolCompletedAt), derefString(m.ErrKind), textZ, toolInputZ, newEncoding, m.OutputBytes, m.ID)
 	if err != nil {
 		return fmt.Errorf("update message %s: %w", m.ID, err)
 	}
@@ -2524,7 +2527,7 @@ func (s *Store) updateMessageTx(ctx context.Context, tx *sql.Tx, m Message) erro
 func scanMessageRow(s rowScanner) (Message, string, string, error) {
 	var m Message
 	var createdAtStr, mediaStr string
-	var toolNameStr, toolInputStr, toolStatusStr, toolCompletedAtStr string
+	var toolNameStr, toolInputStr, toolTitleStr, toolStatusStr, toolCompletedAtStr string
 	var errKindStr string
 	var textEncodingStr string
 	var outputBytes int64
@@ -2544,6 +2547,7 @@ func scanMessageRow(s rowScanner) (Message, string, string, error) {
 		&mediaStr,
 		&toolNameStr,
 		&toolInputStr,
+		&toolTitleStr,
 		&toolStatusStr,
 		&toolCompletedAtStr,
 		&errKindStr,
@@ -2567,6 +2571,7 @@ func scanMessageRow(s rowScanner) (Message, string, string, error) {
 	m.IsFinal = isFinalInt != 0
 	m.ToolName = stringToPtr(toolNameStr)
 	m.ToolInput = stringToPtr(toolInputStr)
+	m.ToolTitle = stringToPtr(toolTitleStr)
 	m.ToolStatus = stringToPtr(toolStatusStr)
 	m.ToolCompletedAt = stringToPtr(toolCompletedAtStr)
 	m.ErrKind = stringToPtr(errKindStr)

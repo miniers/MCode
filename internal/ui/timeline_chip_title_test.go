@@ -76,6 +76,49 @@ func TestToolChipShortTitleDescription(t *testing.T) {
 			},
 			want: "math.go",
 		},
+		{
+			// ACP 的 tool_call.title 只带一句意图，输入里没有 description；界面优先显示这句意图（压成单行）。
+			name: "命令：输入无 description 时优先用 provider 标题",
+			msg: Message{
+				Role:      "tool",
+				ToolName:  "bash",
+				ToolInput: `{"command":"go test ./internal/ui"}`,
+				ToolTitle: "运行 ui 包的\n单元测试",
+			},
+			want: "运行 ui 包的 单元测试",
+		},
+		{
+			// ACP agent 的工具名不一定是 bash、输入字段不一定有命令正文：只有一句 title 时也把它当标题。
+			name: "命令行工具：只有 provider 标题时显示标题",
+			msg: Message{
+				Role:      "tool",
+				ToolName:  "run_shell_command",
+				ToolInput: `{"cwd":"/repo"}`,
+				ToolTitle: "跑全量测试",
+			},
+			want: "跑全量测试",
+		},
+		{
+			name: "命令行工具：输入没有 description 时 provider 标题优先",
+			msg: Message{
+				Role:      "tool",
+				ToolName:  "shell_command",
+				ToolInput: `{"cmd":"go build ./..."}`,
+				ToolTitle: "编译全部包",
+			},
+			want: "编译全部包",
+		},
+		{
+			// 读取类工具的对象是文件名，比 provider 的泛化描述更能定位这次调用。
+			name: "读取工具：provider 标题不覆盖文件名",
+			msg: Message{
+				Role:      "tool",
+				ToolName:  "read_file",
+				ToolInput: `{"file_path":"/repo/pkg/math.go"}`,
+				ToolTitle: "读取代码",
+			},
+			want: "math.go",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -693,6 +693,7 @@ export type RemoteThreadMessage = {
   seq?: number;
   toolName?: string;
   toolInput?: string;
+  toolTitle?: string;
   toolStatus?: "running" | "completed" | "failed" | "blocked" | "background";
   toolCompletedAt?: string;
   errKind?: string;

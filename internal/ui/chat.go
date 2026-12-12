@@ -205,6 +205,7 @@ func messageEqual(a, b Message) bool {
 		a.CreatedAt == b.CreatedAt &&
 		a.ToolName == b.ToolName &&
 		a.ToolInput == b.ToolInput &&
+		a.ToolTitle == b.ToolTitle &&
 		a.ToolStatus == b.ToolStatus &&
 		a.ToolCompletedAt == b.ToolCompletedAt &&
 		a.ErrKind == b.ErrKind
@@ -563,6 +564,7 @@ func canTailStreamMessageUpdate(prev, next Message) bool {
 		prev.ToolName != next.ToolName ||
 		prev.ToolStatus != next.ToolStatus ||
 		prev.ToolInput != next.ToolInput ||
+		prev.ToolTitle != next.ToolTitle ||
 		prev.ToolCompletedAt != next.ToolCompletedAt ||
 		prev.TurnStatus != next.TurnStatus ||
 		prev.TurnStartedAt != next.TurnStartedAt ||

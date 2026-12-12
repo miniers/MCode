@@ -310,8 +310,8 @@ func (s *chatState) hideToolDetail(m Message) {
 func toolChipFullTitle(m Message, verb, target string) string {
 	category := classifyToolCategory(toolMessageName(m))
 	if parseCommandToolInfo(m).IsCommand || category == toolCategoryCommand {
-		if desc := toolChipDescription(m); desc != "" {
-			return desc
+		if title := toolChipDescription(m) + toolChipProviderTitle(m, category); title != "" {
+			return title
 		}
 		return toolChipCommandShort(target)
 	}
@@ -321,7 +321,34 @@ func toolChipFullTitle(m Message, verb, target string) string {
 	case toolCategorySearch:
 		return truncateRunes(strings.Trim(target, `"`), 24)
 	}
+	if title := toolChipProviderTitle(m, category); title != "" {
+		return title
+	}
 	return strings.TrimSpace(strings.TrimSpace(verb) + " " + target)
+}
+
+// toolChipProviderTitle 返回 provider 上报的工具意图说明（ACP tool_call.title），规整为单行。
+// 读写与搜索类工具的对象是一眼可读的文件名或模式串，仍按输入推导，不被泛化描述替代；
+// 命令类工具即使输入里取不到命令正文（如 ACP 的 bash 把参数放在别的字段），也优先显示这句意图。
+func toolChipProviderTitle(m Message, category toolCategory) string {
+	if m.ToolTitle == "" {
+		return ""
+	}
+	switch category {
+	case toolCategoryRead, toolCategoryEdit, toolCategorySearch:
+		return ""
+	}
+	if toolNameKey(toolMessageName(m)) == "bash" && strings.TrimSpace(toolChipDescription(m)) != "" {
+		return ""
+	}
+	return strings.Join(strings.Fields(m.ToolTitle), " ")
+}
+
+// toolChipCommandDescription 判断这条消息在胶囊里是否显示自然语言标题：
+// 命令类工具优先用输入里的 description，其次是 provider 上报的意图说明（ACP tool_call.title）。
+// 这类标题用默认字体渲染，命令正文才用等宽字体。
+func toolChipCommandDescription(m Message) bool {
+	return toolChipDescription(m) != "" || toolChipProviderTitle(m, classifyToolCategory(toolMessageName(m))) != ""
 }
 
 // toolChipShortTitle 生成胶囊里的短标题（基于 toolChipFullTitle）：命令按字符数截断
@@ -695,6 +722,10 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 			}
 			return label
 		}
+		// provider 给的 intent 说明（ACP title）优先：比只有命令名的正文更能说明这次调用在做什么。
+		if title := toolChipProviderTitle(m, classifyToolCategory(toolMessageName(m))); title != "" {
+			return title
+		}
 		return toolCallRowLabel(verb, target, detail)
 	}
 
@@ -741,8 +772,8 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 		// 运行中的工具在标题上扫一道高光，动词时态也在这里变成「正在读取」这类现在进行时。
 		renderToolChipTitle(m, func() ui.Element {
 			titleStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.SingleLine(true))
-			if cmdInfo.IsCommand && toolChipDescription(m) == "" {
-				// 命令文本用等宽字体，和终端的观感保持一致；有 description 时是自然语言，用默认字体
+			if cmdInfo.IsCommand && !toolChipCommandDescription(m) {
+				// 命令文本用等宽字体，和终端的观感保持一致；有 description / provider 标题时是自然语言，用默认字体
 				titleStyle = style.Of(titleStyle, style.Font(fontFam))
 			}
 			return ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)

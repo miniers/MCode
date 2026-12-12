@@ -94,6 +94,7 @@ type archivedMessage struct {
 	CreatedAt       string     `json:"created_at"`
 	ToolName        *string    `json:"tool_name,omitempty"`
 	ToolInput       *string    `json:"tool_input,omitempty"`
+	ToolTitle       *string    `json:"tool_title,omitempty"`
 	ToolStatus      *string    `json:"tool_status,omitempty"`
 	ToolCompletedAt *string    `json:"tool_completed_at,omitempty"`
 	ErrKind         *string    `json:"err_kind,omitempty"`
@@ -137,6 +138,7 @@ func encodeThreadArchive(msgs []Message) ([]byte, int64, error) {
 			CreatedAt:       formatTime(m.CreatedAt),
 			ToolName:        m.ToolName,
 			ToolInput:       m.ToolInput,
+			ToolTitle:       m.ToolTitle,
 			ToolStatus:      m.ToolStatus,
 			ToolCompletedAt: m.ToolCompletedAt,
 			ErrKind:         m.ErrKind,
@@ -194,6 +196,7 @@ func decodeThreadArchive(threadID string, payload []byte, messageCount int) ([]M
 			CreatedAt:       createdAt,
 			ToolName:        a.ToolName,
 			ToolInput:       a.ToolInput,
+			ToolTitle:       a.ToolTitle,
 			ToolStatus:      a.ToolStatus,
 			ToolCompletedAt: a.ToolCompletedAt,
 			ErrKind:         a.ErrKind,

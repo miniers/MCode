@@ -252,6 +252,7 @@ func ThreadMessageToUI(m wire.ThreadMessage) mcodeui.Message {
 		CreatedAt:       m.CreatedAt,
 		ToolName:        toolName,
 		ToolInput:       toolInput,
+		ToolTitle:       derefString(m.ToolTitle),
 		ToolStatus:      toolStatus,
 		ToolCompletedAt: toolCompletedAt,
 		ErrKind:         errKind,

@@ -161,6 +161,8 @@ type Message struct {
 	ToolName *string `json:"tool_name,omitempty"`
 	// 结构化工具调用完整输入（按字符截断，仅当 role 为 tool 时出现）
 	ToolInput *string `json:"tool_input,omitempty"`
+	// provider 给这次工具调用的一句意图说明（仅当 role 为 tool 时出现）
+	ToolTitle *string `json:"tool_title,omitempty"`
 	// 结构化工具执行状态：running、completed、failed、blocked（仅当 role 为 tool 时出现）
 	ToolStatus *string `json:"tool_status,omitempty"`
 	// 结构化工具完成时间（RFC3339 格式，仅当 role 为 tool 时出现）

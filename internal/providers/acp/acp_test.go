@@ -1491,6 +1491,20 @@ func runFakeACPFeatures(mode string) {
 				}
 				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "vibe-read", "status": "completed"})
 			}
+			if mode == "feature_tool_title" {
+				notify := func(update map[string]any) {
+					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
+				}
+				// ToolPending 是 tool_call，只有工具名、输入为空；
+				// ToolStart 是 tool_call_update，title 是插件算出的 description，rawInput 带参数。
+				// 第二帧不是又一条 tool_call。
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "titled", "title": "bash"})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "titled", "status": "in_progress", "title": "跑 bash 用例", "rawInput": map[string]any{"command": "go test ./internal/ui", "description": "跑 bash 用例"}})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "titled", "status": "completed"})
+			}
+			if mode == "feature_tool_title_inline" {
+				write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "inline", "name": "bash", "title": "bash", "rawInput": map[string]any{"command": "go test ./internal/ui", "description": "跑 bash 用例"}}}})
+			}
 			if mode == "feature_agy_tool_result" {
 				notify := func(update map[string]any) {
 					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
@@ -4627,6 +4641,53 @@ func TestACPPermissionKindFromToolCall(t *testing.T) {
 	if readReq.ToolID != "vibe-read" || !readReq.ReadOnly || readReq.Summary != "Inspect main.go" {
 		t.Fatalf("readReq = %+v, want ReadOnly=true and Summary=Inspect main.go", readReq)
 	}
+}
+
+// TestACPToolCallTitleOnStart 验证首帧 tool_call 只有工具名、输入为空，
+// 随后 tool_call_update 的 title 才是 description。空首帧先挂起，标题和输入跟 tool_start 一起发，
+// 界面不会先看到工具名再换成标题。不能走 tool_output：那条事件要求带输出正文，只有标题的帧会被校验丢掉。
+func TestACPToolCallTitleOnStart(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_tool_title", AgentVibe, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titled []harness.Event
+	for _, event := range events {
+		if event.ToolID == "titled" {
+			titled = append(titled, event)
+		}
+	}
+	if len(titled) < 2 || titled[0].Type != harness.EventToolStart || titled[1].Type != harness.EventToolEnd {
+		t.Fatalf("titled 事件 = %+v, want tool_start 后直接 tool_end", titled)
+	}
+	if titled[0].Title != "跑 bash 用例" {
+		t.Fatalf("tool_start title = %q, want 跑 bash 用例", titled[0].Title)
+	}
+	if !strings.Contains(string(titled[0].Input), "go test ./internal/ui") {
+		t.Fatalf("tool_start input = %s, want 标题帧带上的 command", titled[0].Input)
+	}
+	for _, event := range titled {
+		if event.Type == harness.EventToolTitle {
+			t.Fatalf("空首帧不该先发 tool_start 再补 tool_title: %+v", titled)
+		}
+	}
+}
+
+// ToolStart 帧带 description 时，标题随 tool_start 一起到，界面的首个条目就有标题。
+func TestACPToolCallTitleInFirstFrame(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_tool_title_inline", AgentVibe, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events {
+		if event.Type == harness.EventToolStart && event.ToolID == "inline" {
+			if event.Title != "跑 bash 用例" {
+				t.Fatalf("tool_start title = %q, want 跑 bash 用例", event.Title)
+			}
+			return
+		}
+	}
+	t.Fatalf("没有 inline 的 tool_start 事件: %+v", events)
 }
 
 func TestACPPermissionFollowsLivePlanExit(t *testing.T) {

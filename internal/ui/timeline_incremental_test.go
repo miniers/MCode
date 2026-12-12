@@ -42,6 +42,52 @@ func helperBuildAndAssertIncremental(t *testing.T, s *chatState, threadID string
 	s.timelineSnapshotExpanded = cloneBoolMap(expanded)
 }
 
+// TestTimelineIncremental_ToolTitleChangeRebuilds 验证工具意图标题晚到时增量重建不会复用旧条目。
+// ACP 的 description 在 tool_start 之后才到，正文和输入长度都不变；指纹漏掉标题时胶囊一直停在工具名。
+func TestTimelineIncremental_ToolTitleChangeRebuilds(t *testing.T) {
+	s := &chatState{}
+	threadID := "thread-1"
+	tool := Message{
+		ID:        "t1",
+		Role:      "tool",
+		Kind:      "tool",
+		ToolName:  "bash",
+		ToolInput: `{"command":"go test ./internal/ui"}`,
+		Text:      "bash",
+		TurnIndex: 1,
+	}
+	msgs := []Message{
+		{ID: "u1", Role: "user", Text: "跑一下", TurnIndex: 1},
+		tool,
+	}
+	helperBuildAndAssertIncremental(t, s, threadID, msgs, nil, "标题未到")
+
+	tool.ToolTitle = "跑 ui 包测试"
+	msgs[1] = tool
+	gotItems, _ := s.rebuildTimelineIncremental(threadID, msgs, nil)
+	if !toolTitleInItems(gotItems, "t1", "跑 ui 包测试") {
+		t.Fatalf("晚到的工具标题被增量重建丢掉: %+v", gotItems)
+	}
+	helperBuildAndAssertIncremental(t, s, threadID, msgs, nil, "标题晚到")
+}
+
+func toolTitleInItems(items []timelineItem, id, title string) bool {
+	for _, it := range items {
+		if it.msg.ID == id && it.msg.ToolTitle == title {
+			return true
+		}
+		if toolTitleInItems(it.workItems, id, title) {
+			return true
+		}
+		for _, m := range it.tools {
+			if m.ID == id && m.ToolTitle == title {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // TestTimelineIncremental_AppendToolAfterReasoning 验证同回合推理消息之后追加工具消息时，
 // 推理项会随活动消息整段重建，不会被缓存前缀拆到工具组之外。
 func TestTimelineIncremental_AppendToolAfterReasoning(t *testing.T) {

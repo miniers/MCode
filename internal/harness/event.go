@@ -15,6 +15,9 @@ const (
 	EventToolStart  EventType = "tool_start"
 	EventToolOutput EventType = "tool_output"
 	EventToolEnd    EventType = "tool_end"
+	// EventToolTitle 只更新已有工具条目的意图说明（Title），不携带任何输出：同一工具分多帧上报时
+	// （先发只有工具名的首帧，参数开始流出后才带 description），用它把标题补到已经显示出来的条目上。
+	EventToolTitle  EventType = "tool_title"
 	EventFileChange EventType = "file_change"
 	EventSession    EventType = "session"
 	EventUsage      EventType = "usage"
@@ -74,6 +77,7 @@ type Event struct {
 	ToolID     string          `json:"tool_id,omitempty"`
 	ToolName   string          `json:"tool_name,omitempty"`
 	Input      json.RawMessage `json:"input,omitempty"`
+	Title      string          `json:"title,omitempty"` // provider 给这次工具调用的一句意图说明（如 ACP 的 tool_call.title），空表示没有
 	Output     string          `json:"output,omitempty"`
 	IsError    bool            `json:"is_error,omitempty"`
 	Blocked    bool            `json:"blocked,omitempty"` // 工具调用被 hook 拦截或改道，不是工具故障；仅在 IsError 为 true 时有意义
@@ -154,6 +158,10 @@ func (e Event) Validate() error {
 	case EventToolEnd:
 		if e.ToolID == "" {
 			return errors.New("event tool_end: tool_id is required")
+		}
+	case EventToolTitle:
+		if e.ToolID == "" || e.Title == "" {
+			return errors.New("event tool_title: tool_id and title are required")
 		}
 	case EventBackgroundTaskStart:
 		if e.ToolID == "" {

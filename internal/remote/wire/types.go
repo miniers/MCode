@@ -447,6 +447,8 @@ type ThreadMessage struct {
 	ToolName *string `json:"toolName,omitempty"`
 	// 结构化工具调用完整输入（按字符截断，仅当 role 为 tool 时出现）
 	ToolInput *string `json:"toolInput,omitempty"`
+	// provider 给这次工具调用的一句意图说明（如 ACP 的 tool_call.title）；为空时界面按输入推导标题。
+	ToolTitle *string `json:"toolTitle,omitempty"`
 	// 结构化工具执行状态：running、completed、failed、blocked、background（仅当 role 为 tool 时出现）。
 	// background 表示 provider 托管的后台任务仍在运行（CLI 已返回 tool_result，命令还在后台），
 	// 任务结束时才落成 completed / failed。
