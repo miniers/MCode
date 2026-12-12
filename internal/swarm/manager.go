@@ -424,25 +424,31 @@ func (m *Manager) TierPreview(leadThreadID string) map[string]ResolvedTier {
 			SessionBeeModel:    tc.BeeModel,
 			SessionBeeEffort:   tc.BeeEffort,
 		})
-		provider, model, effort, _ := m.effectiveBeeRuntime(cfg.Provider, cfg.Model, cfg.Effort, cfg.FallbackEffort, st, tc)
+		provider, model, effort, _ := m.effectiveBeeRuntimeWithLead(cfg.Provider, cfg.Model, cfg.Effort, cfg.FallbackEffort, st, tc)
 		out[t.ID] = ResolvedTier{Provider: provider, Model: model, Effort: effort}
 	}
 	return out
 }
 
 // resolveBeeRuntime 按设置里的默认值补齐一次派发的 provider/model/effort：
-// provider 为空时回退到默认 Provider，model 也为空时使用默认 Model；effort 为空且这次实际用的
-// 就是默认 Provider 与 Model 时先回退到默认 Effort，仍为空再用 fallbackEffort（未配模型的档位自带强度）。
+// provider 为空时回退到默认 Provider，model 也为空时使用默认 Model；默认值都为空（设置里即「跟随主代理」）
+// 且传入了主会话运行时时改用主会话的 provider/model。effort 为空且这次实际用的就是默认 Provider 与 Model 时
+// 先回退到默认 Effort，仍为空再用 fallbackEffort（未配模型的档位自带强度）；跟随主代理时不套用默认 Effort。
 // 真实派发与档位预览共用这一套规则。
-func resolveBeeRuntime(provider, model, effort, fallbackEffort string, settings Settings) (string, string, string) {
+func resolveBeeRuntime(provider, model, effort, fallbackEffort string, settings Settings, lead ...LeadRuntime) (string, string, string) {
+	followingLead := false
 	if provider == "" {
 		provider = settings.DefaultProvider
 		if model == "" {
 			model = settings.DefaultModel
 		}
 	}
+	if provider == "" && model == "" && len(lead) > 0 {
+		provider, model = lead[0].Provider, lead[0].Model
+		followingLead = true
+	}
 	if effort == "" {
-		if provider == settings.DefaultProvider && model == settings.DefaultModel {
+		if !followingLead && provider == settings.DefaultProvider && model == settings.DefaultModel {
 			effort = settings.DefaultEffort
 		}
 		if effort == "" {
@@ -453,7 +459,12 @@ func resolveBeeRuntime(provider, model, effort, fallbackEffort string, settings 
 }
 
 func (m *Manager) effectiveBeeRuntime(provider, model, effort, fallbackEffort string, settings Settings, tc ThreadContext) (string, string, string, error) {
-	provider, model, effort = resolveBeeRuntime(provider, model, effort, fallbackEffort, settings)
+	return m.effectiveBeeRuntimeWithLead(provider, model, effort, fallbackEffort, settings, tc)
+}
+
+// effectiveBeeRuntimeWithLead 额外允许在设置未指定默认模型时跟随主会话（tc.Provider/tc.Model）。
+func (m *Manager) effectiveBeeRuntimeWithLead(provider, model, effort, fallbackEffort string, settings Settings, tc ThreadContext) (string, string, string, error) {
+	provider, model, effort = resolveBeeRuntime(provider, model, effort, fallbackEffort, settings, LeadRuntime{Provider: tc.Provider, Model: tc.Model})
 	if m.opts.NormalizeBee != nil {
 		provider, model = m.opts.NormalizeBee(provider, model)
 	}
@@ -1575,7 +1586,7 @@ func (m *Manager) startSingleBee(ctx context.Context, leadThreadID, beeProjectID
 		tc = m.opts.ThreadContext(leadThreadID)
 	}
 	settings := m.Settings()
-	provider, model, effort, err := m.effectiveBeeRuntime(spec.Provider, spec.Model, spec.Effort, spec.FallbackEffort, settings, tc)
+	provider, model, effort, err := m.effectiveBeeRuntimeWithLead(spec.Provider, spec.Model, spec.Effort, spec.FallbackEffort, settings, tc)
 	if err != nil {
 		return Bee{}, err
 	}

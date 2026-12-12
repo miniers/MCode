@@ -424,6 +424,12 @@ type LeadRuntimeSource interface {
 	LeadRuntime(ctx context.Context, leadThreadID string) (provider, model, effort string, ok bool)
 }
 
+// LeadRuntime 是主会话当前的 provider/model，按「跟随主代理」补齐子代理运行时。
+type LeadRuntime struct {
+	Provider string
+	Model    string
+}
+
 // ThreadContext 包含主会话的上下文信息，供派发解析档位与模型使用。
 type ThreadContext struct {
 	Provider string
