@@ -288,29 +288,6 @@ func TestTimelineRows_ToolBeatChips(t *testing.T) {
 	}
 }
 
-// TestToolBeatReasoningNeedsTruncation 验证节拍内思考叙事的折叠阈值：超过 2 行或超过 180 个字符才折叠。
-func TestToolBeatReasoningNeedsTruncation(t *testing.T) {
-	cases := []struct {
-		name string
-		text string
-		want bool
-	}{
-		{"单行短文本", "先看看仓库状态", false},
-		{"两行", "第一行\n第二行", false},
-		{"三行", "第一行\n第二行\n第三行", true},
-		{"刚好 180 个字符", strings.Repeat("想", 180), false},
-		{"超长单行", strings.Repeat("想", 181), true},
-		{"首尾空白不计入行数", "\n 只有一行 \n", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := toolBeatReasoningNeedsTruncation(tc.text); got != tc.want {
-				t.Fatalf("toolBeatReasoningNeedsTruncation(%q) = %v, want %v", tc.text, got, tc.want)
-			}
-		})
-	}
-}
-
 // TestTimelineRows_ReasoningToggle 验证点击思考行后正文出现。
 func TestTimelineRows_ReasoningToggle(t *testing.T) {
 	msgs := []Message{

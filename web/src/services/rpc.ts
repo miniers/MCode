@@ -1186,7 +1186,7 @@ export class McodeRpcClient {
   }
 
   /**
-   * threads.getDiff { threadID, turnID? } -> { threadID, turnID?, diff, truncated, filesChanged }
+   * threads.getDiff { threadID, turnID?, statOnly? } -> { threadID, turnID?, diff, truncated, filesChanged, additions?, deletions? }
    */
   public async getThreadDiff(
     params: ThreadsGetDiffParams
@@ -1196,6 +1196,9 @@ export class McodeRpcClient {
     };
     if (params.turnID) {
       rpcParams.turnID = params.turnID;
+    }
+    if (params.statOnly) {
+      rpcParams.statOnly = true;
     }
     return this.sendRpc<ThreadsGetDiffResult>('threads.getDiff', rpcParams);
   }

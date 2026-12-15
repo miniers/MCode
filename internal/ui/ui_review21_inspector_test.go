@@ -274,7 +274,7 @@ func TestUIReview21FilesReadContextHasDeadline(t *testing.T) {
 	s.loadMoreFileManagerTab("a.txt")
 	s.openFileManagerFile("t1", "pic.png", true)
 	s.loadDiff("t1", "")
-	s.ensureThreadChangeStats("t1", false)
+	s.ensureThreadChangeStats("t1", false, time.Time{})
 
 	for time.Now().Before(deadline) {
 		client.mu.Lock()

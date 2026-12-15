@@ -185,7 +185,11 @@ export interface RemoteContextType {
   startTask: (taskID: string, expectedRevision?: number) => Promise<void>;
   reviewTask: (taskID: string, decision: ReviewDecision, feedback?: string, expectedRevision?: number) => Promise<void>;
   getDiff: (taskID: string) => Promise<GetDiffResult>;
-  getThreadDiff: (threadID: string, turnID?: string) => Promise<ThreadsGetDiffResult>;
+  getThreadDiff: (
+    threadID: string,
+    turnID?: string,
+    options?: { statOnly?: boolean }
+  ) => Promise<ThreadsGetDiffResult>;
   getThreadGitStatus: (threadID: string) => Promise<RemoteGitStatusResult>;
   getThreadGitBranches: (threadID: string) => Promise<RemoteGitBranchesResult>;
   listThreadFiles: (threadID: string, subpath?: string) => Promise<RemoteFilesListResult>;

@@ -283,6 +283,12 @@ type ThreadEvictor interface {
 	EvictThread(threadID string)
 }
 
+// ExternalSessionCleaner 是 Harness 的可选扩展接口：删除外部 CLI 持久化的历史会话文件。
+// account 为空或 "system" 时表示默认环境；sessionID 为空或外部会话已不存在时返回 nil（幂等）。
+type ExternalSessionCleaner interface {
+	DeleteExternalSession(ctx context.Context, sessionID, account string) error
+}
+
 // HostToolsReporter 是 Harness 的可选扩展接口：报告该后端的会话是否接入了 mcode 的 MCP 工具。
 // 接入后才能调用 automation_report_result、kanban_submit_result 等回执工具；
 // 不接入的后端（例如 omp）返回 false，上层据此不追问回执。

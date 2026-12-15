@@ -1748,6 +1748,47 @@ func Open(opts Options) (*App, error) {
 					}
 				}
 
+				if ctx.Err() == nil && cfg.Retention.ExternalSessionsEnabled() {
+					now := time.Now().UTC()
+					helperCutoff := now.Add(-7 * 24 * time.Hour)
+					archivedMainCutoff := now.Add(-14 * 24 * time.Hour)
+					candidates, err := dbStore.ExternalSessionCleanupCandidates(ctx, helperCutoff, archivedMainCutoff, 200, nil)
+					if err != nil {
+						if ctx.Err() != nil {
+							return err
+						}
+						log.Printf("外部会话清理: 查询失败: %v", err)
+						if firstErr == nil {
+							firstErr = err
+						}
+					} else {
+						cleaned, skipped, failed := 0, 0, 0
+						for _, c := range candidates {
+							if ctx.Err() != nil {
+								return ctx.Err()
+							}
+							ok, err := backend.PruneExternalSession(ctx, c, helperCutoff, archivedMainCutoff)
+							if err != nil {
+								if ctx.Err() != nil {
+									return ctx.Err()
+								}
+								failed++
+								log.Printf("外部会话清理: 清理会话 %s (%s) 失败: %v", c.ThreadID, c.Provider, err)
+								if firstErr == nil {
+									firstErr = err
+								}
+								continue
+							}
+							if ok {
+								cleaned++
+							} else {
+								skipped++
+							}
+						}
+						log.Printf("外部会话清理: 清理 %d 个，跳过 %d 个，失败 %d 个", cleaned, skipped, failed)
+					}
+				}
+
 				if ctx.Err() == nil && opts.DataDir != "" {
 					sessionsDir := filepath.Join(opts.DataDir, "mcode", "sessions")
 					files, savedBytes, err := session.NewStore(sessionsDir).CompressIdle(7 * 24 * time.Hour)

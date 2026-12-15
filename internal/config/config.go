@@ -731,6 +731,8 @@ type RetentionConfig struct {
 	ColdArchive *bool `json:"cold_archive,omitempty"`
 	// ArchivedBees 表示是否自动删除已归档且超期静默的 bee 子代理会话，nil 视为开启。
 	ArchivedBees *bool `json:"archived_bees,omitempty"`
+	// ExternalSessions 表示是否自动清理已结束或已归档会话的外部 CLI 持久化历史，nil 视为开启。
+	ExternalSessions *bool `json:"external_sessions,omitempty"`
 	// LogDays 表示日志类记录（子代理汇报、待处理事件、总管决策、自动化运行）保留天数，nil 视为 90，0 表示不清理。
 	LogDays *int `json:"log_days,omitempty"`
 }
@@ -757,6 +759,14 @@ func (r RetentionConfig) ArchivedBeesEnabled() bool {
 		return true
 	}
 	return *r.ArchivedBees
+}
+
+// ExternalSessionsEnabled 返回是否自动清理外部 CLI 历史会话，nil 视为开启。
+func (r RetentionConfig) ExternalSessionsEnabled() bool {
+	if r.ExternalSessions == nil {
+		return true
+	}
+	return *r.ExternalSessions
 }
 
 // LogRetentionDays 返回日志类记录保留天数：nil 返回 DefaultLogRetentionDays，负数返回 0，其余原样返回。

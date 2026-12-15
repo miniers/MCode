@@ -121,7 +121,67 @@ func timelineRowHasActiveMention(s *chatState, d timelineRowData) bool {
 	return len(bees) > 0 && len(s.swarmMentionMatches(s.stripSwarmFenceCached(m))) > 0
 }
 
+func timelineRowGroupTurnEndEqual(a, b timelineRowData) bool {
+	if !tokenUsageEqual(a.turnUsage, b.turnUsage) || a.item.finishedAt != b.item.finishedAt {
+		return false
+	}
+	if containsMessageID(a.item.tools, a.liveID) != containsMessageID(b.item.tools, b.liveID) {
+		return false
+	}
+	ma, oka := groupTurnEndMessage(a.item.tools)
+	mb, okb := groupTurnEndMessage(b.item.tools)
+	return oka == okb && (!oka || messageEqual(ma, mb))
+}
+
 func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
+	if a.item.kind == b.item.kind && a.item.id == b.item.id {
+		switch a.item.kind {
+		case timelineItemSingle:
+			if isCommandCard(a.item.msg) && isCommandCard(b.item.msg) {
+				if isToolBackground(a.item.msg) != isToolBackground(b.item.msg) {
+					return false
+				}
+				a.item.msg.Text = ""
+				b.item.msg.Text = ""
+				a.liveID, b.liveID = "", ""
+				a.lastLiveID, b.lastLiveID = "", ""
+				return timelineRowDataEqual(a, b)
+			}
+		case timelineItemToolGroup:
+			if a.topGap != b.topGap || a.isLastAssistant != b.isLastAssistant || a.hasUsage != b.hasUsage {
+				return false
+			}
+			if a.isLastAssistant && a.hasUsage {
+				return timelineRowGroupTurnEndEqual(a, b)
+			}
+			return true
+		case timelineItemTurnWork:
+			if a.item.workRunning == b.item.workRunning {
+				if a.item.workRunning {
+					return a.topGap == b.topGap &&
+						a.item.turnIndex == b.item.turnIndex &&
+						a.item.workStartedAt == b.item.workStartedAt &&
+						a.item.workAttention == b.item.workAttention
+				}
+				a.item.workItems = nil
+				b.item.workItems = nil
+				return timelineRowDataEqual(a, b)
+			}
+		case timelineItemToolBeat:
+			if a.topGap != b.topGap ||
+				a.item.msg.ID != b.item.msg.ID ||
+				isReasoningMessage(a.item.msg) != isReasoningMessage(b.item.msg) ||
+				(a.liveID != "" && a.liveID == a.item.msg.ID) != (b.liveID != "" && b.liveID == b.item.msg.ID) ||
+				a.isLastAssistant != b.isLastAssistant ||
+				a.hasUsage != b.hasUsage {
+				return false
+			}
+			if a.isLastAssistant && a.hasUsage {
+				return timelineRowGroupTurnEndEqual(a, b)
+			}
+			return true
+		}
+	}
 	if timelineRowHasReactiveText(s, a) && timelineRowHasReactiveText(s, b) {
 		if timelineRowHasActiveMention(s, a) != timelineRowHasActiveMention(s, b) {
 			return false
@@ -133,12 +193,20 @@ func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
 }
 
 func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth ...*ui.Signal[float32]) {
-	initial := rowSig.Peek()
+	mountTimelineRowReader(s, rowSig, true, rowWidth...)
+}
+
+func mountNestedTimelineRow(s *chatState, rowReader ui.Reader[timelineRowData], rowWidth ...*ui.Signal[float32]) {
+	mountTimelineRowReader(s, rowReader, false, rowWidth...)
+}
+
+func mountTimelineRowReader(s *chatState, rowReader ui.Reader[timelineRowData], reportHook bool, rowWidth ...*ui.Signal[float32]) {
+	initial := rowReader.Peek()
 	msgID := initial.item.msg.ID
 	if s != nil && msgID != "" && (initial.item.msg.Role == "assistant" || isReasoningMessage(initial.item.msg)) {
 		src := &streamRowSource{
 			text: ui.NewMemo(func() string {
-				d := rowSig.Get()
+				d := rowReader.Get()
 				if d.item.msg.ID != msgID {
 					return ""
 				}
@@ -148,7 +216,7 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth
 				return d.item.msg.Text
 			}),
 			done: ui.NewMemo(func() bool {
-				d := rowSig.Get()
+				d := rowReader.Get()
 				return d.item.msg.IsFinal || d.liveID == "" || d.liveID != msgID
 			}),
 		}
@@ -163,7 +231,7 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth
 	var prevHasMention bool
 	var structRev uint64
 	ui.DynamicOn(func() timelineRowRenderKey {
-		d := rowSig.Get()
+		d := rowReader.Get()
 		if s != nil && d.item.kind == timelineItemSingle && d.item.msg.Role == "assistant" && !isReasoningMessage(d.item.msg) && !d.item.msg.IsFinal {
 			_ = swarmStateSignal(s).Get()
 		}
@@ -190,7 +258,13 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth
 		}
 		if s != nil {
 			switch d.item.kind {
-			case timelineItemBackgroundWait, timelineItemSwarmDispatch:
+			case timelineItemBackgroundWait:
+				_ = swarmStateSignal(s).Get()
+				_ = s.timelineBackgroundTasksSignal().Get()
+				data := backgroundTasksFor(s, "")
+				name, start, ok := data.lead()
+				key.capsuleKey = fmt.Sprintf("%d|%s|%d|%v", data.total(), name, start.UnixNano(), ok)
+			case timelineItemSwarmDispatch:
 				key.swarmRev = swarmStateSignal(s).Get()
 			case timelineItemSwarmCapsules:
 				_ = swarmStateSignal(s).Get()
@@ -207,11 +281,11 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth
 		}
 		return key
 	}, func(timelineRowRenderKey) {
-		d := rowSig.Peek()
-		if timelineRowRenderHook != nil {
+		d := rowReader.Peek()
+		if reportHook && timelineRowRenderHook != nil {
 			timelineRowRenderHook(d.item)
 		}
-		renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
+		renderTimelineItemWithReader(s, rowReader, d)
 	})
 }
 
@@ -219,6 +293,25 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData], rowWidth
 // 每行占满列表宽度并居中；内容列最宽由外观设置的内容宽度决定（标准 768），左右 padding 20 放在列上，不放在列表上，使滚动条留在列表右边缘。
 // topGap 是该行上方要留的间距（列表不再统一设 Gap），由 timelineItemTopGap 决定。
 func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, topGap float32) ui.Element {
+	return renderTimelineItemWithReader(s, nil, timelineRowData{
+		item:            item,
+		liveID:          liveID,
+		lastLiveID:      lastLiveID,
+		isLastAssistant: isLastAssistant,
+		hasUsage:        hasUsage,
+		turnUsage:       turnUsage,
+		topGap:          topGap,
+	})
+}
+
+func renderTimelineItemWithReader(s *chatState, rowReader ui.Reader[timelineRowData], d timelineRowData) ui.Element {
+	item := d.item
+	liveID := d.liveID
+	lastLiveID := d.lastLiveID
+	isLastAssistant := d.isLastAssistant
+	hasUsage := d.hasUsage
+	turnUsage := d.turnUsage
+	topGap := d.topGap
 	if item.kind == timelineItemTurnTime && item.stampAt.IsZero() {
 		return ui.Element{}
 	}
@@ -274,7 +367,7 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 		}
 	}
 	row := ui.Row().Key("timeline-row-" + item.id)
-	rowStyle := flashTimelineRowStyle(s, item, style.Of(style.Width(style.Fill), style.Justify(style.Center), style.Padding(topGap, 0, 0, 0)))
+	rowStyle := flashTimelineRowStyleReader(s, rowReader, item, style.Of(style.Width(style.Fill), style.Justify(style.Center), style.Padding(topGap, 0, 0, 0)))
 	var enterStyle style.Attr
 	if item.kind == timelineItemToolBeat && toolBeatEnters(s, item) {
 		enterStyle = motionUnfoldNewRow(row)
@@ -293,12 +386,24 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 			case timelineItemTurnTime:
 				renderTurnTimeRow(s, item)
 			case timelineItemToolGroup:
-				renderToolGroupItem(s, item.tools, item.id, liveID, item.groupExpanded)
+				if rowReader != nil {
+					renderToolGroupItemReactive(s, func() timelineItem { return rowReader.Get().item }, func() string { return rowReader.Get().liveID })
+				} else {
+					renderToolGroupItem(s, item.tools, item.id, liveID, item.groupExpanded)
+				}
 			case timelineItemToolBeat:
-				renderToolBeatItem(s, item, liveID)
+				if rowReader != nil {
+					renderToolBeatItemReactive(s, func() timelineItem { return rowReader.Get().item }, func() string { return rowReader.Get().liveID })
+				} else {
+					renderToolBeatItem(s, item, liveID)
+				}
 			case timelineItemTurnWork:
 				// 回合的工作过程折叠成一行：运行中只显示「已处理 Ns」，结束后显示可展开的「用时」。
-				renderTurnWorkItem(s, item, turnUsage, hasUsage)
+				if rowReader != nil {
+					renderTurnWorkItemReactive(s, rowReader)
+				} else {
+					renderTurnWorkItem(s, item, turnUsage, hasUsage)
+				}
 			case timelineItemSwarmReport:
 				// 合并后的汇报行：相邻汇报消息在同一个胶囊行里流式排列。
 				msgs := item.reportMsgs
@@ -328,6 +433,16 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 				renderForkOriginRow(s, item)
 			case timelineItemForwardedContext:
 				renderForwardedContextRow(s, item)
+			case timelineItemSingle:
+				if rowReader != nil && isCommandCard(item.msg) {
+					ui.Column().Key("msg-tool-"+item.msg.ID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
+						renderCommandCardReactive(s, func() Message { return rowReader.Get().item.msg }, func() []Message { return []Message{rowReader.Get().item.msg} })
+					})
+					break
+				}
+				// 有折叠头承载完成信息时，收尾答复不再单独画完成行（只保留改动文件卡片）。
+				suppressTurnEnd := item.workHeaderID != ""
+				renderMessageItem(s, item.msg, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
 			default:
 				// 有折叠头承载完成信息时，收尾答复不再单独画完成行（只保留改动文件卡片）。
 				suppressTurnEnd := item.workHeaderID != ""
@@ -346,13 +461,23 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 }
 
 func timelineFlashAnimation(s *chatState, item timelineItem) (*ui.Animated, func() bool) {
+	return timelineFlashAnimationReader(s, nil, item)
+}
+
+func timelineFlashAnimationReader(s *chatState, rowReader ui.Reader[timelineRowData], fallback timelineItem) (*ui.Animated, func() bool) {
 	anim := ui.NewAnimated(0, ui.Animation{})
+	currentItem := func() timelineItem {
+		if rowReader != nil {
+			return rowReader.Get().item
+		}
+		return fallback
+	}
 	isHit := func() bool {
 		if s == nil {
 			return false
 		}
 		flash := s.timelineFlashSignal().Get()
-		return flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID)
+		return flash.messageID != "" && timelineItemContainsMessageID(currentItem(), flash.messageID)
 	}
 	type flashSnap struct {
 		hit     bool
@@ -366,7 +491,7 @@ func timelineFlashAnimation(s *chatState, item timelineItem) (*ui.Animated, func
 		}
 		flash := s.timelineFlashSignal().Get()
 		return flashSnap{
-			hit:     flash.messageID != "" && timelineItemContainsMessageID(item, flash.messageID),
+			hit:     flash.messageID != "" && timelineItemContainsMessageID(currentItem(), flash.messageID),
 			seq:     flash.seq,
 			reduced: reduced,
 		}
@@ -393,10 +518,14 @@ func timelineFlashAnimation(s *chatState, item timelineItem) (*ui.Animated, func
 
 // flashTimelineRowStyle 返回带跳转高亮状态的响应式行样式，保留调用方的布局字段。
 func flashTimelineRowStyle(s *chatState, item timelineItem, base style.Attr) style.Attr {
+	return flashTimelineRowStyleReader(s, nil, item, base)
+}
+
+func flashTimelineRowStyleReader(s *chatState, rowReader ui.Reader[timelineRowData], item timelineItem, base style.Attr) style.Attr {
 	if s == nil {
 		return base
 	}
-	anim, isHit := timelineFlashAnimation(s, item)
+	anim, isHit := timelineFlashAnimationReader(s, rowReader, item)
 	return style.Of(
 		base,
 		style.Background(func() style.Color {

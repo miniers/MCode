@@ -1,5 +1,7 @@
 package mcodeui
 
+import "maps"
+
 // messageFingerprint 保存单条消息的廉价变更指纹。
 // 选取 ID、角色、类型、回合、内容长度、完成状态、工具执行状态/输入长度与意图标题，
 // 以 O(1) 复杂度捕捉流式打字、工具调用完成及内容变更。
@@ -67,20 +69,7 @@ func computeMessageFingerprints(messages []Message) []messageFingerprint {
 
 // hasExpandedChanged 比较工具组展开快照与当前展开状态是否发生变化。
 func hasExpandedChanged(prev, curr map[string]bool) bool {
-	if len(prev) == 0 && len(curr) == 0 {
-		return false
-	}
-	for k, v := range curr {
-		if prev[k] != v {
-			return true
-		}
-	}
-	for k, v := range prev {
-		if curr[k] != v {
-			return true
-		}
-	}
-	return false
+	return !maps.Equal(prev, curr)
 }
 
 // cloneBoolMap 深度拷贝布尔 map 快照。

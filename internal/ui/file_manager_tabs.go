@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
@@ -276,6 +277,15 @@ func (s *chatState) readFileManagerChunk(threadID, filePath string, offset, limi
 
 // readFileManagerTab 异步读取某个 tab 的首块内容；图片再按更大分块拼接后解码。
 func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab, threadID, filePath string, gen int) {
+	s.readFileManagerTabMode(st, tab, threadID, filePath, gen, false)
+}
+
+// readFileManagerTabSilent 供后台工作区监听调用：静默重读文件，保留当前展示内容且无实质变化时不触发 UI 刷新。
+func (s *chatState) readFileManagerTabSilent(st *fileManagerState, tab *fileManagerTab, threadID, filePath string, gen int) {
+	s.readFileManagerTabMode(st, tab, threadID, filePath, gen, true)
+}
+
+func (s *chatState) readFileManagerTabMode(st *fileManagerState, tab *fileManagerTab, threadID, filePath string, gen int, silent bool) {
 	go func() {
 		content, err := s.readFileManagerChunk(threadID, filePath, 0, int64(fileManagerTextMaxBytes))
 		var binaryLocal bool
@@ -288,37 +298,65 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			fileManagerMu.Unlock()
 			return
 		}
-		tab.fileLoading = false
 		if tab.dirty || tab.saving {
+			wasLoading := tab.fileLoading
+			tab.fileLoading = false
 			fileManagerMu.Unlock()
-			fileManagerTabsChanged(s)
-			s.invalidate()
+			if !silent || wasLoading {
+				fileManagerTabsChanged(s)
+				s.invalidate()
+			}
 			return
 		}
 		if err != nil {
-			tab.fileErr = err.Error()
+			wasLoading := tab.fileLoading
+			tab.fileLoading = false
+			errMsg := err.Error()
+			changed := wasLoading || tab.fileErr != errMsg || tab.lineCount != 0 || tab.reveal
+			tab.fileErr = errMsg
 			tab.lineCount = 0
 			tab.reveal = false
 			fileManagerMu.Unlock()
-			fileManagerTabsChanged(s)
-			s.invalidate()
+			if !silent || changed {
+				fileManagerTabsChanged(s)
+				s.invalidate()
+			}
 			return
 		}
 		if content.Kind != "image" {
+			nextHasMore := content.HasMore
+			nextLimitReached := false
+			if nextHasMore && len(content.Text) >= fileManagerTextMaxBytes {
+				// 首块已达到预览上限：停止继续加载，并提示已达上限。
+				nextHasMore = false
+				nextLimitReached = true
+			}
+			wasLoading := tab.fileLoading
+			tab.fileLoading = false
+			sameContent := tab.fileErr == "" &&
+				tab.kind == content.Kind &&
+				tab.binaryLocal == binaryLocal &&
+				tab.content == content.Text &&
+				tab.totalSize == content.TotalSize &&
+				tab.nextOffset == content.NextOffset &&
+				tab.hasMore == nextHasMore &&
+				tab.limitReached == nextLimitReached
+			if silent && !wasLoading && sameContent {
+				fileManagerMu.Unlock()
+				return
+			}
 			// SVG 一律尝试解析，但只有完整读入且通过上限/外链检查时才有预览。
 			svg := fileManagerSVGForContent(filePath, content.Text, content.TotalSize, content.HasMore)
+			tab.fileErr = ""
 			tab.kind = content.Kind
 			tab.binaryLocal = binaryLocal
 			tab.content = content.Text
 			tab.totalSize = content.TotalSize
 			tab.nextOffset = content.NextOffset
-			tab.hasMore = content.HasMore
-			tab.limitReached = false
-			if tab.hasMore && len(tab.content) >= fileManagerTextMaxBytes {
-				// 首块已达到预览上限：停止继续加载，并提示已达上限。
-				tab.hasMore = false
-				tab.limitReached = true
-			}
+			tab.hasMore = nextHasMore
+			tab.limitReached = nextLimitReached
+			tab.imageData = nil
+			tab.imageBmp = nil
 			updateFileManagerTabLineCountLocked(tab)
 			tab.svg = svg
 			if isInspectorSVGPath(filePath) {
@@ -333,17 +371,28 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			s.invalidate()
 			return
 		}
-		// 图片要按更大的分块重新读取：先清掉这次文本块的结果，再从偏移 0 开始拼接。
-		tab.kind = "image"
-		tab.totalSize = content.TotalSize
-		tab.lineCount = 0
-		tab.imageData = nil
-		tab.fileLoading = true
-		tab.reveal = false
+		silentImage := silent && !tab.fileLoading && tab.kind == "image" && tab.imageBmp != nil && tab.fileErr == ""
+		var oldData []byte
+		oldTotalSize := tab.totalSize
+		if silentImage {
+			oldData = tab.imageData
+		} else {
+			// 图片要按更大的分块重新读取：先清掉这次文本块的结果，再从偏移 0 开始拼接。
+			tab.fileErr = ""
+			tab.kind = "image"
+			tab.totalSize = content.TotalSize
+			tab.lineCount = 0
+			tab.imageData = nil
+			tab.fileLoading = true
+			tab.reveal = false
+		}
 		fileManagerMu.Unlock()
-		fileManagerTabsChanged(s)
-		s.invalidate()
+		if !silentImage {
+			fileManagerTabsChanged(s)
+			s.invalidate()
+		}
 
+		totalSize := content.TotalSize
 		var data []byte
 		var offset int64
 		for {
@@ -351,14 +400,21 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			if readErr != nil {
 				fileManagerMu.Lock()
 				if st.tabLiveLocked(tab, gen) {
+					wasLoading := tab.fileLoading
 					tab.fileLoading = false
-					tab.fileErr = readErr.Error()
+					errMsg := readErr.Error()
+					changed := wasLoading || tab.fileErr != errMsg
+					tab.fileErr = errMsg
 					tab.imageData = nil
 					tab.reveal = false
+					fileManagerMu.Unlock()
+					if !silentImage || changed {
+						fileManagerTabsChanged(s)
+						s.invalidate()
+					}
+					return
 				}
 				fileManagerMu.Unlock()
-				fileManagerTabsChanged(s)
-				s.invalidate()
 				return
 			}
 			if chunk.Kind != "" && chunk.Kind != "image" {
@@ -379,19 +435,24 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 					tab.fileErr = ""
 					tab.content = ""
 					tab.reveal = false
+					fileManagerMu.Unlock()
+					fileManagerTabsChanged(s)
+					s.invalidate()
+					return
 				}
 				fileManagerMu.Unlock()
-				fileManagerTabsChanged(s)
-				s.invalidate()
 				return
 			}
 			data = append(data, chunk.Data...)
 			if chunk.TotalSize > 0 {
-				fileManagerMu.Lock()
-				if st.tabLiveLocked(tab, gen) {
-					tab.totalSize = chunk.TotalSize
+				totalSize = chunk.TotalSize
+				if !silentImage {
+					fileManagerMu.Lock()
+					if st.tabLiveLocked(tab, gen) {
+						tab.totalSize = chunk.TotalSize
+					}
+					fileManagerMu.Unlock()
 				}
-				fileManagerMu.Unlock()
 			}
 			reachedLimit := len(data) >= fileManagerImageMaxBytes
 			if reachedLimit {
@@ -403,6 +464,19 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			offset = chunk.NextOffset
 		}
 
+		if silentImage && bytes.Equal(oldData, data) && oldTotalSize == totalSize {
+			fileManagerMu.Lock()
+			if st.tabLiveLocked(tab, gen) && tab.fileLoading {
+				tab.fileLoading = false
+				fileManagerMu.Unlock()
+				fileManagerTabsChanged(s)
+				s.invalidate()
+				return
+			}
+			fileManagerMu.Unlock()
+			return
+		}
+
 		// 解码放后台：仓库内既有的附件原图解码也在 goroutine 里做（见 decodeMessageMedia）。
 		bmp, decodeErr := ui.DecodeBitmap(data)
 
@@ -412,12 +486,22 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			return
 		}
 		tab.fileLoading = false
+		if tab.dirty || tab.saving {
+			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
+			s.invalidate()
+			return
+		}
+		tab.kind = "image"
+		tab.totalSize = totalSize
+		tab.lineCount = 0
 		tab.reveal = false
 		tab.imageData = data
 		if decodeErr != nil || bmp == nil {
 			tab.fileErr = locale.T("sideFileImageDecodeFailed", "err", fmt.Sprint(decodeErr))
 			tab.imageBmp = nil
 		} else {
+			tab.fileErr = ""
 			tab.imageBmp = bmp
 		}
 		fileManagerMu.Unlock()

@@ -1523,28 +1523,50 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 		} else {
 			inspectorFollowCodePreview(s, tab, keyPrefix)
 		}
-		ui.Dynamic(func() {
+		type fileManagerFooterKey struct {
+			limitReached bool
+			hasMore      bool
+		}
+		st := getFileManagerState(s)
+		ui.DynamicOn(func() fileManagerFooterKey {
 			cur := tab
-			if st := getFileManagerState(s); st != nil {
+			if st != nil {
 				st.tabsRevSignal().Get()
 				fileManagerMu.Lock()
-				if live, ok := fileManagerSnapshotLocked(st).tabByPath(tab.path); ok {
-					cur = live
+				if live := st.findTabLocked(tab.path); live != nil {
+					cur.limitReached = live.limitReached
+					cur.hasMore = live.hasMore
 				}
 				fileManagerMu.Unlock()
 			}
-			if cur.limitReached {
+			return fileManagerFooterKey{
+				limitReached: cur.limitReached,
+				hasMore:      cur.hasMore,
+			}
+		}, func(k fileManagerFooterKey) {
+			if k.limitReached {
 				ui.Text(locale.T("sideFilePreviewLimitReached")).
 					Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Warning), style.Padding(Space3, 0, 0, 0))
 				return
 			}
-			if cur.hasMore {
+			if k.hasMore {
 				Button(ButtonOpts{
-					Key:     keyPrefix + "file-manager-load-more",
-					Text:    locale.T("sideFileLoadMore"),
-					Loading: func() bool { return cur.fileLoading },
+					Key:  keyPrefix + "file-manager-load-more",
+					Text: locale.T("sideFileLoadMore"),
+					Loading: func() bool {
+						if st == nil {
+							return tab.fileLoading
+						}
+						st.tabsRevSignal().Get()
+						fileManagerMu.Lock()
+						defer fileManagerMu.Unlock()
+						if live := st.findTabLocked(tab.path); live != nil {
+							return live.fileLoading
+						}
+						return false
+					},
 					Variant: ButtonSecondary,
-					OnClick: func() { s.loadMoreFileManagerTab(cur.path) },
+					OnClick: func() { s.loadMoreFileManagerTab(tab.path) },
 				})
 			}
 		})

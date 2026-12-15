@@ -1146,14 +1146,49 @@ func (b *MemoryBackend) isSessionInUse(ctx context.Context, sessionID string) bo
 	return false
 }
 
-func (b *MemoryBackend) cleanupThreadFiles(ctx context.Context, dataDir, threadID, sessionID string) {
-	if dataDir == "" {
-		return
-	}
+const externalSessionDeleteTimeout = 30 * time.Second
+
+func (b *MemoryBackend) externalSessionCleaner(provider string) harness.ExternalSessionCleaner {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cleaner, _ := b.threadHarnessLocked(provider).(harness.ExternalSessionCleaner)
+	return cleaner
+}
+
+func (b *MemoryBackend) cleanupThreadFiles(ctx context.Context, dataDir, threadID, provider, sessionID, account string, syncExternal bool) {
 	if sessionID != "" && b.isSessionInUse(ctx, sessionID) {
 		sessionID = ""
 	}
-	removeThreadFiles(dataDir, threadID, sessionID)
+	if dataDir != "" {
+		removeThreadFiles(dataDir, threadID, sessionID)
+	}
+	if sessionID == "" {
+		return
+	}
+	cleaner := b.externalSessionCleaner(provider)
+	if cleaner == nil {
+		return
+	}
+	clean := func(callCtx context.Context) {
+		cleanCtx, cancel := context.WithTimeout(callCtx, externalSessionDeleteTimeout)
+		defer cancel()
+		if err := cleaner.DeleteExternalSession(cleanCtx, sessionID, account); err != nil {
+			log.Printf("delete external session %s (%s) for thread %s failed: %v", sessionID, provider, threadID, err)
+		}
+	}
+	if syncExternal {
+		clean(ctx)
+		return
+	}
+	baseCtx := b.ctx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		clean(baseCtx)
+	}()
 }
 
 // DeleteThread 删除指定会话及其整个家族子会话：从叶子到根递归删除、触发删除钩子、清理临时定时器、中断运行轮次，并发出 threads.changed 通知。
@@ -1243,7 +1278,7 @@ func (b *MemoryBackend) deleteThreads(ctx context.Context, threadID string, sync
 		if err := s.DeleteThread(ctx, threadID); err != nil {
 			return nil, err
 		}
-		b.cleanupThreadFiles(ctx, dataDir, threadID, th.SessionID)
+		b.cleanupThreadFiles(ctx, dataDir, threadID, th.Provider, th.SessionID, th.Account, fallbackToStore)
 		b.forgetNowledgeSync(threadID)
 		return []string{threadID}, nil
 	}
@@ -1323,9 +1358,11 @@ func (b *MemoryBackend) deleteThreads(ctx context.Context, threadID string, sync
 		}
 
 		b.mu.Lock()
-		var sessionID string
+		var sessionID, provider, account string
 		if curTD := b.threads[targetID]; curTD != nil {
 			sessionID = curTD.sessionID
+			provider = curTD.summary.Provider
+			account = curTD.summary.Account
 		}
 		// 取消该线程的临时清理定时器
 		if timer, hasTimer := b.provisionalTimers[targetID]; hasTimer {
@@ -1357,16 +1394,24 @@ func (b *MemoryBackend) deleteThreads(ctx context.Context, threadID string, sync
 		}
 
 		if s != nil {
-			if sessionID == "" {
+			if sessionID == "" || provider == "" || account == "" {
 				if th, err := s.GetThread(ctx, targetID); err == nil {
-					sessionID = th.SessionID
+					if sessionID == "" {
+						sessionID = th.SessionID
+					}
+					if provider == "" {
+						provider = th.Provider
+					}
+					if account == "" {
+						account = th.Account
+					}
 				}
 			}
 			if err := s.DeleteThread(ctx, targetID); err != nil && !errors.Is(err, store.ErrNotFound) {
 				return nil, err
 			}
 		}
-		b.cleanupThreadFiles(ctx, dataDir, targetID, sessionID)
+		b.cleanupThreadFiles(ctx, dataDir, targetID, provider, sessionID, account, fallbackToStore)
 		// 正文已删除：清掉该会话的同步状态与持久待同步标记。删除前同步失败的不再补传。
 		b.forgetNowledgeSync(targetID)
 
@@ -1423,7 +1468,9 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 
 	type threadFileTarget struct {
 		threadID  string
+		provider  string
 		sessionID string
+		account   string
 	}
 	fileTargets := make([]threadFileTarget, 0, len(removedIDs))
 	seenTargets := make(map[string]int, len(removedIDs))
@@ -1435,7 +1482,12 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 			continue
 		}
 		seenTargets[id] = len(fileTargets)
-		fileTargets = append(fileTargets, threadFileTarget{threadID: id, sessionID: td.sessionID})
+		fileTargets = append(fileTargets, threadFileTarget{
+			threadID:  id,
+			provider:  td.summary.Provider,
+			sessionID: td.sessionID,
+			account:   td.summary.Account,
+		})
 		// 中断后残留的取消函数与看门狗定时器一并关闭，避免它们继续引用已移除的会话。
 		if td.runCancel != nil {
 			td.runCancel()
@@ -1495,10 +1547,21 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 					if fileTargets[idx].sessionID == "" {
 						fileTargets[idx].sessionID = th.SessionID
 					}
+					if fileTargets[idx].provider == "" {
+						fileTargets[idx].provider = th.Provider
+					}
+					if fileTargets[idx].account == "" {
+						fileTargets[idx].account = th.Account
+					}
 					continue
 				}
 				seenTargets[th.ID] = len(fileTargets)
-				fileTargets = append(fileTargets, threadFileTarget{threadID: th.ID, sessionID: th.SessionID})
+				fileTargets = append(fileTargets, threadFileTarget{
+					threadID:  th.ID,
+					provider:  th.Provider,
+					sessionID: th.SessionID,
+					account:   th.Account,
+				})
 			}
 		}
 		if err := s.DeleteProject(ctx, projectID); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -1506,7 +1569,7 @@ func (b *MemoryBackend) RemoveProject(ctx context.Context, projectID string) err
 		}
 	}
 	for _, target := range fileTargets {
-		b.cleanupThreadFiles(ctx, dataDir, target.threadID, target.sessionID)
+		b.cleanupThreadFiles(ctx, dataDir, target.threadID, target.provider, target.sessionID, target.account, false)
 	}
 	return nil
 }

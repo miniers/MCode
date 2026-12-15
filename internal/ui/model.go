@@ -3596,8 +3596,23 @@ func (s *chatState) pruneApprovalDraftsLocked() {
 }
 
 func (s *chatState) toggleReasoning(msgID string) {
+	reasoningWasLiveMu.Lock()
+	wasHeld := reasoningWasLive[msgID]
+	delete(reasoningWasLive, msgID)
+	reasoningWasLiveMu.Unlock()
+
+	autoCollapse := isAutoCollapseReasoningEnabled(s)
+
 	s.mu.Lock()
-	s.expandedReasoning[msgID] = !s.expandedReasoning[msgID]
+	if s.expandedReasoning == nil {
+		s.expandedReasoning = make(map[string]bool)
+	}
+	if wasHeld && autoCollapse && !s.expandedReasoning[msgID] {
+		s.expandedReasoning[msgID] = false
+		s.expandedRev++
+	} else {
+		s.expandedReasoning[msgID] = !s.expandedReasoning[msgID]
+	}
 	s.mu.Unlock()
 	s.holdChatPlace()
 	s.publishTimeline()
@@ -3775,6 +3790,7 @@ func (s *chatState) killRunningCommand(messageID string) {
 	s.killingTools[messageID] = true
 	seq := s.watchSeq
 	s.mu.Unlock()
+	s.publishCommandActivity()
 	s.invalidate()
 
 	go func() {
@@ -3797,6 +3813,7 @@ func (s *chatState) killRunningCommand(messageID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishCommandActivity()
 		if toast != "" {
 			s.setToast(toast)
 		} else {

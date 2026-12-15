@@ -569,10 +569,10 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const getThreadDiff = useCallback(
-    async (threadID: string, turnID?: string) => {
+    async (threadID: string, turnID?: string, options?: { statOnly?: boolean }) => {
       const client = rpcClientRef.current;
       if (!client) throw new Error('Remote client not connected');
-      return client.getThreadDiff({ threadID, turnID });
+      return client.getThreadDiff({ threadID, turnID, statOnly: options?.statOnly });
     },
     [rpcClientRef]
   );

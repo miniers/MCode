@@ -438,6 +438,9 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 		}
 		reasoningWasLiveMu.Unlock()
 		if hold {
+			if s != nil {
+				_ = s.timelineExpandedRevSignal().Get()
+			}
 			return true
 		}
 		return open

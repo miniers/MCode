@@ -139,6 +139,8 @@ type Harness struct {
 	roots harness.ProcessRoots
 	// now 返回当前时间；nil 时用 time.Now，测试可注入假时钟。
 	now func() time.Time
+	// cleanExec 执行外部清理命令；nil 时走默认 exec.CommandContext，仅供测试注入。
+	cleanExec func(ctx context.Context, bin string, env, args []string) ([]byte, error)
 }
 
 // testACPOptions 仅供单元测试覆盖内部 acp.Options 等待参数，生产环境保持 nil。

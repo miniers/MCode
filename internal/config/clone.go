@@ -156,6 +156,7 @@ func cloneConfig(c Config) Config {
 	c.Retention.BeeMessages = copyBoolPtr(c.Retention.BeeMessages)
 	c.Retention.ColdArchive = copyBoolPtr(c.Retention.ColdArchive)
 	c.Retention.ArchivedBees = copyBoolPtr(c.Retention.ArchivedBees)
+	c.Retention.ExternalSessions = copyBoolPtr(c.Retention.ExternalSessions)
 	c.Retention.LogDays = copyIntPtr(c.Retention.LogDays)
 	c.Automation.PreventSleep = copyBoolPtr(c.Automation.PreventSleep)
 	return c

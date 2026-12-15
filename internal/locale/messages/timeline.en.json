@@ -317,8 +317,6 @@
   "tlToastSentToNewChat": "Sent to new chat",
   "tlToastSentToParent": "Sent to parent chat",
   "tlToastWaitSending": "Please wait until sending finishes and try again",
-  "tlToggleThinkingCollapse": "Collapse thinking",
-  "tlToggleThinkingExpand": "Expand thinking",
   "tlToolCall": "Tool Call",
   "tlToolExecFailed": "Tool execution failed",
   "tlToolIdleSuffix": "{duration} · Idle",

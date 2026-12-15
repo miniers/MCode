@@ -317,8 +317,6 @@
   "tlToastSentToNewChat": "已发送到新会话",
   "tlToastSentToParent": "已发送到父会话",
   "tlToastWaitSending": "请等待消息发送完成后重试",
-  "tlToggleThinkingCollapse": "收起思考",
-  "tlToggleThinkingExpand": "展开思考",
   "tlToolCall": "工具调用",
   "tlToolExecFailed": "工具执行失败",
   "tlToolIdleSuffix": "{duration} · 空闲",

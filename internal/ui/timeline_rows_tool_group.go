@@ -463,40 +463,143 @@ func toolGroupHeaderTooltip(summary string, at time.Time) string {
 	return summary + " · " + at.Local().Format("2006-01-02 15:04:05")
 }
 
+func nonCommandCardTools(tools []Message) []Message {
+	previewTools := make([]Message, 0, len(tools))
+	for _, m := range tools {
+		if !isCommandCard(m) {
+			previewTools = append(previewTools, m)
+		}
+	}
+	return previewTools
+}
+
+func toolGroupRunningCommandIDs(tools []Message) []string {
+	var ids []string
+	for _, m := range tools {
+		if isCommandCard(m) {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
+}
+
+func findMessageByID(list []Message, id string) (Message, bool) {
+	for _, m := range list {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Message{}, false
+}
+
+func toolGroupPreviewKey(tools []Message) string {
+	preview := toolGroupPreviewTools(nonCommandCardTools(tools), toolGroupPreviewCount)
+	if len(preview) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, m := range preview {
+		b.WriteString(m.ID)
+		b.WriteByte('|')
+		b.WriteString(m.ToolName)
+		b.WriteByte('|')
+		b.WriteString(m.ToolStatus)
+		b.WriteByte('|')
+		b.WriteString(m.ToolInput)
+		b.WriteByte('|')
+		b.WriteString(m.ToolCompletedAt)
+		b.WriteByte('|')
+		b.WriteString(m.CreatedAt)
+		if m.ToolInput == "" {
+			line := m.Text
+			if idx := strings.IndexByte(line, '\n'); idx != -1 {
+				line = line[:idx]
+			}
+			b.WriteByte('|')
+			b.WriteString(line)
+		}
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
 // renderToolGroupItem 渲染多个连续工具调用的合并组头（按 2.5 节）：一行文字摘要（如「用时 3.2s · 思考 4 次 · 运行 5 条命令」），
 // 后面紧跟展开箭头，整行可点击展开或收起。展开后的节拍由列表虚拟化为独立行（renderToolBeatItem）。
 // liveID 命中组内消息，或这个组就是运行中会话末尾的活动段时，摘要前显示运行中的点阵图标，
 // 摘要带「工作中 · 」前缀、耗时每秒刷新，折叠态还会在组头下方列出最近几条工具行的只读预览。
 func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID string, defaultOpen bool) ui.Element {
-	// 展开状态与 buildTimelineItems 的判定保持一致：用户显式设置过就以设置为准，
-	// 否则用默认值（所有组默认折叠，运行中的组靠组头实时耗时与折叠预览显示进度）。
+	item := timelineItem{
+		kind:          timelineItemToolGroup,
+		tools:         tools,
+		id:            groupID,
+		groupID:       groupID,
+		groupExpanded: defaultOpen,
+	}
+	return renderToolGroupItemReactive(s, func() timelineItem { return item }, func() string { return liveID })
+}
+
+func renderToolGroupItemReactive(s *chatState, itemFn func() timelineItem, liveIDFn func() string) ui.Element {
+	initItem := ui.Untrack(itemFn)
+	groupID := initItem.id
 	open := func() bool {
-		_ = s.timelineExpandedRevSignal().Get()
+		if s != nil {
+			_ = s.timelineExpandedRevSignal().Get()
+		}
+		defaultOpen := itemFn().groupExpanded
+		if s == nil {
+			return defaultOpen
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return toolGroupOpen(s.expandedTool, groupID, defaultOpen)
 	}
 
-	// 关闭“显示思考过程”时，摘要不能再统计思考次数
-	summaryTools := tools
-	if !isShowReasoningEnabled(s) {
-		filtered := make([]Message, 0, len(tools))
-		for _, m := range tools {
-			if !isReasoningMessage(m) {
-				filtered = append(filtered, m)
-			}
+	runningMemo := ui.NewMemo(func() bool {
+		if s != nil {
+			_ = s.catalogSignal().Get().rev
 		}
-		summaryTools = filtered
-	}
+		tools := itemFn().tools
+		liveID := ""
+		if liveIDFn != nil {
+			liveID = liveIDFn()
+		}
+		return toolGroupLive(s, tools, liveID)
+	})
+
+	headerTextMemo := ui.NewMemo(func() string {
+		tools := itemFn().tools
+		// 关闭“显示思考过程”时，摘要不能再统计思考次数
+		summaryTools := tools
+		if !isShowReasoningEnabled(s) {
+			filtered := make([]Message, 0, len(tools))
+			for _, m := range tools {
+				if !isReasoningMessage(m) {
+					filtered = append(filtered, m)
+				}
+			}
+			summaryTools = filtered
+		}
+		return toolGroupCategoryNames(countToolGroupCategories(summaryTools))
+	})
+	clockMemo := ui.NewMemo(func() string {
+		return toolGroupClock(toolGroupStartTime(itemFn().tools))
+	})
+	tooltipMemo := ui.NewMemo(func() string {
+		return toolGroupHeaderTooltip(headerTextMemo.Get(), toolGroupStartTime(itemFn().tools))
+	})
+	previewKeyMemo := ui.NewMemo(func() string {
+		return toolGroupPreviewKey(itemFn().tools)
+	})
+	runningCmdIDs := ui.NewMemoFunc(func() []string {
+		return toolGroupRunningCommandIDs(itemFn().tools)
+	}, slices.Equal[[]string])
+
 	btnLabel := func() string {
 		if open() {
 			return locale.T("tlCollapse")
 		}
 		return locale.T("tlExpand")
 	}
-	running := toolGroupLive(s, tools, liveID)
-	headerText := toolGroupCategoryNames(countToolGroupCategories(summaryTools))
-	groupAt := toolGroupStartTime(tools)
 
 	return ui.Column().Key("msg-group-"+groupID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
 		header := ui.Row().Key("group-header-"+groupID).
@@ -514,7 +617,7 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 			Focusable().
 			Role(ui.RoleButton).
 			Label(btnLabel).
-			Tooltip(toolGroupHeaderTooltip(headerText, groupAt)).
+			Tooltip(tooltipMemo.Get).
 			OnClick(func() {
 				s.setToolGroupOpen(groupID, !ui.Untrack(open))
 			})
@@ -534,12 +637,15 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 		}, motionFast, motionEaseStandard)
 
 		header.Children(func() {
-			if running {
-				// running 成立即保证组内至少有一条消息，首条消息 ID 在同一视图内唯一。
-				renderRunningGlyph("tool-group-run-"+tools[0].ID, 12, style.Palette.TextMuted)
-			}
+			ui.Show(runningMemo, func() {
+				glyphID := groupID
+				if len(initItem.tools) > 0 && initItem.tools[0].ID != "" {
+					glyphID = initItem.tools[0].ID
+				}
+				renderRunningGlyph("tool-group-run-"+glyphID, 12, style.Palette.TextMuted)
+			})
 			// 摘要已带上“工作中 · / 用时 Xs · ”前缀，耗时不再单独显示一次
-			ui.Text(headerText).Style(
+			ui.Text(headerTextMemo).Style(
 				style.FontSize(scaledFontBind(TypeBody)),
 				style.TextColor(style.Palette.TextMuted),
 				style.GroupHover(style.TextColor(style.Palette.Text)),
@@ -552,9 +658,9 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 				style.Rotate(func() float32 { return float32(iconAnim.Get()) }),
 			)
 			// 右侧时刻位：默认透明，组头 hover 或展开时淡入；组内没有时间戳就不画。
-			if clock := toolGroupClock(groupAt); clock != "" {
+			ui.Show(func() bool { return clockMemo.Get() != "" }, func() {
 				ui.Spacer()
-				ui.Text(clock).Key("group-time-"+groupID).
+				ui.Text(clockMemo).Key("group-time-"+groupID).
 					Style(
 						style.FontSize(scaledFontBind(TypeCaption)),
 						style.TextColor(style.Palette.TextMuted),
@@ -563,27 +669,30 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 						style.Opacity(func() float32 { return float32(revealAnim.Get()) }),
 						style.GroupHover(style.Opacity(1)),
 					)
-			}
+			})
 		})
 		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
-		if running {
-			ui.Show(func() bool { return !open() }, func() {
-				previewTools := make([]Message, 0, len(tools))
-				for _, m := range tools {
-					if !isCommandCard(m) {
-						previewTools = append(previewTools, m)
-					}
-				}
-				renderToolGroupPreview(s, previewTools, groupID)
-				for _, m := range tools {
-					if isCommandCard(m) {
-						ui.Column().Key("group-running-command-"+m.ID).
-							Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
-							Children(func() { renderCommandCard(s, m, tools) })
-					}
-				}
+		ui.Show(func() bool { return runningMemo.Get() && !open() }, func() {
+			ui.DynamicOn(previewKeyMemo.Get, func(_ string) {
+				tools := ui.Untrack(itemFn).tools
+				renderToolGroupPreview(s, nonCommandCardTools(tools), groupID)
 			})
-		}
+			ui.For(runningCmdIDs, func(id string) string { return id }, func(cmdID string) {
+				var last Message
+				msgMemo := ui.NewMemoFunc(func() Message {
+					if m, ok := findMessageByID(itemFn().tools, cmdID); ok {
+						last = m
+						return m
+					}
+					return last
+				}, messageEqual)
+				ui.Column().Key("group-running-command-"+cmdID).
+					Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
+					Children(func() {
+						renderCommandCardReactive(s, msgMemo.Get, func() []Message { return itemFn().tools })
+					})
+			})
+		})
 	})
 }
 

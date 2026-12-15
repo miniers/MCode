@@ -707,10 +707,15 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 	if !running {
 		return fn()
 	}
+	return renderShimmerTitleReactive(key, bandLabel, func() bool { return true }, fn)
+}
+
+// renderShimmerTitleReactive 是 renderShimmerTitle 的响应式版本：running 函数变化时原地切出或收起扫光层，不重建标题元素。
+func renderShimmerTitleReactive(key, bandLabel string, running func() bool, fn func() ui.Element) ui.Element {
 	row := ui.Row().Key(key).Style(style.Overflow(style.Clip))
 	row.Children(func() {
 		fn()
-		ui.Show(func() bool { return !reduceMotion() }, func() {
+		ui.Show(func() bool { return running != nil && running() && !reduceMotion() }, func() {
 			ui.Box().Key(key+"/shimmer-band").
 				Label(bandLabel).
 				Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).

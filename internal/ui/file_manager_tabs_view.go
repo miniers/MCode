@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -185,6 +186,28 @@ func fileManagerTabInsertLineX(wrappers []ui.Element, insertIdx int, scrollRect 
 // fileManagerContentRenderHook 在渲染内容区时供测试统计重建次数，正式运行始终为 nil。
 var fileManagerContentRenderHook func()
 
+// fileManagerTabItemRenderHook 在构建单个标签页行时供测试统计重建次数，正式运行始终为 nil。
+var fileManagerTabItemRenderHook func(path string)
+
+// fileManagerHeaderActionsRenderHook 在构建头部动作区时供测试统计重建次数，正式运行始终为 nil。
+var fileManagerHeaderActionsRenderHook func()
+
+type fileManagerHeaderActionsKey struct {
+	hasActive     bool
+	activePath    string
+	hasSVG        bool
+	mdPreview     bool
+	svgPreview    bool
+	dirty         bool
+	saving        bool
+	searchable    bool
+	targetPath    string
+	targetPrefix  string
+	splitActive   bool
+	splitVertical bool
+	narrow        bool
+}
+
 // renderFileManagerContent 渲染内容区：tab 栏与预览。窄栏导航由返回按钮切换。
 func renderFileManagerContent(s *chatState, snap fileManagerPanelSnapshot, narrow, navOpen bool) {
 	if fileManagerContentRenderHook != nil {
@@ -276,23 +299,25 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 			if narrow {
 				renderFileManagerNavToggle(s, true, navOpen)
 			} else {
-				ui.Dynamic(func() {
-					curNavOpen := navOpen
+				ui.DynamicOn(func() bool {
 					if tabsRevSig != nil {
 						tabsRevSig.Get()
 					}
-					if st != nil {
-						fileManagerMu.Lock()
-						curNavOpen = st.treeNavOpen
-						fileManagerMu.Unlock()
+					if st == nil {
+						return navOpen
 					}
+					fileManagerMu.Lock()
+					curNavOpen := st.treeNavOpen
+					fileManagerMu.Unlock()
+					return curNavOpen
+				}, func(curNavOpen bool) {
 					renderFileManagerNavToggle(s, false, curNavOpen)
 				})
 			}
 
 			wrapperByPath := make(map[string]ui.Element)
 			currentWrappers := func() []ui.Element {
-				curSnap := readSnap()
+				curSnap := peekSnap()
 				out := make([]ui.Element, 0, len(curSnap.tabs))
 				for _, tab := range curSnap.tabs {
 					if w, ok := wrapperByPath[tab.path]; ok && w.Valid() {
@@ -314,7 +339,7 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 				if payload.owner != s || len(ws) == 0 {
 					return
 				}
-				curSnap := readSnap()
+				curSnap := peekSnap()
 				fromIdx := -1
 				for i, tab := range curSnap.tabs {
 					if tab.path == payload.path {
@@ -338,7 +363,7 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 				if payload.owner != s || len(ws) == 0 {
 					return
 				}
-				snapNow := readSnap()
+				snapNow := peekSnap()
 				from := -1
 				for j, other := range snapNow.tabs {
 					if other.path == payload.path {
@@ -373,28 +398,63 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 			})
 
 			tabsScroll.Children(func() {
+				tabPaths := ui.NewMemoFunc(func() []string {
+					cur := readSnap()
+					paths := make([]string, len(cur.tabs))
+					for i, t := range cur.tabs {
+						paths[i] = t.path
+					}
+					return paths
+				}, slices.Equal)
 				ui.Row().Key("file-manager-tabs").
 					Style(style.Gap(Space0), style.Align(style.Center)).
 					Children(func() {
-						ui.For(func() []fileManagerTabSnapshot {
-							return readSnap().tabs
-						}, func(t fileManagerTabSnapshot) string {
-							return t.path
-						}, func(t fileManagerTabSnapshot) {
+						ui.For(tabPaths, func(path string) string {
+							return path
+						}, func(path string) {
 							curSnap := peekSnap()
+							t, ok := curSnap.tabByPath(path)
+							if !ok {
+								t = fileManagerTabSnapshot{path: path}
+							}
 							w := renderFileManagerTabItem(s, curSnap, t)
-							wrapperByPath[t.path] = w
+							wrapperByPath[path] = w
 							ui.OnCleanup(func() {
-								if wrapperByPath[t.path] == w {
-									delete(wrapperByPath, t.path)
+								if wrapperByPath[path] == w {
+									delete(wrapperByPath, path)
 								}
 							})
 						})
 					})
 			})
 
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() fileManagerHeaderActionsKey {
 				curSnap := readSnap()
+				activeTab, hasActive := curSnap.activeTab()
+				if !hasActive {
+					return fileManagerHeaderActionsKey{narrow: narrow}
+				}
+				targetTab, targetPrefix, hasTarget := fileManagerActivePaneKeyPrefix(curSnap, st, narrow)
+				return fileManagerHeaderActionsKey{
+					hasActive:     true,
+					activePath:    activeTab.path,
+					hasSVG:        activeTab.svg != nil,
+					mdPreview:     activeTab.mdPreview,
+					svgPreview:    activeTab.svgPreview,
+					dirty:         activeTab.dirty,
+					saving:        activeTab.saving,
+					searchable:    hasTarget && fileManagerTabSearchable(targetTab),
+					targetPath:    targetTab.path,
+					targetPrefix:  targetPrefix,
+					splitActive:   curSnap.splitAnchor != "",
+					splitVertical: curSnap.splitVertical,
+					narrow:        narrow,
+				}
+			}, func(k fileManagerHeaderActionsKey) {
+				if !k.hasActive {
+					return
+				}
+				curSnap := peekSnap()
 				if activeTab, hasActive := curSnap.activeTab(); hasActive {
 					renderFileManagerHeaderActions(s, curSnap, activeTab, narrow)
 				}
@@ -452,6 +512,9 @@ func fileManagerActivePaneKeyPrefix(snap fileManagerPanelSnapshot, st *fileManag
 
 // renderFileManagerHeaderActions 渲染内容头部右侧动作组，作用于当前激活标签。
 func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot, activeTab fileManagerTabSnapshot, narrow bool) {
+	if fileManagerHeaderActionsRenderHook != nil {
+		fileManagerHeaderActionsRenderHook()
+	}
 	threadID := fileManagerThreadID(s)
 	abs := fileManagerWorkspacePath(s, threadID, activeTab.path)
 	ref := inspectorFileReference(s, threadID, activeTab.path, activeTab.hlFirst, activeTab.hlLast)
@@ -503,7 +566,15 @@ func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot,
 					Size:    ControlSM,
 					Variant: ButtonGhost,
 					OnClick: func() {
-						s.openFileManagerTabFind(targetTab, targetPrefix)
+						curTarget := targetTab
+						if st := getFileManagerState(s); st != nil {
+							fileManagerMu.Lock()
+							if latest, ok := fileManagerSnapshotLocked(st).tabByPath(targetTab.path); ok {
+								curTarget = latest
+							}
+							fileManagerMu.Unlock()
+						}
+						s.openFileManagerTabFind(curTarget, targetPrefix)
 					},
 				})
 			}
@@ -532,7 +603,21 @@ func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot,
 				Size:    ControlSM,
 				Variant: ButtonGhost,
 				OnClick: func() {
-					s.addInspectorFileRefs([]inspectorFileRef{ref})
+					curRef := ref
+					if st := getFileManagerState(s); st != nil {
+						hlFirst, hlLast := activeTab.hlFirst, activeTab.hlLast
+						hasRange := false
+						fileManagerMu.Lock()
+						if live := st.findTabLocked(activeTab.path); live != nil {
+							hlFirst, hlLast = live.hlFirst, live.hlLast
+							hasRange = true
+						}
+						fileManagerMu.Unlock()
+						if hasRange {
+							curRef = inspectorFileReference(s, threadID, activeTab.path, hlFirst, hlLast)
+						}
+					}
+					s.addInspectorFileRefs([]inspectorFileRef{curRef})
 				},
 			})
 
@@ -585,19 +670,29 @@ func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot,
 // renderFileManagerTabItem 渲染单个 tab：单击激活，双击固定，× 关闭，左右拖动重排。
 // 临时 tab 的文字更淡；拆分时另一栏可见的 tab 用悬停底色标出来。
 func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot) ui.Element {
-	name := fileManagerTabName(tab.path)
-	tooltip := tab.path
-	if tab.temporary {
-		tooltip += locale.T("sideFilePreviewPinHint")
+	if fileManagerTabItemRenderHook != nil {
+		fileManagerTabItemRenderHook(tab.path)
 	}
+	name := fileManagerTabName(tab.path)
 	st := getFileManagerState(s)
 	var tabsRevSig *ui.Signal[uint64]
 	if st != nil {
 		tabsRevSig = st.tabsRevSignal()
 	}
-	readSnap := func() fileManagerPanelSnapshot {
+	type fileManagerTabChipState struct {
+		active      bool
+		inOtherPane bool
+		temporary   bool
+		dirty       bool
+	}
+	chipMemo := ui.NewMemo(func() fileManagerTabChipState {
 		if st == nil {
-			return snap
+			return fileManagerTabChipState{
+				active:      snap.active == tab.path,
+				inOtherPane: snap.splitAnchor != "" && snap.active != tab.path && (tab.path == snap.splitAnchor || tab.path == snap.splitSide),
+				temporary:   tab.temporary,
+				dirty:       tab.dirty,
+			}
 		}
 		if tabsRevSig != nil {
 			tabsRevSig.Get()
@@ -605,18 +700,27 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
 		if len(st.tabs) == 0 && len(snap.tabs) == 0 && snap.active != "" {
-			return snap
+			return fileManagerTabChipState{
+				active:      snap.active == tab.path,
+				inOtherPane: snap.splitAnchor != "" && snap.active != tab.path && (tab.path == snap.splitAnchor || tab.path == snap.splitSide),
+				temporary:   tab.temporary,
+				dirty:       tab.dirty,
+			}
 		}
-		return fileManagerSnapshotLocked(st)
-	}
-	isActive := func() bool {
-		return readSnap().active == tab.path
-	}
-	isInOtherPane := func() bool {
-		cur := readSnap()
-		return cur.splitAnchor != "" && cur.active != tab.path &&
-			(tab.path == cur.splitAnchor || tab.path == cur.splitSide)
-	}
+		cur := fileManagerTabChipState{
+			active:      st.active == tab.path,
+			inOtherPane: st.splitAnchor != "" && st.active != tab.path && (tab.path == st.splitAnchor || tab.path == st.splitSide),
+		}
+		if live := st.findTabLocked(tab.path); live != nil {
+			cur.temporary = live.temporary
+			cur.dirty = live.dirty
+		}
+		return cur
+	})
+	isActive := func() bool { return chipMemo.Get().active }
+	isInOtherPane := func() bool { return chipMemo.Get().inOtherPane }
+	isTemporary := func() bool { return chipMemo.Get().temporary }
+	isDirty := func() bool { return chipMemo.Get().dirty }
 
 	// 关闭 ×：当前 tab 一直显示，其他 tab 只在悬停时显示；
 	// 隐藏时仍然占位（Invisible），避免悬停时 tab 宽度跳动。
@@ -632,7 +736,7 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 	wrapper.Children(func() {
 		closeClicked := false
 		btn := TabButton(TabButtonProps{
-			Key: "file-manager-tab-" + tab.path, Label: name, Tooltip: tooltip, Active: isActive,
+			Key: "file-manager-tab-" + tab.path, Label: name, Active: isActive,
 		}, func() {
 			ui.Row().Key("file-manager-tab-inner-"+tab.path).
 				Style(style.Gap(Space0), style.Align(style.Center)).
@@ -647,18 +751,18 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 								if isActive() {
 									color = style.Palette.Text
 								}
-								if tab.temporary {
+								if isTemporary() {
 									color = color.Alpha(0.75)
 								}
 								return color
 							}),
-							style.Italic(tab.temporary),
+							style.Italic(isTemporary),
 						)
-					if tab.dirty {
+					ui.Show(isDirty, func() {
 						ui.Box().Key("file-manager-tab-dirty-"+tab.path).
 							Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(style.Palette.TextMuted), style.NoShrink(true)).
 							Label(locale.T("sideFileUnsaved"))
-					}
+					})
 
 					closeBtn := ui.ButtonBase().Key("file-manager-tab-close-"+tab.path).
 						Style(
@@ -686,6 +790,12 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 					})
 				})
 		})
+		btn.Tooltip(func() string {
+			if isTemporary() {
+				return tab.path + locale.T("sideFilePreviewPinHint")
+			}
+			return tab.path
+		})
 		btn.Drag(fileManagerTabDragPayload{owner: s, path: tab.path}).
 			OnDragging(dragging.Set).
 			ContextMenu(func(m *ui.Menu) {
@@ -704,7 +814,14 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 				fileManagerTabMenu(s, curSnap, curTab)(m)
 			})
 		btn.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !closeClicked {
+			if ev.Kind == ui.PointerPress && ev.Button == 0 {
+				closeClicked = false
+			}
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 {
+				if closeClicked {
+					closeClicked = false
+					return
+				}
 				if ev.Clicks >= 2 {
 					s.pinFileManagerTab(tab.path)
 				} else if ev.Clicks == 1 {
@@ -966,15 +1083,7 @@ func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab file
 		if split {
 			renderFileManagerSplitPathBar(snap, tab, prefix, index, readSnap)
 		}
-		ui.Dynamic(func() {
-			curTab := tab
-			if readSnap != nil {
-				if latest, ok := readSnap().tabByPath(tab.path); ok {
-					curTab = latest
-				}
-			}
-			renderFileManagerMetaBar(curTab, prefix)
-		})
+		renderFileManagerMetaBar(s, tab, prefix, readSnap)
 
 		// 代码预览自带滚动与选区，直接占满剩余空间；再套 ui.Scroll 会出现两层滚动。
 		if fileManagerCodePreviewTab(tab) {

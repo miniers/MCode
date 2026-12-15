@@ -414,7 +414,7 @@ func renderComposerTabSlot(s *chatState, threadID string, items []QueuedFollowUp
 func renderComposerTabSlotWithDock(s *chatState, threadID string, items []QueuedFollowUp, isRunning bool, capsules []composerCapsule, docked bool) bool {
 	// 浮动面板里嵌入的 composer 不显示改动统计标签，只保留排队消息。
 	if !s.embeddedBee {
-		s.ensureThreadChangeStats(threadID, isRunning)
+		s.ensureThreadChangeStats(threadID, isRunning, threadEndedAt(s, threadID))
 	}
 
 	s.mu.Lock()
@@ -1484,7 +1484,7 @@ func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool])
 						}
 						snap := ui.Untrack(snapMemo.Get)
 						if s != nil && !s.embeddedBee {
-							s.ensureThreadChangeStats(snap.currentThreadID, snap.isRunning)
+							s.ensureThreadChangeStats(snap.currentThreadID, snap.isRunning, threadEndedAt(s, snap.currentThreadID))
 						}
 						recalling := ui.Untrack(queueRecalling.Get)
 						if len(snap.queueItems) > 0 || recalling {

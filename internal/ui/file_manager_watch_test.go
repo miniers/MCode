@@ -2,11 +2,13 @@ package mcodeui
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // watchTestClient 在 FakeClient 上补工作区代次与可控的 Git 改动列表。
@@ -414,4 +416,164 @@ func TestFileTreeWatcherDisposeCancels(t *testing.T) {
 		t.Fatalf("释放后监听状态未清理：disposed=%v visible=%v timer=%v cancel=%v inFlight=%v",
 			w.disposed, w.visible, w.timer != nil, w.cancel != nil, w.inFlight)
 	}
+}
+
+// 文件夹内日志或无关文件持续更新时，页签行、头部操作区、元信息栏与内容区都不整块重建，
+// 且页签入场动画不再每秒重播。
+func TestFileTreeWatcherLogUpdatesDoNotRebuildTabOrMetaBar(t *testing.T) {
+	setAppReduceMotion(t, false)
+	modTime := time.Now()
+	tree := fileManagerTestTree()
+	tree[""] = append(tree[""],
+		FileEntry{Name: "blutter.log", Path: "blutter.log", Size: 10, ModTime: modTime},
+		FileEntry{Name: "other.log", Path: "other.log", Size: 5, ModTime: modTime},
+	)
+	base := treeTestBase()
+	base.SetFileTree(tree)
+	base.SetFileContents(map[string]FileContent{
+		"a.txt":       {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"blutter.log": {Path: "blutter.log", Kind: "text", Text: "line 1\nlog", TotalSize: 10},
+		"other.log":   {Path: "other.log", Kind: "text", Text: "other", TotalSize: 5},
+	})
+	client := newWatchTestClient(base)
+	s, tt := openFileTreeWatchForTest(t, client)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "blutter.log") })
+
+	openTestFileManagerFile(t, s, "a.txt", true)
+	waitForFileManagerText(t, tt, s, "a.txt", "hello")
+	openTestFileManagerFile(t, s, "blutter.log", false)
+	waitForFileManagerText(t, tt, s, "blutter.log", "line 1\nlog")
+	waitFor(t, tt, func() bool { return hasText(tt, formatFileSize(10)) })
+
+	st := getFileManagerState(s)
+	w := fileWatchStateForTest(t, st)
+	waitFor(t, tt, func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return !w.inFlight && w.hasGen
+	})
+	tt.Advance(DurBase + time.Second)
+	tt.Frame()
+
+	var tabItemBuilds, headerActionsBuilds, metaBarBuilds, contentBuilds int
+	prevTabHook := fileManagerTabItemRenderHook
+	prevHeaderHook := fileManagerHeaderActionsRenderHook
+	prevMetaHook := fileManagerMetaBarRenderHook
+	prevContentHook := fileManagerContentRenderHook
+	fileManagerTabItemRenderHook = func(string) { tabItemBuilds++ }
+	fileManagerHeaderActionsRenderHook = func() { headerActionsBuilds++ }
+	fileManagerMetaBarRenderHook = func() { metaBarBuilds++ }
+	fileManagerContentRenderHook = func() { contentBuilds++ }
+	t.Cleanup(func() {
+		fileManagerTabItemRenderHook = prevTabHook
+		fileManagerHeaderActionsRenderHook = prevHeaderHook
+		fileManagerMetaBarRenderHook = prevMetaHook
+		fileManagerContentRenderHook = prevContentHook
+	})
+
+	triggerWatchGen := func(nextGen uint64) {
+		t.Helper()
+		client.setGeneration("t1", nextGen)
+		w.mu.Lock()
+		w.lastCheck = time.Now().Add(-2 * fileTreeWatchInterval)
+		w.mu.Unlock()
+		tt.Frame()
+		waitFor(t, tt, func() bool {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return !w.inFlight && w.lastGen == nextGen
+		})
+		tt.Frame()
+	}
+
+	// 1. 仅目录内其他文件变化、已打开页签均无实质变化时，不递增 tabsRev，也不重建任何相关区域。
+	revBefore := st.tabsRevSignal().Peek()
+	base.SetFileContents(map[string]FileContent{
+		"a.txt":       {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"blutter.log": {Path: "blutter.log", Kind: "text", Text: "line 1\nlog", TotalSize: 10},
+		"other.log":   {Path: "other.log", Kind: "text", Text: "other-updated", TotalSize: 13},
+	})
+	triggerWatchGen(2)
+	if got := st.tabsRevSignal().Peek(); got != revBefore {
+		t.Fatalf("无关文件变化不应递增 tabsRev：before=%d after=%d", revBefore, got)
+	}
+	if tabItemBuilds != 0 || headerActionsBuilds != 0 || metaBarBuilds != 0 || contentBuilds != 0 {
+		t.Fatalf("无关文件变化不应重建组件：tab=%d header=%d meta=%d content=%d",
+			tabItemBuilds, headerActionsBuilds, metaBarBuilds, contentBuilds)
+	}
+
+	// 2. 日志文件连续更新（小文件追加 + 超预览上限后仅 TotalSize 增长），页签与元信息行均保持挂载不重建。
+	tree[""][len(tree[""])-2].Size = 17
+	base.SetFileTree(tree)
+	base.SetFileContents(map[string]FileContent{
+		"a.txt":       {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"blutter.log": {Path: "blutter.log", Kind: "text", Text: "line 1\nlog\nline 2", TotalSize: 17},
+		"other.log":   {Path: "other.log", Kind: "text", Text: "other-updated", TotalSize: 13},
+	})
+	triggerWatchGen(3)
+	waitFor(t, tt, func() bool {
+		return fileManagerTabText(s, "blutter.log") == "line 1\nlog\nline 2" && hasText(tt, formatFileSize(17))
+	})
+
+	bigText := strings.Repeat("x", fileManagerTextMaxBytes)
+	tree[""][len(tree[""])-2].Size = 665 * 1024
+	base.SetFileTree(tree)
+	base.SetFileContents(map[string]FileContent{
+		"a.txt":       {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"blutter.log": {Path: "blutter.log", Kind: "text", Text: bigText, TotalSize: 665 * 1024, HasMore: true, NextOffset: int64(fileManagerTextMaxBytes)},
+		"other.log":   {Path: "other.log", Kind: "text", Text: "other-updated", TotalSize: 13},
+	})
+	triggerWatchGen(4)
+	waitFor(t, tt, func() bool {
+		return len(fileManagerTabText(s, "blutter.log")) == fileManagerTextMaxBytes && hasText(tt, formatFileSize(665*1024))
+	})
+
+	tree[""][len(tree[""])-2].Size = 666 * 1024
+	base.SetFileTree(tree)
+	base.SetFileContents(map[string]FileContent{
+		"a.txt":       {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"blutter.log": {Path: "blutter.log", Kind: "text", Text: bigText, TotalSize: 666 * 1024, HasMore: true, NextOffset: int64(fileManagerTextMaxBytes)},
+		"other.log":   {Path: "other.log", Kind: "text", Text: "other-updated", TotalSize: 13},
+	})
+	triggerWatchGen(5)
+	waitFor(t, tt, func() bool {
+		return hasText(tt, formatFileSize(666*1024))
+	})
+
+	preview := st.codeViews["file-manager-pane-0-blutter.log"]
+	if preview == nil || preview.state == nil || preview.state.Buffer.String() != bigText {
+		t.Fatalf("日志更新后代码编辑器文本未同步")
+	}
+	if tabItemBuilds != 0 || headerActionsBuilds != 0 || metaBarBuilds != 0 || contentBuilds != 0 {
+		t.Fatalf("日志更新不应重建页签、头部、元信息行或内容区：tab=%d header=%d meta=%d content=%d",
+			tabItemBuilds, headerActionsBuilds, metaBarBuilds, contentBuilds)
+	}
+	tt.Advance(DurBase + time.Second)
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatal("日志更新收敛后不应继续请求帧")
+	}
+
+	// 3. 固定临时页签与标记未保存均原地更新，不重建页签行。
+	s.pinFileManagerTab("blutter.log")
+	tt.Frame()
+	if temp, ok := fileManagerTabTemporaryForTest(s, "blutter.log"); !ok || temp {
+		t.Fatalf("固定后应取消临时态：temp=%v ok=%v", temp, ok)
+	}
+	s.activateFileManagerTab("a.txt")
+	tt.Frame()
+	var aPreview *fileManagerCodePreview
+	waitFor(t, tt, func() bool {
+		aPreview = st.codeViews["file-manager-pane-0-a.txt"]
+		return aPreview != nil && aPreview.state != nil && aPreview.state.Buffer != nil
+	})
+	aPreview.state.Buffer.Edit(editor.Edit{Start: len("hello"), End: len("hello"), Text: "!"})
+	waitFor(t, tt, func() bool {
+		_, hasDot := tt.Find("未保存")
+		return hasDot
+	})
+	if tabItemBuilds != 0 {
+		t.Fatalf("固定页签与标脏不应重建页签行：tab=%d", tabItemBuilds)
+	}
+	assertReactiveClean(t, tt, "file_manager")
 }

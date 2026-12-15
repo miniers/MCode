@@ -284,8 +284,6 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 				continue
 			}
 			tab.gen++
-			tab.fileLoading = true
-			tab.fileErr = ""
 			refreshes = append(refreshes, fileManagerTabRefresh{tab: tab, path: tab.path, gen: tab.gen})
 		}
 	}
@@ -299,12 +297,9 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 		fileTreeInvalidate(s, threadID, nil)
 	}
 	for _, refresh := range refreshes {
-		s.readFileManagerTab(st, refresh.tab, threadID, refresh.path, refresh.gen)
+		s.readFileManagerTabSilent(st, refresh.tab, threadID, refresh.path, refresh.gen)
 	}
 	fileTreeWatchFinish(st, seq)
-	if len(refreshes) > 0 {
-		fileManagerTabsChanged(s)
-	}
 	if changed || needGit {
 		s.invalidate()
 	}

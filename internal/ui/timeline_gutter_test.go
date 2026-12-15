@@ -101,14 +101,14 @@ func TestTimelineGutterReasoningBody(t *testing.T) {
 func TestTimelineGutterToolBeatReasoningBody(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
-	s.expandedReasoning = map[string]bool{"beat-full:r2": true}
 
 	const firstPara = "BEAT-THINK-PARA-1"
+	const lastPara = "BEAT-THINK-PARA-3"
 	m := Message{
 		ID:   "r2",
 		Role: "assistant",
 		Kind: "reasoning",
-		Text: firstPara + "\n\nBEAT-THINK-PARA-2\n\nBEAT-THINK-PARA-3",
+		Text: firstPara + "\n\nBEAT-THINK-PARA-2\n\n" + lastPara,
 	}
 	tt := ui.NewTester(func() {
 		renderToolBeatReasoning(s, m, "")
@@ -117,6 +117,9 @@ func TestTimelineGutterToolBeatReasoningBody(t *testing.T) {
 	bodyRect, ok := tt.Find(firstPara)
 	if !ok {
 		t.Fatalf("找不到节拍思考正文: %v", tt.Texts())
+	}
+	if !hasText(tt, lastPara) {
+		t.Fatalf("节拍思考末尾正文应直接显示: %v", tt.Texts())
 	}
 	wantX := Hairline + Space3
 	if bodyRect.X != wantX {

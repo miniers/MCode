@@ -8,10 +8,10 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"math"
 	"mcode/internal/locale"
+	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 // turnWorkHeaderText 拼出回合折叠组头的摘要：结束态只说这一回合用了多久，例如「用时 3.2s」；
@@ -154,8 +154,58 @@ func turnWorkSummaryTools(s *chatState, tools []Message) []Message {
 // 末尾再补一行原本放在完成行里的回合详情。折叠只影响显示：组内条目保留原有 Key 与开合状态，
 // 展开后仍能逐条点开工具详情。
 func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUsage bool) ui.Element {
+	row := ui.NewSignalFunc(timelineRowData{
+		item:      item,
+		hasUsage:  hasUsage,
+		turnUsage: usage,
+	}, timelineRowDataEqual)
+	return renderTurnWorkItemReactive(s, row)
+}
+
+func turnWorkWorkItemIDs(items []timelineItem) []string {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = it.id
+	}
+	return ids
+}
+
+func findTimelineItemByID(items []timelineItem, id string) (timelineItem, int, bool) {
+	for i, it := range items {
+		if it.id == id {
+			return it, i, true
+		}
+	}
+	return timelineItem{}, -1, false
+}
+
+func findTurnWorkRunningCommand(items []timelineItem, id string) (Message, bool) {
+	for _, m := range turnWorkRunningCommands(items) {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Message{}, false
+}
+
+func turnWorkRunningCommandIDs(items []timelineItem) []string {
+	cmds := turnWorkRunningCommands(items)
+	ids := make([]string, len(cmds))
+	for i, m := range cmds {
+		ids[i] = m.ID
+	}
+	return ids
+}
+
+func renderTurnWorkItemReactive(s *chatState, rowReader ui.Reader[timelineRowData]) ui.Element {
 	c := ui.Current()
-	running := item.workRunning
+	initData := rowReader.Peek()
+	initItem := initData.item
+	itemID := initItem.id
+	running := initItem.workRunning
+	itemFn := func() timelineItem {
+		return rowReader.Get().item
+	}
 	openFn := func() bool {
 		if running {
 			// 运行中的回合没有可折叠的完整过程：头只负责计时，展开体始终跟着最新内容走。
@@ -167,7 +217,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 		explicitOpen, hasExplicit := false, false
 		if s != nil {
 			s.mu.Lock()
-			if v, ok := s.expandedTool[item.id]; ok {
+			if v, ok := s.expandedTool[itemID]; ok {
 				explicitOpen, hasExplicit = v, true
 			}
 			s.mu.Unlock()
@@ -181,7 +231,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 	}
 
 	var tick *ui.Signal[int]
-	if running && !item.workStartedAt.IsZero() {
+	if running && !initItem.workStartedAt.IsZero() {
 		tick = ui.NewSignal(0)
 		var cancelTick func()
 		ui.OnCleanup(func() {
@@ -210,7 +260,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 	if c != nil {
 		now = c.Now()
 	}
-	counts := countToolGroupCategories(turnWorkSummaryTools(s, item.tools))
+	counts := countToolGroupCategories(turnWorkSummaryTools(s, initItem.tools))
 	runningLabelFn := func() string {
 		if tick != nil {
 			_ = tick.Get()
@@ -219,19 +269,19 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 		if c != nil {
 			cur = c.Now()
 		}
-		return runningTurnHeaderLabel(item, cur)
+		return runningTurnHeaderLabel(initItem, cur)
 	}
 	// Tooltip 承载组头不再显示的计数与完成明细，两种状态都能看到对应信息；
 	// 结束态再把展开/收起提示放在最前面，兼顾可发现性。
 	baseTooltip := ""
 	if !running {
-		baseTooltip = turnWorkHeaderTooltip(s, item, counts, usage, hasUsage, now)
+		baseTooltip = turnWorkHeaderTooltip(s, initItem, counts, initData.turnUsage, initData.hasUsage, now)
 	}
 	headerLabelFn := func() string {
 		if running {
 			return runningLabelFn()
 		}
-		return turnWorkHeaderAccessLabel(item, openFn())
+		return turnWorkHeaderAccessLabel(initItem, openFn())
 	}
 	tooltipFn := func() string {
 		if running {
@@ -242,7 +292,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 			if c != nil {
 				cur = c.Now()
 			}
-			return turnWorkHeaderTooltip(s, item, counts, usage, hasUsage, cur)
+			return turnWorkHeaderTooltip(s, itemFn(), countToolGroupCategories(turnWorkSummaryTools(s, itemFn().tools)), initData.turnUsage, initData.hasUsage, cur)
 		}
 		btnLabel := locale.T("tlTurnWorkExpand")
 		if openFn() {
@@ -254,10 +304,24 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 		return btnLabel + "\n" + baseTooltip
 	}
 
-	todoItems, hasTodo := todoItemsFromMessage(item.msg)
+	hasTodoMemo := ui.NewMemo(func() bool {
+		_, ok := todoItemsFromMessage(itemFn().msg)
+		return ok
+	})
+	shimmerActive := ui.NewMemo(func() bool {
+		return !runningTurnHasRunningTool(s, itemFn())
+	})
+	workItemIDs := ui.NewMemoFunc(func() []string {
+		return turnWorkWorkItemIDs(itemFn().workItems)
+	}, slices.Equal[[]string])
+	runningCmdIDs := ui.NewMemoFunc(func() []string {
+		return turnWorkRunningCommandIDs(itemFn().workItems)
+	}, slices.Equal[[]string])
+
+	todoItems, hasTodo := todoItemsFromMessage(initItem.msg)
 	canToggleFold := !running
 
-	return ui.Column().Key("msg-"+item.id).
+	return ui.Column().Key("msg-"+itemID).
 		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).
 		Children(func() {
 			renderHeader := func() {
@@ -276,13 +340,13 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 						motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{}),
 					)
 				}
-				header := ui.Row().Key("turnwork-header-" + item.id).
+				header := ui.Row().Key("turnwork-header-" + itemID).
 					Style(headerBase).
 					Label(headerLabelFn).
 					Tooltip(tooltipFn)
 				if canToggleFold {
 					header = header.Group().Role(ui.RoleButton).Focusable().
-						OnClick(func() { s.setToolGroupOpen(item.id, !openFn()) })
+						OnClick(func() { s.setToolGroupOpen(itemID, !ui.Untrack(openFn)) })
 					focusRing(header)
 				}
 				hoverTextAttr := style.Attr{}
@@ -296,13 +360,13 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 					return 0
 				}, motionFast, motionEaseStandard)
 				header.Children(func() {
-					if item.workAttention {
+					if initItem.workAttention {
 						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger)).Label(locale.T("tlToolExecFailed"))
 					}
 					if running {
 						// 运行中的头只扫一道光；本回合已有工具胶囊在扫光时让位，避免同一屏两处同步高光。
-						renderShimmerTitle(item.id+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
-							!runningTurnHasRunningTool(s, item), func() ui.Element {
+						renderShimmerTitleReactive(itemID+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
+							shimmerActive.Get, func() ui.Element {
 								return ui.Text(runningLabelFn).Style(
 									style.FontSize(scaledFontBind(TypeBody)),
 									style.TextColor(style.Palette.TextMuted),
@@ -312,7 +376,7 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 							})
 						return
 					}
-					renderTurnWorkHeaderText(item, counts, style.Palette.TextMuted)
+					renderTurnWorkHeaderText(initItem, counts, style.Palette.TextMuted)
 					if canToggleFold {
 						ui.Icon(IconChevronRight()).Style(
 							style.Width(IconSM),
@@ -325,31 +389,79 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 				})
 			}
 
-			if hasTodo {
-				ui.Row().Key("turnwork-header-line-"+item.id).
+			if running {
+				ui.Row().Key("turnwork-header-line-"+itemID).
 					Style(style.Align(style.Center), style.Gap(Space1)).
 					Children(func() {
 						renderHeader()
-						renderTurnChecklistToggle(s, item.msg, todoItems)
+						ui.Show(hasTodoMemo, func() {
+							renderTurnChecklistToggleReactive(s, func() Message { return itemFn().msg })
+						})
 					})
-				renderTodoCard(s, item.msg, todoItems)
+				ui.Show(hasTodoMemo, func() {
+					renderTodoCardReactive(s, func() Message { return itemFn().msg })
+				})
+			} else if hasTodo {
+				ui.Row().Key("turnwork-header-line-"+itemID).
+					Style(style.Align(style.Center), style.Gap(Space1)).
+					Children(func() {
+						renderHeader()
+						renderTurnChecklistToggle(s, initItem.msg, todoItems)
+					})
+				renderTodoCard(s, initItem.msg, todoItems)
 			} else {
 				renderHeader()
 			}
 			ui.Show(func() bool { return !openFn() }, func() {
-				for _, m := range turnWorkRunningCommands(item.workItems) {
-					tm := m
-					ui.Column().Key("turnwork-running-command-"+tm.ID).
+				ui.For(runningCmdIDs, func(id string) string { return id }, func(cmdID string) {
+					var last Message
+					cmdMemo := ui.NewMemoFunc(func() Message {
+						if m, ok := findTurnWorkRunningCommand(itemFn().workItems, cmdID); ok {
+							last = m
+							return m
+						}
+						return last
+					}, messageEqual)
+					ui.Column().Key("turnwork-running-command-"+cmdID).
 						Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
-						Children(func() { renderCommandCard(s, tm, []Message{tm}) })
-				}
+						Children(func() {
+							renderCommandCardReactive(s, cmdMemo.Get, func() []Message { return []Message{cmdMemo.Get()} })
+						})
+				})
 			})
 			// 展开体统一走 motionUnfoldBody：展开时高度从 0 长到完整高度，收起时反向收拢。
-			motionUnfoldBody("turnwork-body-"+item.id, openFn, func() {
-				for idx, inner := range item.workItems {
-					renderTimelineItem(s, inner, "", "", false, false, TokenUsage{}, turnWorkInnerGap(idx))
-				}
-				renderTurnWorkFooter(s, item, usage, hasUsage)
+			motionUnfoldBody("turnwork-body-"+itemID, openFn, func() {
+				ui.For(workItemIDs, func(id string) string { return id }, func(subID string) {
+					var last timelineRowData
+					var hasLast bool
+					subMemo := ui.NewMemoFunc(func() timelineRowData {
+						d := rowReader.Get()
+						if inner, idx, ok := findTimelineItemByID(d.item.workItems, subID); ok {
+							if inner.kind == timelineItemToolGroup {
+								inner.isLast = idx == len(d.item.workItems)-1
+							}
+							next := timelineRowData{
+								item:   inner,
+								topGap: turnWorkInnerGap(idx),
+							}
+							if d.item.workRunning && d.liveID != "" && timelineItemHasMessageID(inner, d.liveID) {
+								next.liveID = d.liveID
+							}
+							if d.item.workRunning && d.lastLiveID != "" && timelineItemHasMessageID(inner, d.lastLiveID) {
+								next.lastLiveID = d.lastLiveID
+							}
+							last = next
+							hasLast = true
+							return next
+						}
+						if hasLast {
+							return last
+						}
+						return timelineRowData{}
+					}, timelineRowDataEqual)
+					mountNestedTimelineRow(s, subMemo)
+				})
+				renderTurnWorkFooter(s, initItem, initData.turnUsage, initData.hasUsage)
 			})
 		})
 }
@@ -383,25 +495,42 @@ func turnWorkRunningCommands(items []timelineItem) []Message {
 // renderTurnChecklistToggle 渲染回合头右侧可独立点击的步骤清单入口：胶囊形小进度标记（标记 + done/total），
 // 没有箭头；作为回合头折叠按钮的兄弟元素存在，点击只开合清单卡片，不触及「用时」折叠体。
 func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
+	renderTurnChecklistToggleReactive(s, func() Message { return m })
+}
+
+func renderTurnChecklistToggleReactive(s *chatState, msgFn func() Message) {
+	initMsg := ui.Untrack(msgFn)
 	running := s.isThreadRunning(s.chatSelectedThreadID())
 	expandedFn := func() bool {
 		if s != nil {
 			_ = s.timelineExpandedRevSignal().Get()
 		}
-		return s.todoCardExpanded(m, running)
+		return s.todoCardExpanded(msgFn(), running)
 	}
-	done, total := todoProgress(items)
-	allDone := total > 0 && done == total
+	type checklistProgress struct {
+		done, total int
+		allDone     bool
+	}
+	progressMemo := ui.NewMemo(func() checklistProgress {
+		items, _ := todoItemsFromMessage(msgFn())
+		done, total := todoProgress(items)
+		return checklistProgress{
+			done:    done,
+			total:   total,
+			allDone: total > 0 && done == total,
+		}
+	})
 	labelFn := func() string {
 		action := locale.T("tlExpand")
 		if expandedFn() {
 			action = locale.T("tlCollapse")
 		}
-		return locale.T("tlChecklistA11y", "action", action, "done", done, "total", total)
+		p := progressMemo.Get()
+		return locale.T("tlChecklistA11y", "action", action, "done", p.done, "total", p.total)
 	}
 
 	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{})
-	btn := ui.Row().Key("turnwork-todo-toggle-"+m.ID).
+	btn := ui.Row().Key("turnwork-todo-toggle-"+initMsg.ID).
 		Group().
 		Style(
 			style.Gap(Space2),
@@ -420,22 +549,26 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 		Label(labelFn).
 		Tooltip(labelFn).
 		OnClick(func() {
-			s.toggleTodoCard(m.ID, !expandedFn())
+			s.toggleTodoCard(ui.Untrack(msgFn).ID, !ui.Untrack(expandedFn))
 		})
 	focusRing(btn)
 	btn.Children(func() {
-		if allDone {
+		ui.Show(func() bool { return progressMemo.Get().allDone }, func() {
 			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Success))
-		} else {
+		}, func() {
 			ui.Image(func() ui.ImageSource {
+				p := progressMemo.Get()
 				arc := ThemeSecondaryText()
 				if running {
 					arc = ThemeAccent()
 				}
-				return turnChecklistRingSVG(done, total, ThemeDivider(), arc)
+				return turnChecklistRingSVG(p.done, p.total, ThemeDivider(), arc)
 			}).Style(style.Width(IconSM), style.Height(IconSM))
-		}
-		ui.Textf("%d/%d", done, total).Style(
+		})
+		ui.Text(func() string {
+			p := progressMemo.Get()
+			return fmt.Sprintf("%d/%d", p.done, p.total)
+		}).Style(
 			style.FontSize(scaledFontBind(TypeBody)),
 			style.FontFeatures("tnum"),
 			style.TextColor(style.Palette.TextMuted),
@@ -543,37 +676,112 @@ func toolBeatEnters(s *chatState, item timelineItem) bool {
 	return true
 }
 
+type beatToolHeaderKey struct {
+	isCmd           bool
+	toolStatus      string
+	toolName        string
+	toolInput       string
+	toolCompletedAt string
+	createdAt       string
+	errKind         string
+	firstTextLine   string
+}
+
+type beatToolDetailKey struct {
+	text            string
+	toolInput       string
+	toolStatus      string
+	toolCompletedAt string
+	errKind         string
+}
+
+func makeBeatToolHeaderKey(tm Message) beatToolHeaderKey {
+	if isCommandCard(tm) {
+		return beatToolHeaderKey{isCmd: true, toolStatus: tm.ToolStatus}
+	}
+	var firstLine string
+	if tm.ToolInput == "" {
+		firstLine = tm.Text
+		if idx := strings.IndexByte(firstLine, '\n'); idx != -1 {
+			firstLine = firstLine[:idx]
+		}
+	}
+	return beatToolHeaderKey{
+		toolStatus:      tm.ToolStatus,
+		toolName:        tm.ToolName,
+		toolInput:       tm.ToolInput,
+		toolCompletedAt: tm.ToolCompletedAt,
+		createdAt:       tm.CreatedAt,
+		errKind:         tm.ErrKind,
+		firstTextLine:   firstLine,
+	}
+}
+
+func makeBeatToolDetailKey(tm Message) beatToolDetailKey {
+	return beatToolDetailKey{
+		text:            tm.Text,
+		toolInput:       tm.ToolInput,
+		toolStatus:      tm.ToolStatus,
+		toolCompletedAt: tm.ToolCompletedAt,
+		errKind:         tm.ErrKind,
+	}
+}
+
 // renderToolBeatItem 渲染节拍中的思考文字、工具胶囊与详情。
 func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Element {
-	beatTools := item.beatTools
+	return renderToolBeatItemReactive(s, func() timelineItem { return item }, func() string { return liveID })
+}
+
+func renderToolBeatItemReactive(s *chatState, itemFn func() timelineItem, liveIDFn func() string) ui.Element {
+	initItem := ui.Untrack(itemFn)
+	liveID := ""
+	if liveIDFn != nil {
+		liveID = ui.Untrack(liveIDFn)
+	}
+	beatToolIDs := ui.NewMemoFunc(func() []string {
+		beatTools := itemFn().beatTools
+		ids := make([]string, 0, len(beatTools))
+		for _, tm := range beatTools {
+			if _, ok := todoItemsFromMessage(tm); ok {
+				continue
+			}
+			ids = append(ids, tm.ID)
+		}
+		return ids
+	}, slices.Equal[[]string])
+
 	clipStyle := style.Of(
 		style.Width(style.Fill),
 		style.MaxWidth(timelineContentMaxWidth(s)),
 		style.NoShrink(true),
 	)
-	clip := ui.Column().Key("tool-beat-" + item.id).Style(clipStyle)
+	clip := ui.Column().Key("tool-beat-" + initItem.id).Style(clipStyle)
 	clip.Children(func() {
-		inner := ui.Column().Key("tool-beat-body-"+item.id).
+		inner := ui.Column().Key("tool-beat-body-"+initItem.id).
 			Style(style.Width(style.Fill), style.Gap(Space1), style.NoShrink(true))
 		inner.Children(func() {
-			if isReasoningMessage(item.msg) && isShowReasoningEnabled(s) {
-				renderToolBeatReasoning(s, item.msg, liveID)
+			if isReasoningMessage(initItem.msg) && isShowReasoningEnabled(s) {
+				renderToolBeatReasoning(s, initItem.msg, liveID)
 			}
-			if len(beatTools) > 0 {
-				ui.Column().Key("tool-beat-chips-"+item.id).
+			ui.Show(func() bool { return len(beatToolIDs.Get()) > 0 }, func() {
+				ui.Column().Key("tool-beat-chips-"+initItem.id).
 					Style(style.Width(style.Fill), style.Gap(Space1), style.Align(style.Start)).
 					Children(func() {
-						openFnFor := func(idx int, tm Message) func() bool {
+						openFnFor := func(toolID string) func() bool {
 							return func() bool {
 								if s == nil {
 									return false
 								}
 								_ = s.timelineExpandedRevSignal().Get()
-								if !s.toolMessageExpanded(tm) {
+								beatTools := itemFn().beatTools
+								tm, ok := findMessageByID(beatTools, toolID)
+								if !ok || !s.toolMessageExpanded(tm) {
 									return false
 								}
-								for j := 0; j < idx; j++ {
-									prev := beatTools[j]
+								for _, prev := range beatTools {
+									if prev.ID == toolID {
+										break
+									}
 									if _, ok := todoItemsFromMessage(prev); ok {
 										continue
 									}
@@ -587,63 +795,60 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 								return true
 							}
 						}
-						for idx, toolMsg := range beatTools {
-							tm := toolMsg
-							if _, ok := todoItemsFromMessage(tm); ok {
-								continue
-							}
-							if isCommandCard(tm) {
-								ui.Column().Key("tool-beat-chip-row-"+tm.ID).
-									Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
-									Children(func() {
-										renderCommandCard(s, tm, beatTools)
-									})
-								continue
-							}
-							ui.Row().Key("tool-beat-chip-row-"+tm.ID).
-								Style(style.Padding(0, 0, 0, toolBeatPadLeft), style.Align(style.Center)).
-								Children(func() {
-									renderToolChip(s, tm, beatTools)
-								})
-							motionUnfoldBody("tool-beat-detail-"+tm.ID, openFnFor(idx, tm), func() {
-								renderToolDetail(s, tm)
+						ui.For(beatToolIDs, func(id string) string { return id }, func(toolID string) {
+							var last Message
+							var hasLast bool
+							toolMemo := ui.NewMemoFunc(func() Message {
+								if tm, ok := findMessageByID(itemFn().beatTools, toolID); ok {
+									last = tm
+									hasLast = true
+									return tm
+								}
+								if hasLast {
+									return last
+								}
+								return Message{}
+							}, messageEqual)
+							toolKindKeyMemo := ui.NewMemo(func() beatToolHeaderKey {
+								return makeBeatToolHeaderKey(toolMemo.Get())
 							})
-						}
+							detailKeyMemo := ui.NewMemo(func() beatToolDetailKey {
+								return makeBeatToolDetailKey(toolMemo.Get())
+							})
+							ui.DynamicOn(toolKindKeyMemo.Get, func(hk beatToolHeaderKey) {
+								if hk.isCmd {
+									ui.Column().Key("tool-beat-chip-row-"+toolID).
+										Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
+										Children(func() {
+											renderCommandCardReactive(s, toolMemo.Get, func() []Message { return itemFn().beatTools })
+										})
+									return
+								}
+								tm := toolMemo.Peek()
+								ui.Row().Key("tool-beat-chip-row-"+toolID).
+									Style(style.Padding(0, 0, 0, toolBeatPadLeft), style.Align(style.Center)).
+									Children(func() {
+										renderToolChipWithSiblings(s, tm, func() []Message { return itemFn().beatTools })
+									})
+								motionUnfoldBody("tool-beat-detail-"+toolID, openFnFor(toolID), func() {
+									ui.DynamicOn(detailKeyMemo.Get, func(_ beatToolDetailKey) {
+										renderToolDetail(s, toolMemo.Peek())
+									})
+								})
+							})
+						})
 					})
-			}
+			})
 		})
 	})
 	return clip
 }
 
-// toolBeatReasoningNeedsTruncation 判断节拍里的思考正文是否需要折叠：超过 2 行或超过 180 个字符。
-func toolBeatReasoningNeedsTruncation(text string) bool {
-	trimmed := strings.TrimSpace(text)
-	if utf8.RuneCountInString(trimmed) > 180 {
-		return true
-	}
-	return strings.Count(trimmed, "\n")+1 > 2
-}
-
-// renderToolBeatReasoning 渲染节拍里的思考叙事：小号次要色正文，默认最多两行，
-// 超出时在末尾给一个「展开」/「收起」文字按钮；展开后走思考正文的 Markdown 全量渲染。
-// 展开状态记在 expandedReasoning 的 "beat-full:<ID>" 键下（true 表示已展开全文）。
+// renderToolBeatReasoning 渲染节拍里的思考叙事：直接走思考正文的 Markdown 全量渲染并带左侧导引线；
 // 这条思考还在流式输出时，沿用独立思考行的「思考中…」标识与流式渲染。
-// 关闭「自动折叠思考内容」开关后不再做两行截断，也不渲染「收起」按钮。
 func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
-	full := ui.NewMemo(func() bool {
-		if s == nil {
-			return false
-		}
-		_ = s.timelineReasoningExpandedSignal().Get()
-		s.mu.Lock()
-		v := s.expandedReasoning["beat-full:"+m.ID]
-		s.mu.Unlock()
-		return v
-	})
 	isLive := liveID != "" && liveID == m.ID
-	autoCollapse := isAutoCollapseReasoningEnabled(s)
-	long := toolBeatReasoningNeedsTruncation(m.Text)
+	src := lookupStreamRowSource(s, m.ID)
 
 	ui.Column().Key("tool-beat-think-"+m.ID).
 		Style(style.Width(style.Fill), style.Gap(Space0)).
@@ -656,54 +861,18 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 				})
 			}
 
-			if !long || isLive || !autoCollapse {
-				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
-					if isLive {
-						renderLiveMarkdown(s, m, func() *markdown.Options { return toolBeatMarkdownOptions(s) })
-					} else {
-						themedMarkdownBlock(func() {
-							markdown.View(m.Text, toolBeatMarkdownOptions(s))
-						})
-					}
-				})
-				return
-			}
-
-			ui.Show(func() bool { return !full.Get() }, func() {
-				ui.Text(strings.TrimSpace(m.Text)).
-					Style(style.FontSize(scaledFontBind(TypeBody)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.MaxLines(2), style.Ellipsis("…"))
-				renderToolBeatReasoningToggle(s, m, false)
-			}, func() {
-				timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
+			timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
+				if isLive {
+					renderLiveMarkdown(s, m, func() *markdown.Options { return toolBeatMarkdownOptions(s) })
+				} else if src != nil {
+					themedMarkdownBlock(func() {
+						markdown.View(src.text, toolBeatMarkdownOptions(s))
+					})
+				} else {
 					themedMarkdownBlock(func() {
 						markdown.View(m.Text, toolBeatMarkdownOptions(s))
 					})
-				})
-				renderToolBeatReasoningToggle(s, m, true)
+				}
 			})
 		})
-}
-
-// renderToolBeatReasoningToggle 渲染思考叙事末尾的小号「展开」/「收起」文字按钮。
-func renderToolBeatReasoningToggle(s *chatState, m Message, expanded bool) {
-	text := locale.T("tlExpand")
-	label := locale.T("tlToggleThinkingExpand")
-	if expanded {
-		text = locale.T("tlCollapse")
-		label = locale.T("tlToggleThinkingCollapse")
-	}
-	btn := ui.ButtonBase().Key("tool-beat-think-toggle-"+m.ID).
-		Focusable().
-		Role(ui.RoleButton).
-		Label(label).
-		Tooltip(label).
-		Style(style.Padding(0, Space0), style.Cursor(style.CursorPointer)).
-		OnClick(func() {
-			s.toggleReasoning("beat-full:" + m.ID)
-		})
-	focusRing(btn)
-	btn.Children(func() {
-		ui.Text(text).
-			Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.75)))
-	})
 }

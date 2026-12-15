@@ -103,6 +103,8 @@ type Harness struct {
 	// retryBackoffs 与 retrySleep 只用于注入重试退避序列与等待实现（测试跳过真实等待），为空时取默认值。
 	retryBackoffs []time.Duration
 	retrySleep    func(ctx context.Context, d time.Duration) error
+	// cleanExec 执行外部清理命令；nil 时走默认 exec.CommandContext，仅供测试注入。
+	cleanExec func(ctx context.Context, bin string, env, args []string) ([]byte, error)
 }
 
 // New 创建一个新的 Codex Harness 实例。

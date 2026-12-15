@@ -640,7 +640,11 @@ func renderToolChipCategoryMark(category toolCategory, isCommand bool, fontFam s
 // 统一交给 renderShimmerTitle，与后台任务卡、运行中的回合头共用同一套实现；
 // 离开 running / background 状态后高光消失。
 func renderToolChipTitle(m Message, fn func() ui.Element) {
-	renderShimmerTitle("tool-shimmer-"+m.ID, locale.T("tlToolShimmer"), isToolRunning(m) || isToolBackground(m), fn)
+	renderToolChipTitleReactive(m.ID, func() bool { return isToolRunning(m) || isToolBackground(m) }, fn)
+}
+
+func renderToolChipTitleReactive(msgID string, running func() bool, fn func() ui.Element) {
+	renderShimmerTitleReactive("tool-shimmer-"+msgID, locale.T("tlToolShimmer"), running, fn)
 }
 
 // renderToolChip 渲染一个动作胶囊：状态字形、类别标记、短标题、diff 统计与耗时，点击展开或收起这个工具的详情。
@@ -648,6 +652,10 @@ func renderToolChipTitle(m Message, fn func() ui.Element) {
 // 编辑类工具的胶囊本身就是这次改动的开关，它的 Label 用「查看改动 <文件名>」/「收起改动 <文件名>」，
 // 其余工具用完整标题（toolCallRowLabel），测试与屏幕阅读器都按它定位。
 func renderToolChip(s *chatState, m Message, beatTools []Message) {
+	renderToolChipWithSiblings(s, m, func() []Message { return beatTools })
+}
+
+func renderToolChipWithSiblings(s *chatState, m Message, siblingsFn func() []Message) {
 	c := ui.Current()
 	verb, target, detail := toolCallTitle(m)
 	// 动词按时态显示：运行中「正在读取」、完成后「已读取」；命令行「$」与未知工具名原样保留。
@@ -764,6 +772,10 @@ func renderToolChip(s *chatState, m Message, beatTools []Message) {
 		Label(labelFn).
 		Tooltip(toolCallRowLabel(verb, target, detail)).
 		OnClick(func() {
+			var beatTools []Message
+			if siblingsFn != nil {
+				beatTools = ui.Untrack(siblingsFn)
+			}
 			s.toggleToolChip(m, beatTools)
 		})
 	chip.Children(func() {

@@ -7,8 +7,25 @@ import type { ConnectionState, RemoteThreadSummary } from '../../types/contract'
 import type { RemoteSwarmState } from '../../types/swarm';
 import { ChevronRightIcon, EllipsisHorizontalIcon, SearchIcon } from '../Icons';
 import { isThreadBusy } from '../../context/remoteGuards';
+import type { ThreadMessage } from '../timeline/projection';
 import { backgroundWaitCount, backgroundWaitStatusText } from '../../utils/backgroundWait';
 import { ThreadChangeStats } from './ThreadChangeStats';
+
+export function threadLastTurnEndedAtMs(messages: readonly ThreadMessage[]): number | null {
+  let lastIndex: number | null = null;
+  for (const message of messages) {
+    if (lastIndex === null || message.turnIndex > lastIndex) lastIndex = message.turnIndex;
+  }
+  if (lastIndex === null) return null;
+  let endedAt: number | null = null;
+  for (const message of messages) {
+    if (message.turnIndex !== lastIndex) continue;
+    if (message.turnStatus === 'running') return null;
+    const parsed = Date.parse(message.turnCompletedAt ?? '');
+    if (Number.isFinite(parsed) && (endedAt === null || parsed > endedAt)) endedAt = parsed;
+  }
+  return endedAt;
+}
 
 export interface ThreadViewHeaderProps {
   onBack?: () => void;
@@ -39,6 +56,8 @@ export interface ThreadViewHeaderProps {
   /** 会话 ID：改动统计由 ThreadChangeStats 内部自行拉取，避免统计数字进入本组件的 memo props。 */
   threadID: string;
   isRunning: boolean;
+  /** 最后一轮的完成时间（毫秒）；null 表示未结束或未知。 */
+  endedAtMs: number | null;
   /** 点击改动统计胶囊：打开审阅/改动面板，不传时胶囊只做展示 */
   onOpenChanges?: () => void;
 }
@@ -68,6 +87,7 @@ export const ThreadViewHeader = React.memo(function ThreadViewHeader({
   onToggleFind,
   threadID,
   isRunning,
+  endedAtMs,
   onOpenChanges
 }: ThreadViewHeaderProps) {
   const t = useMessages(threadMessages);
@@ -174,7 +194,7 @@ export const ThreadViewHeader = React.memo(function ThreadViewHeader({
         </div>
       </div>
       {/* 会话改动统计：零改动时不渲染，点击打开改动面板 */}
-      <ThreadChangeStats threadID={threadID} isRunning={isRunning} onOpen={onOpenChanges} />
+      <ThreadChangeStats threadID={threadID} isRunning={isRunning} endedAtMs={endedAtMs} onOpen={onOpenChanges} />
       <button
         type="button"
         onClick={onToggleFind}

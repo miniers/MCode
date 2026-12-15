@@ -42,7 +42,7 @@ import type { ThreadComposerHandle } from './ThreadComposer';
 import { LazyBoundary, LazyScreenFallback } from './LazyFallback';
 import { useThreadSwarm, isSwarmCapabilitySupported } from '../context/remoteSwarm';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ThreadViewHeader } from './thread/ThreadViewHeader';
+import { ThreadViewHeader, threadLastTurnEndedAtMs } from './thread/ThreadViewHeader';
 import { menuBaseForRoute } from './thread/menu/menuRouteOpen';
 import type { ThreadMenuPage, ThreadMenuPageHandle, ThreadMenuPageSpec } from './thread/menu/menuPages';
 import type { SaveTaskBodyProps } from './thread/SaveTaskForm';
@@ -2514,6 +2514,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         onToggleFind={toggleFind}
         threadID={thread.id}
         isRunning={latestSummary.isRunning}
+        endedAtMs={threadLastTurnEndedAtMs(messages)}
         onOpenChanges={reviewSupported ? () => replaceThreadRoute('/review') : undefined}
       />
 

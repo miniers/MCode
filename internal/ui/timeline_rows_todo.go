@@ -508,42 +508,64 @@ func (s *chatState) toggleTodoCard(msgID string, open bool) {
 	s.invalidate()
 }
 
+type todoCardRenderKey struct {
+	id        string
+	toolInput string
+	text      string
+}
+
 // renderTodoCard 在回合头正下方渲染逐行打勾的清单卡片：展开/收起走 motionUnfoldBody，
 // 每步一行（左侧状态图标 + 步骤文本），不放标题行、摘要与进度条。
 func renderTodoCard(s *chatState, m Message, items []todoItem) {
+	renderTodoCardReactive(s, func() Message { return m })
+}
+
+func renderTodoCardReactive(s *chatState, msgFn func() Message) {
 	if s != nil {
 		s.bindUIContext(ui.Current())
 	}
+	initMsg := ui.Untrack(msgFn)
 	running := s.isThreadRunning(s.chatSelectedThreadID())
 	expandedFn := func() bool {
 		if s == nil {
 			return false
 		}
 		_ = s.timelineExpandedRevSignal().Get()
-		return s.todoCardExpanded(m, running)
+		return s.todoCardExpanded(msgFn(), running)
 	}
+	renderKeyMemo := ui.NewMemo(func() todoCardRenderKey {
+		m := msgFn()
+		return todoCardRenderKey{id: m.ID, toolInput: m.ToolInput, text: m.Text}
+	})
 
-	motionUnfoldBody("todo-body-"+m.ID, expandedFn, func() {
-		ui.Column().Key("msg-todo-"+m.ID).
-			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
-			Children(func() {
-				for i, it := range items {
-					textColor := style.Palette.Text
-					switch it.Status {
-					case "skipped":
-						textColor = style.Palette.TextMuted
-					case "failed":
-						textColor = style.Palette.Danger
+	motionUnfoldBody("todo-body-"+initMsg.ID, expandedFn, func() {
+		ui.DynamicOn(renderKeyMemo.Get, func(k todoCardRenderKey) {
+			m := ui.Untrack(msgFn)
+			items, ok := todoItemsFromMessage(m)
+			if !ok || len(items) == 0 {
+				return
+			}
+			ui.Column().Key("msg-todo-"+k.id).
+				Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(Space2)).
+				Children(func() {
+					for i, it := range items {
+						textColor := style.Palette.Text
+						switch it.Status {
+						case "skipped":
+							textColor = style.Palette.TextMuted
+						case "failed":
+							textColor = style.Palette.Danger
+						}
+						ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", k.id, i)).
+							Style(style.Gap(Space3), style.Align(style.Start)).
+							Children(func() {
+								renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", k.id, i), it.Status, running)
+								ui.Text(it.Text).
+									Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor))
+							})
 					}
-					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
-						Style(style.Gap(Space3), style.Align(style.Start)).
-						Children(func() {
-							renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
-							ui.Text(it.Text).
-								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor))
-						})
-				}
-			})
+				})
+		})
 	})
 }
 
