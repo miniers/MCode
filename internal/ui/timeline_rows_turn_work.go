@@ -681,6 +681,7 @@ type beatToolHeaderKey struct {
 	toolStatus      string
 	toolName        string
 	toolInput       string
+	toolTitle       string
 	toolCompletedAt string
 	createdAt       string
 	errKind         string
@@ -710,6 +711,7 @@ func makeBeatToolHeaderKey(tm Message) beatToolHeaderKey {
 		toolStatus:      tm.ToolStatus,
 		toolName:        tm.ToolName,
 		toolInput:       tm.ToolInput,
+		toolTitle:       tm.ToolTitle,
 		toolCompletedAt: tm.ToolCompletedAt,
 		createdAt:       tm.CreatedAt,
 		errKind:         tm.ErrKind,

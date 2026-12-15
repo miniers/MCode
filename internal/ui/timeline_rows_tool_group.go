@@ -507,6 +507,8 @@ func toolGroupPreviewKey(tools []Message) string {
 		b.WriteByte('|')
 		b.WriteString(m.ToolInput)
 		b.WriteByte('|')
+		b.WriteString(m.ToolTitle)
+		b.WriteByte('|')
 		b.WriteString(m.ToolCompletedAt)
 		b.WriteByte('|')
 		b.WriteString(m.CreatedAt)

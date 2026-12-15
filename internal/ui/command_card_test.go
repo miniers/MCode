@@ -357,3 +357,34 @@ func TestCommandCardToolChipThemeResetDoesNotPanic(t *testing.T) {
 	tt.Frame()
 	resetThemeGlobals()
 }
+
+// TestCommandCardReactiveUpdatesTitleOnLateToolTitle 验证命令卡片在 ToolTitle 晚到时响应式更新标题，
+// 且不触发未追踪读或静态副作用。
+func TestCommandCardReactiveUpdatesTitleOnLateToolTitle(t *testing.T) {
+	setAppReduceMotion(t, true)
+	m := commandCardTestMessage("card-late-title", "go test ./...", "running", time.Second)
+	s := commandCardTestState(m, commandCardTestActivity("go test ./...", false))
+	s.expandedTool[m.ID] = false
+	t.Cleanup(s.close)
+
+	verb, target, _ := toolCallTitle(m)
+	initTitle := toolChipFullTitle(m, verb, target)
+
+	msgSig := ui.NewSignalFunc(m, messageEqual)
+	tt := ui.NewTester(func() {
+		renderCommandCardReactive(s, msgSig.Get, func() []Message { return []Message{msgSig.Get()} })
+	}, 900, 200)
+	tt.Frame()
+	if !hasText(tt, initTitle) {
+		t.Fatalf("初始应显示命令摘要 %q，当前文本: %q", initTitle, tt.Texts())
+	}
+
+	updated := m
+	updated.ToolTitle = "运行全部测试"
+	msgSig.Set(updated)
+	tt.Frame()
+	if !hasText(tt, "运行全部测试") {
+		t.Fatalf("补发 ToolTitle 后应更新标题，当前文本: %q", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "command_activity_view")
+}
