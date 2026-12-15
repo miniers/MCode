@@ -1280,15 +1280,6 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 				return
 			}
 		}
-		if u.SessionUpdate == "tool_call" && u.ToolCallID != "" {
-			// 占位空串：随后的 tool_call_update.title 才是 description。不占位的话，
-			// 补写的标题会被当成「本工具还没有标题」之外的另一条路径比较。
-			toolsMu.Lock()
-			if _, ok := callTitles[u.ToolCallID]; !ok {
-				callTitles[u.ToolCallID] = ""
-			}
-			toolsMu.Unlock()
-		}
 		if u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update" {
 			proc.recordToolCallMeta(u.ToolCallID, u.Kind, u.Title)
 		}
@@ -1378,12 +1369,43 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			}
 			if u.ToolCallID != "" {
 				if seenToolCalls[u.ToolCallID] {
-					// 同一调用又来一条 tool_call（有的上游第二帧走 tool_call_update，不会进这里）。
-					// 首帧没带输入时，这里用后来的 rawInput.description 补标题。
-					if pendingTools[u.ToolCallID].blank && len(input) > 0 {
+					pending := pendingTools[u.ToolCallID]
+					if pending.held {
+						// 空首帧还在挂起时，同一 toolCallId 的第二条 tool_call 补齐输入或标题后直接解挂。
 						toolTitle := toolCallDescription(input)
-						callTitles[u.ToolCallID] = toolTitle
+						if toolTitle == "" {
+							toolTitle = toolCallTitle(u.Title, pending.toolName, "")
+						}
+						if len(input) > 0 || toolTitle != "" {
+							pending.held = false
+							pending.blank = len(input) == 0
+							pendingTools[u.ToolCallID] = pending
+							if toolTitle != "" {
+								callTitles[u.ToolCallID] = toolTitle
+							}
+							_ = harness.Emit(emit, harness.Event{
+								Type:     harness.EventToolStart,
+								ToolID:   u.ToolCallID,
+								ToolName: pending.toolName,
+								Input:    input,
+								Title:    toolTitle,
+							})
+						}
+					} else if pending.blank && (len(input) > 0 || u.Title != "") {
+						if len(input) > 0 {
+							pending.blank = false
+							pendingTools[u.ToolCallID] = pending
+						}
+						prevTitle := callTitles[u.ToolCallID]
+						toolTitle := toolCallDescription(input)
+						if toolTitle == "" {
+							toolTitle = toolCallTitle(u.Title, pending.toolName, prevTitle)
+						}
+						if toolTitle == prevTitle {
+							toolTitle = ""
+						}
 						if toolTitle != "" {
+							callTitles[u.ToolCallID] = toolTitle
 							_ = harness.Emit(emit, harness.Event{Type: harness.EventToolTitle, ToolID: u.ToolCallID, Title: toolTitle})
 						}
 					}
@@ -1399,7 +1421,7 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			// blank 标记首帧没带输入：这类 tool_start 只是占了个位，参数要等 ToolStart 帧再上报。
 			// 命令工具的首帧 title 可能就是工具名、输入为空，description 在随后的 tool_call_update 里。
 			// 这时先发出去，胶囊会先画工具名再换成标题。只挂命令工具：read 一类没有这帧，挂起会把 tool_end 对不上。
-			held := commandTool && len(input) == 0 && toolCallTitle(u.Title, toolName, false) == ""
+			held := commandTool && len(input) == 0 && toolCallTitle(u.Title, toolName, "") == ""
 			pendingTools[u.ToolCallID] = pendingTool{
 				readPath: readPath, editPath: editPath, editPatch: editPatch,
 				blank: len(input) == 0, held: held, toolName: toolName,
@@ -1414,16 +1436,17 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 				pendingOrder = append(pendingOrder, u.ToolCallID)
 			}
 			if held {
-				callTitles[u.ToolCallID] = ""
 				toolsMu.Unlock()
 				break
 			}
-			// 本分支已持 toolsMu。首帧输入为空时 description 还没到，空标题不能覆盖随后补上的说明。
+			// 本分支已持 toolsMu。优先取 rawInput.description，其次取首帧自带的非工具名 title。
 			toolTitle := toolCallDescription(input)
 			if toolTitle == "" {
-				toolTitle = callTitles[u.ToolCallID]
+				toolTitle = toolCallTitle(u.Title, toolName, "")
 			}
-			callTitles[u.ToolCallID] = toolTitle
+			if toolTitle != "" && u.ToolCallID != "" {
+				callTitles[u.ToolCallID] = toolTitle
+			}
 			_ = harness.Emit(emit, harness.Event{
 				Type:     harness.EventToolStart,
 				ToolID:   u.ToolCallID,
@@ -1478,16 +1501,22 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 					updateInput = u.RawInput
 				}
 				toolsMu.Lock()
-				pending := pendingTools[u.ToolCallID]
+				if toolsFinished {
+					toolsMu.Unlock()
+					break
+				}
+				pending, pendingOK := pendingTools[u.ToolCallID]
 				if pending.held {
 					pending.held = false
 					pending.blank = len(updateInput) == 0
 					pendingTools[u.ToolCallID] = pending
-					title := toolCallTitle(u.Title, pending.toolName, false)
+					title := toolCallTitle(u.Title, pending.toolName, "")
 					if title == "" {
 						title = toolCallDescription(updateInput)
 					}
-					callTitles[u.ToolCallID] = title
+					if title != "" && u.ToolCallID != "" {
+						callTitles[u.ToolCallID] = title
+					}
 					_ = harness.Emit(emit, harness.Event{
 						Type: harness.EventToolStart, ToolID: u.ToolCallID,
 						ToolName: pending.toolName, Input: updateInput, Title: title,
@@ -1495,9 +1524,22 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 					toolsMu.Unlock()
 					break
 				}
-				toolName, known := callTitles[u.ToolCallID]
+				if pendingOK && pending.blank && len(updateInput) > 0 {
+					pending.blank = false
+					pendingTools[u.ToolCallID] = pending
+				}
+				prevTitle := callTitles[u.ToolCallID]
+				title := toolCallTitle(u.Title, pending.toolName, prevTitle)
+				if title == "" {
+					if desc := toolCallDescription(updateInput); desc != "" && desc != prevTitle {
+						title = desc
+					}
+				}
+				if title != "" && u.ToolCallID != "" {
+					callTitles[u.ToolCallID] = title
+				}
 				toolsMu.Unlock()
-				if title := toolCallTitle(u.Title, toolName, known); title != "" {
+				if title != "" && u.ToolCallID != "" {
 					_ = harness.Emit(emit, harness.Event{Type: harness.EventToolTitle, ToolID: u.ToolCallID, Title: title})
 				}
 				break
@@ -1563,22 +1605,28 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 				if len(endInput) == 0 {
 					endInput = u.RawInput
 				}
-				title := toolCallTitle(u.Title, pending.toolName, false)
+				title := toolCallTitle(u.Title, pending.toolName, "")
 				if title == "" {
 					title = toolCallDescription(endInput)
 				}
-				callTitles[u.ToolCallID] = title
+				if title != "" && u.ToolCallID != "" {
+					callTitles[u.ToolCallID] = title
+				}
 				_ = harness.Emit(emit, harness.Event{
 					Type: harness.EventToolStart, ToolID: u.ToolCallID,
 					ToolName: pending.toolName, Input: endInput, Title: title,
 				})
 			}
 			// 本分支已持 toolsMu。
-			toolName, known := callTitles[u.ToolCallID]
+			prevTitle := callTitles[u.ToolCallID]
+			endTitle := toolCallTitle(u.Title, pending.toolName, prevTitle)
+			if endTitle != "" && u.ToolCallID != "" {
+				callTitles[u.ToolCallID] = endTitle
+			}
 			_ = harness.Emit(emit, harness.Event{
 				Type:    harness.EventToolEnd,
 				ToolID:  u.ToolCallID,
-				Title:   toolCallTitle(u.Title, toolName, known),
+				Title:   endTitle,
 				Output:  output,
 				IsError: isErr,
 			})
@@ -2382,6 +2430,7 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			event.Output = locale.T("provAcpTurnInterruptedToolIncomplete")
 		}
 		_ = harness.Emit(emit, event)
+		delete(pendingTools, id)
 	}
 	toolsMu.Unlock()
 
@@ -2939,11 +2988,16 @@ func toolCallDescription(input json.RawMessage) string {
 }
 
 // toolCallTitle 判断一帧里的 title 是不是上游给的意图说明。协议允许 title 只写工具名
-// （tool_call 首帧可以是 "bash"），与工具名相同、或与本工具已有标题相同的都不算。
-// 本工具还没有标题（known 为假）时，任何不同于工具名的 title 都是上游给的。
-func toolCallTitle(title, toolName string, known bool) string {
-	title = strings.TrimSpace(title)
-	if title == "" || title == strings.TrimSpace(toolName) || (known && title == toolName) {
+// （tool_call 首帧可以是 "bash"），与工具名相同（不区分大小写）、或与本工具已有标题相同的都不算。
+func toolCallTitle(title, toolName, prevTitle string) string {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" {
+		return ""
+	}
+	if name := strings.TrimSpace(toolName); name != "" && strings.EqualFold(title, name) {
+		return ""
+	}
+	if prevTitle != "" && title == prevTitle {
 		return ""
 	}
 	return title

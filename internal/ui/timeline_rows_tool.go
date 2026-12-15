@@ -310,7 +310,10 @@ func (s *chatState) hideToolDetail(m Message) {
 func toolChipFullTitle(m Message, verb, target string) string {
 	category := classifyToolCategory(toolMessageName(m))
 	if parseCommandToolInfo(m).IsCommand || category == toolCategoryCommand {
-		if title := toolChipDescription(m) + toolChipProviderTitle(m, category); title != "" {
+		if desc := toolChipDescription(m); desc != "" {
+			return desc
+		}
+		if title := toolChipProviderTitle(m, category); title != "" {
 			return title
 		}
 		return toolChipCommandShort(target)
@@ -338,7 +341,7 @@ func toolChipProviderTitle(m Message, category toolCategory) string {
 	case toolCategoryRead, toolCategoryEdit, toolCategorySearch:
 		return ""
 	}
-	if toolNameKey(toolMessageName(m)) == "bash" && strings.TrimSpace(toolChipDescription(m)) != "" {
+	if (category == toolCategoryCommand || parseCommandToolInfo(m).IsCommand) && toolChipDescription(m) != "" {
 		return ""
 	}
 	return strings.Join(strings.Fields(m.ToolTitle), " ")

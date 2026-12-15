@@ -109,6 +109,16 @@ func TestToolChipShortTitleDescription(t *testing.T) {
 			want: "编译全部包",
 		},
 		{
+			name: "命令行工具：同时有 description 与 provider 标题时不重复拼接",
+			msg: Message{
+				Role:      "tool",
+				ToolName:  "run_command",
+				ToolInput: `{"command":"go test ./...","description":"运行全部测试"}`,
+				ToolTitle: "运行全部测试",
+			},
+			want: "运行全部测试",
+		},
+		{
 			// 读取类工具的对象是文件名，比 provider 的泛化描述更能定位这次调用。
 			name: "读取工具：provider 标题不覆盖文件名",
 			msg: Message{

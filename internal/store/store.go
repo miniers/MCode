@@ -290,8 +290,6 @@ var migrations = []string{
 	ALTER TABLE messages ADD COLUMN tool_status TEXT NOT NULL DEFAULT '';
 	ALTER TABLE messages ADD COLUMN tool_completed_at TEXT NOT NULL DEFAULT '';
 	`,
-	// provider 给工具调用的一句意图说明（如 ACP tool_call.title）；存量行留空，界面按输入推导。
-	`ALTER TABLE messages ADD COLUMN tool_title TEXT NOT NULL DEFAULT '';`,
 	// 用户最后发消息时间：侧边栏排序依据，重启后仍能保持顺序。
 	`ALTER TABLE threads ADD COLUMN last_user_message_at TEXT;`,
 	// 应用级键值设置（如演示项目只种一次的标记），与项目/线程无关。
@@ -611,6 +609,8 @@ var migrations = []string{
 	`,
 	// 单代理并发自动切换 worktree 的恢复元数据（JSON 文本），非自动 worktree 时为空串。
 	`ALTER TABLE threads ADD COLUMN auto_worktree_meta TEXT NOT NULL DEFAULT '';`,
+	// provider 给工具调用的一句意图说明（如 ACP tool_call.title）；存量行留空，界面按输入推导。
+	`ALTER TABLE messages ADD COLUMN tool_title TEXT NOT NULL DEFAULT '';`,
 }
 
 // Store 封装 SQLite 数据库操作。

@@ -120,3 +120,49 @@ func TestMemoryBackend_LateToolTitleKeepsRunningSummary(t *testing.T) {
 		}
 	}
 }
+
+// TestMemoryBackend_WhitespaceToolTitleIgnored 验证纯空白 EventToolTitle 不会占位阻断后续有效标题。
+func TestMemoryBackend_WhitespaceToolTitleIgnored(t *testing.T) {
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	mock := &mockHarness{
+		runFunc: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+			emit(harness.Event{Type: harness.EventToolStart, ToolID: "call-1", ToolName: "bash"})
+			emit(harness.Event{Type: harness.EventToolTitle, ToolID: "call-1", Title: "   \t\n "})
+			emit(harness.Event{Type: harness.EventToolTitle, ToolID: "call-1", Title: "查务工日志"})
+			emit(harness.Event{Type: harness.EventToolEnd, ToolID: "call-1", Output: "ok"})
+			return nil
+		},
+	}
+	backend.SetHarness(mock, t.TempDir(), harness.ModeAgent)
+
+	ctx := context.Background()
+	threadID := "00000000-0000-0000-0000-0000000000ce"
+	backend.AddThread(wire.ThreadSummary{ID: threadID, ProjectID: "p1", Title: "Title"}, nil)
+	if _, err := backend.SendMessage(ctx, wire.SendMessageParams{
+		ThreadID: threadID,
+		Text:     "跑命令",
+		ActionID: "00000000-0000-0000-0000-0000000000cf",
+	}); err != nil {
+		t.Fatalf("SendMessage failed: %v", err)
+	}
+	waitThreadIdle(t, backend, ctx, threadID)
+
+	history, err := backend.ThreadHistory(ctx, wire.HistoryParams{ThreadID: threadID})
+	if err != nil {
+		t.Fatalf("ThreadHistory failed: %v", err)
+	}
+	for _, msg := range history.Messages {
+		if msg.Role != "tool" {
+			continue
+		}
+		if msg.ToolTitle == nil || *msg.ToolTitle != "查务工日志" {
+			t.Fatalf("tool title = %v, want 查务工日志", msg.ToolTitle)
+		}
+		return
+	}
+	t.Fatalf("没有工具消息: %+v", history.Messages)
+}

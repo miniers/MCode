@@ -399,8 +399,8 @@ func (s *Store) hydrateThreadTx(ctx context.Context, tx *sql.Tx, threadID string
 
 	insertQuery := `
 	INSERT INTO messages (id, thread_id, seq, role, kind, text, turn_index, turn_id, is_final, created_at, media,
-		tool_name, tool_input, tool_status, tool_completed_at, err_kind, text_encoding, text_z, tool_input_z, output_bytes)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		tool_name, tool_input, tool_title, tool_status, tool_completed_at, err_kind, text_encoding, text_z, tool_input_z, output_bytes)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	dictID := atomic.LoadUint32(&s.zstdDictID)
 	for _, m := range msgs {
@@ -445,6 +445,7 @@ func (s *Store) hydrateThreadTx(ctx context.Context, tx *sql.Tx, threadID string
 			mediaJSON,
 			derefString(m.ToolName),
 			toolInputVal,
+			derefString(m.ToolTitle),
 			derefString(m.ToolStatus),
 			derefString(m.ToolCompletedAt),
 			derefString(m.ErrKind),

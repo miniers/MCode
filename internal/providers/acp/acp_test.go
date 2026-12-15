@@ -1505,6 +1505,29 @@ func runFakeACPFeatures(mode string) {
 			if mode == "feature_tool_title_inline" {
 				write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "inline", "name": "bash", "title": "bash", "rawInput": map[string]any{"command": "go test ./internal/ui", "description": "跑 bash 用例"}}}})
 			}
+			if mode == "feature_acp_title_plain_bash" {
+				notify := func(update map[string]any) {
+					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
+				}
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "plain-bash", "name": "bash", "title": "bash", "rawInput": map[string]any{"command": "git status"}})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "plain-bash", "status": "in_progress", "title": "bash"})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "plain-bash", "status": "completed", "title": "bash"})
+			}
+			if mode == "feature_acp_title_first_frame" {
+				notify := func(update map[string]any) {
+					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
+				}
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "first-title", "name": "bash", "title": "跑单元测试", "rawInput": map[string]any{"command": "go test ./..."}})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "first-title", "status": "completed"})
+			}
+			if mode == "feature_acp_title_held_second_tool_call" {
+				notify := func(update map[string]any) {
+					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
+				}
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "held-call", "title": "bash"})
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "held-call", "name": "bash", "title": "bash", "rawInput": map[string]any{"command": "go test ./...", "description": "二次帧描述"}})
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "held-call", "status": "completed"})
+			}
 			if mode == "feature_agy_tool_result" {
 				notify := func(update map[string]any) {
 					write(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": update}})
@@ -4688,6 +4711,72 @@ func TestACPToolCallTitleInFirstFrame(t *testing.T) {
 		}
 	}
 	t.Fatalf("没有 inline 的 tool_start 事件: %+v", events)
+}
+
+// TestACPToolCallTitleIgnoresToolNameAcrossUpdates 验证无 description 的 bash 调用在后续更新和结束帧带 "title":"bash" 时，
+// 不会被误当成意图标题发出，避免界面从命令正文退化为字面 "bash"。
+func TestACPToolCallTitleIgnoresToolNameAcrossUpdates(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_acp_title_plain_bash", AgentVibe, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var matched []harness.Event
+	for _, ev := range events {
+		if ev.ToolID == "plain-bash" {
+			matched = append(matched, ev)
+		}
+	}
+	if len(matched) != 2 || matched[0].Type != harness.EventToolStart || matched[1].Type != harness.EventToolEnd {
+		t.Fatalf("plain-bash 事件 = %+v, want tool_start + tool_end", matched)
+	}
+	if matched[0].Title != "" {
+		t.Fatalf("tool_start title = %q, want empty", matched[0].Title)
+	}
+	if matched[1].Title != "" {
+		t.Fatalf("tool_end title = %q, want empty", matched[1].Title)
+	}
+}
+
+// TestACPToolCallTitlePreservedFromFirstFrame 验证首帧 tool_call 自带不同于工具名的 title 且无 description 时，
+// EventToolStart 保留该意图标题。
+func TestACPToolCallTitlePreservedFromFirstFrame(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_acp_title_first_frame", AgentVibe, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range events {
+		if ev.Type == harness.EventToolStart && ev.ToolID == "first-title" {
+			if ev.Title != "跑单元测试" {
+				t.Fatalf("tool_start title = %q, want 跑单元测试", ev.Title)
+			}
+			return
+		}
+	}
+	t.Fatalf("没有 first-title 的 tool_start 事件: %+v", events)
+}
+
+// TestACPToolCallHeldReleasedBySecondToolCall 验证挂起的首帧在第二条同 ID tool_call 带来输入和描述时，
+// 正确解挂并发出带 Input 和 Title 的 EventToolStart，且不额外发 EventToolTitle。
+func TestACPToolCallHeldReleasedBySecondToolCall(t *testing.T) {
+	_, events, err := runACPFeature(t, "feature_acp_title_held_second_tool_call", AgentVibe, harness.Turn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var matched []harness.Event
+	for _, ev := range events {
+		if ev.ToolID == "held-call" {
+			matched = append(matched, ev)
+		}
+	}
+	if len(matched) != 2 || matched[0].Type != harness.EventToolStart || matched[1].Type != harness.EventToolEnd {
+		t.Fatalf("held-call 事件 = %+v, want tool_start + tool_end", matched)
+	}
+	if matched[0].Title != "二次帧描述" {
+		t.Fatalf("tool_start title = %q, want 二次帧描述", matched[0].Title)
+	}
+	if !strings.Contains(string(matched[0].Input), "go test ./...") {
+		t.Fatalf("tool_start input = %s, want command", matched[0].Input)
+	}
 }
 
 func TestACPPermissionFollowsLivePlanExit(t *testing.T) {

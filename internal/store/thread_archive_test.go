@@ -472,3 +472,54 @@ func TestArchivedHelperThreadIDs(t *testing.T) {
 		t.Fatalf("ArchivedHelperThreadIDs(limit=0) = %v, want empty", zero)
 	}
 }
+
+// TestColdArchiveHydratePreservesToolTitle 验证冷归档回填（HydrateThread）完整保留 tool_title。
+func TestColdArchiveHydratePreservesToolTitle(t *testing.T) {
+	t.Parallel()
+	s, projectID := caNewStore(t)
+	ctx := context.Background()
+	old := coldArchiveTestNow.Add(-8 * 24 * time.Hour)
+	caCreateThread(t, s, projectID, "t-title", true, old)
+
+	toolName := "bash"
+	toolInput := `{"command":"go test ./..."}`
+	toolTitle := "运行全部测试"
+	toolStatus := "completed"
+	if _, err := s.AppendMessage(ctx, Message{
+		ID:         "m-tool",
+		ThreadID:   "t-title",
+		Role:       "tool",
+		Kind:       "tool",
+		Text:       "ok",
+		TurnIndex:  1,
+		CreatedAt:  old,
+		ToolName:   &toolName,
+		ToolInput:  &toolInput,
+		ToolTitle:  &toolTitle,
+		ToolStatus: &toolStatus,
+	}); err != nil {
+		t.Fatalf("AppendMessage 失败: %v", err)
+	}
+
+	rep := caRunArchive(t, s)
+	if rep.ThreadsArchived != 1 {
+		t.Fatalf("ThreadsArchived = %d, want 1", rep.ThreadsArchived)
+	}
+	if got := caCount(t, s, "messages", "t-title"); got != 0 {
+		t.Fatalf("归档后 messages 行数 = %d, want 0", got)
+	}
+
+	if err := s.HydrateThread(ctx, "t-title"); err != nil {
+		t.Fatalf("HydrateThread 失败: %v", err)
+	}
+	if got := caCount(t, s, "thread_archives", "t-title"); got != 0 {
+		t.Fatalf("回填后 thread_archives 行数 = %d, want 0", got)
+	}
+	got, err := s.GetMessage(ctx, "m-tool")
+	if err != nil {
+		t.Fatalf("GetMessage 失败: %v", err)
+	}
+	if got.ToolTitle == nil || *got.ToolTitle != toolTitle {
+		t.Fatalf("回填后 ToolTitle = %v, want %q", got.ToolTitle, toolTitle)
+	}
+}

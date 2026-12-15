@@ -1532,3 +1532,71 @@ func TestUpdateThreadProject(t *testing.T) {
 		t.Fatalf("不存在的线程应返回 ErrNotFound, got %v", err)
 	}
 }
+
+// TestMigrateToolTitleAppendedAtEnd 验证 tool_title 迁移位于 migrations 末尾且旧库升级后可读写 ToolTitle。
+func TestMigrateToolTitleAppendedAtEnd(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "legacy_tool_title.db")
+
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open 失败: %v", err)
+	}
+	now := time.Now().UTC()
+	if err := s.UpsertProject(ctx, Project{ID: "p1", Name: "P1", Path: "/tmp/p1", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("UpsertProject 失败: %v", err)
+	}
+	if err := s.CreateThread(ctx, Thread{ID: "t1", ProjectID: "p1", Title: "T1", Provider: "acp", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("CreateThread 失败: %v", err)
+	}
+	if _, err := s.AppendMessage(ctx, Message{
+		ID: "legacy-msg", ThreadID: "t1", Role: "tool", Kind: "tool", Text: "bash", TurnIndex: 1, CreatedAt: now,
+	}); err != nil {
+		t.Fatalf("AppendMessage 失败: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, "ALTER TABLE messages DROP COLUMN tool_title;"); err != nil {
+		t.Fatalf("删除 tool_title 失败: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d;", len(migrations)-1)); err != nil {
+		t.Fatalf("回退 user_version 失败: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("关闭旧库失败: %v", err)
+	}
+
+	s, err = Open(dbPath)
+	if err != nil {
+		t.Fatalf("旧库迁移后重新 Open 失败: %v", err)
+	}
+	defer s.Close()
+
+	var version int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version;").Scan(&version); err != nil {
+		t.Fatalf("查询 user_version 失败: %v", err)
+	}
+	if version != len(migrations) {
+		t.Fatalf("user_version = %d, want %d", version, len(migrations))
+	}
+	legacy, err := s.GetMessage(ctx, "legacy-msg")
+	if err != nil {
+		t.Fatalf("GetMessage(legacy-msg) 失败: %v", err)
+	}
+	if legacy.ToolTitle != nil {
+		t.Fatalf("存量行 ToolTitle = %v, want nil", legacy.ToolTitle)
+	}
+
+	title := "运行单元测试"
+	if _, err := s.AppendMessage(ctx, Message{
+		ID: "new-msg", ThreadID: "t1", Role: "tool", Kind: "tool", Text: "bash", TurnIndex: 1, CreatedAt: now, ToolTitle: &title,
+	}); err != nil {
+		t.Fatalf("AppendMessage(new-msg) 失败: %v", err)
+	}
+	got, err := s.GetMessage(ctx, "new-msg")
+	if err != nil {
+		t.Fatalf("GetMessage(new-msg) 失败: %v", err)
+	}
+	if got.ToolTitle == nil || *got.ToolTitle != title {
+		t.Fatalf("新消息 ToolTitle = %v, want %q", got.ToolTitle, title)
+	}
+}
