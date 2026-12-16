@@ -667,6 +667,47 @@ func TestApplyProviderCatalogUpdatesWhileSettingsLocked(t *testing.T) {
 	}
 }
 
+// 补拉经常读回同一份目录。内容没变时不能递增目录版本：供应商面板按版本号整棵重建，滚动位置会回顶。
+func TestApplyProviderCatalogSameContentKeepsVersion(t *testing.T) {
+	chat := newChatState(NewFakeClient())
+	st := NewSettingsState(settingsTestDir(t), nil, chat)
+	catalog := []ProviderInfo{{ID: "maki", Available: true, Models: []ModelInfo{{ID: "grok", Name: "Grok"}, {ID: "glm", Name: "GLM"}}}}
+	if !chat.applyProviderCatalog(1, catalog, st) {
+		t.Fatal("首次应用应成功")
+	}
+	if !chat.applyProviderCatalog(2, catalog, st) {
+		t.Fatal("内容相同的补拉也应被应用")
+	}
+	st.mu.Lock()
+	version := st.modelCatalogVersion
+	st.mu.Unlock()
+	if version != 1 {
+		t.Fatalf("内容没变时目录版本不应递增，got %d", version)
+	}
+	// 真实模型的增减只影响模型行，模型段自己订阅，面板结构不变，版本不递增。
+	fewer := []ProviderInfo{{ID: "maki", Available: true, Models: []ModelInfo{{ID: "grok", Name: "Grok"}}}}
+	if !chat.applyProviderCatalog(3, fewer, st) {
+		t.Fatal("模型行变化的目录应被应用")
+	}
+	st.mu.Lock()
+	version = st.modelCatalogVersion
+	st.mu.Unlock()
+	if version != 1 {
+		t.Fatalf("模型行变化不改变面板结构，目录版本不应递增，got %d", version)
+	}
+	// 占位行变成真实目录时模型节才出现，面板要重建。
+	pending := []ProviderInfo{{ID: "maki", Available: true, Models: []ModelInfo{{ID: "default"}}}}
+	if !chat.applyProviderCatalog(4, pending, st) {
+		t.Fatal("退回占位行的目录应被应用")
+	}
+	st.mu.Lock()
+	version = st.modelCatalogVersion
+	st.mu.Unlock()
+	if version != 2 {
+		t.Fatalf("占位状态变化时目录版本应递增，got %d", version)
+	}
+}
+
 func TestBackgroundCatalogUpdateInvalidatesSettingsSnapshot(t *testing.T) {
 	fake := NewFakeClient()
 	updated := []ProviderInfo{{ID: "claude", Name: "Claude", Available: true, Models: []ModelInfo{{ID: "opus", Name: "Opus"}}}}

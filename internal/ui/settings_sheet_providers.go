@@ -19,9 +19,18 @@ func init() {
 			Header: renderProviderSheetHero,
 			Body: func(st *SettingsState) {
 				kind, id := currentProviderSheet(st)
-				ui.DynamicOn(func() bool {
-					return kind == "cli" && providerSheetMagpieRouteAvailable(st, id)
-				}, func(bool) { renderProviderSheetBody(st) })
+				// 只按目录版本与 Magpie 路由可用性重建整个面板；刷新中/结束这类瞬时状态
+				// 由模型段自己订阅，重建整个面板会拆掉滚动区、把滚动位置拉回顶部。
+				ui.DynamicOn(func() uint64 {
+					st.domainSignal(settingsDomainProviders).Get()
+					st.mu.Lock()
+					v := st.modelCatalogVersion
+					st.mu.Unlock()
+					if kind == "cli" && providerSheetMagpieRouteAvailable(st, id) {
+						return v*2 + 1
+					}
+					return v * 2
+				}, func(uint64) { renderProviderSheetBody(st) })
 			},
 			Footer: func(st *SettingsState) {
 				kind, id := currentProviderSheet(st)

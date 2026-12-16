@@ -1159,6 +1159,28 @@ func (s *chatState) setToast(msg string) {
 	owner.invalidate()
 }
 
+// providerCatalogSameShape 判断两份目录对供应商面板结构的影响是否相同。
+// 面板按目录版本整棵重建，补拉读回同一结构时不能递增版本，否则滚动位置回到顶部。
+// 模型行的内容由模型段自己订阅，这里只看决定面板有哪些节的部分：供应商、可用性、有没有真实模型。
+func providerCatalogSameShape(a, b []ProviderInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !a[i].sameSheetShape(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameSheetShape 比较供应商对面板结构的影响。模型列表只看是否还是占位行：
+// 占位行变成真实目录时模型节才出现，行内的名称与价格变化不重建面板。
+func (p ProviderInfo) sameSheetShape(o ProviderInfo) bool {
+	return p.ID == o.ID && p.Available == o.Available &&
+		providerSheetModelsPending(p.Models) == providerSheetModelsPending(o.Models)
+}
+
 // providerCatalogRetryDelays 是供应商目录仍是占位行时的补拉时间点（相对初次拉取）。
 // CLI 供应商（pi / omp / copilot / droid）的模型目录在后台拉取，pi 最长可达 30 秒，
 // 启动快照里只有占位行；改成包级变量便于测试缩短。
@@ -1223,13 +1245,19 @@ func (s *chatState) applyProviderCatalog(seq uint64, providers []ProviderInfo, s
 		s.mu.Unlock()
 		return false
 	}
+	same := providerCatalogSameShape(s.providers, providers)
 	s.catalogAppliedSeq = seq
 	s.providers = providers
 	s.mu.Unlock()
 	if st != nil {
 		st.mu.Lock()
-		st.modelCatalogVersion++
+		// 内容没变不递增版本：面板按版本号整棵重建，滚动位置会回到顶部。
+		if !same {
+			st.modelCatalogVersion++
+		}
 		st.mu.Unlock()
+		// 版本号先于 publish：模型库按版本差从 chat.providers 拷快照，
+		// 拷的时候目录必须已经写好，否则面板重建仍拿到占位行。
 		st.publish(settingsDomainProviders)
 	}
 	s.publishCatalog()
