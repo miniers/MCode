@@ -43,6 +43,12 @@ func TestMain(m *testing.M) {
 
 // runFakeACP 实现模拟的 ACP CLI 子进程。
 func runFakeACP(mode string) {
+	if logPath := os.Getenv("MCODE_TEST_FAKE_ACP_ARGS_LOG"); logPath != "" {
+		// 探测用例靠这条记录断言启动参数与环境变量确实传到了子进程。
+		record := "argv=" + strings.Join(os.Args, " ") + "\n" +
+			"marker=" + os.Getenv("MCODE_TEST_FAKE_ACP_ENV_MARKER") + "\n"
+		_ = os.WriteFile(logPath, []byte(record), 0o600)
+	}
 	if mode == "child_sleep" {
 		time.Sleep(30 * time.Second)
 		return
@@ -95,12 +101,23 @@ func runFakeACP(mode string) {
 			})
 
 		case "session/new":
+			result := map[string]any{"sessionId": "fake-session-001"}
+			if mode == "catalog" {
+				result["configOptions"] = []any{map[string]any{
+					"id":           "model",
+					"name":         "Model",
+					"category":     "model",
+					"type":         "select",
+					"currentValue": "vendor/probed-model",
+					"options": []any{
+						map[string]any{"value": "vendor/probed-model", "name": "probed-model"},
+					},
+				}}
+			}
 			writeMsg(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      id,
-				"result": map[string]any{
-					"sessionId": "fake-session-001",
-				},
+				"result":  result,
 			})
 
 		case "session/load":

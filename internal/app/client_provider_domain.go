@@ -138,6 +138,15 @@ func (c *Client) providerExecutable(provider string) (string, error) {
 			configured = cfg.Providers.ACP[key].Bin
 		}
 		names = []string{acp.DefaultBinary(acp.Agent(key))}
+	default:
+		// providers.acp 里手写的任意 id：以 id 作为默认可执行文件名，
+		// 与 acp.DefaultBinary 对未知 agent 的约定一致。
+		if hasConfig {
+			if pc, ok := config.ACPProviderConfig(cfg.Providers.ACP, key); ok {
+				configured = pc.Bin
+				names = []string{key}
+			}
+		}
 	}
 	if configured != "" {
 		return configured, nil

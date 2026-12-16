@@ -41,11 +41,13 @@ type Options struct {
 	HoldBackgroundTasks bool
 	Agent               Agent
 	Binary              string
-	ExtraArgs           []string
-	TurnArgs            func(turn harness.Turn) []string
-	Env                 []string
-	DroidAuth           DroidAuthMode
-	DroidAPIKey         func() string
+	// Args 非空时整体替换 LaunchArgs 的结果，用于接入内置列表之外的 ACP agent。
+	Args        []string
+	ExtraArgs   []string
+	TurnArgs    func(turn harness.Turn) []string
+	Env         []string
+	DroidAuth   DroidAuthMode
+	DroidAPIKey func() string
 	// BuiltinMCP/ExternalMCP 决定 session/new 与 session/load 中注入的 MCP 服务，
 	// 内置服务按会话路由（BuiltinMCP.Endpoint(turn)）。
 	BuiltinMCP  harness.BuiltinMCP
@@ -533,6 +535,11 @@ func (h *Harness) startProcess(ctx context.Context, turn harness.Turn) (*acpProc
 	}
 
 	launchArgs := LaunchArgs(h.opts.Agent, turn.Mode)
+	if h.opts.Args != nil {
+		// 自定义 ACP agent 用配置里的完整参数替换内置列表，显式空数组表示不带参数。
+		// ExtraArgs/TurnArgs 仍可追加。
+		launchArgs = h.opts.Args
+	}
 	allArgs := append(append([]string{}, launchArgs...), h.opts.ExtraArgs...)
 	if h.opts.TurnArgs != nil {
 		allArgs = append(allArgs, h.opts.TurnArgs(turn)...)

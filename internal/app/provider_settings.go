@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"mcode/internal/apisource"
@@ -55,14 +56,30 @@ func providerSettingSpecByID(id string) (providerSettingSpec, bool) {
 	return providerSettingSpec{}, false
 }
 
-// providerSettingIsACP 判断该 Provider 是否由 ACP 循环注册（见 acp.Agents）。
-func providerSettingIsACP(id string) bool {
+// providerSettingIsACP 判断该 Provider 是否按 ACP Agent 处理：
+// 内置枚举（见 acp.Agents）或 providers.acp 里手写的任意 id。
+func providerSettingIsACP(cfg config.Config, id string) bool {
+	if _, ok := config.ACPProviderConfig(cfg.Providers.ACP, id); ok {
+		return true
+	}
 	for _, a := range acp.Agents() {
 		if string(a) == id {
 			return true
 		}
 	}
 	return false
+}
+
+// fillACPProviderSetting 用 providers.acp 里的一条配置填充设置项。
+// 缺省时视为启用，与 registerExtraProviders 的注册逻辑一致。
+func fillACPProviderSetting(s *mcodeui.ProviderSetting, cfg config.Config, secrets config.SecretStore) {
+	pc, ok := config.ACPProviderConfig(cfg.Providers.ACP, s.ID)
+	s.Enabled = !ok || pc.Enabled
+	s.Bin = pc.Bin
+	if s.ID == "droid" {
+		s.Auth = pc.Auth
+		s.HasAPIKey = hasProviderSecret(secrets, droidAPIKeyAccount)
+	}
 }
 
 // providerSettingSecretAccount 返回 Provider 对应的 keyring 账号名；不支持 API Key 的返回空串。
@@ -138,15 +155,12 @@ func buildProviderSetting(cfg config.Config, secrets config.SecretStore, spec pr
 		s.Enabled = cfg.Providers.CommandCode.Enabled
 		s.Bin = cfg.Providers.CommandCode.Bin
 	case "droid", "cline", "cursor", "opencode", "grok", "devin", "vibe":
-		pc, ok := cfg.Providers.ACP[spec.id]
-		// ACP map 中缺省时视为启用，与 registerExtraProviders 的注册逻辑一致。
-		s.Enabled = !ok || pc.Enabled
-		s.Bin = pc.Bin
-		if spec.id == "droid" {
-			s.Auth = pc.Auth
-			s.HasAPIKey = hasProviderSecret(secrets, droidAPIKeyAccount)
-		}
+		fillACPProviderSetting(&s, cfg, secrets)
 	default:
+		if providerSettingIsACP(cfg, spec.id) {
+			fillACPProviderSetting(&s, cfg, secrets)
+			return s
+		}
 		preset, ok := apisource.PresetByID(spec.id)
 		if !ok {
 			return s
@@ -160,6 +174,29 @@ func buildProviderSetting(cfg config.Config, secrets config.SecretStore, spec pr
 		s.HasAPIKey = hasProviderSecret(secrets, preset.APIKeyAccount)
 	}
 	return s
+}
+
+// applyACPProviderSetting 把设置写回 providers.acp 的对应条目；
+// 只覆盖 Enabled/Bin（droid 另加 Auth），保留 Args/Env 等设置页不展示的字段。
+func applyACPProviderSetting(cfg *config.Config, id string, s mcodeui.ProviderSetting) {
+	// 写回用户原来的 key：大小写不同时另存一条会让同一 agent 出现两份配置。
+	key := id
+	for k := range cfg.Providers.ACP {
+		if strings.EqualFold(strings.TrimSpace(k), id) {
+			key = k
+			break
+		}
+	}
+	pc := cfg.Providers.ACP[key]
+	pc.Enabled = s.Enabled
+	pc.Bin = strings.TrimSpace(s.Bin)
+	if id == "droid" {
+		pc.Auth = strings.TrimSpace(s.Auth)
+	}
+	if cfg.Providers.ACP == nil {
+		cfg.Providers.ACP = make(map[string]config.ProviderConfig)
+	}
+	cfg.Providers.ACP[key] = pc
 }
 
 // applyProviderSetting 把设置页提交的单个 Provider 配置写回配置结构体。
@@ -188,17 +225,12 @@ func applyProviderSetting(cfg *config.Config, id string, s mcodeui.ProviderSetti
 		cfg.Providers.CommandCode.Enabled = s.Enabled
 		cfg.Providers.CommandCode.Bin = strings.TrimSpace(s.Bin)
 	case "droid", "cline", "cursor", "opencode", "grok", "devin", "vibe":
-		pc := cfg.Providers.ACP[id]
-		pc.Enabled = s.Enabled
-		pc.Bin = strings.TrimSpace(s.Bin)
-		if id == "droid" {
-			pc.Auth = strings.TrimSpace(s.Auth)
-		}
-		if cfg.Providers.ACP == nil {
-			cfg.Providers.ACP = make(map[string]config.ProviderConfig)
-		}
-		cfg.Providers.ACP[id] = pc
+		applyACPProviderSetting(cfg, id, s)
 	default:
+		if providerSettingIsACP(*cfg, id) {
+			applyACPProviderSetting(cfg, id, s)
+			return
+		}
 		pc := cfg.Providers.Presets[id]
 		pc.Enabled = s.Enabled
 		pc.BaseURL = strings.TrimSpace(s.BaseURL)
@@ -211,7 +243,8 @@ func applyProviderSetting(cfg *config.Config, id string, s mcodeui.ProviderSetti
 }
 
 // ProviderSettings 读取设置页的 Provider 配置列表（桌面专用，不走 RPC）。
-// 列表顺序固定为 providerSettingSpecs；API Key 不回传明文，只用 HasAPIKey 表示是否已保存。
+// 静态名单在前；providers.acp 里不在名单上的自定义 id 按字母序追加在后。
+// API Key 不回传明文，只用 HasAPIKey 表示是否已保存。
 func (c *Client) ProviderSettings(ctx context.Context) ([]mcodeui.ProviderSetting, error) {
 	c.providersMu.Lock()
 	dataDir := c.dataDir
@@ -223,11 +256,30 @@ func (c *Client) ProviderSettings(ctx context.Context) ([]mcodeui.ProviderSettin
 		return nil, fmt.Errorf("load config: %w", err)
 	}
 
-	res := make([]mcodeui.ProviderSetting, 0, len(providerSettingSpecs))
+	res := make([]mcodeui.ProviderSetting, 0, len(providerSettingSpecs)+len(cfg.Providers.ACP))
+	known := make(map[string]bool, len(providerSettingSpecs))
 	for _, spec := range providerSettingSpecs {
+		known[spec.id] = true
 		res = append(res, buildProviderSetting(cfg, secrets, spec))
 	}
+	for _, id := range customACPProviderIDs(cfg, known) {
+		res = append(res, buildProviderSetting(cfg, secrets, providerSettingSpec{id: id, name: id, kind: "cli"}))
+	}
 	return res, nil
+}
+
+// customACPProviderIDs 返回 providers.acp 里不在静态名单上的 id，按 id 排序。
+func customACPProviderIDs(cfg config.Config, known map[string]bool) []string {
+	ids := make([]string, 0)
+	for id := range cfg.Providers.ACP {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if id == "" || known[id] {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // releaseReplacedHarness 注销即将被替换的 harness，先让它放掉空闲驻留的子进程。
@@ -250,9 +302,18 @@ func (c *Client) SaveProviderSetting(ctx context.Context, s mcodeui.ProviderSett
 	c.providersMu.Lock()
 	defer c.providersMu.Unlock()
 
-	spec, ok := providerSettingSpecByID(strings.TrimSpace(s.ID))
+	id := strings.TrimSpace(s.ID)
+	spec, ok := providerSettingSpecByID(id)
 	if !ok {
-		return mcodeui.ProviderSetting{}, errors.New(locale.T("appUnknownProviderID", "id", fmt.Sprintf("%q", s.ID)))
+		// providers.acp 里手写的自定义 ACP Agent 同样可保存：展示名用 id，Kind 固定为 cli。
+		cfg, err := config.Load(c.dataDir)
+		if err != nil {
+			return mcodeui.ProviderSetting{}, fmt.Errorf("load config: %w", err)
+		}
+		if !providerSettingIsACP(cfg, id) {
+			return mcodeui.ProviderSetting{}, errors.New(locale.T("appUnknownProviderID", "id", fmt.Sprintf("%q", s.ID)))
+		}
+		spec = providerSettingSpec{id: id, name: id, kind: "cli"}
 	}
 
 	trimmedKey := strings.TrimSpace(apiKey)
@@ -301,7 +362,7 @@ func (c *Client) SaveProviderSetting(ctx context.Context, s mcodeui.ProviderSett
 	// 热更新运行时注册：先注销旧 harness，启用时按新配置重建并注册。
 	// ACP（droid/cline/cursor/opencode/grok/devin/vibe）的 harness 由启动时的 ACP 循环构造（含 droid 认证环境变量），
 	// 此处只写配置，启用/停用与 Bin、Auth 变更均需重启后生效。
-	if c.backend != nil && spec.id != "agy" && !providerSettingIsACP(spec.id) {
+	if c.backend != nil && spec.id != "agy" && !providerSettingIsACP(cfg, spec.id) {
 		c.releaseReplacedHarness(spec.id)
 		if spec.id == "anthropic" {
 			// 先注销后重建：保存了新 Key 时按最新来源重新注册，没有 Key 时保持注销。

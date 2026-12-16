@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"mcode/internal/apisource"
 	"mcode/internal/locale"
 	"mcode/internal/providers/agy/accounts"
 
@@ -100,7 +101,7 @@ func providerBinPlaceholder(v ProviderVersionInfo) string {
 	return locale.T("setExtBinPathPlaceholder")
 }
 
-// isCLIProviderID 判断 ID 是否为 CLI harness（ProviderSetting.Kind == "cli"）。
+// isCLIProviderID 判断 ID 是否为内置 CLI harness（名称、图标、默认可执行文件名的回退表）。
 func isCLIProviderID(id string) bool {
 	for _, cliID := range cliProviderIDs {
 		if cliID == id {
@@ -108,6 +109,18 @@ func isCLIProviderID(id string) bool {
 		}
 	}
 	return false
+}
+
+// isACPCLIProviderID 覆盖内置 CLI harness 与 providers.acp 里的自定义 id。
+// 自定义 id 没有静态名单，靠 ProviderSettings 返回的 Kind==cli 识别。
+func isACPCLIProviderID(id string, setting ProviderSetting) bool {
+	return isCLIProviderID(id) || (setting.Kind == "cli" && id != "claude" && id != "codex" && id != "agy")
+}
+
+func providerRowSetting(st *SettingsState, id string) ProviderSetting {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.providerRows.settings[id]
 }
 
 // cliDefaultBin 返回 CLI harness 的默认可执行文件名。
@@ -460,6 +473,31 @@ func openProviderSheet(st *SettingsState, kind, id string) {
 	st.providerRows.currentProviderKind = kind
 	st.providerRows.currentProvider = id
 	st.mu.Unlock()
+	// 模型目录由 CLI 动态列出（providers.acp 里的自定义 id）时，打开面板现拉一次：
+	// 启动期不自动探测，用户不点刷新就看得到模型。
+	if kind == "cli" {
+		loaded := false
+		if chat := st.chat; chat != nil {
+			// 目录由后台补拉写入，读它要持 chat.mu，与 applyProviderCatalog 的写入同一把锁。
+			chat.mu.Lock()
+			for _, p := range chat.providers {
+				if p.ID == id {
+					// 没有静态目录的 provider 只带一行占位（ID "default"），那不算已加载。
+					for _, m := range p.Models {
+						if m.ID != "" && m.ID != "default" {
+							loaded = true
+							break
+						}
+					}
+					break
+				}
+			}
+			chat.mu.Unlock()
+		}
+		if !loaded {
+			st.refreshModels()
+		}
+	}
 	if _, ok := settingsTreeSheetOf("provider"); ok {
 		// 记下来源行，Esc 关闭面板后高亮回到这一行。
 		openSettingsSheetFrom(st, "provider", "", "provider-row-"+kind+"-"+id)
@@ -596,11 +634,11 @@ func groupProviderIDs(ids []string, inputs map[string]providerGroupInput) (enabl
 // providerRowSwitchState 返回某行启用开关是否存在、当前是否启用：claude/codex 读固定配置，
 // CLI harness 读 ProviderSettings.Enabled；其余 Provider（例如 agy）没有启用开关。
 func providerRowSwitchState(st *SettingsState, id string) (hasSwitch bool, enabled bool) {
-	if id != "claude" && id != "codex" && !isCLIProviderID(id) {
-		return false, false
-	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if id != "claude" && id != "codex" && !isACPCLIProviderID(id, st.providerRows.settings[id]) {
+		return false, false
+	}
 	switch id {
 	case "claude":
 		return true, st.cfg.Providers.Claude.Enabled
@@ -1814,7 +1852,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 				st.bindUI(ui.Current())
 				renderSettingsSection("sec-provider-account", "", func() {
 					renderProviderAccountTab(st, id, view, locked)
-					if isCLIProviderID(id) {
+					if isACPCLIProviderID(id, providerRowSetting(st, id)) {
 						renderProviderCLIExpanded(st, id, true, locked)
 					}
 				})
@@ -1822,61 +1860,16 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 		})
 	}
 	routeAgent := ui.Untrack(func() bool { return providerSheetMagpieRouteAvailable(st, id) })
-	if view.hasModels || routeAgent {
+	// hasModels 现读：打开面板时目录还是占位行，探测落地后这一节才该出现。
+	_, hasModels := providerModelsFor(modelsPageLibrary(st), id)
+	if hasModels || routeAgent {
 		sections = append(sections, providerSheetSection{
 			ID:    "sec-provider-models",
 			Title: locale.T("setExtModelsTab"),
 			Render: func(st *SettingsState) {
 				st.bindUI(ui.Current())
 				renderSettingsSection("sec-provider-models", "", func() {
-					if routeAgent {
-						renderSettingRow("row-provider-magpie", locale.T("setExtMagpieIntegration"), func() {
-							btn := ui.ButtonBase().Key("row-provider-magpie-open").
-								Label(locale.T("setExtMagpieIntegration")).
-								Style(
-									style.Padding(Space1, Space2),
-									style.Radius(RadiusSM),
-									style.Background(style.Transparent),
-									style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
-								).
-								OnClick(func() {
-									st.selectSettingsPage("magpie")
-								})
-							btn.Children(func() {
-								ui.Row().Key("row-provider-magpie-open-body").
-									Style(style.Align(style.Center), style.Gap(Space1)).
-									Children(func() {
-										ui.Text(func() string {
-											st.domainSignal(settingsDomainProviders).Get()
-											v, known := magpieAgentRouteValue(st, id)
-											if !known {
-												return "…"
-											}
-											return v
-										}).Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
-										ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
-									})
-							})
-						})
-					}
-					if len(view.models.Models) == 0 {
-						renderSettingRow("provider-models-empty", locale.T("setExtNoModels"), func() {})
-						return
-					}
-					for i, model := range view.models.Models {
-						if i > 0 {
-							renderSettingsDivider(fmt.Sprintf("div-provider-model-%d", i))
-						}
-						title := model.Name
-						if strings.TrimSpace(title) == "" {
-							title = model.ID
-						}
-						renderSettingRow("provider-model-"+model.ID, title, func() {
-							if strings.TrimSpace(model.ID) != strings.TrimSpace(title) {
-								ui.Text(model.ID).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true))
-							}
-						})
-					}
+					renderProviderSheetModelRows(st, id, routeAgent)
 				})
 			},
 		})
@@ -1906,13 +1899,17 @@ func renderCLIProviderSheetSections(st *SettingsState, id string, lib *modelsLib
 	})
 }
 
-// ACP 类 Provider 只在启动时注册，配置改动需要重启生效
+// ACP 类 Provider 只在启动时注册，配置改动需要重启生效。
+// API 预设与自定义端点走热更新，不需要重启；其余不在名单里的 id 是自定义 ACP，需要重启。
 func providerNeedsRestart(id string) bool {
 	switch id {
-	case "droid", "cline", "cursor", "opencode", "grok", "devin", "vibe":
-		return true
+	case "", "claude", "codex", "agy", "copilot", "pi", "omp", "commandcode", "anthropic", "openai", "deepseek", "zai", "meta":
+		return false
 	}
-	return false
+	if _, ok := apisource.PresetByID(id); ok {
+		return false
+	}
+	return !strings.HasPrefix(id, "custom-")
 }
 
 // providerHasTrayQuotaSwitch 判断该 Provider 是否有「菜单栏额度」开关（与菜单栏额度面板支持的直连供应商一致）。
@@ -1927,7 +1924,13 @@ func providerHasTrayQuotaSwitch(id string) bool {
 // providerHasAccountTab 判断「账号与额度」页签是否有内容：原生 Provider 始终有账号区或说明行；
 // CLI harness 只有额度、余额或菜单栏额度开关之一时才显示。
 func providerHasAccountTab(st *SettingsState, id string, view providerDetailState) bool {
-	if !isCLIProviderID(id) {
+	st.mu.Lock()
+	setting, ok := st.providerRows.settings[id]
+	st.mu.Unlock()
+	if !ok {
+		setting = ProviderSetting{}
+	}
+	if !isACPCLIProviderID(id, setting) {
 		return true
 	}
 	if providerHasTrayQuotaSwitch(id) || len(view.quota) > 0 || view.quotaErr != "" {
@@ -1938,7 +1941,7 @@ func providerHasAccountTab(st *SettingsState, id string, view providerDetailStat
 	if st.providerRows.credits == nil {
 		return false
 	}
-	_, ok := st.providerRows.credits[id]
+	_, ok = st.providerRows.credits[id]
 	return ok
 }
 
@@ -2126,12 +2129,12 @@ func renderProviderAccountTab(st *SettingsState, id string, view providerDetailS
 				renderUsageStatusLine(usageStatusForData(quotaErr, false, time.Time{}, time.Now()), 11)
 			})
 		}
-		if !isCLIProviderID(id) {
+		if !isACPCLIProviderID(id, providerRowSetting(st, id)) {
 			// (a) 限额面板
 			renderProviderQuotaPanel(st, id, quota, quotaErr, loading)
 		}
 	})
-	if !isCLIProviderID(id) {
+	if !isACPCLIProviderID(id, providerRowSetting(st, id)) {
 		// (c) 多账号区
 		renderProviderAccountsSection(st, id)
 	}
@@ -2142,7 +2145,7 @@ func renderProviderAccountTab(st *SettingsState, id string, view providerDetailS
 
 // renderProviderAdvancedTab 渲染「高级」页签：检查更新、可执行文件路径与 Magpie 全局配置。
 func renderProviderAdvancedTab(st *SettingsState, id string, locked bool) {
-	if isCLIProviderID(id) {
+	if isACPCLIProviderID(id, providerRowSetting(st, id)) {
 		// CLI harness 的路径、版本与认证方式。
 		renderProviderCLIExpanded(st, id, false, locked)
 		return

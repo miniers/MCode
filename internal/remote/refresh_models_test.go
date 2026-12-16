@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"mcode/internal/harness"
 
 	"mcode/internal/providers/acp"
 	"mcode/internal/providers/omp"
@@ -181,13 +184,13 @@ func (h *refreshACPTestHarness) ProbeModels(context.Context) ([]acp.ProbedModel,
 }
 
 func TestRefreshProviderModelsProbesACPCatalog(t *testing.T) {
-	catalog := otherACPCatalogs["cursor"]
+	catalog := acpCatalog("cursor")
 	catalog.mu.Lock()
-	previousModels, previousFetched, previousFailed, previousGen, previousFetchGen, previousFetching, previousFetcher := catalog.models, catalog.fetchedAt, catalog.failedAt, catalog.gen, catalog.fetchGen, catalog.fetching, catalog.fetcher
+	previousModels, previousFetched, previousFailed, previousGen, previousFetchGen, previousFetching := catalog.models, catalog.fetchedAt, catalog.failedAt, catalog.gen, catalog.fetchGen, catalog.fetching
 	catalog.mu.Unlock()
 	t.Cleanup(func() {
 		catalog.mu.Lock()
-		catalog.models, catalog.fetchedAt, catalog.failedAt, catalog.gen, catalog.fetchGen, catalog.fetching, catalog.fetcher = previousModels, previousFetched, previousFailed, previousGen, previousFetchGen, previousFetching, previousFetcher
+		catalog.models, catalog.fetchedAt, catalog.failedAt, catalog.gen, catalog.fetchGen, catalog.fetching = previousModels, previousFetched, previousFailed, previousGen, previousFetchGen, previousFetching
 		catalog.mu.Unlock()
 	})
 	hub := NewStreamHub(StreamHubOptions{})
@@ -210,6 +213,72 @@ func TestRefreshProviderModelsProbesACPCatalog(t *testing.T) {
 	t.Fatal("ACP 探测到的模型没有出现在供应商目录里")
 }
 
+// 冷启动第一次列出供应商就要起后台探测：会话框选择列表不等设置页手动刷新。
+func TestListProvidersStartsACPCatalogProbe(t *testing.T) {
+	const id = "acme-probe"
+	harness.RegisterCLICatalogProvider(id)
+	acpCatalogs.Delete(id)
+	t.Cleanup(func() {
+		acpCatalogs.Delete(id)
+		harness.UnregisterCLICatalogProvider(id)
+	})
+
+	h := &blockingACPProbeHarness{started: make(chan struct{}), release: make(chan struct{})}
+	h.kind = harness.Kind(id)
+
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+	backend.RegisterHarness(h)
+
+	result, err := backend.ListProviders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []wire.ProviderModel
+	for _, p := range result.Providers {
+		if p.ID == id {
+			listed = p.Models
+		}
+	}
+	if len(listed) != 1 || listed[0].ID != "default" {
+		t.Fatalf("探测落地前应是占位行: %+v", listed)
+	}
+
+	select {
+	case <-h.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("首次列出供应商没有起后台探测")
+	}
+	close(h.release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if rows := acpCatalogSnapshot(id); len(rows) == 1 && rows[0].ID == "agent-model" {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("后台探测没有写入目录: %+v", acpCatalogSnapshot(id))
+}
+
+type blockingACPProbeHarness struct {
+	customMetaHarness
+	started chan struct{}
+	release chan struct{}
+}
+
+func (h *blockingACPProbeHarness) ProbeModels(context.Context) ([]acp.ProbedModel, error) {
+	select {
+	case <-h.started:
+	default:
+		close(h.started)
+	}
+	<-h.release
+	return []acp.ProbedModel{{ID: "agent-model", Name: "Agent Model", Current: true}}, nil
+}
+
 type vibeACPTestHarness struct{ customMetaHarness }
 
 func (h *vibeACPTestHarness) ProbeModels(context.Context) ([]acp.ProbedModel, error) {
@@ -226,4 +295,41 @@ func (h *vibeACPTestHarness) ProbeModels(context.Context) ([]acp.ProbedModel, er
 			Name: "Vibe Pro",
 		},
 	}, nil
+}
+
+// 探测还没落地时目录要保持占位行，不能是空数组：空目录会让 UI 的目录补拉一直判为未就绪。
+// 内置 mcode provider 恒为占位行，就是这种情况。
+func TestListProvidersKeepsPlaceholderWhileACPProbePending(t *testing.T) {
+	const id = "acme-placeholder"
+	harness.RegisterCLICatalogProvider(id)
+	acpCatalogs.Delete(id)
+	t.Cleanup(func() {
+		acpCatalogs.Delete(id)
+		harness.UnregisterCLICatalogProvider(id)
+	})
+
+	h := &blockingACPProbeHarness{started: make(chan struct{}), release: make(chan struct{})}
+	h.kind = harness.Kind(id)
+
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+	backend.RegisterHarness(h)
+
+	result, err := backend.ListProviders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range result.Providers {
+		if p.ID != id {
+			continue
+		}
+		if len(p.Models) != 1 || p.Models[0].ID != "default" {
+			t.Fatalf("探测未落地时应保留占位行，实际 %+v", p.Models)
+		}
+		close(h.release)
+		return
+	}
+	t.Fatalf("供应商列表里没有 %s", id)
 }

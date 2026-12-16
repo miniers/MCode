@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -294,21 +295,54 @@ func main() {
 	}
 
 	if settings.Provider == "claude" || settings.Provider == "codex" {
+		builtinACP := make(map[string]struct{}, len(acp.Agents()))
 		for _, a := range acp.Agents() {
-			if pCfg, ok := settings.ACP[string(a)]; ok && !pCfg.Enabled {
+			pCfg, ok := settings.ACP[string(a)]
+			if ok && !pCfg.Enabled {
 				continue
 			}
-			bin := ""
-			if pCfg, ok := settings.ACP[string(a)]; ok {
-				bin = pCfg.Bin
-			}
+			bin := pCfg.Bin
 			if bin == "" {
 				bin = acp.DefaultBinary(a)
 			}
 			backend.RegisterHarness(acp.New(acp.Options{
 				Agent:  a,
 				Binary: bin,
+				Args:   pCfg.Args,
+				Env:    pCfg.EnvList(),
 			}))
+			builtinACP[string(a)] = struct{}{}
+		}
+
+		// 内置列表之外的 ACP agent 由配置声明；按 id 排序注册，让启动顺序确定。
+		customACPIDs := make([]string, 0, len(settings.ACP))
+		for raw := range settings.ACP {
+			// 空 key 与大小写不一致的 key 都归到小写：目录注册与可执行文件查找都按小写查配置。
+			id := strings.ToLower(strings.TrimSpace(raw))
+			if id == "" {
+				continue
+			}
+			if _, ok := builtinACP[id]; !ok {
+				customACPIDs = append(customACPIDs, id)
+			}
+		}
+		sort.Strings(customACPIDs)
+		for _, id := range customACPIDs {
+			pc, ok := config.ACPProviderConfig(settings.ACP, id)
+			if !ok || !pc.Enabled {
+				continue
+			}
+			bin := pc.Bin
+			if bin == "" {
+				bin = acp.DefaultBinary(acp.Agent(id))
+			}
+			backend.RegisterHarness(acp.New(acp.Options{
+				Agent:  acp.Agent(id),
+				Binary: bin,
+				Args:   pc.Args,
+				Env:    pc.EnvList(),
+			}))
+			harness.RegisterCLICatalogProvider(id)
 		}
 
 		for _, err := range config.MigrateLegacySecrets(config.LegacySecretRefs(nil)) {

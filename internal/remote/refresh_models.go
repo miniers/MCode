@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"mcode/internal/harness"
 	"mcode/internal/locale"
 	"mcode/internal/providers/acp"
 	"mcode/internal/providers/claude"
@@ -78,13 +79,19 @@ func (b *MemoryBackend) RefreshProviderModels(ctx context.Context) error {
 			}
 		case "cursor", "opencode", "grok", "devin", "vibe":
 			if probe, ok := h.(acpModelProber); ok {
-				catalog := otherACPCatalogs[id]
+				catalog := acpCatalog(id)
 				refresh = func(ctx context.Context) error {
 					return catalog.reload(ctx, acpCatalogFetch(id, probe))
 				}
 			}
 		default:
-			if r, ok := h.(interface{ RefreshModels(context.Context) error }); ok {
+			// providers.acp 里注册的自定义 ACP provider 也走探测；其余用 provider 自己的刷新。
+			if probe, ok := h.(acpModelProber); ok && harness.IsCLICatalogProvider(id) {
+				catalog := acpCatalog(id)
+				refresh = func(ctx context.Context) error {
+					return catalog.reload(ctx, acpCatalogFetch(id, probe))
+				}
+			} else if r, ok := h.(interface{ RefreshModels(context.Context) error }); ok {
 				refresh = r.RefreshModels
 			}
 		}

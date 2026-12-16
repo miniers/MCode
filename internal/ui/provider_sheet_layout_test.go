@@ -1,7 +1,10 @@
 package mcodeui
 
 import (
+	"context"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/providers/agy/accounts"
@@ -239,4 +242,53 @@ func Test供应商面板_agy常用节与高级提示(t *testing.T) {
 	if hasText(tt, "展开高级") || hasText(tt, "收起高级") {
 		t.Fatalf("agy 高级区应直接摊开：%v", tt.Texts())
 	}
+}
+
+// 动态目录在面板打开后才探测到：抽屉必须重建，否则一直停在占位行。
+func Test供应商面板_目录刷新后重建模型列表(t *testing.T) {
+	testenv.TempHome(t)
+	fake := NewFakeClient()
+	placeholder := []ProviderInfo{{ID: "acme", Name: "acme", Available: true, Models: []ModelInfo{{ID: "default", Name: "默认"}}}}
+	fake.SetProviders(placeholder)
+	// 挡住打开面板时的自动探测，先断言刷新中，再放行。
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	client := modelsRefreshTestClient{Client: fake, refresh: func(ctx context.Context) ([]ProviderInfo, error) {
+		once.Do(func() { close(started) })
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		return fake.RefreshProviders(ctx)
+	}}
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
+	setChatSettings(st.chat, st)
+	st.chat.providers = placeholder
+	st.open = true
+	st.currentPage = "models"
+	openProviderSheet(st, "cli", "acme")
+	tt := ui.NewTester(func() { renderSettingsWindowContent(st, st.chat) }, 1200, 2400)
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "正在刷新…") && !hasText(tt, "Grok 4") && !providerModelRowShown(tt, "默认")
+	})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("打开面板没有发起探测")
+	}
+
+	probed := []ProviderInfo{{ID: "acme", Name: "acme", Available: true, Models: []ModelInfo{{ID: "grok-4", Name: "Grok 4"}}}}
+	fake.SetProviders(probed)
+	close(release)
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "Grok 4") && !hasText(tt, "正在刷新…") && !providerModelRowShown(tt, "默认")
+	})
+}
+
+// providerModelRowShown 只看供应商面板的模型行。Find 按 label 精确匹配，
+// 页面背景里的「默认」不带这个 key。
+func providerModelRowShown(tt *ui.Tester, title string) bool {
+	_, ok := tt.Find("provider-model-" + title)
+	return ok
 }

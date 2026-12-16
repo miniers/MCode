@@ -3611,7 +3611,17 @@ func getProviderQuotaUsed(s *chatState, providerID string) (float64, bool) {
 }
 
 // ensureProviderQuotaLoaded 在用户进入模型列表等事件中按需触发供应商配额与状态加载。
+// 目录仍是占位行时顺手再取一次：后台探测可能已经落地，不必等启动补拉的下一个时间点。
 func ensureProviderQuotaLoaded(s *chatState) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	pending := catalogPending(s.providers)
+	s.mu.Unlock()
+	if pending {
+		go s.reloadProviderCatalog()
+	}
 	st := getChatSettings(s)
 	if st == nil {
 		return

@@ -145,6 +145,7 @@ func modelsPageLibrary(st *SettingsState) *modelsLibraryView {
 			ps.load = nil
 			ps.loaded = true
 			ps.loadCatalogOnly = false
+			// 版本对不上说明期间又刷新过目录：这次结果是刷新前发出的，写回去会把新目录盖成占位行。
 			if ps.loadCatalogVersion == catalogVersion && len(r.providers) > 0 {
 				ps.providers = r.providers
 			}

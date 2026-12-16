@@ -224,6 +224,97 @@ func TestProviderSettings_ListOrderAndDefaults(t *testing.T) {
 	}
 }
 
+func TestProviderSettings_CustomACP(t *testing.T) {
+	client, dataDir, _ := newProviderSettingsClient(t)
+	cfg, err := config.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Providers.ACP = map[string]config.ProviderConfig{
+		"acme": {Enabled: true, Bin: "/Users/admin/.local/bin/acme"},
+		"zeta": {Enabled: false, Bin: "zeta"},
+	}
+	if err := config.Save(dataDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := client.ProviderSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, len(list))
+	byID := make(map[string]mcodeui.ProviderSetting, len(list))
+	for i, s := range list {
+		got[i] = s.ID
+		byID[s.ID] = s
+	}
+	if got[len(got)-2] != "acme" || got[len(got)-1] != "zeta" {
+		t.Fatalf("自定义 ACP 应排在静态名单之后: %v", got)
+	}
+	if byID["acme"].Kind != "cli" || byID["acme"].Name != "acme" || !byID["acme"].Enabled || byID["acme"].Bin != "/Users/admin/.local/bin/acme" {
+		t.Fatalf("acme 设置不匹配: %+v", byID["acme"])
+	}
+	if byID["zeta"].Enabled {
+		t.Fatalf("zeta 应保持关闭: %+v", byID["zeta"])
+	}
+
+	saved, err := client.SaveProviderSetting(context.Background(), mcodeui.ProviderSetting{
+		ID: "acme", Enabled: false, Bin: "  /tmp/acme  ",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Enabled || saved.Bin != "/tmp/acme" {
+		t.Fatalf("保存后的 acme 不匹配: %+v", saved)
+	}
+}
+
+// 手写 key 大小写与 harness id 不一致时，设置页按小写 id 展示，写回仍落在原 key 上。
+func TestProviderSettings_CustomACPCaseFold(t *testing.T) {
+	client, dataDir, _ := newProviderSettingsClient(t)
+	cfg, err := config.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Providers.ACP = map[string]config.ProviderConfig{
+		"Acme": {Enabled: true, Bin: "/bin/acme", Args: []string{"--stdio"}},
+	}
+	if err := config.Save(dataDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := client.ProviderSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got mcodeui.ProviderSetting
+	for _, s := range list {
+		if strings.EqualFold(s.ID, "acme") {
+			got = s
+		}
+	}
+	if got.ID != "acme" || !got.Enabled || got.Bin != "/bin/acme" {
+		t.Fatalf("大小写不同的 key 应按小写 id 展示: %+v", got)
+	}
+
+	if _, err := client.SaveProviderSetting(context.Background(), mcodeui.ProviderSetting{
+		ID: "acme", Enabled: false, Bin: "/tmp/acme",
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := config.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Providers.ACP) != 1 {
+		t.Fatalf("写回不应另存一条: %+v", saved.Providers.ACP)
+	}
+	pc, ok := saved.Providers.ACP["Acme"]
+	if !ok || pc.Enabled || pc.Bin != "/tmp/acme" || len(pc.Args) != 1 {
+		t.Fatalf("应写回原 key 并保留 Args: %+v", saved.Providers.ACP)
+	}
+}
+
 // pi 的两个专有设置（长缓存、视觉模型）能在设置页视图与配置文件之间双向映射，
 // 且只对 pi 生效：给其他 Provider 带这两个字段不会污染 pi 的配置。
 func TestSaveProviderSetting_PiTuningFields(t *testing.T) {

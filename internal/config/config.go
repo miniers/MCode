@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -2205,6 +2206,16 @@ func (c AnthropicConfig) IsEnabled() bool {
 type ProviderConfig struct {
 	Enabled bool   `json:"enabled"`
 	Bin     string `json:"bin"` // 可执行文件路径，空表示从 PATH 查找
+	// Args 仅 ACP Agent 使用：启动参数，非 nil 时整组替换内置默认参数
+	// （见 internal/providers/acp/agents.go 的 LaunchArgs）。显式空数组表示不带参数，
+	// 留空（nil）表示用内置默认值。
+	Args []string `json:"args,omitempty"`
+	// Env 仅 ACP Agent 使用：追加到 Agent 子进程的环境变量（不替换继承的环境），
+	// 留空表示不追加。例如 {"MY_AGENT_FLAG": "1"}。
+	Env map[string]string `json:"env,omitempty"`
+	// Icon 是供应商图标 SVG 的路径。绝对路径原样使用，相对路径相对数据目录。
+	// 留空表示用内置图标；没有内置图标时回落通用图标。不打进应用包。
+	Icon string `json:"icon,omitempty"`
 	// Auth 仅 ACP droid 使用，取值 "apiKey" 或 "browser"，空视为 "browser"。
 	// Resume is the shell args after the binary for "Copy Resume command".
 	// The token sessionid is replaced with the agent session id.
@@ -2228,6 +2239,33 @@ type ProviderConfig struct {
 	// PiVisionModel 仅 pi 使用：格式为 provider/model。填了以后 pi 会提供 vision 工具，
 	// 当前模型看不了图片时用这个模型描述图片；留空则不提供。
 	PiVisionModel string `json:"piVisionModel,omitempty"`
+}
+
+// EnvList 把 Env 转成 "KEY=VALUE" 列表（按 key 排序），可直接追加到子进程环境；Env 为空时返回 nil。
+func (p ProviderConfig) EnvList() []string {
+	if len(p.Env) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(p.Env))
+	for k, v := range p.Env {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ACPProviderConfig 按小写 id 取 providers.acp 里的配置。手写的 key 可能带大写，
+// 注册与查找都按小写归一，这里把大小写不同的 key 也匹配上。
+func ACPProviderConfig(acp map[string]ProviderConfig, id string) (ProviderConfig, bool) {
+	if pc, ok := acp[id]; ok {
+		return pc, true
+	}
+	for k, pc := range acp {
+		if strings.EqualFold(strings.TrimSpace(k), id) {
+			return pc, true
+		}
+	}
+	return ProviderConfig{}, false
 }
 
 // DefaultResidentIdleMinutes 是 claude 常驻进程空闲回收的默认分钟数。

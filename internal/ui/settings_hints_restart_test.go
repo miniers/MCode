@@ -20,14 +20,14 @@ func TestRestartHint_SettingHints(t *testing.T) {
 }
 
 func TestRestartHint_ProviderNeedsRestart(t *testing.T) {
-	wantTrue := []string{"droid", "cline", "cursor", "opencode", "grok", "devin", "vibe"}
+	wantTrue := []string{"droid", "cline", "cursor", "opencode", "grok", "devin", "vibe", "acme"}
 	for _, id := range wantTrue {
 		if !providerNeedsRestart(id) {
 			t.Errorf("providerNeedsRestart(%q) = false, want true", id)
 		}
 	}
 
-	wantFalse := []string{"claude", "codex", "agy"}
+	wantFalse := []string{"claude", "codex", "agy", "magpie", "magpie2", "custom-endpoint"}
 	for _, id := range wantFalse {
 		if providerNeedsRestart(id) {
 			t.Errorf("providerNeedsRestart(%q) = true, want false", id)

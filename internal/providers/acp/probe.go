@@ -19,12 +19,14 @@ import (
 
 // ProbedModel 是 Agent 在 session/new 应答里广告的一个模型（ACP models.availableModels）。
 type ProbedModel struct {
-	ID            string
-	Name          string
-	Description   string
-	Efforts       []string
+	ID          string
+	Name        string
+	Description string
+	Current     bool // 会话开局时 Agent 自己选中的模型
+	// Efforts 是模型可选的推理强度，按 Agent 广告的顺序排列；nil 表示 Agent 未广告。
+	Efforts []string
+	// DefaultEffort 是会话当前使用的强度；空表示未知。
 	DefaultEffort string
-	Current       bool // 会话开局时 Agent 自己选中的模型
 }
 
 // ProbeModels 使用当前供应商配置的可执行文件读取目录。
@@ -33,19 +35,31 @@ func (h *Harness) ProbeModels(ctx context.Context) ([]ProbedModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return probeModels(ctx, h.opts.Agent, bin, h.opts.DisableLaunchSpacing, h.opts.Env...)
+	env := h.opts.Env
+	if extra := ExtraEnv(h.opts.Agent); len(extra) > 0 {
+		env = append(append([]string{}, extra...), env...)
+	}
+	return probeModels(ctx, h.opts.Agent, bin, agentLaunchArgs(h.opts.Agent, h.opts, harness.ModeSupervised), env, h.opts.DisableLaunchSpacing)
 }
 
 // ProbeModels 启动一次 ACP 会话只为读取模型目录：
 // initialize、在临时目录 session/new，读出应答里的 models 后结束进程。
 // 后台读取目录不触发登录（不调用 authenticate）。
 func ProbeModels(ctx context.Context, agent Agent, binary string) ([]ProbedModel, error) {
-	return probeModels(ctx, agent, binary, false)
+	return probeModels(ctx, agent, binary, nil, nil, false)
 }
 
-func probeModels(ctx context.Context, agent Agent, binary string, disableLaunchSpacing bool, extraEnv ...string) ([]ProbedModel, error) {
+// probeModels 用给定的启动参数与额外环境变量探测目录，未给定则回退到内置默认值。
+func probeModels(ctx context.Context, agent Agent, binary string, args, extraEnv []string, disableLaunchSpacing bool) ([]ProbedModel, error) {
 	if binary == "" {
 		binary = DefaultBinary(agent)
+	}
+	// nil 才回退默认参数：显式空数组表示该 Agent 不接受参数，与 agentLaunchArgs 一致。
+	if args == nil {
+		args = LaunchArgs(agent, harness.ModeSupervised)
+	}
+	if len(extraEnv) == 0 {
+		extraEnv = ExtraEnv(agent)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
@@ -55,10 +69,10 @@ func probeModels(ctx context.Context, agent Agent, binary string, disableLaunchS
 		return nil, err
 	}
 
-	cmd := procattr.HideWindow(exec.Command(binary, LaunchArgs(agent, harness.ModeSupervised)...))
+	cmd := procattr.HideWindow(exec.Command(binary, args...))
 	setProcessGroup(cmd)
 	cmd.Dir = dir
-	cmd.Env = buildEnv(loginenv.Environ(), dir, ExtraEnv(agent), extraEnv)
+	cmd.Env = buildEnv(loginenv.Environ(), dir, extraEnv, nil)
 	stderrBuf := procutil.NewTailBuffer(4096)
 	cmd.Stderr = stderrBuf
 	stdin, err := cmd.StdinPipe()
@@ -113,40 +127,15 @@ func probeModels(ctx context.Context, agent Agent, binary string, disableLaunchS
 	}
 
 	var res struct {
-		SessionID string `json:"sessionId"`
-		Models    *struct {
-			CurrentModelID  string `json:"currentModelId"`
-			AvailableModels []struct {
-				ModelID     string `json:"modelId"`
-				Name        string `json:"name"`
-				Description string `json:"description"`
-			} `json:"availableModels"`
-		} `json:"models"`
-		ConfigOptions []map[string]any `json:"configOptions"`
+		SessionID     string            `json:"sessionId"`
+		Models        *acpSessionModels `json:"models"`
+		ConfigOptions []map[string]any  `json:"configOptions"`
 	}
 	if err := conn.Call(ctx, "session/new", map[string]any{"cwd": dir, "mcpServers": []any{}}, &res); err != nil {
 		return nil, probeError("session/new", err, stderrBuf)
 	}
-	var out []ProbedModel
-	if res.Models != nil {
-		out = make([]ProbedModel, 0, len(res.Models.AvailableModels))
-		for _, m := range res.Models.AvailableModels {
-			if strings.TrimSpace(m.ModelID) == "" {
-				continue
-			}
-			out = append(out, ProbedModel{
-				ID:          m.ModelID,
-				Name:        m.Name,
-				Description: m.Description,
-				Current:     m.ModelID == res.Models.CurrentModelID,
-			})
-		}
-	}
-	if len(out) > 0 {
-		return out, nil
-	}
-	out = configOptionModels(res.ConfigOptions)
-	if len(out) == 0 {
+	out := modelCatalogFromSession(res.Models, res.ConfigOptions)
+	if len(out) == 0 || (res.Models != nil && len(res.Models.AvailableModels) > 0) {
 		return out, nil
 	}
 	modelConfigID, initialModel := selectACPModelOption(res.ConfigOptions)
@@ -160,52 +149,91 @@ func probeModels(ctx context.Context, agent Agent, binary string, disableLaunchS
 			}
 		}
 	}
-	if effortConfigID != "" && res.SessionID != "" && modelConfigID != "" {
-		switched := false
-		defer func() {
-			if !switched {
-				return
-			}
-			// Vibe 会把模型与推理强度写进全局配置，探测结束前必须切回初始值。
-			restoreCtx, restoreCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer restoreCancel()
-			if initialModel != "" {
-				_ = conn.Call(restoreCtx, "session/set_config_option", map[string]any{
-					"sessionId": res.SessionID,
-					"configId":  modelConfigID,
-					"value":     initialModel,
-				}, nil)
-			}
-			if initialEffort != "" {
-				_ = conn.Call(restoreCtx, "session/set_config_option", map[string]any{
-					"sessionId": res.SessionID,
-					"configId":  effortConfigID,
-					"value":     initialEffort,
-				}, nil)
-			}
-		}()
-		for i := range out {
-			if out[i].Current {
-				continue
-			}
-			switched = true
-			var setRes struct {
-				ConfigOptions []map[string]any `json:"configOptions"`
-			}
-			if err := conn.Call(ctx, "session/set_config_option", map[string]any{
+	if effortConfigID == "" || res.SessionID == "" || modelConfigID == "" {
+		return out, nil
+	}
+	switched := false
+	defer func() {
+		if !switched {
+			return
+		}
+		// Vibe 会把模型与推理强度写进全局配置，探测结束前必须切回初始值。
+		restoreCtx, restoreCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer restoreCancel()
+		if initialModel != "" {
+			_ = conn.Call(restoreCtx, "session/set_config_option", map[string]any{
 				"sessionId": res.SessionID,
 				"configId":  modelConfigID,
-				"value":     out[i].ID,
-			}, &setRes); err != nil {
-				continue
-			}
-			if _, curEffort, efforts := selectACPEffortOption(setRes.ConfigOptions); len(efforts) > 0 {
-				out[i].Efforts = orderedEfforts(efforts)
-				out[i].DefaultEffort = curEffort
-			}
+				"value":     initialModel,
+			}, nil)
+		}
+		if initialEffort != "" {
+			_ = conn.Call(restoreCtx, "session/set_config_option", map[string]any{
+				"sessionId": res.SessionID,
+				"configId":  effortConfigID,
+				"value":     initialEffort,
+			}, nil)
+		}
+	}()
+	for i := range out {
+		if out[i].Current {
+			continue
+		}
+		switched = true
+		var setRes struct {
+			ConfigOptions []map[string]any `json:"configOptions"`
+		}
+		if err := conn.Call(ctx, "session/set_config_option", map[string]any{
+			"sessionId": res.SessionID,
+			"configId":  modelConfigID,
+			"value":     out[i].ID,
+		}, &setRes); err != nil {
+			continue
+		}
+		if _, curEffort, efforts := selectACPEffortOption(setRes.ConfigOptions); len(efforts) > 0 {
+			out[i].Efforts = orderedEfforts(efforts)
+			out[i].DefaultEffort = curEffort
 		}
 	}
 	return out, nil
+}
+
+// acpSessionModels 是 session/new 应答里的 models 字段（ACP 标准模型目录）。
+type acpSessionModels struct {
+	CurrentModelID  string            `json:"currentModelId"`
+	AvailableModels []acpSessionModel `json:"availableModels"`
+}
+
+type acpSessionModel struct {
+	ModelID     string `json:"modelId"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// modelCatalogFromSession 从 session/new 应答里读出模型目录。
+// models.availableModels 优先；有些 Agent 不广告 models，
+// 而是用 configOptions 里 category/id 为 model 的 select 项列出模型。
+// 两条路径都没有时返回 nil。
+func modelCatalogFromSession(models *acpSessionModels, configOptions []map[string]any) []ProbedModel {
+	if models != nil && len(models.AvailableModels) > 0 {
+		out := make([]ProbedModel, 0, len(models.AvailableModels))
+		for _, m := range models.AvailableModels {
+			if strings.TrimSpace(m.ModelID) == "" {
+				continue
+			}
+			out = append(out, ProbedModel{
+				ID:          m.ModelID,
+				Name:        m.Name,
+				Description: m.Description,
+				Current:     m.ModelID == models.CurrentModelID,
+			})
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	}
+	return configOptionModels(configOptions)
 }
 
 func selectACPModelOption(options []map[string]any) (id, current string) {

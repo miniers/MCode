@@ -2202,6 +2202,9 @@ func renderSettingsWindowContent(st *SettingsState, chat *chatState) {
 
 	sheetID := ui.NewMemo(func() string {
 		st.domainSignal(settingsDomainShell).Get()
+		// 目录刷新只发 providers 域。不订阅的话抽屉在打开期间不重建，
+		// 动态列出的模型（providers.acp 的自定义 id）探测完成后仍停在占位行。
+		st.domainSignal(settingsDomainProviders).Get()
 		id, _ := settingsTreeSheetState(st)
 		return id
 	})

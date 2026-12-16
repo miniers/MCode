@@ -17,6 +17,21 @@ import (
 	"mcode/internal/locale"
 )
 
+func TestACPProviderConfigCaseFold(t *testing.T) {
+	acp := map[string]ProviderConfig{"Acme": {Enabled: true, Bin: "/bin/acme"}}
+	pc, ok := ACPProviderConfig(acp, "acme")
+	if !ok || pc.Bin != "/bin/acme" {
+		t.Fatalf("大小写不同的 key 应能取到配置: %+v %v", pc, ok)
+	}
+	if _, ok := ACPProviderConfig(acp, "other"); ok {
+		t.Fatal("不存在的 id 不应命中")
+	}
+	exact := map[string]ProviderConfig{"acme": {Bin: "exact"}, "Acme": {Bin: "folded"}}
+	if pc, _ := ACPProviderConfig(exact, "acme"); pc.Bin != "exact" {
+		t.Fatalf("精确匹配应优先: %q", pc.Bin)
+	}
+}
+
 func TestSessionAttachmentLimit(t *testing.T) {
 	for _, tc := range []struct{ input, want int }{
 		{0, DefaultComposerAttachmentLimit}, {-1, DefaultComposerAttachmentLimit},
@@ -3281,5 +3296,104 @@ func TestSwarmTierPromptTexts(t *testing.T) {
 	desc, sys = custom.PromptTexts()
 	if desc != "自定义描述" || sys != "自定义提示词" {
 		t.Errorf("custom tier PromptTexts() = (%q, %q), want (%q, %q)", desc, sys, "自定义描述", "自定义提示词")
+	}
+}
+
+// ACP Agent 启动参数经保存与重新加载后保留；未配置时序列化不含 args 键。
+func TestProviderConfig_ACPArgsRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Defaults()
+	cfg.Providers.ACP = map[string]ProviderConfig{
+		"myagent": {
+			Enabled: true,
+			Bin:     "/opt/myagent",
+			Args:    []string{"exec", "--output-format", "acp"},
+		},
+	}
+	if err := Save(dir, cfg); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	got, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	agent, ok := got.Providers.ACP["myagent"]
+	if !ok {
+		t.Fatalf("ACP agent myagent lost after reload: %+v", got.Providers.ACP)
+	}
+	if !agent.Enabled || agent.Bin != "/opt/myagent" {
+		t.Errorf("Enabled/Bin mismatch: got %+v", agent)
+	}
+	if want := []string{"exec", "--output-format", "acp"}; !reflect.DeepEqual(agent.Args, want) {
+		t.Errorf("Args mismatch: got %v, want %v", agent.Args, want)
+	}
+
+	empty, err := json.Marshal(ProviderConfig{})
+	if err != nil {
+		t.Fatalf("json.Marshal empty failed: %v", err)
+	}
+	if strings.Contains(string(empty), "args") {
+		t.Errorf("未设置 Args 时应被省略，got: %s", empty)
+	}
+}
+
+// ACP Agent 的 env 经解析、保存与重新加载后保留；未配置时序列化不含 env 键。
+func TestProviderConfig_ACPEnvRoundtrip(t *testing.T) {
+	raw := `{"providers":{"acp":{"myagent":{"enabled":true,"bin":"/x","env":{"MY_AGENT_FLAG":"1"}}}}}`
+	var dirCfg Config
+	if err := json.Unmarshal([]byte(raw), &dirCfg); err != nil {
+		t.Fatalf("json.Unmarshal raw failed: %v", err)
+	}
+	if got := dirCfg.Providers.ACP["myagent"].Env["MY_AGENT_FLAG"]; got != "1" {
+		t.Errorf("raw env mismatch: got %q, want %q", got, "1")
+	}
+
+	dir := t.TempDir()
+	cfg := Defaults()
+	cfg.Providers.ACP = map[string]ProviderConfig{
+		"myagent": {
+			Enabled: true,
+			Bin:     "/x",
+			Args:    []string{"--acp"},
+			Env:     map[string]string{"MY_AGENT_FLAG": "1"},
+		},
+	}
+	if err := Save(dir, cfg); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	got, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	agent, ok := got.Providers.ACP["myagent"]
+	if !ok {
+		t.Fatalf("ACP agent myagent lost after reload: %+v", got.Providers.ACP)
+	}
+	if want := map[string]string{"MY_AGENT_FLAG": "1"}; !reflect.DeepEqual(agent.Env, want) {
+		t.Errorf("Env mismatch: got %v, want %v", agent.Env, want)
+	}
+
+	data, err := json.Marshal(agent)
+	if err != nil {
+		t.Fatalf("json.Marshal failed: %v", err)
+	}
+	if !strings.Contains(string(data), `"env":{"MY_AGENT_FLAG":"1"}`) {
+		t.Errorf("序列化结果应包含 env 键，got: %s", data)
+	}
+	empty, err := json.Marshal(ProviderConfig{})
+	if err != nil {
+		t.Fatalf("json.Marshal empty failed: %v", err)
+	}
+	if strings.Contains(string(empty), "env") {
+		t.Errorf("未设置 Env 时应被省略，got: %s", empty)
+	}
+
+	// EnvList 转换成可追加到子进程环境的 "KEY=VALUE"，多个键按 key 排序。
+	multi := ProviderConfig{Env: map[string]string{"B": "2", "A": "1"}}
+	if want := []string{"A=1", "B=2"}; !reflect.DeepEqual(multi.EnvList(), want) {
+		t.Errorf("EnvList mismatch: got %v, want %v", multi.EnvList(), want)
+	}
+	if got := (ProviderConfig{}).EnvList(); got != nil {
+		t.Errorf("空 Env 的 EnvList 应为 nil，got: %v", got)
 	}
 }

@@ -21,11 +21,15 @@ package mcodeui
 import (
 	"embed"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mcode/internal/config"
 )
 
 // icons_assets 收录 provider 品牌图标：主体来自 Simple Icons（CC0-1.0），部分取自厂商官方公开的
@@ -943,6 +947,20 @@ func renderProviderIconColor[V s.ColorValue](id string, size float32, fallback V
 		size = 14
 	}
 	key := providerIconKey(id)
+	if svg := providerIconFromConfig(id); svg != nil {
+		w, h := svg.Size()
+		boxW, boxH := size, size
+		if w > 0 && h > 0 {
+			if w > h {
+				boxH = size * h / w
+			} else if h > w {
+				boxW = size * w / h
+			}
+		}
+		ui.Image(func() ui.ImageSource { return svg }).
+			Style(s.Width(boxW), s.Height(boxH))
+		return
+	}
 	if base := colorProviderIcons[key]; base != nil {
 		w, h := base.Size()
 		var boxW, boxH float32 = size, size
@@ -960,3 +978,80 @@ func renderProviderIconColor[V s.ColorValue](id string, size float32, fallback V
 	ui.Icon(ProviderIcon(id)).
 		Style(s.Width(size), s.Height(size), s.TextColor(fallback))
 }
+
+// providerIconFromConfig 读取 providers.acp.<id>.icon 指向的 SVG。
+// 文件不存在、不是 SVG 或超过 2MiB 时返回 nil，调用方回落内置图标。
+// ponytail: 按路径缓存，文件 mtime 变了才重读。
+func providerIconFromConfig(id string) *ui.SVG {
+	path := providerIconPath(id)
+	if path == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > projectIconMaxBytes || info.Size() == 0 {
+		return nil
+	}
+	if strings.ToLower(filepath.Ext(path)) != ".svg" {
+		return nil
+	}
+	key := path
+	providerIconFileMu.Lock()
+	cached, ok := providerIconFileCache[key]
+	providerIconFileMu.Unlock()
+	if ok && cached.mod == info.ModTime().UnixNano() && cached.size == info.Size() {
+		return cached.svg
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	svg, err := ui.ParseSVG(data)
+	if err != nil || svg == nil {
+		return nil
+	}
+	providerIconFileMu.Lock()
+	providerIconFileCache[key] = providerIconFile{mod: info.ModTime().UnixNano(), size: info.Size(), svg: svg}
+	providerIconFileMu.Unlock()
+	return svg
+}
+
+func providerIconPath(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return ""
+	}
+	dir := resolveDataDirFallback()
+	if dir == "" {
+		return ""
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return ""
+	}
+	pc, ok := cfg.Providers.ACP[id]
+	if !ok {
+		pc, ok = cfg.Providers.ACP[strings.ToLower(id)]
+	}
+	if !ok {
+		return ""
+	}
+	path := strings.TrimSpace(pc.Icon)
+	if path == "" {
+		return ""
+	}
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, filepath.FromSlash(path))
+}
+
+type providerIconFile struct {
+	mod  int64
+	size int64
+	svg  *ui.SVG
+}
+
+var (
+	providerIconFileMu    sync.Mutex
+	providerIconFileCache = map[string]providerIconFile{}
+)

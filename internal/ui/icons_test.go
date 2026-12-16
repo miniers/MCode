@@ -1,7 +1,11 @@
 package mcodeui
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
+	"mcode/internal/config"
 )
 
 // 测试所有常见 Provider ID 与别名均能正确解析出图标，且未知 ID 正确回退到通用脑部图标。
@@ -115,6 +119,30 @@ func TestMakeContextMeterSVG(t *testing.T) {
 }
 
 // 测试 providerIconKey 对常见 Provider ID、别名及带短横线前缀（如 commandcode-plan）的归一化映射。
+func TestProviderIconFromConfigPath(t *testing.T) {
+	dir := t.TempDir()
+	svgPath := filepath.Join(dir, "acme.svg")
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#F07848"/></svg>`
+	if err := os.WriteFile(svgPath, []byte(svg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Defaults()
+	cfg.Providers.ACP = map[string]config.ProviderConfig{
+		"acme": {Enabled: true, Icon: "acme.svg"},
+	}
+	if err := config.Save(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MCODE_DATA", dir)
+	got := providerIconFromConfig("acme")
+	if got == nil {
+		t.Fatal("providerIconFromConfig(acme) = nil, want svg from config path")
+	}
+	if ProviderIcon("acme") != iconBrain {
+		t.Fatal("acme has no bundled icon; ProviderIcon should fall back to brain")
+	}
+}
+
 func TestProviderIconKey(t *testing.T) {
 	cases := []struct {
 		id   string

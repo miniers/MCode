@@ -39,24 +39,7 @@ type cliCatalog struct {
 	fetchGen  uint64
 	// gen 是失效代数：invalidate 时加一，正在拉取的协程发现代数变了就丢弃这批结果
 	// 重新拉取，避免“作废前发出的请求”把新目录顶掉、导致又要等一整个新鲜期。
-	gen     uint64
-	fetcher func(context.Context) ([]wire.ProviderModel, error)
-}
-
-func (c *cliCatalog) setFetcher(f func(context.Context) ([]wire.ProviderModel, error)) {
-	c.mu.Lock()
-	c.fetcher = f
-	c.mu.Unlock()
-}
-
-func (c *cliCatalog) cached() []wire.ProviderModel {
-	c.mu.Lock()
-	fetch := c.fetcher
-	c.mu.Unlock()
-	if fetch == nil {
-		return c.snapshot()
-	}
-	return c.get(fetch)
+	gen uint64
 }
 
 func (c *cliCatalog) get(fetch func(context.Context) ([]wire.ProviderModel, error)) []wire.ProviderModel {
@@ -180,14 +163,43 @@ func (c *cliCatalog) reload(ctx context.Context, fetch func(context.Context) ([]
 }
 
 var (
-	piCatalog        cliCatalog
-	ompCatalog       cliCatalog
-	copilotCatalog   cliCatalog
-	droidCatalog     cliCatalog
-	otherACPCatalogs = map[string]*cliCatalog{
-		"cursor": {}, "opencode": {}, "grok": {}, "devin": {}, "vibe": {},
-	}
+	piCatalog      cliCatalog
+	ompCatalog     cliCatalog
+	copilotCatalog cliCatalog
+	droidCatalog   cliCatalog
+	// acpCatalogs 按 provider id 惰性创建 ACP 模型目录：内置 cursor/opencode/grok/devin/vibe 与
+	// 配置里注册的自定义 ACP provider（providers.acp.<id>）共用这份注册表，同一个 id 永远
+	// 落到同一个实例，探测与读取才看得到同一份目录。
+	acpCatalogs sync.Map // map[string]*cliCatalog
 )
+
+// acpCatalog 返回 id 对应的 ACP 模型目录，不存在则创建。
+func acpCatalog(id string) *cliCatalog {
+	if cached, ok := acpCatalogs.Load(id); ok {
+		return cached.(*cliCatalog)
+	}
+	actual, _ := acpCatalogs.LoadOrStore(id, &cliCatalog{})
+	return actual.(*cliCatalog)
+}
+
+// acpCatalogSnapshot 返回 id 已探测到的目录；从未探测过的 id 返回 nil，不创建目录实例。
+func acpCatalogSnapshot(id string) []wire.ProviderModel {
+	cached, ok := acpCatalogs.Load(id)
+	if !ok {
+		return nil
+	}
+	return cached.(*cliCatalog).snapshot()
+}
+
+// ensureACPCatalog 在首次读取时起一次后台探测，并立即返回已有目录（没有则返回 nil）。
+// 与 pi 的 cliCatalog.get 同口径：探测期间沿用旧目录，落地后由上层补拉再取一次。
+// probe 为空时不探测，只读快照。
+func ensureACPCatalog(id string, probe acpModelProber) []wire.ProviderModel {
+	if probe == nil {
+		return acpCatalogSnapshot(id)
+	}
+	return acpCatalog(id).get(acpCatalogFetch(id, probe))
+}
 
 // piMagpieInjection 是取 pi 模型目录时的 Magpie 注入源，由 app 层在启动时设置：
 // 返回 Magpie 桥扩展路径与 MCODE_PI_MAGPIE 取值，任一为空表示按 pi 自己的配置取目录。

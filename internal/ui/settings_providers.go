@@ -232,6 +232,11 @@ func refreshCustomEndpointProviders(st *SettingsState, client Client) {
 	if err != nil || !chat.applyProviderCatalog(seq, providers, st) {
 		return
 	}
+	st.mu.Lock()
+	// applyProviderCatalog 只加版本号，不发 editor seq；模型库要等 catalogStale 才会把
+	// 新目录从结果通道拷进 ps.providers，否则面板拿到的还是旧快照。
+	st.catalogStale = true
+	st.mu.Unlock()
 	preferred, _ := chat.recordedProviderPreference()
 	chat.mu.Lock()
 	found := false

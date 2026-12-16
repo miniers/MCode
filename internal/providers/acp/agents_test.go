@@ -203,6 +203,21 @@ func TestAgyPlanTurnLaunchArgs(t *testing.T) {
 	}
 }
 
+// 显式空数组表示该 Agent 不接受参数，不能回落到未知 agent 的默认 "acp"。
+func TestAgentLaunchArgsExplicitEmpty(t *testing.T) {
+	t.Parallel()
+	unknown := Agent("acme")
+	if got := agentLaunchArgs(unknown, Options{}, harness.ModeSupervised); !reflect.DeepEqual(got, []string{"acp"}) {
+		t.Fatalf("未配置参数 = %v, 应回落到默认 acp", got)
+	}
+	if got := agentLaunchArgs(unknown, Options{Args: []string{}}, harness.ModeSupervised); len(got) != 0 {
+		t.Fatalf("显式空数组 = %v, 应不带参数", got)
+	}
+	if got := agentLaunchArgs(unknown, Options{Args: []string{"--stdio"}}, harness.ModeSupervised); !reflect.DeepEqual(got, []string{"--stdio"}) {
+		t.Fatalf("显式参数 = %v, 应整体替换默认值", got)
+	}
+}
+
 func TestExtraEnvAgyDisablesAutoUpdate(t *testing.T) {
 	t.Parallel()
 	got := ExtraEnv(AgentAgy)

@@ -1491,11 +1491,6 @@ func (b *MemoryBackend) RegisterHarness(h harness.Harness) {
 	if b.defaultProvider == "" && kind != config.ProviderMcode {
 		b.defaultProvider = kind
 	}
-	if catalog := otherACPCatalogs[kind]; catalog != nil {
-		if probe, ok := h.(acpModelProber); ok {
-			catalog.setFetcher(acpCatalogFetch(kind, probe))
-		}
-	}
 }
 
 // RegisteredHarness 返回指定 kind 已注册的 harness，未注册时返回 nil。

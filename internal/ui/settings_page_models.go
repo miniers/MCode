@@ -759,6 +759,20 @@ func renderPinnedModels(st *SettingsState) {
 	})
 }
 
+// providerSheetModelsPending 表示目录还没探测到：没有静态目录的 CLI provider
+// 先带一行占位（ID "default"），探测回来前不算真模型。
+func providerSheetModelsPending(models []ModelInfo) bool {
+	if len(models) == 0 {
+		return false
+	}
+	for _, m := range models {
+		if m.ID != "" && m.ID != "default" {
+			return false
+		}
+	}
+	return true
+}
+
 // providerModelsFor 在模型库里查找指定供应商，找不到（或没有模型库）时返回 false。
 func providerModelsFor(lib *modelsLibraryView, id string) (ProviderInfo, bool) {
 	if lib == nil {

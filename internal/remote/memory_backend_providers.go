@@ -536,7 +536,20 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 		// 也不为它起后台探测目录。
 		models := []wire.ProviderModel{}
 		if available {
-			models = ProviderModels(k)
+			// 目录由 CLI 动态列出的 provider（含配置里的自定义 ACP agent）在探测落地前没有静态目录：
+			// 首次读取即起后台探测，已探测到的用快照，否则照旧走占位行。
+			if !hasAPICatalog(k) && harness.IsCLICatalogProvider(k) {
+				var probe acpModelProber
+				if h, ok := harnesses[k].(acpModelProber); ok {
+					probe = h
+				}
+				if cached := ensureACPCatalog(k, probe); len(cached) > 0 {
+					models = cached
+				}
+			}
+			if len(models) == 0 {
+				models = ProviderModels(k)
+			}
 			if k == "openai" && !hasAPICatalog(k) {
 				// 配置里指定的模型作为首选行并入目录；没有配置时保留起始目录，避免整列不可选。
 				var ids []string

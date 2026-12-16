@@ -159,6 +159,15 @@ func LaunchArgs(a Agent, mode harness.PermissionMode) []string {
 	}
 }
 
+// agentLaunchArgs 返回一次 ACP 启动的进程参数：opts.Args 非 nil 时整体替换内置
+// LaunchArgs。显式空数组表示该 Agent 不接受参数，与未配置（走默认）区分开。
+func agentLaunchArgs(a Agent, opts Options, mode harness.PermissionMode) []string {
+	if opts.Args != nil {
+		return append([]string{}, opts.Args...)
+	}
+	return LaunchArgs(a, mode)
+}
+
 // ExtraEnv 返回对应 Agent 所需的额外预设环境变量：
 //   - Agy 默认通过 AGY_CLI_DISABLE_AUTO_UPDATE=true 禁用自动更新
 //   - Cline 默认通过 CLINE_PROVIDER 指定上游提供方

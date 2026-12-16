@@ -2369,6 +2369,8 @@ func registerExtraProviders(backend *remote.MemoryBackend, cfg config.Config, da
 		opts := acp.Options{
 			Agent:       a,
 			Binary:      bin,
+			Args:        pCfg.Args,
+			Env:         pCfg.EnvList(),
 			BuiltinMCP:  mcpInjection.Builtin,
 			ExternalMCP: mcpInjection.External,
 		}
@@ -2386,6 +2388,43 @@ func registerExtraProviders(backend *remote.MemoryBackend, cfg config.Config, da
 			}
 		}
 		backend.RegisterHarness(acp.New(opts))
+	}
+
+	// 内置列表之外的 ACP agent 由配置声明；按 id 排序注册，让启动顺序确定。
+	builtin := make(map[string]struct{}, len(acp.Agents()))
+	for _, a := range acp.Agents() {
+		builtin[string(a)] = struct{}{}
+	}
+	customIDs := make([]string, 0, len(cfg.Providers.ACP))
+	for raw := range cfg.Providers.ACP {
+		// 空 key 与大小写不一致的 key 都归到小写：目录注册与可执行文件查找都按小写查配置。
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if id == "" {
+			continue
+		}
+		if _, ok := builtin[id]; !ok {
+			customIDs = append(customIDs, id)
+		}
+	}
+	sort.Strings(customIDs)
+	for _, id := range customIDs {
+		pc, ok := config.ACPProviderConfig(cfg.Providers.ACP, id)
+		if !ok || !pc.Enabled {
+			continue
+		}
+		bin := pc.Bin
+		if bin == "" {
+			bin = acp.DefaultBinary(acp.Agent(id))
+		}
+		backend.RegisterHarness(acp.New(acp.Options{
+			Agent:       acp.Agent(id),
+			Binary:      bin,
+			Args:        pc.Args,
+			Env:         pc.EnvList(),
+			BuiltinMCP:  mcpInjection.Builtin,
+			ExternalMCP: mcpInjection.External,
+		}))
+		harness.RegisterCLICatalogProvider(id)
 	}
 
 	if h, ok := buildProviderHarness(cfg, secrets, "openai", mcpInjection); ok {
