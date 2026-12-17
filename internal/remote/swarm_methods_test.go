@@ -12,6 +12,7 @@ import (
 
 	"mcode/internal/config"
 	"mcode/internal/providers/claude"
+	"mcode/internal/providers/codex"
 	"mcode/internal/remote/wire"
 	"mcode/internal/store"
 	"mcode/internal/swarm"
@@ -601,6 +602,10 @@ func TestSwarmMethods_ListThreadsLiveSwarmEnabled(t *testing.T) {
 
 // 8. SwarmThreadContext 验证跳过 [Hydra] 与以 / 开头的消息，并正确返回首个合规 user 消息、配对 ID 与档位配置
 func TestSwarmMethods_SwarmThreadContext(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "opus", Efforts: []string{"low", "medium", "high"}}}))
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5", Efforts: []string{"low", "medium", "high"}}}))
 	hub := NewStreamHub(StreamHubOptions{})
 	defer hub.Close()
 	backend := NewMemoryBackend(hub)

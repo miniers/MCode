@@ -38,8 +38,6 @@ func TestSetThreadComposerPrefs_UpdatesSummary(t *testing.T) {
 	sum, err := b.SetThreadComposerPrefs(ctx, res.ThreadID, ThreadComposerPrefs{
 		InteractionMode: "plan",
 		Effort:          "high",
-		BeesProvider:    "codex",
-		BeesModel:       "gpt-5",
 		BeesEffort:      "low",
 	})
 	if err != nil {
@@ -51,8 +49,7 @@ func TestSetThreadComposerPrefs_UpdatesSummary(t *testing.T) {
 	if sum.Effort == nil || *sum.Effort != "high" {
 		t.Errorf("expected effort 'high', got %v", sum.Effort)
 	}
-	if sum.SwarmBeesProvider == nil || *sum.SwarmBeesProvider != "codex" ||
-		sum.SwarmBeesModel == nil || *sum.SwarmBeesModel != "gpt-5" ||
+	if sum.SwarmBeesProvider != nil || sum.SwarmBeesModel != nil ||
 		sum.SwarmBeesEffort == nil || *sum.SwarmBeesEffort != "low" {
 		t.Errorf("unexpected bees prefs: %+v", sum)
 	}
@@ -113,6 +110,45 @@ func TestSetThreadComposerPrefs_InvalidParams(t *testing.T) {
 	}
 }
 
+// 模型目录自报的档位能存，目录里没有的档位拒绝。
+func TestSetThreadComposerPrefs_ModelReportedEffort(t *testing.T) {
+	ctx := context.Background()
+	const id = "effort-reported"
+	harness.RegisterCLICatalogProvider(id)
+	acpCatalogs.Delete(id)
+	t.Cleanup(func() { acpCatalogs.Delete(id) })
+	catalog := acpCatalog(id)
+	catalog.mu.Lock()
+	catalog.models = []wire.ProviderModel{{ID: "m1", Efforts: []string{"turbo", "low"}}}
+	catalog.mu.Unlock()
+
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+	b.AddProject(wire.ProjectSummary{ID: "p1", Name: "Proj1", Path: t.TempDir()})
+	res, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	if err != nil {
+		t.Fatalf("CreateThread failed: %v", err)
+	}
+	model := "m1"
+	b.mu.Lock()
+	b.threads[res.ThreadID].summary.Provider = id
+	b.threads[res.ThreadID].summary.Model = &model
+	b.mu.Unlock()
+
+	if _, err := b.SetThreadComposerPrefs(ctx, res.ThreadID, ThreadComposerPrefs{InteractionMode: "build", Effort: "turbo"}); err != nil {
+		t.Fatalf("模型自报的档位应放行, got: %v", err)
+	}
+	th, _ := b.GetThread(ctx, res.ThreadID)
+	if derefString(th.Effort) != "turbo" {
+		t.Fatalf("effort = %v, want turbo", th.Effort)
+	}
+
+	if _, err := b.SetThreadComposerPrefs(ctx, res.ThreadID, ThreadComposerPrefs{InteractionMode: "build", Effort: "nope"}); err == nil {
+		t.Fatal("目录里没有的档位应被拒")
+	}
+}
+
 // 发送消息时 Turn.InteractionMode/Effort 取自会话偏好，Options 只覆盖本轮
 func TestSetThreadComposerPrefs_AppliedToTurn(t *testing.T) {
 	ctx := context.Background()
@@ -136,6 +172,12 @@ func TestSetThreadComposerPrefs_AppliedToTurn(t *testing.T) {
 		t.Fatalf("CreateThread failed: %v", err)
 	}
 	threadID := res.ThreadID
+	// SetHarness 把默认 provider 改成 mock，mock 没有档位目录；档位校验只看会话自己的模型。
+	b.mu.Lock()
+	b.threads[threadID].summary.Provider = "memory"
+	model := "echo"
+	b.threads[threadID].summary.Model = &model
+	b.mu.Unlock()
 
 	if _, err := b.SetThreadComposerPrefs(ctx, threadID, ThreadComposerPrefs{InteractionMode: "plan", Effort: "medium"}); err != nil {
 		t.Fatalf("SetThreadComposerPrefs failed: %v", err)
@@ -230,6 +272,14 @@ func TestComposerPrefs_PersistReloadAndFailure(t *testing.T) {
 func TestComposerPrefs_BeesAppliedBeforeFirstTurn(t *testing.T) {
 	t.Cleanup(claude.ResetCatalogCacheForTest())
 	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{
+		{ID: "sonnet", Efforts: []string{"low", "medium", "high"}},
+		{ID: "default", Efforts: []string{"low", "medium", "high"}},
+	}))
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{
+		{ID: "gpt-5.4", Efforts: []string{"low", "medium", "high"}},
+		{ID: "gpt-5.5", Efforts: []string{"low", "medium", "high"}, IsDefault: true},
+	}))
 	for _, tc := range []struct {
 		name, beesProvider, beesModel, wantProvider, wantModel string
 	}{
@@ -294,6 +344,12 @@ func TestComposerPrefs_TurnSnapshotAndPlanHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// SetHarness 把默认 provider 改成 mock，mock 没有档位目录；档位校验只看会话自己的模型。
+	b.mu.Lock()
+	b.threads[res.ThreadID].summary.Provider = "memory"
+	echo := "echo"
+	b.threads[res.ThreadID].summary.Model = &echo
+	b.mu.Unlock()
 	if _, err := b.SetThreadComposerPrefs(ctx, res.ThreadID, ThreadComposerPrefs{InteractionMode: "plan", Effort: "low"}); err != nil {
 		t.Fatal(err)
 	}

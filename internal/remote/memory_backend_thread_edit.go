@@ -402,9 +402,6 @@ func (b *MemoryBackend) createThread(ctx context.Context, params wire.ThreadCrea
 
 // UpdateThread 更新指定会话的属性（支持 runtimeMode、title、provider、model），并通过 StreamHub 推送更新。
 func (b *MemoryBackend) UpdateThread(ctx context.Context, params wire.ThreadUpdateParams) (wire.ThreadUpdateResult, error) {
-	if params.Effort != nil && !isValidEffort(*params.Effort) {
-		return wire.ThreadUpdateResult{}, &wire.RPCError{Code: wire.InvalidParams, Message: fmt.Sprintf("invalid effort %q", *params.Effort)}
-	}
 	if params.RuntimeMode != nil && !isValidRuntimeMode(*params.RuntimeMode) {
 		return wire.ThreadUpdateResult{}, &wire.RPCError{
 			Code:    wire.InvalidParams,
@@ -479,6 +476,17 @@ func (b *MemoryBackend) UpdateThread(ctx context.Context, params wire.ThreadUpda
 	} else if providerChanged {
 		targetModel = DefaultModel(targetProvider)
 		modelChanged = true
+	}
+
+	if params.Effort != nil {
+		model := targetModel
+		if !modelChanged {
+			model = derefString(td.summary.Model)
+		}
+		if !effortAllowed(*params.Effort, targetProvider, model) {
+			b.mu.Unlock()
+			return wire.ThreadUpdateResult{}, &wire.RPCError{Code: wire.InvalidParams, Message: fmt.Sprintf("invalid effort %q", *params.Effort)}
+		}
 	}
 
 	accountChanged := false
@@ -836,18 +844,6 @@ func (b *MemoryBackend) SetThreadComposerPrefs(ctx context.Context, threadID str
 			Message: fmt.Sprintf("invalid interactionMode %q", p.InteractionMode),
 		}
 	}
-	if !isValidEffort(p.Effort) {
-		return wire.ThreadSummary{}, &wire.RPCError{
-			Code:    wire.InvalidParams,
-			Message: fmt.Sprintf("invalid effort %q", p.Effort),
-		}
-	}
-	if !isValidEffort(p.BeesEffort) {
-		return wire.ThreadSummary{}, &wire.RPCError{
-			Code:    wire.InvalidParams,
-			Message: fmt.Sprintf("invalid bees effort %q", p.BeesEffort),
-		}
-	}
 	if !isValidPersona(p.Persona) {
 		return wire.ThreadSummary{}, &wire.RPCError{
 			Code:    wire.InvalidParams,
@@ -862,6 +858,26 @@ func (b *MemoryBackend) SetThreadComposerPrefs(ctx context.Context, threadID str
 		return wire.ThreadSummary{}, &wire.RPCError{
 			Code:    wire.ErrCodeResourceNotFound,
 			Message: fmt.Sprintf("thread %s not found", threadID),
+		}
+	}
+	if !effortAllowed(p.Effort, td.summary.Provider, derefString(td.summary.Model)) {
+		b.mu.Unlock()
+		return wire.ThreadSummary{}, &wire.RPCError{
+			Code:    wire.InvalidParams,
+			Message: fmt.Sprintf("invalid effort %q", p.Effort),
+		}
+	}
+	beeProvider, beeModel := p.BeesProvider, p.BeesModel
+	if beeProvider == "" {
+		beeProvider, beeModel = td.summary.Provider, derefString(td.summary.Model)
+	} else if beeModel == "" {
+		beeModel = DefaultModel(beeProvider)
+	}
+	if !effortAllowed(p.BeesEffort, beeProvider, beeModel) {
+		b.mu.Unlock()
+		return wire.ThreadSummary{}, &wire.RPCError{
+			Code:    wire.InvalidParams,
+			Message: fmt.Sprintf("invalid bees effort %q", p.BeesEffort),
 		}
 	}
 	// 先落盘再更新内存，保存失败不得向界面报告成功；锁内写入保证并发更新顺序一致。

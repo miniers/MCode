@@ -194,6 +194,22 @@ func ResetCatalogCacheForTest() func() {
 	}
 }
 
+// SetCatalogForTest 把模型目录替换成给定内容，探测不再发请求。仅供测试使用，
+// 返回的函数恢复原状态。必须在 ResetCatalogCacheForTest 之后调用，否则会被它覆盖。
+func SetCatalogForTest(models []Model) func() {
+	catalogMu.Lock()
+	prevCache, prevFetch := modelCache, catalogFetch
+	modelCache = &modelcache.Cache[Model]{}
+	modelCache.Store(models)
+	catalogFetch = func(context.Context) ([]Model, error) { return models, nil }
+	catalogMu.Unlock()
+	return func() {
+		catalogMu.Lock()
+		modelCache, catalogFetch = prevCache, prevFetch
+		catalogMu.Unlock()
+	}
+}
+
 // CatalogNotice 返回模型目录为空时的原因文案；目录可用时返回空串。
 func CatalogNotice() string {
 	snap := catalogSnapshot()

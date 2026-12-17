@@ -15,6 +15,10 @@ import (
 // StartSession 的 Provider/Model/Effort 覆盖：非空时覆盖从 Lead 读取的 Bee 偏好，
 // 全为空时完全沿用 Lead 偏好（原有行为不变）。
 func TestStartSession_ProviderModelEffortOverride(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "sonnet", Efforts: []string{"low", "medium", "high"}}}))
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.4", Efforts: []string{"low", "medium", "high"}}}))
 	ctx := context.Background()
 	hub := NewStreamHub(StreamHubOptions{Interval: 5 * time.Millisecond})
 	defer hub.Close()
@@ -73,6 +77,7 @@ func TestStartSession_ProviderModelEffortOverride(t *testing.T) {
 func TestStartSession_ProviderWithoutModelUsesDefault(t *testing.T) {
 	t.Cleanup(claude.ResetCatalogCacheForTest())
 	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.5", Efforts: []string{"low", "medium", "high"}, IsDefault: true}}))
 	ctx := context.Background()
 	hub := NewStreamHub(StreamHubOptions{Interval: 5 * time.Millisecond})
 	defer hub.Close()
@@ -131,6 +136,8 @@ func TestStartSession_SwarmEnablesBeforeFirstTurn(t *testing.T) {
 
 // StartSession 带编排配对时写入子代理偏好与配对 ID。
 func TestStartSession_PairWritesBeesAndPairID(t *testing.T) {
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.4", Efforts: []string{"low", "medium", "high"}}}))
 	ctx := context.Background()
 	hub := NewStreamHub(StreamHubOptions{Interval: 5 * time.Millisecond})
 	defer hub.Close()

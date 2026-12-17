@@ -876,8 +876,9 @@ func TestMemoryBackend_UpdateThreadRunningOptions(t *testing.T) {
 			}
 			backend.mu.Lock()
 			backend.threads[created.ThreadID].summary.IsRunning = true
-			backend.threads[created.ThreadID].summary.Provider = "codex"
-			backend.threads[created.ThreadID].summary.Model = nil
+			if tc.model != "" {
+				backend.threads[created.ThreadID].summary.Provider = "codex"
+			}
 			backend.mu.Unlock()
 			params := wire.ThreadUpdateParams{ThreadID: created.ThreadID}
 			if tc.provider != "" {

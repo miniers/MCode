@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -139,35 +138,35 @@ func TestComposerDefaultEffortUserPreferenceWins(t *testing.T) {
 	}
 }
 
-// 用例 3：模型默认档落在后端白名单外（off）时必须丢弃，退回“旧强度仍被支持就保留”的原有逻辑。
-func TestComposerDefaultEffortDropsDisallowedDefault(t *testing.T) {
-	// 旧强度 low 在新模型档位里仍可用：off 被丢弃后应原样保留，且不产生任何 ComposerPrefs 写入。
+// 用例 3：模型自报的默认档（turbo）要套用，放行只看模型目录。
+func TestComposerDefaultEffortKeepsModelReportedDefault(t *testing.T) {
 	fake, state := defaultEffortState(t, "low", true)
-	m := ModelInfo{ID: "model-z", Name: "Model Z", Efforts: []string{"off", "low", "medium"}, DefaultEffort: "off"}
+	m := ModelInfo{ID: "model-z", Name: "Model Z", Efforts: []string{"turbo", "low", "medium"}, DefaultEffort: "turbo"}
 	prov := ProviderInfo{ID: "claude", Name: "Claude", Available: true, Models: []ModelInfo{m}}
-
-	var mu sync.Mutex
-	var sentEfforts []string
-	fake.composerPrefsHook = func(_ string, p ComposerPrefs) error {
-		mu.Lock()
-		sentEfforts = append(sentEfforts, p.Effort)
-		mu.Unlock()
-		return nil
-	}
 
 	state.applyModelPickerPick("t1", ModelPickerSideLead, "claude", prov, m)
 	awaitEffortBranchSettled(t, fake, state)
 
-	mu.Lock()
-	sent := append([]string(nil), sentEfforts...)
-	mu.Unlock()
-	for _, e := range sent {
-		if e == "off" {
-			t.Fatalf("白名单外的默认档不得下发: 实际下发过 Effort=off, 全部下发值=%q", sent)
-		}
+	tid, prefs, ok := fake.LastComposerPrefsCall()
+	if !ok || tid != "t1" || prefs.Effort != "turbo" {
+		t.Fatalf("模型自报的默认档应下发: 期望 Effort=turbo, 实际 ok=%v threadID=%q Effort=%q", ok, tid, prefs.Effort)
 	}
+	if eff := threadEffortOf(state, "t1"); eff != "turbo" {
+		t.Fatalf("会话内存强度应同步为 turbo, 实际 %q", eff)
+	}
+}
+
+// 用例 4：默认档不在模型自报档位里时丢弃，退回“旧强度仍被支持就保留”。
+func TestComposerDefaultEffortDropsUnknownDefault(t *testing.T) {
+	fake, state := defaultEffortState(t, "low", true)
+	m := ModelInfo{ID: "model-z", Name: "Model Z", Efforts: []string{"low", "medium"}, DefaultEffort: "turbo"}
+	prov := ProviderInfo{ID: "claude", Name: "Claude", Available: true, Models: []ModelInfo{m}}
+
+	state.applyModelPickerPick("t1", ModelPickerSideLead, "claude", prov, m)
+	awaitEffortBranchSettled(t, fake, state)
+
 	if n := fake.ComposerPrefsCallCount(); n != 0 {
-		t.Fatalf("白名单外的默认档应被丢弃并沿用旧强度，不应产生 ComposerPrefs 写入，实际调用 %d 次", n)
+		t.Fatalf("模型没自报的默认档应被丢弃并沿用旧强度，不应产生 ComposerPrefs 写入，实际调用 %d 次", n)
 	}
 	if eff := threadEffortOf(state, "t1"); eff != "low" {
 		t.Fatalf("新模型仍支持旧强度 low，应原样保留，实际 %q", eff)

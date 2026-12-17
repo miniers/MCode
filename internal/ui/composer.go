@@ -3096,8 +3096,9 @@ func buildComposerModelPickerProps(s *chatState, currentThread *Thread, provider
 	beesFollowsLead := currentThread.BeesProvider == "" && currentThread.BeesModel == ""
 	beesSelection := ModelSelection{Provider: currentThread.BeesProvider, Model: currentThread.BeesModel, Effort: currentThread.BeesEffort}
 	beesPin := leadPin
+	beesInfo := leadInfo
 	if !beesFollowsLead {
-		beesInfo := modelPickerModelInfo(providers, currentThread.BeesProvider, currentThread.BeesModel)
+		beesInfo = modelPickerModelInfo(providers, currentThread.BeesProvider, currentThread.BeesModel)
 		beesPin = modelPreferencePin(currentThread.BeesProvider, beesInfo.ID)
 	}
 	// 执行侧跟随主导时没有独立的会话快速字段，直接沿用会话值；自定义执行侧仍读其模型偏好。
@@ -3250,6 +3251,14 @@ func buildComposerModelPickerProps(s *chatState, currentThread *Thread, provider
 			s.applyModelPickerPick(threadID, side, currentProvider, prov, m)
 		},
 		OnEffort: func(side ModelPickerSide, effort string) {
+			info := leadInfo
+			if side == ModelPickerSideBees {
+				info = beesInfo
+			}
+			// 只落盘模型自报的档位；目录里没有的值写进去后端会拒。
+			if !modelSupportsEffort(info, effort) {
+				return
+			}
 			if side == ModelPickerSideBees {
 				s.updateComposerPrefs(threadID, func(p *ComposerPrefs) { p.BeesEffort = effort }, locale.T("miscErrSetEffort"))
 				s.setModelEffortPreference(beesPin, effort)

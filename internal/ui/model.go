@@ -5051,20 +5051,9 @@ func (s *chatState) modelPreference(pin ModelPin) ModelPreference {
 	return s.modelPrefCache[pin.Key()]
 }
 
-// effortBackendAllowed 判断推理强度能否写进会话：后端只接受这份白名单里的档位，
-// 模型目录里还存在 off/minimal 等档位，直接下发会被判为参数非法。
-// UI 层不 import internal/remote，因此在这里用本地集合复刻同一份白名单；空串表示跟随模型默认，总是允许。
-func effortBackendAllowed(effort string) bool {
-	switch effort {
-	case "", "low", "medium", "high", "xhigh", "max":
-		return true
-	}
-	return false
-}
-
 // defaultEffortForModel 计算切到该模型后应当套用的默认推理强度，供切换模型时写入会话：
 // 优先级依次为用户在设置里为该模型配置的默认强度、模型自身默认档、空串（表示没有可用默认值）。
-// 结果还要同时落在模型支持的档位列表与后端白名单内，任一不满足都按空串处理，
+// 结果必须落在模型自报的档位列表内，否则按空串处理，
 // 让调用方退回“旧强度能支持就保留”的原有逻辑。
 // 偏好先读设置页内存里的配置副本（用户刚改完立刻生效），未命中再回退偏好缓存；
 // 顺带触发一次异步加载，让缓存后续跟上。
@@ -5091,7 +5080,7 @@ func (s *chatState) defaultEffortForModel(provider string, m ModelInfo) string {
 		effort = m.DefaultEffort
 	}
 	s.loadModelPreference(pin)
-	if effort == "" || !modelSupportsEffort(m, effort) || !effortBackendAllowed(effort) {
+	if effort == "" || !modelSupportsEffort(m, effort) {
 		return ""
 	}
 	return effort

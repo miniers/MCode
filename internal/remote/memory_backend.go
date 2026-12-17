@@ -1803,11 +1803,32 @@ type ThreadComposerPrefs struct {
 	Persona string
 }
 
-// isValidEffort 校验 effort 取值，空串表示供应商默认。
-func isValidEffort(effort string) bool {
-	switch effort {
-	case "", "low", "medium", "high", "xhigh", "max":
+// effortAllowed 只放行当前模型目录自报的档位，空串表示跟随模型默认。
+// 目录缺失、模型不在目录里、或模型没报档位时拒绝，不把没见过的值当成合法。
+func effortAllowed(effort, provider, model string) bool {
+	if effort == "" {
 		return true
+	}
+	return containsEffort(modelEfforts(provider, model), effort)
+}
+
+func modelEfforts(provider, model string) []string {
+	if provider == "" || model == "" {
+		return nil
+	}
+	for _, m := range ProviderModels(provider) {
+		if m.ID == model {
+			return m.Efforts
+		}
+	}
+	return nil
+}
+
+func containsEffort(efforts []string, effort string) bool {
+	for _, e := range efforts {
+		if e == effort {
+			return true
+		}
 	}
 	return false
 }

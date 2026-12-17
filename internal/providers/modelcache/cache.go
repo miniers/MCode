@@ -81,6 +81,18 @@ func (c *Cache[T]) Get(fetch func(context.Context) ([]T, error)) []T {
 	return c.Peek(fetch).Models
 }
 
+// Store 同步写入目录并标记已加载，不再触发后台探测。仅供测试注入。
+func (c *Cache[T]) Store(models []T) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.models = append([]T(nil), models...)
+	c.loaded = true
+	c.attempted = true
+	c.fetching = false
+	c.lastErr = nil
+	c.failedAt = time.Time{}
+}
+
 // Refresh 强制重新拉取；失败时保留已有目录。
 func (c *Cache[T]) Refresh(ctx context.Context, fetch func(context.Context) ([]T, error)) error {
 	c.mu.Lock()
