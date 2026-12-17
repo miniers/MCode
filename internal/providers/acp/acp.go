@@ -798,6 +798,8 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 		billedCached.Store(u.CachedReadTokens)
 		return output
 	}
+	// replaying 标记 session/load 回放窗口：回放里除 usage_update 外的事件要丢弃。
+	var replaying atomic.Bool
 
 	setSessionID := func(id string) {
 		sessionMu.Lock()
@@ -1279,6 +1281,9 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			return
 		}
 		u := message.Update
+		if replaying.Load() && u.SessionUpdate != "usage_update" {
+			return
+		}
 		if u.SessionUpdate == "tool_call_update" {
 			toolsMu.Lock()
 			served := servedReads[u.ToolCallID]
@@ -1843,8 +1848,11 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 				method = "session/resume"
 			}
 			params["sessionId"] = turn.SessionID
+			// 加载会话时 Agent 会把历史事件重放一遍，只保留 usage 更新。
+			replaying.Store(true)
 			err := conn.Call(ctx, method, params, &res)
 			if err != nil {
+				replaying.Store(false)
 				return "", err
 			}
 			sessionOptions = res.ConfigOptions
@@ -2147,6 +2155,8 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 	}
 
 	// 步骤 6: session/prompt
+	// 会话加载时的历史事件到此为止，之后的通知都属于本轮。
+	replaying.Store(false)
 	promptItems := []any{
 		map[string]any{
 			"type": "text",

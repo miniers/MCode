@@ -127,6 +127,30 @@ func runFakeACP(mode string) {
 					loaded = sid
 				}
 			}
+			if mode == "replay_history" {
+				// 模拟 maki 的 session/load：返回前先把历史事件重放一遍。
+				writeMsg(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "agent_message_chunk",
+							"content":       map[string]any{"text": "历史回复"},
+						},
+					},
+				})
+				writeMsg(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"update": map[string]any{
+							"sessionUpdate": "usage_update",
+							"used":          int64(7),
+							"size":          int64(100),
+						},
+					},
+				})
+			}
 			writeMsg(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      id,
@@ -536,6 +560,38 @@ func TestACPHarnessResumeSupported(t *testing.T) {
 	}
 	if got := sessionIDOf(t, events2); got != sid {
 		t.Fatalf("expected resumed session ID %q, got %q", sid, got)
+	}
+}
+
+// TestACPLoadReplayDropsHistory 验证 session/load 回放的历史文本不进本轮时间线，
+// 回放里的 usage_update 保留，本轮新文本照常进入。
+func TestACPLoadReplayDropsHistory(t *testing.T) {
+	turn := harness.Turn{
+		ID:        "turn-1",
+		Prompt:    "hello acp",
+		WorkDir:   t.TempDir(),
+		Mode:      harness.ModeSupervised,
+		SessionID: "fake-session-001",
+	}
+	events, err := runFakeTurn(t, "replay_history", turn)
+	if err != nil {
+		t.Fatalf("resume turn failed: %v", err)
+	}
+	var texts []string
+	var usage int
+	for _, e := range events {
+		if e.Type == harness.EventText {
+			texts = append(texts, e.Text)
+		}
+		if e.Type == harness.EventUsage {
+			usage++
+		}
+	}
+	if len(texts) != 1 || texts[0] != "Hello from fake ACP!" {
+		t.Fatalf("replayed history leaked into the turn: %v", texts)
+	}
+	if usage == 0 {
+		t.Fatal("usage_update from the replay window was dropped")
 	}
 }
 
