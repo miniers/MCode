@@ -74,6 +74,20 @@ func sessionStatsRowInComposer(s *chatState, threadID string) bool {
 	return !embedded && queued == 0
 }
 
+// sessionStatsHasUsage 判断该会话是否值得显示「会话统计」入口：有 token 用量，或任一回合上报过花费。
+// ACP 只报 cost 不报 token 时（input/output 全 0，cost 非 0）也要能看到花费，否则入口永远不出现。
+func sessionStatsHasUsage(u ThreadUsage) bool {
+	if u.Total.Input+u.Total.Output > 0 {
+		return true
+	}
+	for _, turn := range u.Turns {
+		if turn.CostUSD > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // renderSessionStatsButton 渲染底部紧凑的「会话统计」文字按钮，点击展开完整会话统计浮层；
 // 浮层由 appFlyoutPopover 承载。
 func renderSessionStatsButton(s *chatState, threadID, key string) {

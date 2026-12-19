@@ -807,7 +807,7 @@ func buildChatRenderSnap(s *chatState) chatRenderSnap {
 
 	waitData := backgroundTasksFor(s, selectedID)
 	showWait := shouldShowBackgroundWait(isRunning, waitData)
-	hasUsage := curUsage.Total.Input+curUsage.Total.Output > 0
+	hasUsage := sessionStatsHasUsage(curUsage)
 	fc, fcLoaded := s.loadedForwardedContext(selectedID)
 	hasForwardedContext := fcLoaded && strings.TrimSpace(fc.Content) != ""
 	var forkOriginKey string

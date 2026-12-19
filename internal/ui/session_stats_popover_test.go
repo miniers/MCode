@@ -520,3 +520,45 @@ func TestFormatLiveStatsDuration(t *testing.T) {
 		t.Fatal("平均响应格式不应改变")
 	}
 }
+
+// TestSessionStatsEntryShowsForCostOnlyUsage 验证 ACP 只报 cost 不报 token 的会话也有统计入口：
+// token 全 0、仅某轮 CostUSD>0 时判定为有用量。
+func TestSessionStatsEntryShowsForCostOnlyUsage(t *testing.T) {
+	u := ThreadUsage{Turns: map[int]TokenUsage{0: {CostUSD: 0.45}}}
+	if !sessionStatsHasUsage(u) {
+		t.Fatalf("只有上报花费、没有 token 的会话也应显示统计入口")
+	}
+}
+
+// TestSessionStatsEntryHiddenWithoutAnyUsage 验证既没有 token 也没有花费上报的会话不显示统计入口。
+func TestSessionStatsEntryHiddenWithoutAnyUsage(t *testing.T) {
+	for _, u := range []ThreadUsage{{}, {Turns: map[int]TokenUsage{0: {}}}} {
+		if sessionStatsHasUsage(u) {
+			t.Fatalf("没有 token 与花费时不应显示统计入口: %+v", u)
+		}
+	}
+}
+
+// TestSessionStatsUsageRowRenderedForCostOnlyThread 验证 token 全 0、只有上报花费的会话
+// 在时间线底部渲染出「会话统计」入口，浮层里能读到该花费。
+func TestSessionStatsUsageRowRenderedForCostOnlyThread(t *testing.T) {
+	s := &chatState{
+		selectedThreadID: "t1",
+		threads:          []Thread{{ID: "t1", Provider: "omp"}},
+		threadUsage:      ThreadUsage{Turns: map[int]TokenUsage{0: {CostUSD: 0.45}}},
+	}
+	if !sessionStatsHasUsage(s.threadUsage) {
+		t.Fatalf("前置：只有上报花费的会话应判定为有用量")
+	}
+
+	tt := ui.NewTester(func() {
+		renderSessionUsageRow(s, "t1", "session-usage-t1")
+		renderSessionStatsPopover(s, "t1", "stats", true)
+	}, 400, 400)
+	if !hasExactText(tt, "会话统计") {
+		t.Fatalf("时间线底部应渲染会话统计入口: %v", tt.Texts())
+	}
+	if !hasExactText(tt, "累计花费") || !hasExactText(tt, "$0.45") {
+		t.Fatalf("浮层应显示该会话的上报花费: %v", tt.Texts())
+	}
+}
