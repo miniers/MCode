@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.14.0.20261221054018-26888ed3a94c
+	github.com/egoist/mygo v1.0.0-beta.14.0.20261222022704-b864b986c5c4
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.20.2

@@ -30,41 +30,21 @@ func TestComposerQuotaPopoverStableOnDataUpdate(t *testing.T) {
 	if err := tt.Click(badge); err != nil {
 		t.Fatal(err)
 	}
-	readNodes := func(percent string) (anchor, popup, scroll uint64, foundPercent bool) {
-		tree := tt.Access()
-		for _, node := range tree.Nodes {
-			switch {
-			case node.Label == badge:
-				anchor = node.ID
-			case node.Role == ui.RolePopup:
-				popup = node.ID
-			case node.Label == locale.T("cmpUsageList"):
-				scroll = node.ID
-			case node.Label == percent:
-				for p := node.Parent; p >= 0; p = tree.Nodes[p].Parent {
-					if tree.Nodes[p].Role == ui.RolePopup {
-						foundPercent = true
-						break
-					}
-				}
-			}
-		}
-		return
+	hasPercent := func(percent string) bool { return roleHasName(tt, ui.RolePopup, percent) }
+	waitFor(t, tt, func() bool { return hasPercent("18%") })
+	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+		t.Fatal("缺少额度浮窗")
 	}
-	waitFor(t, tt, func() bool {
-		_, _, _, ok := readNodes("18%")
-		return ok
-	})
-	anchor, popup, scroll, _ := readNodes("18%")
+	readIDs := func() (anchor, popup, scroll uint64) {
+		return elementID(tt, badge), elementID(tt, locale.T("cmpUsageDetails")), elementID(tt, locale.T("cmpUsageList"))
+	}
+	anchor, popup, scroll := readIDs()
 	if anchor == 0 || popup == 0 || scroll == 0 {
 		t.Fatalf("缺少额度节点，徽标 %d，浮窗 %d，列表 %d", anchor, popup, scroll)
 	}
 	setQuota(71)
-	waitFor(t, tt, func() bool {
-		_, _, _, ok := readNodes("71%")
-		return ok
-	})
-	newAnchor, newPopup, newScroll, _ := readNodes("71%")
+	waitFor(t, tt, func() bool { return hasPercent("71%") })
+	newAnchor, newPopup, newScroll := readIDs()
 	if newAnchor != anchor || newPopup != popup || newScroll != scroll {
 		t.Fatalf("更新后节点重挂，徽标 %d→%d，浮窗 %d→%d，列表 %d→%d", anchor, newAnchor, popup, newPopup, scroll, newScroll)
 	}

@@ -9,25 +9,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shortcut: 反射读取 mygo Tester 私有渲染树（对应 mygo 内部 shownTexts，AccessAll 不含按钮内文字），mygo 提供只含可见文字的公开 API 或内部字段改名时改用公开 API
-func visibleTexts(tt *ui.Tester) []string {
+// walkShown 按树序对每个可见节点调用 fn。
+func walkShown(tt *ui.Tester, fn func(e reflect.Value, id uint64, n reflect.Value)) {
 	const (
-		kindText    = 2
 		flagHidden  = 1 << 2
 		flagExiting = 1 << 11
 	)
 	e := reflect.ValueOf(tt).Elem().FieldByName("e").Elem()
-	nodes, texts := e.FieldByName("nodes"), e.FieldByName("texts")
-	var out []string
+	nodes := e.FieldByName("nodes")
 	var walk func(uint64)
 	walk = func(id uint64) {
 		n := nodes.Index(int(id))
 		if n.FieldByName("flags").Uint()&(flagHidden|flagExiting) != 0 {
 			return
 		}
-		if n.FieldByName("kind").Uint() == kindText {
-			out = append(out, texts.Index(int(id)).String())
-		}
+		fn(e, id, n)
 		for child := n.FieldByName("first").Uint(); child != 0; child = nodes.Index(int(child)).FieldByName("next").Uint() {
 			walk(child)
 		}
@@ -37,6 +33,28 @@ func visibleTexts(tt *ui.Tester) []string {
 	for i := 0; i < layers.Len(); i++ {
 		walk(layers.Index(i).Elem().FieldByName("root").Uint())
 	}
+}
+
+// shortcut: 反射读取 mygo Tester 私有渲染树（对应 mygo 内部 shownTexts，AccessAll 不含按钮内文字），mygo 提供只含可见文字的公开 API 或内部字段改名时改用公开 API
+func visibleTexts(tt *ui.Tester) []string {
+	const kindText = 2
+	var out []string
+	walkShown(tt, func(e reflect.Value, id uint64, n reflect.Value) {
+		if n.FieldByName("kind").Uint() == kindText {
+			out = append(out, e.FieldByName("texts").Index(int(id)).String())
+		}
+	})
+	return out
+}
+
+// shortcut: 反射读取首个带 label 的可见元素的 gen 与 id（找不到为 0），用于断言更新后没有重挂；AccessInfo 不含元素标识，mygo 提供公开 API 时改用公开 API
+func elementID(tt *ui.Tester, label string) uint64 {
+	var out uint64
+	walkShown(tt, func(e reflect.Value, id uint64, n reflect.Value) {
+		if x := e.FieldByName("ext").Index(int(id)); out == 0 && !x.IsNil() && x.Elem().FieldByName("label").String() == label {
+			out = n.FieldByName("gen").Uint()<<32 | id
+		}
+	})
 	return out
 }
 
@@ -72,12 +90,9 @@ func hasText(tt *ui.Tester, s string) bool {
 			return true
 		}
 	}
-	if tree := tt.Access(); tree != nil {
-		for i := range tree.Nodes {
-			n := &tree.Nodes[i]
-			if strings.Contains(n.Label, s) || strings.Contains(n.Value, s) {
-				return true
-			}
+	for _, a := range tt.AccessAll() {
+		if strings.Contains(a.Name, s) || strings.Contains(a.Value, s) {
+			return true
 		}
 	}
 	return false

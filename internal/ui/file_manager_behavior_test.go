@@ -100,11 +100,16 @@ func TestFileManagerPreviewInflightAndError(t *testing.T) {
 			if got := behaviorToast(s); got != "预览失败" {
 				t.Fatalf("toast = %q", got)
 			}
-			tt.Frame()
-			info, ok = tt.AccessNamed("在浏览器打开")
-			if !ok || info.Disabled {
-				t.Fatalf("按钮未恢复: %+v", info)
-			}
+			// 进行中状态先清除、界面信号后发布，只推进一帧可能读到旧状态。
+			defer func() {
+				if t.Failed() {
+					t.Logf("按钮未恢复: %+v", info)
+				}
+			}()
+			waitFor(t, tt, func() bool {
+				info, ok = tt.AccessNamed("在浏览器打开")
+				return ok && !info.Disabled
+			})
 		})
 	}
 }

@@ -179,6 +179,15 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 	if !hasText(tt, "最近活动") || !hasText(tt, "Claude · claude-3-7-sonnet") {
 		t.Fatalf("expected hover card after closing move-to-project popover, texts: %q", tt.Texts())
 	}
+
+	// 已打开的卡在菜单打开时收起。
+	state.openMoveToProjectModal("c1")
+	tt.Frame()
+	tt.Advance(sidebarHoverCardGrace + 300*time.Millisecond)
+	tt.Frame()
+	if hasText(tt, "最近活动") {
+		t.Fatalf("open card should close when move-to-project opens, texts: %q", tt.Texts())
+	}
 }
 
 func TestSidebarHoverCardAIDurationAndContext(t *testing.T) {
@@ -390,50 +399,94 @@ func TestSidebarMarqueeDecision(t *testing.T) {
 	}
 }
 
-// TestSidebarHoverCardNoShowWithoutHover 回归测试：没有任何鼠标移动时，即使包级状态里
-// 残留着「同一会话行刚离开」的记录（上一个窗口/上一个测试留下的），新窗口翻页推进 2 秒
-// 也不能把悬停卡显示出来——卡片只在真实悬停满预热后出现。
-func TestSidebarHoverCardNoShowWithoutHover(t *testing.T) {
+// hoverCardTester 挂一个带单条会话的侧栏。
+func hoverCardTester(t *testing.T) *ui.Tester {
+	t.Helper()
 	resetSidebarHoverCardForTest()
-	// 伪造上一个窗口的残留状态：threadID 与下面构造的会话相同，离开时刻就在刚刚。
-	seedSidebarHoverLeftForTest("t1", "p1", time.Now())
-
 	fake := NewFakeClient()
 	fake.SetProjectsAndThreads(
 		[]Project{{ID: "p1", Name: "mcode-test", Path: "/path/to/hovercard"}},
-		map[string][]Thread{"p1": {{
-			ID:        "t1",
-			ProjectID: "p1",
-			Title:     "未悬停会话",
-			Provider:  "claude",
-			Model:     "claude-3-7-sonnet",
-			UpdatedAt: time.Now().Add(-2 * time.Hour),
-		}}},
+		map[string][]Thread{"p1": {{ID: "t1", ProjectID: "p1", Title: "温热会话", UpdatedAt: time.Now().Add(-2 * time.Hour)}}},
 	)
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return hasText(tt, "未悬停会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "温热会话") })
+	return tt
+}
 
-	// 不移动鼠标，只推进时间：卡片内容不得出现。
-	// 判据只能用只在悬停卡里出现的字段文案；「2小时前」这类相对时间也会作为会话行行尾状态位显示。
+// leaveRow 把指针移到远处，并推进到 d 之后。
+func leaveRow(tt *ui.Tester, d time.Duration) {
+	tt.MoveTo(ui.Point{X: 900, Y: 600})
+	tt.Frame()
+	tt.Advance(d)
+	tt.Frame()
+}
+
+// TestSidebarHoverCardNoShowWithoutHover 验证没有指针移动时不出卡。
+func TestSidebarHoverCardNoShowWithoutHover(t *testing.T) {
+	tt := hoverCardTester(t)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	for _, unwanted := range []string{"最近活动", "状态"} {
-		if hasText(tt, unwanted) {
-			t.Fatalf("hover card content %q should not appear without a real hover, texts: %q", unwanted, tt.Texts())
-		}
+	if hasText(tt, "最近活动") {
+		t.Fatalf("hover card should not appear without a real hover, texts: %q", tt.Texts())
 	}
 }
 
-// seedSidebarHoverLeftForTest 写入「某个会话行刚刚失去悬停」的包级状态，
-// 用来模拟上一个窗口残留的悬停记录（新窗口必须无视它）。
-func seedSidebarHoverLeftForTest(threadID, projectID string, leftAt time.Time) {
-	sidebarHover.mu.Lock()
-	sidebarHover.threadID = threadID
-	sidebarHover.projectID = projectID
-	sidebarHover.enteredAt = leftAt.Add(-time.Second)
-	sidebarHover.leftAt = leftAt
-	sidebarHover.mu.Unlock()
+// TestSidebarHoverCardWarmReopen 验证收卡后 3 秒内回到同一行立即出卡（且离开后照常收卡），
+// 超过 3 秒重新等待预热。
+func TestSidebarHoverCardWarmReopen(t *testing.T) {
+	tt := hoverCardTester(t)
+	hoverRow(t, tt, "温热会话")
+	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
+	tt.Frame()
+	leaveRow(tt, sidebarHoverCardGrace+300*time.Millisecond)
+	if hasText(tt, "最近活动") {
+		t.Fatalf("card should close after leaving, texts: %q", tt.Texts())
+	}
+
+	hoverRow(t, tt, "温热会话")
+	if !hasText(tt, "最近活动") {
+		t.Fatalf("warm card should open at once, texts: %q", tt.Texts())
+	}
+	leaveRow(tt, sidebarHoverCardGrace+300*time.Millisecond)
+	if hasText(tt, "最近活动") {
+		t.Fatalf("warm card should still close after leaving, texts: %q", tt.Texts())
+	}
+
+	tt.Advance(sidebarHoverCardWarm)
+	hoverRow(t, tt, "温热会话")
+	if hasText(tt, "最近活动") {
+		t.Fatalf("cold card should wait for the warmup, texts: %q", tt.Texts())
+	}
+	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
+	tt.Frame()
+	if !hasText(tt, "最近活动") {
+		t.Fatalf("cold card should open after the warmup, texts: %q", tt.Texts())
+	}
+}
+
+// TestSidebarHoverCardStaysWhilePointerInside 验证指针移入卡片时保持，移出后关闭。
+func TestSidebarHoverCardStaysWhilePointerInside(t *testing.T) {
+	tt := hoverCardTester(t)
+	hoverRow(t, tt, "温热会话")
+	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
+	tt.Frame()
+	rect, ok := tt.Find("最近活动")
+	if !ok {
+		t.Fatalf("expected hover card, texts: %q", tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if !hasText(tt, "最近活动") {
+		t.Fatalf("card should stay while the pointer is inside, texts: %q", tt.Texts())
+	}
+	leaveRow(tt, sidebarHoverCardGrace+300*time.Millisecond)
+	if hasText(tt, "最近活动") {
+		t.Fatalf("card should close after leaving, texts: %q", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "sidebar_hover_card")
 }
 
 // TestSidebarDeleteThreadDialogCallbacks 验证迁移后的删除会话确认弹窗：

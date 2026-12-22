@@ -14,18 +14,13 @@ import (
 )
 
 // 侧边栏会话行的悬停信息卡，以及紧凑模式下超长标题的跑马灯。
-//
-// 两者都依赖「指针停在行上」这一瞬时状态，但 mygo 的悬停只在指针位于元素上时为真：
-// 指针移到卡片上时行会立刻失去悬停。因此卡片用包级状态机记住进入/离开时刻，再用
-// 180ms 宽限窗口盖住「把指针移到卡片上」这段时间。chatState 在禁改的 model.go 里，
-// 状态只能放包级变量（与 sidebarBeeFolded 同一做法），并提供测试用的 reset。
 
 const (
 	// sidebarHoverCardWarmup 是鼠标停在会话行上多久后才显示悬停卡。
 	sidebarHoverCardWarmup = 650 * time.Millisecond
-	// sidebarHoverCardGrace 是指针离开会话行后的宽限时间：留出移到卡片上的时间。
+	// sidebarHoverCardGrace 是指针离开会话行与卡片后多久收卡。
 	sidebarHoverCardGrace = 180 * time.Millisecond
-	// sidebarHoverCardWarm 是「温热」窗口：离开后 3 秒内回到同一行立即出卡，避免反复闪卡。
+	// sidebarHoverCardWarm 是「温热」窗口：收卡后 3 秒内回到同一行立即出卡，避免反复闪卡。
 	sidebarHoverCardWarm = 3 * time.Second
 	// sidebarHoverCardWidth 是卡片宽度。
 	sidebarHoverCardWidth float32 = 312
@@ -34,20 +29,6 @@ const (
 	// sidebarMarqueeMinOverflow 是启用跑马灯的最小溢出宽度（px）：差得太少不值得滚。
 	sidebarMarqueeMinOverflow float32 = 8
 )
-
-// sidebarHoverState 记录当前悬停的会话行与进入/离开时刻。
-// win 用来把状态绑定到某个窗口：*ui.Context 是窗口级持久上下文，换窗口时整份状态清零。
-type sidebarHoverState struct {
-	mu        sync.Mutex
-	win       *ui.Context
-	threadID  string
-	projectID string
-	enteredAt time.Time
-	leftAt    time.Time
-	cardOpen  bool
-}
-
-var sidebarHover sidebarHoverState
 
 type sidebarMarqueeKey struct {
 	win *ui.Context
@@ -59,91 +40,21 @@ var (
 	sidebarMarqueeStart = make(map[sidebarMarqueeKey]time.Time)
 )
 
-// resetSidebarHoverStateLocked 清空状态，调用方需持有 mu。
-func (st *sidebarHoverState) resetLocked(win *ui.Context) {
-	st.win = win
-	st.threadID = ""
-	st.projectID = ""
-	st.enteredAt = time.Time{}
-	st.leftAt = time.Time{}
-	st.cardOpen = false
-}
-
-// resetSidebarHoverCardForTest 清空悬停卡和跑马灯的包级状态，避免测试之间串味。
+// resetSidebarHoverCardForTest 清空跑马灯的包级状态，避免测试之间串味。
 func resetSidebarHoverCardForTest() {
-	sidebarHover.mu.Lock()
-	sidebarHover.resetLocked(nil)
-	sidebarHover.mu.Unlock()
 	sidebarMarqueeMu.Lock()
 	clear(sidebarMarqueeStart)
 	sidebarMarqueeMu.Unlock()
 }
 
-// observe 推进悬停状态机：返回本帧是否应显示卡片，以及需要等多久再请求下一帧。
-// 返回的等待时长用于 c.After：预热结束时出卡、宽限期结束时收卡，两处都要下一帧。
-// 状态按窗口级的 *ui.Context 隔离，换窗口不会继承上一个窗口的悬停。
-func (st *sidebarHoverState) observe(now time.Time, threadID, projectID string, hovered bool) (bool, time.Duration) {
-	c := ui.Current()
-	st.mu.Lock()
-	defer st.mu.Unlock()
-
-	// 状态按窗口隔离：上一个窗口刚离开的会话行与时刻不能带进新窗口，
-	// 否则新窗口第一帧就会落进 180ms 宽限期，在从未悬停的情况下把卡片显示出来。
-	if st.win != c {
-		st.resetLocked(c)
-	}
-
-	if hovered {
-		switch {
-		case st.threadID != threadID:
-			st.threadID, st.projectID = threadID, projectID
-			st.enteredAt, st.leftAt = now, time.Time{}
-			st.cardOpen = false
-		case !st.leftAt.IsZero():
-			// 回到同一行：3 秒内视为温热，直接跳过预热。
-			if now.Sub(st.leftAt) < sidebarHoverCardWarm {
-				st.enteredAt = now.Add(-sidebarHoverCardWarmup)
-			} else {
-				st.enteredAt = now
-			}
-			st.leftAt = time.Time{}
-			st.cardOpen = false
-		}
-		if elapsed := now.Sub(st.enteredAt); elapsed < sidebarHoverCardWarmup {
-			return false, sidebarHoverCardWarmup - elapsed
-		}
-		st.cardOpen = true
-		return true, 0
-	}
-
-	// 未悬停：只有当前记录的那一行负责记离开时间与收卡；
-	// 尚未真正出卡时离开直接清空悬停目标，不进入宽限期。
-	if st.threadID != threadID {
-		return false, 0
-	}
-	if st.leftAt.IsZero() {
-		if !st.cardOpen {
-			st.resetLocked(c)
-			return false, 0
-		}
-		st.leftAt = now
-	}
-	if since := now.Sub(st.leftAt); since < sidebarHoverCardGrace {
-		return true, sidebarHoverCardGrace - since
-	}
-	st.cardOpen = false
-	return false, 0
-}
-
 // renderSidebarHoverCard 渲染会话行的悬停信息卡。
-// 只读展示 Thread 摘要字段；卡片外壳用 ui.PopoverBase（禁 ui.Popover）。
+// 只读展示 Thread 摘要字段；卡片外壳用 ui.PreviewCardBase。
 func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o sidebarThreadRowOptions, thVal Thread) {
 	c := ui.Current()
 	if s == nil || thVal.ID == "" || hovered == nil {
 		return
 	}
 
-	panelOpen := ui.NewSignal(false)
 	ws := getWorktreeUIState(s)
 	moveToProject := ui.NewMemo(func() bool {
 		_ = ws.signal().Get()
@@ -151,48 +62,39 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 		defer ws.mu.Unlock()
 		return ws.moveToProjectOpen && ws.moveToProjectThreadID == thVal.ID
 	})
-	var cancel func()
-	stopTimer := func() {
-		if cancel != nil {
-			cancel()
-			cancel = nil
-		}
-	}
-	ui.OnCleanup(stopTimer)
 
-	var evaluate func()
-	evaluate = func() {
-		stopTimer()
-		showMoveToProject := moveToProject.Peek()
-		effHovered := hovered()
-		if showMoveToProject {
-			// 「移到项目」菜单打开时不显示悬停卡，两者同锚点会互相遮挡
-			effHovered = false
+	open := ui.NewSignal(false)
+	var closedAt time.Time
+	// 「移到项目」菜单与卡片同锚点会互相遮挡：菜单打开时收卡，期间的出卡也立即撤销。
+	ui.Watch(func() bool { return open.Get() && moveToProject.Get() }, func(blocked, _ bool) {
+		if blocked {
+			open.Set(false)
 		}
-		open, wait := sidebarHover.observe(c.Now(), thVal.ID, o.projectID, effHovered)
-		if showMoveToProject {
-			open = false
+	})
+	// 菜单关闭时指针可能原地没动，PreviewCard 收不到新的悬停事件，这里补一次预热。
+	ui.Watch(moveToProject.Get, func(on, was bool) {
+		if was && !on {
+			ui.OnCleanup(c.After(sidebarHoverCardWarmup, func() {
+				if hovered() {
+					open.Set(true)
+				}
+			}))
 		}
-		if panelOpen.Peek() != open {
-			panelOpen.Set(open)
+	})
+	ui.Watch(open.Get, func(on, was bool) {
+		if was && !on && !moveToProject.Peek() {
+			closedAt = c.Now()
 		}
-		if wait > 0 && !showMoveToProject {
-			cancel = c.After(wait, func() {
-				cancel = nil
-				evaluate()
-			})
+	})
+	ui.Watch(hovered, func(in, _ bool) {
+		if in && !closedAt.IsZero() && c.Now().Sub(closedAt) < sidebarHoverCardWarm {
+			open.Set(true)
 		}
-	}
-
-	ui.Effect(func() {
-		_ = hovered()
-		_ = moveToProject.Get()
-		c.Post(evaluate)
 	})
 
 	winSize := c.Size()
 	popMotion := motionPopover(0)
-	ui.PopoverBase(row, panelOpen, func(panel ui.Element) {
+	ui.PreviewCardBase(row, func(panel ui.Element) {
 		panel.Key("hover-card-" + thVal.ID)
 		panel.Style(
 			style.MaxWidth(func() float32 { return max(1, winSize.Get().Width-Space8) }),
@@ -219,7 +121,12 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 					})
 			})
 		})
-	}, ui.Placement{Side: ui.SideRight, Align: style.Start})
+	}, ui.PreviewCardOptions{
+		Placement:  ui.Placement{Side: ui.SideRight, Align: style.Start},
+		Delay:      sidebarHoverCardWarmup,
+		CloseDelay: sidebarHoverCardGrace,
+		Open:       open,
+	})
 }
 
 // renderSidebarHoverCardBody 渲染卡片内容：标题、派生来源、项目、分支、worktree、

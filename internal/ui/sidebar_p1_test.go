@@ -54,28 +54,12 @@ func TestSidebarP1RowFocusWithinAndHitbox(t *testing.T) {
 		tt.MoveTo(ui.Point{X: rowRect.X + 40, Y: rowRect.Y + rowRect.H/2})
 		tt.Advance(620 * time.Millisecond)
 		tt.Frame()
-		tree := tt.Access()
-		tipIdx := -1
-		for i := range tree.Nodes {
-			if tree.Nodes[i].Role == ui.RoleTooltip {
-				tipIdx = i
-				break
-			}
-		}
-		if tipIdx < 0 {
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok {
 			t.Fatalf("指针停留在长会话标题上后未出现 RoleTooltip")
 		}
-		tipText := tree.Nodes[tipIdx].Label
-		if tipText == "" {
-			for i := range tree.Nodes {
-				if tree.Nodes[i].Parent == tipIdx && tree.Nodes[i].Label != "" {
-					tipText = tree.Nodes[i].Label
-					break
-				}
-			}
-		}
-		if tipText != longTitle {
-			t.Fatalf("会话标题 Tooltip = %q，期望 %q", tipText, longTitle)
+		if !tooltipHasText(tt, longTitle) {
+			t.Fatalf("会话标题 Tooltip = %+v，期望 %q", tip, longTitle)
 		}
 
 		// 指针移出侧栏行，确保未悬停时不显示「更多操作」按钮。

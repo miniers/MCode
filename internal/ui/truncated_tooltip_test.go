@@ -9,15 +9,21 @@ import (
 )
 
 func tooltipHasText(tt *ui.Tester, text string) bool {
-	tree := tt.Access()
-	for i, node := range tree.Nodes {
-		if node.Label != text {
-			continue
-		}
-		for parent := i; parent >= 0; parent = tree.Nodes[parent].Parent {
-			if tree.Nodes[parent].Role == ui.RoleTooltip {
-				return true
-			}
+	return roleHasName(tt, ui.RoleTooltip, text)
+}
+
+// roleHasName 判断首个 role 元素是否名为 name，或其边界内有名为 name 的元素（AccessInfo 不含父子关系）。
+func roleHasName(tt *ui.Tester, role ui.AccessRole, name string) bool {
+	outer, ok := tt.AccessByRole(role, "")
+	if !ok {
+		return false
+	}
+	if outer.Name == name {
+		return true
+	}
+	for _, a := range tt.AccessAll() {
+		if a.Name == name && outer.UnclippedBounds.Contains(a.UnclippedBounds.Center()) {
+			return true
 		}
 	}
 	return false

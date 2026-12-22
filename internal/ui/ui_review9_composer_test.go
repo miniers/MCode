@@ -170,20 +170,14 @@ func TestUIReview9QueueToggleRetainsTab(t *testing.T) {
 	s.queue["t1"] = []QueuedFollowUp{{ID: "q1", Text: "第一条排队消息"}, {ID: "q2", Text: "第二条排队消息"}}
 
 	tt := ui.NewTester(func() { renderComposer(s) }, 900, 500)
-	tabID := func() uint64 {
-		for _, node := range tt.Access().Nodes {
-			if node.Label == "排队 2" {
-				return node.ID
-			}
-		}
+	before := elementID(tt, "排队 2")
+	if before == 0 {
 		t.Fatal("未找到排队标签")
-		return 0
 	}
-	before := tabID()
 	if err := tt.Click("排队 2"); err != nil {
 		t.Fatal(err)
 	}
-	if tabID() != before || !hasText(tt, "第二条排队消息") {
+	if elementID(tt, "排队 2") != before || !hasText(tt, "第二条排队消息") {
 		t.Fatal("展开时应保留排队标签并显示第二条消息")
 	}
 }

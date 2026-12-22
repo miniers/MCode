@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -57,6 +58,24 @@ func prebuiltSeedBin(t *testing.T) string {
 		t.Fatal(seedBinErr)
 	}
 	return seedBinPath
+}
+
+func TestAutomationPluginOnlyInSandboxBuild(t *testing.T) {
+	t.Parallel()
+	const plugin = "github.com/egoist/mygo/plugins/automation"
+	// 正式构建也显式传 -tags=，避免环境里的 GOFLAGS（沙箱内会设置）影响结果。
+	for tags, want := range map[string]bool{"": false, "mcode_automation": true} {
+		cmd := exec.Command("go", "list", "-tags="+tags, "-deps", "./cmd/mcode")
+		cmd.Dir = ".."
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list -tags=%q 失败: %v", tags, err)
+		}
+		if got := slices.Contains(strings.Fields(string(out)), plugin); got != want {
+			t.Errorf("-tags=%q 时依赖含 %s = %v，期望 %v", tags, plugin, got, want)
+		}
+	}
 }
 
 func TestUISandboxSeedIsIdle(t *testing.T) {

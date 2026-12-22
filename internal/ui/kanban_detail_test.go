@@ -201,15 +201,13 @@ func TestKanbanDetailDraftSurvivesThemeSwitch(t *testing.T) {
 			tt.Type(tc.draft)
 			assertDraft := func() {
 				t.Helper()
-				for _, node := range tt.Access().Nodes {
-					if node.Role == ui.RoleTextField && node.Label == tc.label {
-						if node.Value != tc.draft {
-							t.Fatalf("%s = %q，期望 %q", tc.label, node.Value, tc.draft)
-						}
-						return
-					}
+				field, ok := tt.AccessByRole(ui.RoleTextField, tc.label)
+				if !ok {
+					t.Fatalf("缺少输入框 %q", tc.label)
 				}
-				t.Fatalf("缺少输入框 %q", tc.label)
+				if field.Value != tc.draft {
+					t.Fatalf("%s = %q，期望 %q", tc.label, field.Value, tc.draft)
+				}
 			}
 			assertDraft()
 

@@ -86,6 +86,7 @@ terminate_tree() {
   kill -TERM "$pid" 2>/dev/null || true
 }
 
+auto_dir=""
 cleanup() {
   if [[ -n "${dev_pid:-}" ]]; then
     kill -TERM -- "-$dev_pid" 2>/dev/null || true
@@ -98,6 +99,7 @@ cleanup() {
     kill -KILL "$dev_pid" 2>/dev/null || true
     wait "$dev_pid" 2>/dev/null || true
   fi
+  if [[ -n "$auto_dir" ]]; then rm -rf "$auto_dir"; fi
   printf '数据目录：%s\n' "$data" >&2
 }
 trap cleanup EXIT
@@ -107,11 +109,16 @@ trap 'exit 143' TERM
 dev_cmd=(go tool mygo dev)
 if $background; then dev_cmd+=(-background); fi
 
+# Unix socket 路径在 macOS 上限 104 字节，$data 太长，故另建仅当前用户可访问的短目录。
+auto_dir="$(mktemp -d /tmp/mcode-auto.XXXXXX)"
+printf '连接界面自动化：go run github.com/egoist/mygo/plugins/automation/cmd/mygo-automation open --socket %s\n' "$auto_dir/app.sock" >&2
+
 # 后台运行并进入独立进程组，退出时由 cleanup 整组结束。
 set -m
 env -i PATH="$PATH" HOME="$data/home" TMPDIR="${TMPDIR:-/tmp}" \
   GOMODCACHE="$module_cache" GOCACHE="$build_cache" MCODE_DATA="$data" \
-  MCODE_WORKDIR="$data/work" "${dev_cmd[@]}" &
+  MCODE_WORKDIR="$data/work" GOFLAGS=-tags=mcode_automation \
+  MYGO_AUTOMATION="$auto_dir/app.sock" "${dev_cmd[@]}" &
 dev_pid=$!
 set +m
 wait "$dev_pid"

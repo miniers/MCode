@@ -1920,9 +1920,9 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 
 	rowOf := func(sub string) (y, h float64) {
 		t.Helper()
-		for _, n := range tt.Access().Nodes {
-			if strings.Contains(n.Label, "$") && strings.Contains(n.Label, sub) {
-				return n.Bounds.Y, n.Bounds.H
+		for _, n := range tt.AccessAll() {
+			if strings.Contains(n.Name, "$") && strings.Contains(n.Name, sub) {
+				return float64(n.UnclippedBounds.Y), float64(n.UnclippedBounds.H)
 			}
 		}
 		t.Fatalf("缺少命令行 %q (labels=%q)", sub, tt.Texts())
@@ -1930,8 +1930,8 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 	}
 	countStopButtons := func() int {
 		n := 0
-		for _, node := range tt.Access().Nodes {
-			if node.Label == locale.T("miscStopCommand") {
+		for _, node := range tt.AccessAll() {
+			if node.Name == locale.T("miscStopCommand") {
 				n++
 			}
 		}
