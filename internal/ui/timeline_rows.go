@@ -424,8 +424,9 @@ type toolRunIdleState struct {
 	changedAt time.Time
 }
 
-// toolChipHeight 是动作胶囊的高度，圆角取其一半。
-const toolChipHeight float32 = 22
+// toolChipHeight 是动作胶囊的高度，圆角取其一半。与折叠预览胶囊、命令卡片外框同一高度，
+// 命令在「单条胶囊」和「折叠进工具组」之间切换时行高不变。
+const toolChipHeight float32 = commandCardHeadHeight
 
 // toolBeatPadLeft 是节拍胶囊、折叠预览和详情区相对组头的缩进距离。
 const toolBeatPadLeft float32 = 12

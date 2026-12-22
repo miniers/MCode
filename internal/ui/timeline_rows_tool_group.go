@@ -463,16 +463,6 @@ func toolGroupHeaderTooltip(summary string, at time.Time) string {
 	return summary + " · " + at.Local().Format("2006-01-02 15:04:05")
 }
 
-func nonCommandCardTools(tools []Message) []Message {
-	previewTools := make([]Message, 0, len(tools))
-	for _, m := range tools {
-		if !isCommandCard(m) {
-			previewTools = append(previewTools, m)
-		}
-	}
-	return previewTools
-}
-
 func toolGroupRunningCommandIDs(tools []Message) []string {
 	var ids []string
 	for _, m := range tools {
@@ -490,39 +480,6 @@ func findMessageByID(list []Message, id string) (Message, bool) {
 		}
 	}
 	return Message{}, false
-}
-
-func toolGroupPreviewKey(tools []Message) string {
-	preview := toolGroupPreviewTools(nonCommandCardTools(tools), toolGroupPreviewCount)
-	if len(preview) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	for _, m := range preview {
-		b.WriteString(m.ID)
-		b.WriteByte('|')
-		b.WriteString(m.ToolName)
-		b.WriteByte('|')
-		b.WriteString(m.ToolStatus)
-		b.WriteByte('|')
-		b.WriteString(m.ToolInput)
-		b.WriteByte('|')
-		b.WriteString(m.ToolTitle)
-		b.WriteByte('|')
-		b.WriteString(m.ToolCompletedAt)
-		b.WriteByte('|')
-		b.WriteString(m.CreatedAt)
-		if m.ToolInput == "" {
-			line := m.Text
-			if idx := strings.IndexByte(line, '\n'); idx != -1 {
-				line = line[:idx]
-			}
-			b.WriteByte('|')
-			b.WriteString(line)
-		}
-		b.WriteByte(';')
-	}
-	return b.String()
 }
 
 // renderToolGroupItem 渲染多个连续工具调用的合并组头（按 2.5 节）：一行文字摘要（如「用时 3.2s · 思考 4 次 · 运行 5 条命令」），
@@ -589,11 +546,19 @@ func renderToolGroupItemReactive(s *chatState, itemFn func() timelineItem, liveI
 	tooltipMemo := ui.NewMemo(func() string {
 		return toolGroupHeaderTooltip(headerTextMemo.Get(), toolGroupStartTime(itemFn().tools))
 	})
-	previewKeyMemo := ui.NewMemo(func() string {
-		return toolGroupPreviewKey(itemFn().tools)
-	})
-	runningCmdIDs := ui.NewMemoFunc(func() []string {
-		return toolGroupRunningCommandIDs(itemFn().tools)
+	previewRowIDsMemo := ui.NewMemoFunc(func() []string {
+		tools := itemFn().tools
+		preview := toolGroupPreviewTools(tools, toolGroupPreviewCount)
+		running := toolGroupRunningCommandIDs(tools)
+		if len(preview) == 0 && len(running) == 0 {
+			return nil
+		}
+		ids := make([]string, 0, len(preview)+len(running))
+		for _, m := range preview {
+			ids = append(ids, m.ID)
+		}
+		ids = append(ids, running...)
+		return ids
 	}, slices.Equal[[]string])
 
 	btnLabel := func() string {
@@ -673,27 +638,10 @@ func renderToolGroupItemReactive(s *chatState, itemFn func() timelineItem, liveI
 					)
 			})
 		})
-		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
-		ui.Show(func() bool { return runningMemo.Get() && !open() }, func() {
-			ui.DynamicOn(previewKeyMemo.Get, func(_ string) {
-				tools := ui.Untrack(itemFn).tools
-				renderToolGroupPreview(s, nonCommandCardTools(tools), groupID)
-			})
-			ui.For(runningCmdIDs, func(id string) string { return id }, func(cmdID string) {
-				var last Message
-				msgMemo := ui.NewMemoFunc(func() Message {
-					if m, ok := findMessageByID(itemFn().tools, cmdID); ok {
-						last = m
-						return m
-					}
-					return last
-				}, messageEqual)
-				ui.Column().Key("group-running-command-"+cmdID).
-					Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
-					Children(func() {
-						renderCommandCardReactive(s, msgMemo.Get, func() []Message { return itemFn().tools })
-					})
-			})
+		// 末尾运行中且折叠时，组头下方以同一个列表容器渲染最近几条工具行与运行中/后台命令卡片；
+		// 组跑完或展开后不再渲染。两者共用同一套间距与 32 DIP 外框高度，避免形态切换时高度抖动。
+		ui.Show(func() bool { return runningMemo.Get() && !open() && len(previewRowIDsMemo.Get()) > 0 }, func() {
+			renderToolGroupPreview(s, itemFn, groupID, previewRowIDsMemo)
 		})
 	})
 }
@@ -721,15 +669,26 @@ func toolGroupLive(s *chatState, tools []Message, liveID string) bool {
 	return s.isThreadRunning(threadID)
 }
 
-// toolGroupPreviewTools 返回折叠预览要显示的工具行：组内最后 limit 条工具消息，按原始顺序排列；
-// 工具不足 limit 条时返回全部。
+// toolGroupPreviewTools 返回折叠预览要显示的非命令卡片工具行：按原始顺序排列，最多 limit 条。
+// 运行中/后台命令卡片在同一容器内占行且不截断，这里扣掉它们的数量给它们留出位置，
+// 新命令到来时旧工具让位，总高度保持 limit 行不跳动（命令卡片超过 limit 时全部显示）。
 func toolGroupPreviewTools(tools []Message, limit int) []Message {
 	if limit <= 0 {
 		return nil
 	}
+	running := 0
+	for _, m := range tools {
+		if isCommandCard(m) {
+			running++
+		}
+	}
+	limit -= running
+	if limit < 0 {
+		limit = 0
+	}
 	picked := make([]Message, 0, limit)
 	for i := len(tools) - 1; i >= 0 && len(picked) < limit; i-- {
-		if tools[i].Role != "tool" || isTodoTimelineMessage(tools[i]) {
+		if tools[i].Role != "tool" || isTodoTimelineMessage(tools[i]) || isCommandCard(tools[i]) {
 			continue
 		}
 		picked = append(picked, tools[i])
@@ -738,37 +697,77 @@ func toolGroupPreviewTools(tools []Message, limit int) []Message {
 	return picked
 }
 
-// renderToolGroupPreview 渲染运行中工具组折叠态的预览：以节拍相同的缩进和间距竖排最近几条工具。
-// 预览只读，不挂点击与展开，组跑完或用户展开后自然消失。
-func renderToolGroupPreview(s *chatState, tools []Message, groupID string) {
-	preview := toolGroupPreviewTools(tools, toolGroupPreviewCount)
-	if len(preview) == 0 {
-		return
+func toolGroupPreviewChipKey(m Message) string {
+	var b strings.Builder
+	b.WriteString(toolMessageName(m))
+	b.WriteByte('|')
+	b.WriteString(m.Kind)
+	b.WriteByte('|')
+	b.WriteString(m.ToolStatus)
+	b.WriteByte('|')
+	if isToolBackground(m) {
+		b.WriteByte('B')
 	}
+	if isToolFailed(m) {
+		b.WriteByte('F')
+	}
+	if isToolBlockedByHook(m) {
+		b.WriteByte('H')
+	}
+	if toolChipCommandDescription(m) {
+		b.WriteByte('D')
+	}
+	return b.String()
+}
+
+// renderToolGroupPreview 在同一个列表容器里竖排折叠预览的只读胶囊与运行中/后台命令卡片：
+// 共用同一套间距和固定外框高度，并按消息 ID 稳定复用行节点，避免相邻胶囊变化时重建运行卡片。
+func renderToolGroupPreview(s *chatState, itemFn func() timelineItem, groupID string, rowIDs *ui.Memo[[]string]) {
 	ui.Column().Key("group-preview-"+groupID).
-		Style(style.Width(style.Fill), style.Gap(Space1), style.Padding(Hairline, Space2, Space0, toolBeatPadLeft)).
+		Style(style.Width(style.Fill), style.Gap(Space1), style.Padding(Hairline, Space2, Hairline, toolBeatPadLeft)).
 		Children(func() {
-			for _, m := range preview {
-				renderToolChipReadOnly(s, m)
-			}
+			ui.For(rowIDs.Get, func(id string) string { return id }, func(id string) {
+				var last Message
+				msgMemo := ui.NewMemoFunc(func() Message {
+					if m, ok := findMessageByID(itemFn().tools, id); ok {
+						last = m
+						return m
+					}
+					return last
+				}, messageEqual)
+				isCardMemo := ui.NewMemo(func() bool {
+					return isCommandCard(msgMemo.Get())
+				})
+				ui.Column().Key("group-preview-item-" + id).Style(style.Width(style.Fill)).Children(func() {
+					ui.Show(isCardMemo, func() {
+						renderCommandCardReactive(s, msgMemo.Get, func() []Message { return itemFn().tools })
+					})
+					ui.Show(func() bool { return !isCardMemo.Get() }, func() {
+						chipKeyMemo := ui.NewMemo(func() string {
+							return toolGroupPreviewChipKey(msgMemo.Get())
+						})
+						ui.DynamicOn(chipKeyMemo.Get, func(_ string) {
+							s.renderToolChipReadOnlyReactive(msgMemo.Get)
+						})
+					})
+				})
+			})
 		})
 }
 
 // renderToolChipReadOnly 渲染预览里的只读胶囊：状态字形、类别标记、短标题与耗时与普通胶囊一致，
 // 但不响应点击，也不展开工具详情。
 func renderToolChipReadOnly(s *chatState, m Message) {
-	verb, target, detail := toolCallTitle(m)
-	isBg := isToolBackground(m)
-	if isBg {
-		// 后台任务仍由 provider 继续执行，动词用进行时，与普通胶囊一致。
-		verb = toolCallVerb(verb, m)
-	}
+	s.renderToolChipReadOnlyReactive(func() Message { return m })
+}
+
+// renderToolChipReadOnlyReactive 渲染预览里的只读胶囊，消息内容由 msgFn 驱动。
+// 运行中或后台命令走同一容器内的命令卡片分支；非命令的后台任务仍在这里显示实时时长。
+func (s *chatState) renderToolChipReadOnlyReactive(msgFn func() Message) {
+	m := ui.Untrack(msgFn)
 	cmdInfo := parseCommandToolInfo(m)
 	category := classifyToolCategory(toolMessageName(m))
-	duration := cmdInfo.Duration
-	if duration == "" {
-		duration = toolElapsedText(m)
-	}
+	isBg := isToolBackground(m)
 	// 只读预览里的后台任务同样显示实时运行时长，避免被误读成已完成。
 	var bgTick *ui.Signal[time.Time]
 	if isBg {
@@ -780,23 +779,35 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 		appCfg = st.cfg.Appearance
 	}
 	fontFam := codeFontFamily(appCfg)
-	label := locale.T("tlPreviewPrefix", "label", toolCallRowLabel(verb, target, detail))
-
+	label := ui.NewMemo(func() string {
+		verb, target, detail := toolCallTitle(msgFn())
+		return locale.T("tlPreviewPrefix", "label", toolCallRowLabel(verb, target, detail))
+	})
+	title := ui.NewMemo(func() string {
+		verb, target, _ := toolCallTitle(msgFn())
+		return toolChipShortTitle(msgFn(), toolCallVerb(verb, msgFn()), target)
+	})
+	duration := ui.NewMemo(func() string {
+		cur := msgFn()
+		if d := parseCommandToolInfo(cur).Duration; d != "" {
+			return d
+		}
+		return toolElapsedText(cur)
+	})
 	chipStyle := style.Of(
 		style.AlignSelf(style.Start),
 		style.Gap(Space2),
-		style.Height(toolChipHeight),
-		style.Radius(toolChipHeight/2),
+		style.Height(commandCardHeadHeight),
+		style.Radius(commandCardHeadHeight/2),
 		style.Padding(0, Space3),
 		style.Background(style.Palette.TextMuted.Alpha(0.06)),
 	)
 	if isToolFailed(m) {
-		chipStyle = style.Of(chipStyle, style.BorderWidth(1))
-		chipStyle = style.Of(chipStyle, style.BorderColor(style.Palette.Danger))
+		chipStyle = style.Of(chipStyle, style.BorderWidth(Hairline), style.BorderColor(style.Palette.Danger))
 	}
 	chip := ui.Row().Key("tool-chip-preview-" + m.ID).
 		Style(chipStyle).Label(label).
-		Tooltip(toolCallRowLabel(verb, target, detail))
+		Tooltip(func() string { return label.Get() })
 
 	chip.Children(func() {
 		renderToolChipStatus(m)
@@ -805,15 +816,17 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 		if cmdInfo.IsCommand && !toolChipCommandDescription(m) {
 			titleStyle = style.Of(titleStyle, style.Font(fontFam))
 		}
-		ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)
+		ui.Text(title).Style(titleStyle)
 		if isBg {
 			ui.Text(func() string {
-				text, _ := toolBackgroundBadgeAt(m, bgTick.Get())
+				text, _ := toolBackgroundBadgeAt(msgFn(), bgTick.Get())
 				return text
 			}).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
-		} else if duration != "" {
-			ui.Text(duration).
-				Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
+		} else {
+			ui.Show(func() bool { return duration.Get() != "" }, func() {
+				ui.Text(duration).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted.Alpha(0.85)))
+			})
 		}
 	})
 }

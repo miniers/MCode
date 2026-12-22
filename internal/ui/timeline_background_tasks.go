@@ -708,13 +708,13 @@ func renderShimmerTitleReactive(key, bandLabel string, running func() bool, fn f
 		ui.Show(func() bool { return running != nil && running() && !reduceMotion() }, func() {
 			ui.Box().Key(key+"/shimmer-band").
 				Label(bandLabel).
-				Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).
+				Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Right(0)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					tint := ui.Untrack(ThemeAccent).Alpha(0.22)
 					k := float32(p.Now().UnixNano()%int64(motionSweep)) / float32(motionSweep)
 					x := k*(r.W+2*toolVerbShimmerWidth) - toolVerbShimmerWidth
 					p.Clip(r, 0, func() {
-						p.FillGradient(ui.Rect{X: r.X + x, Y: r.Y, W: toolVerbShimmerWidth, H: toolChipHeight}, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+						p.FillGradient(ui.Rect{X: r.X + x, Y: r.Y, W: toolVerbShimmerWidth, H: r.H}, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
 							{Color: tint.Alpha(0), At: 0},
 							{Color: tint, At: 0.5},
 							{Color: tint.Alpha(0), At: 1},

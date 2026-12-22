@@ -17,6 +17,9 @@ import (
 // commandGaugePopoverWidth 是 CPU 仪表悬停浮层的宽度。
 const commandGaugePopoverWidth float32 = 280
 
+// commandCardHeadHeight 是折叠态命令卡片的外框高度（含上下各 Hairline 边框）；折叠预览里的只读胶囊与它对齐。
+const commandCardHeadHeight float32 = ControlLG
+
 // commandActivityFillWidth 计算进程 CPU 占用条的目标宽度，并按整像素量化，避免动画目标随浮点抖动触发重绘。
 func commandActivityFillWidth(rowWidth float32, cpu float64) float32 {
 	width := rowWidth * float32(min(max(cpu, 0), 100)/100)
@@ -343,7 +346,7 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		headHovered := ui.NewSignal(false)
 		headFocused := ui.NewSignal(false)
 		head := ui.Row().Key("command-card-head-"+msgID).
-			Style(style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
+			Style(style.Width(style.Fill), style.Height(commandCardHeadHeight-2*Hairline), style.Radius(RadiusMD), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
 			Focusable().Label(labelMemo)
 		showActions := func() bool { return headHovered.Get() || (head.Valid() && head.FocusWithin()) }
 		focusRing(head)

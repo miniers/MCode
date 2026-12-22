@@ -27,6 +27,16 @@ func TestFoldedToolGroupShowsRunningCommands(t *testing.T) {
 	if hasText(tt, "$ go build ./...") {
 		t.Fatalf("已完成命令不应作为命令卡片额外显示：%q", tt.Texts())
 	}
+	if toolGroupPreviewCount != 3 {
+		t.Fatalf("预览条数常量应为 3，got %d", toolGroupPreviewCount)
+	}
+	// 运行命令卡片占 1 行，折叠预览只剩最后 2 条工具（read-e、read-f），总数保持 3 行。
+	if n := len(toolGroupPreviewTools(tools, toolGroupPreviewCount)); n != 2 {
+		t.Fatalf("含运行命令时折叠预览条数 = %d, want 2", n)
+	}
+	if n := len(tt.Texts()); n == 0 {
+		t.Fatal("应渲染出预览内容")
+	}
 	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "command_activity_view.go")
 }
 

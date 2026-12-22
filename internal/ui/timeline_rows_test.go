@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func TestParseForwardedTurns(t *testing.T) {
@@ -1765,7 +1766,8 @@ func TestTimelineRows_ContinuationStartCard(t *testing.T) {
 	}
 }
 
-// TestToolGroupPreviewTools 验证运行中工具组的折叠预览只取组内最后 3 条工具行，且保持原始顺序。
+// TestToolGroupPreviewTools 验证运行中工具组的折叠预览只取组内最后 3 条工具行，且保持原始顺序；
+// 运行中的命令卡片占一行后，折叠预览只取剩余的条数，总高度仍为 3 行。
 func TestToolGroupPreviewTools(t *testing.T) {
 	if toolGroupPreviewCount != 3 {
 		t.Fatalf("预览条数常量应为 3，got %d", toolGroupPreviewCount)
@@ -1788,6 +1790,19 @@ func TestToolGroupPreviewTools(t *testing.T) {
 			t.Fatalf("预览第 %d 条 = %q, want %q", i+1, got[i].ID, id)
 		}
 	}
+	// 正在运行的命令卡片单独占一行，预览只取剩余的 2 条，总数仍是 3 行。
+	withRunning := append([]Message(nil), tools...)
+	withRunning = append(withRunning, Message{ID: "c1", Role: "tool", ToolName: "Bash", ToolStatus: "running", ToolInput: `{"command":"go build"}`})
+	got = toolGroupPreviewTools(withRunning, toolGroupPreviewCount)
+	want = []string{"t4", "t5"}
+	if len(got) != len(want) {
+		t.Fatalf("含运行命令时预览条数 = %d, want %d", len(got), len(want))
+	}
+	for i, id := range want {
+		if got[i].ID != id {
+			t.Fatalf("含运行命令时预览第 %d 条 = %q, want %q", i+1, got[i].ID, id)
+		}
+	}
 	// 工具不足 3 条时全部返回，思考行不进预览
 	short := toolGroupPreviewTools(tools[:3], toolGroupPreviewCount)
 	if len(short) != 2 || short[0].ID != "t1" || short[1].ID != "t2" {
@@ -1799,6 +1814,220 @@ func TestToolGroupPreviewTools(t *testing.T) {
 	if got := toolGroupPreviewTools([]Message{{ID: "r1", Role: "assistant", Kind: "reasoning"}}, toolGroupPreviewCount); len(got) != 0 {
 		t.Fatalf("没有工具行时应返回空，got %v", got)
 	}
+}
+
+// TestToolGroupPreviewStaysThreeRowsWithRunningCommand 验证运行中的折叠工具组在已有 3 条工具预览时，
+// 新命令执行（单独渲染为命令卡片）后预览让出一行，总行数保持 3 行。
+func TestToolGroupPreviewStaysThreeRowsWithRunningCommand(t *testing.T) {
+	setAppReduceMotion(t, true)
+	completed := func(id, path string) Message {
+		return Message{ID: id, Role: "tool", ToolName: "Read", ToolStatus: "completed", ToolInput: `{"file_path":"` + path + `"}`, Text: `Read {"file_path":"` + path + `"}`}
+	}
+	now := time.Now()
+	runningMsg := Message{
+		ID: "c1", Role: "tool", ToolName: "Bash", ToolStatus: "running",
+		ToolInput: `{"command":"go test ./...","description":"跑测试"}`,
+		Text:      "Bash {\"command\":\"go test ./...\"}\n输出一行",
+		TurnIndex: 1,
+		CreatedAt: now.Add(-2 * time.Second).Format(time.RFC3339Nano),
+	}
+	base := []Message{
+		{ID: "u1", Role: "user", Text: "跑一个命令", TurnIndex: 1, IsFinal: true, CreatedAt: now.Add(-10 * time.Second).Format(time.RFC3339Nano)},
+		completed("t1", "/tmp/a1.go"),
+		completed("t2", "/tmp/a2.go"),
+		completed("t3", "/tmp/a3.go"),
+	}
+
+	s := newChatState(NewFakeClient())
+	s.threads = []Thread{{ID: "thread", IsRunning: true}}
+	s.selectedThreadID = "thread"
+	s.messages = append(append([]Message(nil), base...), runningMsg)
+	s.messagesRev++
+	s.commandActivity = map[string]*commandActivityState{runningMsg.ID: commandCardTestActivity("go test ./...", false)}
+	t.Cleanup(s.close)
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderToolGroupItem(s, s.messages, "group", runningMsg.ID, false)
+	}, 900, 600)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+
+	// 运行命令卡片占 1 行后预览只保留最近 2 条工具，旧的 a1.go 让位，总量保持 3 行。
+	if hasText(tt, "a1.go") || !hasText(tt, "a2.go") || !hasText(tt, "a3.go") {
+		t.Fatalf("运行命令时预览应只显示最近 2 条工具: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("$ go test ./..."); !ok {
+		t.Fatalf("应显示运行中的命令卡片: %q", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "command_activity_view.go")
+}
+
+// TestToolGroupPreviewRowPitchStableWhenCommandCompletes 验证折叠预览的 3 条命令在
+// 0/3、1/2、2/1、3/0 四种运行卡片/已完成胶囊组合下，共用同一列表容器与 32 DIP 外框高度：
+// 每行高度、行间距、y 坐标与总高度均完全一致。
+func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
+	setAppReduceMotion(t, true)
+	now := time.Now()
+	cmd := func(id, command, status string) Message {
+		m := Message{
+			ID: id, Role: "tool", ToolName: "Bash", ToolStatus: status,
+			ToolInput: fmt.Sprintf(`{"command":%q}`, command),
+			Text:      "Bash " + fmt.Sprintf(`{"command":%q}`, command),
+			TurnIndex: 1,
+			CreatedAt: now.Add(-2 * time.Second).Format(time.RFC3339Nano),
+		}
+		if status == "completed" {
+			m.ToolCompletedAt = now.Format(time.RFC3339Nano)
+		}
+		return m
+	}
+	makeMsgs := func(s1, s2, s3 string) []Message {
+		return []Message{
+			{ID: "u1", Role: "user", Text: "跑三个命令", TurnIndex: 1, IsFinal: true, CreatedAt: now.Add(-10 * time.Second).Format(time.RFC3339Nano)},
+			cmd("c1", "go vet ./...", s1),
+			cmd("c2", "go build ./...", s2),
+			cmd("c3", "go test ./...", s3),
+		}
+	}
+	s := newChatState(NewFakeClient())
+	s.threads = []Thread{{ID: "thread", IsRunning: true}}
+	s.selectedThreadID = "thread"
+	s.messages = makeMsgs("running", "running", "running")
+	s.messagesRev++
+	revSig := ui.NewSignal(0)
+	t.Cleanup(s.close)
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderToolGroupItemReactive(s, func() timelineItem {
+			_ = revSig.Get()
+			return timelineItem{
+				kind:    timelineItemToolGroup,
+				tools:   s.messages,
+				id:      "group",
+				groupID: "group",
+			}
+		}, func() string { return "c3" })
+	}, 900, 600)
+	tt.SetScale(2)
+	tt.Frame()
+
+	rowOf := func(sub string) (y, h float64) {
+		t.Helper()
+		for _, n := range tt.Access().Nodes {
+			if strings.Contains(n.Label, "$") && strings.Contains(n.Label, sub) {
+				return n.Bounds.Y, n.Bounds.H
+			}
+		}
+		t.Fatalf("缺少命令行 %q (labels=%q)", sub, tt.Texts())
+		return 0, 0
+	}
+	countStopButtons := func() int {
+		n := 0
+		for _, node := range tt.Access().Nodes {
+			if node.Label == locale.T("miscStopCommand") {
+				n++
+			}
+		}
+		return n
+	}
+
+	// 量真实渲染像素：每一行的外框带（背景或边框与画布底色不同）高度必须为 64px（32 DIP @2x），
+	// 行间缝必须为 8px（Space1 = 4 DIP @2x）。
+	measureRowBands := func(x int) [][2]int {
+		t.Helper()
+		img := tt.Image()
+		b := img.Bounds()
+		bg := img.RGBAAt(b.Max.X-5, 200)
+		var bands [][2]int
+		inBand := false
+		start := 0
+		for y := 60; y < 300; y++ {
+			c := img.RGBAAt(x, y)
+			diff := max(absInt(int(c.R)-int(bg.R)), max(absInt(int(c.G)-int(bg.G)), absInt(int(c.B)-int(bg.B))))
+			if diff > 2 && !inBand {
+				inBand = true
+				start = y
+			} else if diff <= 2 && inBand {
+				inBand = false
+				if y-start >= 20 {
+					bands = append(bands, [2]int{start, y})
+				}
+			}
+		}
+		if inBand && 300-start >= 20 {
+			bands = append(bands, [2]int{start, 300})
+		}
+		return bands
+	}
+
+	type snapshot struct {
+		centers [3]float64
+		bands   [][2]int
+	}
+	states := []struct {
+		name        string
+		s1, s2, s3  string
+		wantRunning int
+	}{
+		{"3 running", "running", "running", "running", 3},
+		{"1 completed + 2 running", "completed", "running", "running", 2},
+		{"2 completed + 1 running", "completed", "completed", "running", 1},
+		{"3 completed", "completed", "completed", "completed", 0},
+	}
+
+	var base snapshot
+	for i, st := range states {
+		next := makeMsgs(st.s1, st.s2, st.s3)
+		s.messages = next
+		s.messagesRev++
+		revSig.Set(i + 1)
+		tt.Frame()
+
+		if got := countStopButtons(); got != st.wantRunning {
+			t.Fatalf("%s: 运行命令卡片数量 = %d, want %d (texts=%q)", st.name, got, st.wantRunning, tt.Texts())
+		}
+		y1, h1 := rowOf("go vet")
+		y2, h2 := rowOf("go build")
+		y3, h3 := rowOf("go test")
+		c1, c2, c3 := y1+h1/2, y2+h2/2, y3+h3/2
+		wantPitch := float64(commandCardHeadHeight + Space1)
+		if c2-c1 != wantPitch || c3-c2 != wantPitch {
+			t.Fatalf("%s: 行中心距应恒为 %.1f: c1=%.1f c2=%.1f c3=%.1f (y=%.1f/%.1f/%.1f h=%.1f/%.1f/%.1f)", st.name, wantPitch, c1, c2, c3, y1, y2, y3, h1, h2, h3)
+		}
+
+		// 在标题文字左侧的空白区采样（避开文字抗锯齿，同时覆盖卡片边框和胶囊底色）。
+		bands := measureRowBands(100)
+		if len(bands) != 3 {
+			t.Fatalf("%s: 像素行带数量 = %d, want 3 (%v)", st.name, len(bands), bands)
+		}
+		cur := snapshot{
+			centers: [3]float64{c1, c2, c3},
+			bands:   bands,
+		}
+		if i == 0 {
+			base = cur
+			continue
+		}
+		for j := 0; j < 3; j++ {
+			if cur.centers[j] != base.centers[j] {
+				t.Fatalf("%s 第 %d 行中心偏移: base=%.1f got=%.1f", st.name, j+1, base.centers[j], cur.centers[j])
+			}
+			if cur.bands[j] != base.bands[j] {
+				t.Fatalf("%s 第 %d 行像素带变化: base=%v got=%v", st.name, j+1, base.bands[j], cur.bands[j])
+			}
+		}
+	}
+	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "command_activity_view.go")
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // TestTimelineRows_ToolGroupRunningPreview 验证运行中的工具组默认折叠：组头显示「读取」，
