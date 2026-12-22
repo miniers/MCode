@@ -287,6 +287,7 @@ func newWorkspaceTester(t *testing.T, client Client, view string) (*ui.Tester, *
 
 func openAutomationEditor(t *testing.T, tt *ui.Tester) {
 	t.Helper()
+	waitFor(t, tt, func() bool { _, ok := tt.Find("配置"); return ok })
 	if err := tt.Click("配置"); err != nil {
 		t.Fatal(err)
 	}
