@@ -15,6 +15,14 @@ const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const SUMMARY_DIALOG_ID = 'mc-design-choice-summary';
 const MAX_DESIGN_CHOICES = 30;
 
+// 用户亲自改过的选择（设计稿主题 -> 问题 -> 选项）。放在组件外，关闭再打开看稿层时仍能恢复。
+const designPickMemory = new Map<string, Map<string, string>>();
+
+/** 同一会话里 card.html 与 card-v2.html 共用一份选择。 */
+export function designPickMemoryKey(threadID: string, path: string): string {
+  return `${threadID}\0${path.replace(/-v\d+(\.html?)$/i, '$1')}`;
+}
+
 export interface DesignPickChoiceState {
   question: string;
   option: string;
@@ -156,6 +164,7 @@ export const DesignPreviewOverlay: React.FC<DesignPreviewOverlayProps> = ({
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const sentReduceMotionRef = useRef(false);
+  const lastPickRef = useRef<DesignPickState | null>(null);
   const reducedMotionRef = useRef(reducedMotion);
   const finalizeRequestedRef = useRef(Boolean(bee?.finalizeRequested));
   reducedMotionRef.current = reducedMotion;
@@ -179,6 +188,7 @@ export const DesignPreviewOverlay: React.FC<DesignPreviewOverlayProps> = ({
     setPickState(null);
     setSummaryOpen(false);
     sentReduceMotionRef.current = false;
+    lastPickRef.current = null;
   }, [currentPath, previewUrl, reloadNonce]);
 
   // 监听来自预览 iframe 的 mcode-pick 状态消息
@@ -200,6 +210,25 @@ export const DesignPreviewOverlay: React.FC<DesignPreviewOverlayProps> = ({
       };
       setPickState(nextState);
 
+      const memoryKey = designPickMemoryKey(threadID, currentPath);
+      const previous = lastPickRef.current;
+      lastPickRef.current = nextState;
+      if (!previous) {
+        // 页面刚加载：恢复用户改过的选择，已不存在的问题或选项由页面忽略。必须先于 lock 发送。
+        designPickMemory.get(memoryKey)?.forEach((option, question) => {
+          postToPicker({ source: 'mcode-pick', type: 'select', question, option });
+        });
+      } else if (nextState.version > previous.version) {
+        // 只记录有变化的问题，避免旧版里没动过的问题覆盖新版的选择。
+        for (const choice of nextState.choices) {
+          const before = previous.choices.find((item) => item.question === choice.question);
+          if (!before || before.option === choice.option) continue;
+          const picks = designPickMemory.get(memoryKey) ?? new Map<string, string>();
+          picks.set(choice.question, choice.option);
+          designPickMemory.set(memoryKey, picks);
+        }
+      }
+
       if (!sentReduceMotionRef.current) {
         sentReduceMotionRef.current = true;
         postToPicker({ source: 'mcode-pick', type: 'reduceMotion', value: reducedMotionRef.current });
@@ -210,7 +239,7 @@ export const DesignPreviewOverlay: React.FC<DesignPreviewOverlayProps> = ({
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [postToPicker]);
+  }, [currentPath, postToPicker, threadID]);
 
   // 减少动效设置变更后同步给已连接的 iframe
   useEffect(() => {

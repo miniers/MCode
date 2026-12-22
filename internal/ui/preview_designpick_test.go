@@ -141,6 +141,7 @@ func setupPreviewDesignPickState(t *testing.T, beeStatus string, awaitingFinaliz
 	t.Cleanup(func() {
 		previewMu.Lock()
 		delete(previewFinalizing, tab)
+		clear(previewDesignPickMemory)
 		previewMu.Unlock()
 		browserReleaseView(tab)
 		swarmPanelMu.Lock()
@@ -350,6 +351,104 @@ func TestPreviewDesignPickLoadAndPolling(t *testing.T) {
 		}
 		return false
 	})
+}
+
+func TestPreviewDesignPickRestoresAfterReload(t *testing.T) {
+	setAppReduceMotion(t, true)
+	const question = "标题怎么显示？"
+	restoreB := previewDesignPickSelectScript(question, "B")
+
+	s, _, tab := setupPreviewDesignPickState(t, "running", false, false)
+	// load 模拟在标签里载入一份全新文档：选择回到推荐版 A，version 归零。
+	load := func(localPath string) (*designPickTestPage, func(string)) {
+		t.Helper()
+		var mu sync.Mutex
+		option, version := "A", 0
+		pick := func(next string) {
+			mu.Lock()
+			defer mu.Unlock()
+			if option != next {
+				option = next
+				version++
+			}
+		}
+		page := &designPickTestPage{url: "http://127.0.0.1:9999/design.html"}
+		page.evalFn = func(script string) (any, error) {
+			if script == restoreB {
+				pick("B")
+			}
+			if script != previewDesignPickStateScript {
+				return nil, nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			return jsonMarshalMust(map[string]any{
+				"version": version,
+				"choices": []map[string]any{{"question": question, "option": option, "options": []string{"A", "B"}}},
+			}), nil
+		}
+		previewMu.Lock()
+		browserPromoteTabLocked(tab)
+		previewAdvanceGenerationLocked(tab)
+		previewNextPageID++
+		tab.page, tab.pageID, tab.localPath = page, previewNextPageID, localPath
+		token := previewPageTokenLocked(tab)
+		previewMu.Unlock()
+		previewInitDesignPickOnLoad(s, token, page, true, false)
+		return page, pick
+	}
+	current := func() string {
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		if len(tab.designPick.Choices) == 0 {
+			return ""
+		}
+		return tab.designPick.Choices[0].Option
+	}
+
+	_, pick := load(".mcode/design/card.html")
+	if got := current(); got != "A" {
+		t.Fatalf("首次打开应为推荐版 A，得到 %q", got)
+	}
+	// bee 正在改稿（未待定稿）时改选也要记录。
+	pick("B")
+	waitDesignPickUntil(t, 5*time.Second, func() bool { return current() == "B" })
+
+	load(".mcode/design/card.html")
+	if got := current(); got != "B" {
+		t.Fatalf("刷新后应恢复 B，得到 %q", got)
+	}
+	load(".mcode/design/card-v2.html")
+	if got := current(); got != "B" {
+		t.Fatalf("打开新版后应恢复 B，得到 %q", got)
+	}
+	other, _ := load(".mcode/design/sidebar.html")
+	if got := current(); got != "A" || slices.Contains(other.evalScripts(), restoreB) {
+		t.Fatalf("其他主题不应套用选择，得到 %q", got)
+	}
+}
+
+func TestPreviewRememberDesignPicksOnlyRecordsChanges(t *testing.T) {
+	_, _, tab := setupPreviewDesignPickState(t, "completed", true, false)
+	state := func(version int, q1, q2 string) previewDesignPickState {
+		return previewDesignPickState{Version: version, Choices: []previewDesignPickChoice{
+			{Question: "Q1", Option: q1}, {Question: "Q2", Option: q2},
+		}}
+	}
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	tab.localPath = ".mcode/design/card-v2.html"
+	previewRememberDesignPicksLocked(tab, state(0, "A", "A"), state(1, "B", "A"))
+	// 旧版标签里只改 Q2，Q1 停在默认值，不能覆盖新版选的 B。
+	tab.localPath = ".mcode/design/card.html"
+	previewRememberDesignPicksLocked(tab, state(0, "A", "A"), state(1, "A", "C"))
+	// 新文档 version 归零，变回默认值不算用户改选。
+	previewRememberDesignPicksLocked(tab, state(1, "B", "C"), state(0, "A", "A"))
+
+	picks := previewDesignPickMemory[previewDesignPickMemoryKeyLocked(tab)]
+	if len(picks) != 2 || picks["Q1"] != "B" || picks["Q2"] != "C" {
+		t.Fatalf("记录的选择不正确: %v", picks)
+	}
 }
 
 func TestPreviewDesignPickCapsuleAndPopover(t *testing.T) {

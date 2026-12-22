@@ -87,6 +87,8 @@ MCode 将子代理状态写入数据目录 `mcode.db` 的 `hydra_leads` 表。�
 
 - 子代理调用 `open_preview` 打开 HTML 设计稿，状态转为 `AwaitingFinalize`
 - 主代理用 `swarm_message` 向该子代理转达用户意见
+- 改稿写入新文件，例如 `card-v2.html`，已看过的版本保留不变
+- 预览刷新或打开新版后，恢复用户改过的方案选择
 - 子代理调用 `design_finalize` 确认定稿
 
 用户也可以在 Web 远程端预览设计稿并定稿。
