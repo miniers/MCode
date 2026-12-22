@@ -13,11 +13,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"regexp"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +28,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/tidwall/gjson"
 )
 
 // 长连接存活探测：每 PingInterval 发一次 ping，PongTimeout 内收不到 pong 记一次错过，
@@ -37,6 +40,9 @@ const (
 	maxMissedPongs      = 2
 	// maxUnauthConnections 是未认证连接的独立上限。没配对的一方不该能占满 MaxConnections 的全部槽位。
 	maxUnauthConnections = 4
+	gitQueueSize         = 16
+	// 不随连接取消，需要独立上限防止任务永久占住协程。
+	gitJobTimeout = 10 * time.Minute
 )
 
 // MessageHandler 处理 WebSocket 接收到的文本帧原始数据，返回需发回的响应数据（若有）。
@@ -119,6 +125,8 @@ type wsConn struct {
 	closeOnce   sync.Once
 	cancel      context.CancelFunc
 	unauthTimer *time.Timer
+	gitCh       chan []byte
+	gitDone     chan struct{}
 	// handling 标记读循环正同步执行一个 RPC：此期间 pong 得不到处理，ping 超时不能算对端失联。
 	handling atomic.Bool
 
@@ -226,6 +234,19 @@ func (c *wsConn) readPump(ctx context.Context) {
 		}
 
 		if c.server.handler != nil {
+			if c.isAuthenticated() && isGitRequest(p) {
+				// 队列满时读循环阻塞在这里，同样收不到 pong。
+				c.handling.Store(true)
+				select {
+				case c.gitCh <- p:
+				case <-ctx.Done():
+					return
+				case <-c.closed:
+					return
+				}
+				c.handling.Store(false)
+				continue
+			}
 			c.handling.Store(true)
 			resp := c.server.handler.Handle(ctx, c, p)
 			c.handling.Store(false)
@@ -235,6 +256,53 @@ func (c *wsConn) readPump(ctx context.Context) {
 				}
 			}
 		}
+	}
+}
+
+// isGitRequest 判断帧是否交给 git 协程；批处理留在读循环。
+func isGitRequest(raw []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return false
+	}
+	method := gjson.GetBytes(trimmed, "method").String()
+	return strings.HasPrefix(method, "git.") || method == projectExtCloneMethod
+}
+
+// gitPump 按到达顺序串行执行 git 请求，避免它们堵住读循环里的中断和审批。
+func (c *wsConn) gitPump(ctx context.Context) {
+	defer close(c.gitDone)
+	defer func() {
+		// 此协程不受 net/http 的 recover 保护，漏掉会让整个桌面应用崩溃。
+		if r := recover(); r != nil {
+			log.Printf("remote: git request panic: %s\n%s", RedactSecrets(fmt.Sprint(r)), debug.Stack())
+			_ = c.ws.Close(websocket.StatusInternalError, "internal error")
+			_ = c.Close()
+		}
+	}()
+
+	for {
+		select {
+		case <-c.closed:
+			return
+		case p := <-c.gitCh:
+			// select 在多个分支就绪时随机选择，断开后排队的请求不得启动。
+			select {
+			case <-c.closed:
+				return
+			default:
+			}
+			c.runGitJob(ctx, p)
+		}
+	}
+}
+
+func (c *wsConn) runGitJob(ctx context.Context, p []byte) {
+	// 手机锁屏断开连接不能把执行中的 pull 或 merge 中途杀掉。
+	jobCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gitJobTimeout)
+	defer cancel()
+	if resp := c.server.handler.Handle(jobCtx, c, p); len(resp) > 0 {
+		_ = c.sendRaw(resp)
 	}
 }
 
@@ -705,11 +773,13 @@ func (s *Server) handleWebSocketUpgrade(w http.ResponseWriter, r *http.Request) 
 
 	ctx, cancel := context.WithCancel(r.Context())
 	conn := &wsConn{
-		server: s,
-		ws:     ws,
-		sendCh: make(chan []byte, s.sendQueueSize),
-		closed: make(chan struct{}),
-		cancel: cancel,
+		server:  s,
+		ws:      ws,
+		sendCh:  make(chan []byte, s.sendQueueSize),
+		closed:  make(chan struct{}),
+		gitCh:   make(chan []byte, gitQueueSize),
+		gitDone: make(chan struct{}),
+		cancel:  cancel,
 		info: ClientInfo{
 			UserAgent: r.UserAgent(),
 			Address:   extractClientIP(r.RemoteAddr),
@@ -740,6 +810,7 @@ func (s *Server) handleWebSocketUpgrade(w http.ResponseWriter, r *http.Request) 
 	})
 
 	go conn.writePump(ctx)
+	go conn.gitPump(ctx)
 	conn.readPump(ctx)
 }
 

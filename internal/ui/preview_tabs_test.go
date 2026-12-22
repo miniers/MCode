@@ -194,10 +194,6 @@ func TestBrowserHiddenTabRetainsPage(t *testing.T) {
 	if pageA.evaluated.Load() != 1 {
 		t.Fatal("隐藏时没有关闭拾取")
 	}
-	previewMaybePollAnnotations(s, first, true)
-	if pageA.evaluated.Load() != 1 {
-		t.Fatal("隐藏标签继续轮询")
-	}
 }
 
 func TestBrowserSessionEvictionReleasesViews(t *testing.T) {

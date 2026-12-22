@@ -582,22 +582,6 @@ func swarmWaitingBeeIDs(s *chatState, bees []SwarmBee) []string {
 	return ids
 }
 
-// swarmNewlyWaiting 由上一帧的等待集合算出本帧新进入等待的子线程（保持 waiting 顺序），
-// 以及本帧的等待集合（纯函数，便于单测）。
-func swarmNewlyWaiting(prev map[string]bool, waiting []string) (newIDs []string, next map[string]bool) {
-	next = make(map[string]bool, len(waiting))
-	for _, id := range waiting {
-		if id == "" {
-			continue
-		}
-		next[id] = true
-		if !prev[id] {
-			newIDs = append(newIDs, id)
-		}
-	}
-	return newIDs, next
-}
-
 // trackSwarmAutoHide 每帧按子线程检查一次自动收起：某个子线程进入终态的那一帧记下时刻，
 // 满 swarmAutoHideDelay 就把它从浮窗里收起（记进 swarmFloatDismissedBees），其余子线程照常显示；
 // 最后一个子线程也收起时整个浮窗隐藏。重开应用时最先看到的一批子线程往往早就结束了（终态记账是

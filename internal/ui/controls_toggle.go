@@ -14,16 +14,6 @@ const switchDisabledOpacity = 0.45
 // switchOffTextMix 是关闭态轨道向文字色混合的比例，与 mygo 原生开关一致。
 const switchOffTextMix float32 = 0.15
 
-// switchTrackColor 返回开关轨道底色：关闭态是中性轨道，打开态用强调色；
-// 窗口失焦时强调色降级。白色滑块与文字由 mygo 绘制，不受影响。
-func switchTrackColor(active, on bool) s.Color {
-	off := ThemeBorder().Mix(ThemePrimaryText(), switchOffTextMix)
-	if !on {
-		return off
-	}
-	return inactiveAccentFor(active, s.Palette.Accent, ThemeTertiaryText())
-}
-
 type Segment struct {
 	Label    string
 	Count    int

@@ -793,22 +793,6 @@ func jsonText(object map[string]json.RawMessage, key string) string {
 	return text
 }
 
-// jsonFloat 把 JSON 数字解析为 float64；非数字时返回 nil。
-func jsonFloat(raw json.RawMessage) *float64 {
-	if len(raw) == 0 {
-		return nil
-	}
-	var number json.Number
-	if err := json.Unmarshal(raw, &number); err != nil {
-		return nil
-	}
-	value, err := number.Float64()
-	if err != nil {
-		return nil
-	}
-	return &value
-}
-
 // jsonBool 取对象里某个键的布尔值；键缺失或不是布尔时返回 (false, false)。
 func jsonBool(object map[string]json.RawMessage, key string) (bool, bool) {
 	if object == nil {

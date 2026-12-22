@@ -118,28 +118,6 @@ func TestLaunchArgsMatrix(t *testing.T) {
 	}
 }
 
-func TestAgentCapabilities(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		agent Agent
-		want  Capabilities
-	}{
-		{AgentDroid, Capabilities{SupportsPlanMode: true, SupportsSubagents: true}},
-		{AgentOpenCode, Capabilities{SupportsPlanMode: true, SupportsSubagents: true}},
-		{AgentCursor, Capabilities{SupportsPlanMode: true, SupportsSubagents: false}},
-		{AgentCline, Capabilities{SupportsPlanMode: true, SupportsSubagents: false}},
-		{AgentGrok, Capabilities{SupportsPlanMode: true, SupportsSubagents: false}},
-		{AgentDevin, Capabilities{SupportsPlanMode: true, SupportsSubagents: false}},
-		{AgentVibe, Capabilities{SupportsPlanMode: true, SupportsSubagents: false}},
-		{"unknown", Capabilities{}},
-	}
-	for _, tc := range tests {
-		if got := AgentCapabilities(tc.agent); got != tc.want {
-			t.Errorf("AgentCapabilities(%s) = %+v, expected %+v", tc.agent, got, tc.want)
-		}
-	}
-}
-
 func TestAgyPlanTurnLaunchArgs(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

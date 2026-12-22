@@ -56,14 +56,14 @@ func TestProviderIcon_ResolutionAndFallback(t *testing.T) {
 				t.Fatalf("expected iconBrain for %q, got %v", tc.providerID, svg)
 			}
 
-			// 彩色版本也必须存在并有正尺寸
-			colorSVG := ProviderIconColor(tc.providerID)
+			// 渲染用的彩色版本也必须存在并有正尺寸
+			colorSVG := providerIconColorFor(tc.providerID)
 			if colorSVG == nil {
-				t.Fatalf("ProviderIconColor(%q) returned nil", tc.providerID)
+				t.Fatalf("providerIconColorFor(%q) returned nil", tc.providerID)
 			}
 			cw, ch := colorSVG.Size()
 			if cw <= 0 || ch <= 0 {
-				t.Fatalf("ProviderIconColor(%q) has invalid size %vx%v", tc.providerID, cw, ch)
+				t.Fatalf("providerIconColorFor(%q) has invalid size %vx%v", tc.providerID, cw, ch)
 			}
 		})
 	}

@@ -23,7 +23,6 @@ func TestMotionSystemPresetFields(t *testing.T) {
 			{"right", motionSidePanel(false), motionSidePanelStyles[0]},
 			{"collapse", motionCollapse(), motionCollapseStyle},
 			{"list", motionListItem(), motionListItemStyle},
-			{"toast", motionToast(), motionToastStyle},
 			{"feedback", motionFeedback(), motionFeedbackStyle},
 		}
 		for _, tc := range cases {
@@ -144,11 +143,10 @@ func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 }
 
 func TestMotionSystemScalars(t *testing.T) {
-	var press, hover s.Attr
+	var press s.Attr
 	var num *motionNumber
 	tester := ui.NewTester(func() {
 		press = motionPressScale(true)
-		hover = motionHoverScale(true)
 		num = newMotionNumber()
 	}, 100, 100)
 	tester.Advance(time.Second)
@@ -163,10 +161,9 @@ func TestMotionSystemScalars(t *testing.T) {
 	}
 	setAppReduceMotion(t, true)
 	press = motionPressScale(true)
-	hover = motionHoverScale(true)
 	num.Play()
-	if press != (s.Attr{}) || hover != (s.Attr{}) || num.roll.Peek() != 1 || num.fade.Peek() != 1 {
-		t.Fatalf("减少动效标量未到终态：press=%+v, hover=%+v, roll=%v, fade=%v", press, hover, num.roll.Peek(), num.fade.Peek())
+	if press != (s.Attr{}) || num.roll.Peek() != 1 || num.fade.Peek() != 1 {
+		t.Fatalf("减少动效标量未到终态：press=%+v, roll=%v, fade=%v", press, num.roll.Peek(), num.fade.Peek())
 	}
 	storeReduceMotion(false)
 	if num.roll.Peek() != 1 || num.fade.Peek() != 1 {

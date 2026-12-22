@@ -138,7 +138,7 @@ var dynamicElementNames = map[string]bool{
 	"renderTextField": true, "renderTextArea": true, "renderScriptsSheetTextInput": true,
 	"ScrollView": true, "List": true, "For": true, "GridView": true,
 	"WebView": true,
-	"list":    true, "containScroll": true,
+	"list":    true,
 }
 
 func dynamicRegionViolations(file *ast.File, fset *token.FileSet) []renderViolation {

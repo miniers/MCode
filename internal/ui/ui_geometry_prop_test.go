@@ -6,7 +6,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"mcode/internal/config"
 	"mcode/internal/locale"
 	"pgregory.net/rapid"
 )
@@ -52,11 +51,6 @@ func TestUIGeometryAndTruncationInvariantsProp(t *testing.T) {
 		}
 		if clampTerminalDockHeight(dh, winH) != dh {
 			rt.Fatalf("clampTerminalDockHeight not idempotent")
-		}
-
-		fs := clampTerminalFontSize(rapid.IntRange(-20, 200).Draw(rt, "fontSize"))
-		if fs < config.MinTerminalFontSize || fs > config.MaxTerminalFontSize {
-			rt.Fatalf("clampTerminalFontSize = %d out of range", fs)
 		}
 
 		if winW > 0 && winH > 0 {

@@ -167,12 +167,6 @@ var imagePreviewCache sync.Map // url → *previewImageEntry
 // imagePreviewHooksInstalled 记录已装过钩子的 Markdown 选项，避免重复包装 Block。
 var imagePreviewHooksInstalled sync.Map // *markdown.Options → struct{}
 
-// ensurePreviewImageEntry 返回 url 对应的缓存条目，首次调用时在独立 goroutine 中开始加载，
-// 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
-func ensurePreviewImageEntry(url string) *previewImageEntry {
-	return ensurePreviewImageEntryWith(nil, url)
-}
-
 func ensurePreviewImageEntryWith(c *ui.Context, url string) *previewImageEntry {
 	imagePreviewSignal.Get()
 	if url == "" {

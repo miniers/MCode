@@ -5,10 +5,7 @@ package textgen
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
@@ -267,90 +264,6 @@ func runMemory(prompt string) string {
 	return "测试生成的标题或文本"
 }
 
-// OpenAICompatibleOptions 描述一次 OpenAI 兼容 chat/completions 调用的参数。
-// Effort 非空时作为 reasoning_effort 写入请求体。
-type OpenAICompatibleOptions struct {
-	BaseURL string
-	APIKey  string
-	Model   string
-	Effort  string
-}
-
-// chatCompletionsURL 规范化 chat/completions 地址：
-// BaseURL 已经指向 /chat/completions 时直接使用，避免重复拼接路径。
-func chatCompletionsURL(baseURL string) string {
-	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if strings.HasSuffix(u, "/chat/completions") {
-		return u
-	}
-	return u + "/chat/completions"
-}
-
-// GenerateOpenAICompatible 以非流式方式调用 OpenAI 兼容的 chat/completions 接口。
-// 超时 30 秒；非 2xx 时错误仅含状态码，避免把响应体中的凭证带入日志。
-func GenerateOpenAICompatible(ctx context.Context, baseURL, apiKey, model, prompt string) (string, error) {
-	return GenerateOpenAICompatibleWithOptions(ctx, OpenAICompatibleOptions{
-		BaseURL: baseURL,
-		APIKey:  apiKey,
-		Model:   model,
-	}, prompt)
-}
-
-// GenerateOpenAICompatibleWithOptions 与 GenerateOpenAICompatible 相同，并支持透传 reasoning effort。
-func GenerateOpenAICompatibleWithOptions(ctx context.Context, opts OpenAICompatibleOptions, prompt string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	payload := map[string]any{
-		"model":       opts.Model,
-		"messages":    []map[string]string{{"role": "user", "content": prompt}},
-		"stream":      false,
-		"temperature": 0.2,
-	}
-	if effort := strings.TrimSpace(opts.Effort); effort != "" {
-		payload["reasoning_effort"] = effort
-	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	url := chatCompletionsURL(opts.BaseURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return "", fmt.Errorf("openai-compatible textgen: build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if opts.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+opts.APIKey)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("openai-compatible textgen: request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return "", fmt.Errorf("openai-compatible textgen: read response: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", fmt.Errorf("openai-compatible textgen: HTTP %d", resp.StatusCode)
-	}
-	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if err := json.Unmarshal(data, &out); err != nil {
-		return "", fmt.Errorf("openai-compatible textgen: decode response: %w", err)
-	}
-	if len(out.Choices) == 0 {
-		return "", fmt.Errorf("openai-compatible textgen: empty choices")
-	}
-	return strings.TrimSpace(out.Choices[0].Message.Content), nil
-}
-
 // BranchPrefix 是分支名前缀。
 const BranchPrefix = "mcode/"
 
@@ -389,27 +302,4 @@ func BranchName(ctx context.Context, provider, model, taskText string, binaryPat
 		slug = "task"
 	}
 	return BranchPrefix + slug
-}
-
-// CommitMessage 根据 diff 生成提交信息；patch 截断到 12000 字节（按 UTF-8 字符边界）。
-func CommitMessage(ctx context.Context, provider, model, diffStat, diffPatch, instructions string, en bool, binaryPath ...string) (string, error) {
-	opts := Options{Provider: provider, Model: model}
-	if len(binaryPath) > 0 {
-		opts.BinaryPath = binaryPath[0]
-	}
-	return CommitMessageWithOptions(ctx, opts, diffStat, diffPatch, instructions, en)
-}
-
-// CommitMessageWithOptions 与 CommitMessage 相同，但可以透传额外环境变量、扩展等参数。
-func CommitMessageWithOptions(ctx context.Context, opts Options, diffStat, diffPatch, instructions string, en bool) (string, error) {
-	diffPatch = truncateUTF8(diffPatch, 12000)
-	out, err := GenerateWithOptions(ctx, opts, CommitMessagePrompt(diffStat, diffPatch, instructions, en))
-	if err != nil {
-		return "", err
-	}
-	msg := CleanCommitMessage(out)
-	if msg == "" {
-		return "", fmt.Errorf("textgen: empty commit message")
-	}
-	return msg, nil
 }

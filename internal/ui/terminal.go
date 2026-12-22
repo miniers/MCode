@@ -302,20 +302,6 @@ func getTerminalScrollbackLines(s *chatState) int {
 	return config.DefaultTerminalScrollback
 }
 
-// clampTerminalFontSize 把终端字号夹取到配置允许的范围，零值与负值取默认值。
-func clampTerminalFontSize(size int) int {
-	if size <= 0 {
-		return config.DefaultTerminalFontSize
-	}
-	if size < config.MinTerminalFontSize {
-		return config.MinTerminalFontSize
-	}
-	if size > config.MaxTerminalFontSize {
-		return config.MaxTerminalFontSize
-	}
-	return size
-}
-
 // getTerminalFontSize 为终端启动和后台恢复读取主题快照。
 func getTerminalFontSize(s *chatState) int { return currentThemeFontsPeek().terminal }
 

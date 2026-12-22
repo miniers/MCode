@@ -6,29 +6,6 @@ import (
 	"testing"
 )
 
-func TestParseDroidAuthMode(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		in   string
-		want DroidAuthMode
-	}{
-		// 已知取值
-		{"apiKey", DroidAuthAPIKey},
-		{"browser", DroidAuthWeb},
-		// 未知/大小写不符/带空白取值统一回落到默认 apiKey
-		{"", DroidAuthAPIKey},
-		{"web", DroidAuthAPIKey},
-		{"APIKEY", DroidAuthAPIKey},
-		{"Browser", DroidAuthAPIKey},
-		{" apiKey", DroidAuthAPIKey},
-	}
-	for _, tc := range tests {
-		if got := ParseDroidAuthMode(tc.in); got != tc.want {
-			t.Errorf("ParseDroidAuthMode(%q) = %q, expected %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 func TestDroidAuthEnv(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

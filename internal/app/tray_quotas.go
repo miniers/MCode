@@ -189,20 +189,6 @@ func isDirectProviderHidden(providerID string, hidden []string) bool {
 	return false
 }
 
-// filterHiddenDirectProviders 过滤掉在 hidden 列表中的直连候选供应商。
-func filterHiddenDirectProviders(candidates []string, hidden []string) []string {
-	if len(candidates) == 0 {
-		return nil
-	}
-	res := make([]string, 0, len(candidates))
-	for _, c := range candidates {
-		if !isDirectProviderHidden(c, hidden) {
-			res = append(res, c)
-		}
-	}
-	return res
-}
-
 // magpieProviderDisplayName 返回 Magpie 供应商展示名：
 // claude→Claude、codex→Codex、cline→Cline、zai→Z.ai、droid→Droid、gemini→Gemini，其余首字母大写。
 func magpieProviderDisplayName(provider string) string {

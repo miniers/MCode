@@ -1,8 +1,6 @@
 package mcodeui
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -62,40 +60,6 @@ func TestArchiveWtCanConfirm(t *testing.T) {
 	}
 	if archiveWtNeedsDirtyConfirm(cleanSel) || archiveWtNeedsDirtyConfirm(orphanSel) {
 		t.Fatal("干净项与孤立项不应触发脏改动确认")
-	}
-}
-
-func TestArchiveWorktreePathInUse(t *testing.T) {
-	base := t.TempDir()
-	a := filepath.Join(base, "a")
-	b := filepath.Join(base, "b")
-	if archiveWorktreePathInUse(nil, a) {
-		t.Fatal("空集合不应命中")
-	}
-	inUse := map[string]bool{a: true}
-	if !archiveWorktreePathInUse(inUse, a) {
-		t.Fatal("完全匹配应命中")
-	}
-	if archiveWorktreePathInUse(inUse, b) {
-		t.Fatal("不相关路径不应命中")
-	}
-
-	// 符号链接指向使用中的目录时应命中。
-	symlinkBase := t.TempDir()
-	real := filepath.Join(symlinkBase, "real")
-	if err := os.MkdirAll(real, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(symlinkBase, "link")
-	if err := os.Symlink(real, link); err != nil {
-		t.Skipf("当前环境不支持创建符号链接: %v", err)
-	}
-	resolved, err := filepath.EvalSymlinks(real)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !archiveWorktreePathInUse(map[string]bool{resolved: true}, link) {
-		t.Fatal("符号链接应解析后命中")
 	}
 }
 

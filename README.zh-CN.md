@@ -137,7 +137,7 @@ brew install --cask miniers/tap/mcode
 
 - **平台支持**：macOS 14.0+ 为主要支持平台；Windows 尽力支持。
 - **配置与使用**：新用户配置与使用见 [docs/user-guide.md](docs/user-guide.md)；AI Agent 自动安装与配置见 [docs/agent-install.md](docs/agent-install.md)。
-- **本地开发**：运行 `go tool mygo dev`（要求 Go 1.27.3），全量检查运行 `scripts/check.sh`，日常检查可加 `--changed` 复用测试缓存并在 `web/` 无改动时跳过前端检查。完整开发与发布手册见 [docs/reference.md](docs/reference.md)。
+- **本地开发**：运行 `go tool mygo dev`（要求 Go 1.27.5），全量检查运行 `scripts/check.sh`，日常检查可加 `--changed` 复用测试缓存并在 `web/` 无改动时跳过前端检查。完整开发与发布手册见 [docs/reference.md](docs/reference.md)。
 
 ## 文档
 

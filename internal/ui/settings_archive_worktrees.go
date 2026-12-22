@@ -235,21 +235,6 @@ func scanProjectWorktrees(client Client, dataDir string) ([]archiveWorktreeItem,
 	return items, nil
 }
 
-// archiveWorktreePathInUse 判断路径是否命中使用中集合（含符号链接解析）。
-func archiveWorktreePathInUse(inUse map[string]bool, path string) bool {
-	if len(inUse) == 0 || strings.TrimSpace(path) == "" {
-		return false
-	}
-	clean := filepath.Clean(path)
-	if inUse[clean] {
-		return true
-	}
-	if real, err := filepath.EvalSymlinks(clean); err == nil && real != clean && inUse[real] {
-		return true
-	}
-	return false
-}
-
 // purgeArchiveWorktrees 按勾选清理选中的 worktree；完成后重新扫描刷新列表。
 func purgeArchiveWorktrees(st *SettingsState, targets []archiveWorktreeItem, allowDirty bool) {
 	globalArchiveWorktreeState.mu.Lock()

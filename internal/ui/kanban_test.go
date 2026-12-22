@@ -1271,28 +1271,3 @@ func TestKanbanWorkspace_EscClosesModal(t *testing.T) {
 		t.Fatalf("Esc 关闭看板后应回到聊天视图，当前视图: %q", view)
 	}
 }
-
-// U-005：移动菜单的候选目标必须是后端会接受的目标。done / rejected 卡片只剩「待办」，
-// 否则菜单会给出「审查」「完成」「驳回」，选中后必然收到「移动任务失败」。
-func TestMoveTargetsForFiltersByCanTransition(t *testing.T) {
-	cases := []struct {
-		from string
-		want []string
-	}{
-		{from: "todo", want: []string{"review", "done", "rejected"}},
-		{from: "in_progress", want: []string{"todo", "review", "done", "rejected"}},
-		{from: "needs_approval", want: []string{"todo", "review", "done", "rejected"}},
-		{from: "review", want: []string{"todo", "done", "rejected"}},
-		{from: "done", want: []string{"todo"}},
-		{from: "rejected", want: []string{"todo"}},
-	}
-	for _, tc := range cases {
-		var got []string
-		for _, opt := range moveTargetsFor(tc.from) {
-			got = append(got, opt.status)
-		}
-		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-			t.Errorf("moveTargetsFor(%q) = %v, want %v", tc.from, got, tc.want)
-		}
-	}
-}

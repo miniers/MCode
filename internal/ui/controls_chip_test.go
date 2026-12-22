@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -80,15 +79,10 @@ func TestCapsuleSelectedColors(t *testing.T) {
 
 func TestStatusDotReduceMotion(t *testing.T) {
 	setAppReduceMotion(t, true)
-	var duration time.Duration
 	tt := ui.NewTester(func() {
-		duration = animateDuration(statusDotPulsePeriod)
 		StatusDot(nil, StatusRunning, "运行中")
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if duration != 0 {
-		t.Fatalf("减少动效时呼吸周期应为零，实际 %v", duration)
-	}
 	if _, ok := tt.Find("运行中"); !ok {
 		t.Fatal("状态点缺少无障碍名称")
 	}

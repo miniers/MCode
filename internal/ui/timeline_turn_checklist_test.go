@@ -411,8 +411,8 @@ func TestTurnChecklist_UpdateStepsAndFiveStates(t *testing.T) {
 	if view := buildPlanPillView(allDoneMsgs, true); view.Visible || !view.Complete || view.Done != 2 || view.Total != 2 {
 		t.Fatalf("completed + skipped 全完结时应置 Complete: %+v", view)
 	}
-	if shouldShowPlanPill(allDoneMsgs, true) || shouldShowPlanPill(allDoneMsgs, false) {
-		t.Fatal("completed + skipped 全完结时 shouldShowPlanPill 应返回 false")
+	if buildPlanPillView(allDoneMsgs, false).Visible {
+		t.Fatal("completed + skipped 全完结时空闲状态不应显示胶囊")
 	}
 
 	// UI 渲染验证五态步骤卡片与进度条，并校验响应式干净。

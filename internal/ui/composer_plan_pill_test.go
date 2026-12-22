@@ -98,7 +98,7 @@ func TestPlanPill_ClaudeTasks(t *testing.T) {
 		t.Fatalf("unexpected view after update: %+v", view)
 	}
 	msgs = append(msgs, claudeTaskMsg("TaskUpdate", `{"taskId":"3","status":"completed"}`, "Updated task #3"))
-	if shouldShowPlanPill(msgs, false) || shouldShowPlanPill(msgs, true) {
+	if buildPlanPillView(msgs, false).Visible || buildPlanPillView(msgs, true).Visible {
 		t.Fatal("expected pill hidden when all Claude tasks are completed")
 	}
 }
@@ -115,17 +115,17 @@ func TestPlanPill_ClaudeTaskFallbackIDs(t *testing.T) {
 	}
 }
 
-// 没有待办消息时不显示胶囊，latestTodoPlan 也返回空。
+// 没有待办消息时不显示胶囊，latestTodoPlanWithStarts 也返回空。
 func TestPlanPill_NoTodo(t *testing.T) {
 	msgs := []Message{
 		{ID: "u1", Role: "user", Text: "帮我改一下输入框"},
 		{ID: "a1", Role: "assistant", Text: "好的，我先读代码。"},
 		{ID: "t1", Role: "tool", Kind: "tool", Text: "bash ls", ToolInput: `{"command":"ls"}`},
 	}
-	if items, idx := latestTodoPlan(msgs); len(items) != 0 || idx != -1 {
+	if items, idx, _, _ := latestTodoPlanWithStarts(msgs); len(items) != 0 || idx != -1 {
 		t.Fatalf("expected no todo items, got %v idx=%d", items, idx)
 	}
-	if shouldShowPlanPill(msgs, true) {
+	if buildPlanPillView(msgs, true).Visible {
 		t.Fatal("expected pill hidden without todo list")
 	}
 }
@@ -138,16 +138,16 @@ func TestPlanPill_StaleAfterUserMessage(t *testing.T) {
 		{ID: "a1", Role: "assistant", Text: "改完了。"},
 		{ID: "u2", Role: "user", Text: "再改一处"},
 	}
-	if shouldShowPlanPill(msgs, false) {
+	if buildPlanPillView(msgs, false).Visible {
 		t.Fatal("expected pill hidden when todo predates the last user message")
 	}
 	// 同一份待办在运行中仍然显示。
-	if !shouldShowPlanPill(msgs, true) {
+	if !buildPlanPillView(msgs, true).Visible {
 		t.Fatal("expected pill shown while thread is running")
 	}
 	// 待办排在最后一条用户消息之后（这一轮的新进度）时，空闲也显示。
 	msgs = append(msgs, todoToolMsg("t2", `{"todos":[{"content":"读代码","status":"completed"},{"content":"改代码","status":"pending"}]}`))
-	if !shouldShowPlanPill(msgs, false) {
+	if !buildPlanPillView(msgs, false).Visible {
 		t.Fatal("expected pill shown when todo comes after the last user message")
 	}
 	if view := buildPlanPillView(msgs, false); view.Done != 1 || view.Total != 2 || view.Current != "改代码" {
@@ -166,9 +166,6 @@ func TestPlanPill_SwarmReportNotStale(t *testing.T) {
 		Role: "user",
 		Text: "[编排] 子代理汇报：Aria 已结束工作。",
 	})
-	if !shouldShowPlanPill(withReport, false) {
-		t.Fatal("expected pill shown when only a swarm report follows an unfinished todo plan")
-	}
 	if view := buildPlanPillView(withReport, false); !view.Visible {
 		t.Fatalf("expected visible plan pill view after swarm report, got %+v", view)
 	}
@@ -178,9 +175,6 @@ func TestPlanPill_SwarmReportNotStale(t *testing.T) {
 		Role: "user",
 		Text: "再改一处",
 	})
-	if shouldShowPlanPill(withUser, false) {
-		t.Fatal("expected pill hidden when a real user message follows the todo plan")
-	}
 	if view := buildPlanPillView(withUser, false); view.Visible {
 		t.Fatalf("expected hidden plan pill view after real user message, got %+v", view)
 	}

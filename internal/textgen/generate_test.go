@@ -2,9 +2,6 @@ package textgen
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -163,64 +160,6 @@ func TestGenerateWithOptionsEffort(t *testing.T) {
 			t.Errorf("codex 默认 effort 应为 low: args = %q", args)
 		}
 	})
-}
-
-func TestChatCompletionsURL(t *testing.T) {
-	cases := []struct {
-		in   string
-		want string
-	}{
-		{"https://api.openai.com/v1", "https://api.openai.com/v1/chat/completions"},
-		{"https://api.openai.com/v1/", "https://api.openai.com/v1/chat/completions"},
-		{"  https://proxy.local/v1  ", "https://proxy.local/v1/chat/completions"},
-		{"https://proxy.local/v1/chat/completions", "https://proxy.local/v1/chat/completions"},
-		{"https://proxy.local/v1/chat/completions/", "https://proxy.local/v1/chat/completions"},
-		{"https://proxy.local/openai/deployments/d/chat/completions", "https://proxy.local/openai/deployments/d/chat/completions"},
-	}
-	for _, tc := range cases {
-		if got := chatCompletionsURL(tc.in); got != tc.want {
-			t.Errorf("chatCompletionsURL(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
-func TestGenerateOpenAICompatibleEffortAndURL(t *testing.T) {
-	var paths []string
-	var bodies []map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
-		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		bodies = append(bodies, body)
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"  ok  "}}]}`))
-	}))
-	defer srv.Close()
-
-	// BaseURL 已指向 /chat/completions：直接使用，不重复拼接。
-	out, err := GenerateOpenAICompatibleWithOptions(context.Background(), OpenAICompatibleOptions{
-		BaseURL: srv.URL + "/v1/chat/completions/",
-		APIKey:  "k",
-		Model:   "m",
-		Effort:  "high",
-	}, "p")
-	if err != nil || out != "ok" {
-		t.Fatalf("out=%q err=%v", out, err)
-	}
-
-	// 只给到 /v1：补全 /chat/completions；未指定 effort 时不带 reasoning_effort。
-	if _, err := GenerateOpenAICompatible(context.Background(), srv.URL+"/v1/", "k", "m", "p"); err != nil {
-		t.Fatalf("GenerateOpenAICompatible failed: %v", err)
-	}
-
-	if want := []string{"/v1/chat/completions", "/v1/chat/completions"}; !slices.Equal(paths, want) {
-		t.Fatalf("request paths = %q, want %q", paths, want)
-	}
-	if got := bodies[0]["reasoning_effort"]; got != "high" {
-		t.Errorf("reasoning_effort = %v, want high (body=%v)", got, bodies[0])
-	}
-	if _, ok := bodies[1]["reasoning_effort"]; ok {
-		t.Errorf("未指定 effort 时不应带 reasoning_effort: body=%v", bodies[1])
-	}
 }
 
 func TestTruncateUTF8KeepsRuneBoundary(t *testing.T) {

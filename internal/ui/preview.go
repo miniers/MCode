@@ -248,29 +248,6 @@ func setPreviewViewport(s *chatState, st *browserTab, mode previewViewportMode) 
 	}
 }
 
-// previewMaybePollConsoleErrors 按最小间隔读取预装收集器的增量记录。
-// force 为真时忽略间隔（用于页面加载完成后的首次读取）。
-func previewMaybePollConsoleErrors(s *chatState, st *browserTab, force bool) {
-	if st == nil || !previewConsoleCaptureEnabled(s) {
-		return
-	}
-	previewMu.Lock()
-	if !st.visible || st.loading || st.consolePolling || st.page == nil {
-		previewMu.Unlock()
-		return
-	}
-	if !force && time.Since(st.consoleLastPoll) < previewConsolePollInterval {
-		previewMu.Unlock()
-		return
-	}
-	st.consoleLastPoll = time.Now()
-	st.consolePolling = true
-	page, token := st.page, previewPageTokenLocked(st)
-	previewMu.Unlock()
-
-	go previewPollConsoleErrors(s, token, page)
-}
-
 // clearPreviewConsoleErrors 清空页面与本地收集的控制台错误。
 func clearPreviewConsoleErrors(s *chatState, st *browserTab) {
 	if st == nil || !previewConsoleCaptureEnabled(s) {

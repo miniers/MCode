@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -209,28 +208,6 @@ func groupThreadsByActivity(threads []Thread, now time.Time) []activityGroup {
 	}
 	activityGroupCacheMu.Unlock()
 	return groups
-}
-
-// searchHasAnyMatch 判断搜索词是否命中任一项目名或会话标题（「全部未命中」判定）。
-// 空搜索词视为命中。
-func searchHasAnyMatch(projects []Project, threadsByProj map[string][]Thread, query string) bool {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return true
-	}
-	for _, p := range projects {
-		if strings.Contains(strings.ToLower(p.Name), q) {
-			return true
-		}
-	}
-	for _, list := range threadsByProj {
-		for _, th := range list {
-			if strings.Contains(strings.ToLower(th.Title), q) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // renderSidebarNoResultsCard 渲染搜索无结果的弱化卡片：

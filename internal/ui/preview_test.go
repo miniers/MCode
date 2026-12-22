@@ -450,14 +450,6 @@ func TestPreviewConsoleCaptureDisabled(t *testing.T) {
 		t.Fatal("关闭后不应启用控制台采集")
 	}
 
-	previewMaybePollConsoleErrors(s, st, true)
-	if st.consolePolling {
-		t.Fatal("关闭采集后不应开始轮询")
-	}
-	if len(st.consoleErrors) != 1 || st.consoleErrors[0].Message != "kept" {
-		t.Fatalf("关闭采集不应改动已有错误: %+v", st.consoleErrors)
-	}
-
 	clearPreviewConsoleErrors(s, st)
 	if len(st.consoleErrors) != 1 {
 		t.Fatalf("关闭采集时清空操作应直接返回: %+v", st.consoleErrors)

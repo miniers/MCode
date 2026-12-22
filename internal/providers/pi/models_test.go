@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -340,29 +339,6 @@ func TestListModelsWithoutModelsResponse(t *testing.T) {
 	}
 	if _, err := ListModels(context.Background(), "", env, reply); err == nil {
 		t.Error("没给可执行文件时应报错")
-	}
-}
-
-func TestBinaryAvailable(t *testing.T) {
-	if _, ok := BinaryAvailable(""); ok {
-		t.Error("空名字不应算可用")
-	}
-	if _, ok := BinaryAvailable("mcode-pi-binary-that-does-not-exist"); ok {
-		t.Error("不存在的二进制不应算可用")
-	}
-
-	dir := t.TempDir()
-	binary := filepath.Join(dir, "mcode-pi-test-binary")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatalf("写假二进制失败: %v", err)
-	}
-	// 裸名查找走的是缓存的登录 shell PATH，setenv 改不到它，所以这里用含 '/' 的绝对路径直接校验。
-	path, ok := BinaryAvailable(binary)
-	if !ok || path != binary {
-		t.Errorf("BinaryAvailable = %q, %v，期望 %q, true", path, ok, binary)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mcode/internal/config"
 )
 
 func terminalSearchOpenModsForTest() ui.Modifiers {
@@ -68,27 +67,6 @@ func TestTerminalSearchStateMatchLabel(t *testing.T) {
 	for _, tc := range cases {
 		if got := tc.state.matchLabel(); got != tc.want {
 			t.Errorf("%s: matchLabel()=%q，期望 %q", tc.name, got, tc.want)
-		}
-	}
-}
-
-// 终端字号夹取：零值与负值取默认，越界夹到上下界，合法值原样返回。
-func TestClampTerminalFontSize(t *testing.T) {
-	cases := []struct {
-		in   int
-		want int
-	}{
-		{in: 0, want: config.DefaultTerminalFontSize},
-		{in: -3, want: config.DefaultTerminalFontSize},
-		{in: config.MinTerminalFontSize - 1, want: config.MinTerminalFontSize},
-		{in: config.MinTerminalFontSize, want: config.MinTerminalFontSize},
-		{in: config.DefaultTerminalFontSize, want: config.DefaultTerminalFontSize},
-		{in: config.MaxTerminalFontSize, want: config.MaxTerminalFontSize},
-		{in: config.MaxTerminalFontSize + 1, want: config.MaxTerminalFontSize},
-	}
-	for _, tc := range cases {
-		if got := clampTerminalFontSize(tc.in); got != tc.want {
-			t.Errorf("clampTerminalFontSize(%d)=%d，期望 %d", tc.in, got, tc.want)
 		}
 	}
 }

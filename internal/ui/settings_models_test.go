@@ -373,33 +373,6 @@ func TestModelPureFunctions_CanAddModel(t *testing.T) {
 	}
 }
 
-func TestSettings_ModelsPage_CommitModelReorder(t *testing.T) {
-	testenv.TempHome(t)
-
-	fake := NewFakeClient()
-	pins := []ModelPin{
-		{Provider: "claude", ModelID: "sonnet"},
-		{Provider: "codex", ModelID: "gpt-5.5"},
-		{Provider: "agy", ModelID: "gemini"},
-	}
-	for _, p := range pins {
-		_, _ = fake.AddModelToList(context.Background(), p)
-	}
-
-	newOrder, err := commitModelReorder(fake, pins, 0, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(newOrder) != 3 || newOrder[0].Key() != "codex/gpt-5.5" || newOrder[2].Key() != "claude/sonnet" {
-		t.Fatalf("commitModelReorder 返回顺序错误: %+v", newOrder)
-	}
-
-	persisted, _, err := fake.ModelList(context.Background())
-	if err != nil || len(persisted) != 3 || persisted[2].Key() != "claude/sonnet" {
-		t.Fatalf("持久化顺序错误: %+v", persisted)
-	}
-}
-
 func TestSettings_ModelsPage_AddAndRemoveModel(t *testing.T) {
 	testenv.TempHome(t)
 
@@ -1246,10 +1219,6 @@ func TestSettings_ModelsPage_WriteFailures(t *testing.T) {
 		remove:  func(context.Context, ModelPin) (bool, error) { return false, failure },
 		reorder: func(context.Context, []ModelPin) error { return failure },
 	}
-	got, err := commitModelReorder(client, []ModelPin{pin, {Provider: "claude", ModelID: "other"}}, 0, 1)
-	if !errors.Is(err, failure) || got[0] != pin {
-		t.Fatalf("排序失败未保留旧顺序: %+v, %v", got, err)
-	}
 	tt, st := modelsPageTester(t, client, providers)
 	if err := tt.Click("移除收藏 Claude Sonnet"); err != nil {
 		t.Fatal(err)
@@ -1351,18 +1320,6 @@ func TestSettings_ModelsPage_SecondaryModelsInPicker(t *testing.T) {
 	})
 }
 
-// leftoverProviderModels 只保留没有对应供应商行的供应商，并保持原顺序。
-func TestLeftoverProviderModels(t *testing.T) {
-	providers := []ProviderInfo{{ID: "claude"}, {ID: "pi"}, {ID: "deepseek"}}
-	got := leftoverProviderModels(providers, []string{"claude", "codex"})
-	if len(got) != 2 || got[0].ID != "pi" || got[1].ID != "deepseek" {
-		t.Fatalf("剩余供应商不对或顺序被打乱: %+v", got)
-	}
-	if all := leftoverProviderModels(providers, nil); len(all) != 3 {
-		t.Fatalf("没有供应商行时不应丢掉模型: %+v", all)
-	}
-}
-
 // providerModelsFor 在模型库里按 ID 查供应商；没有模型库或 ID 不存在时返回 false。
 func TestProviderModelsFor(t *testing.T) {
 	if _, ok := providerModelsFor(nil, "claude"); ok {
@@ -1380,7 +1337,7 @@ func TestProviderModelsFor(t *testing.T) {
 
 // 添加模型浮层的搜索只过滤本供应商的候选模型，不影响别的供应商。
 func TestSettings_ModelsPage_ProviderPickerSearchFiltersOwnProvider(t *testing.T) {
-	testenv.TempHome(t)
+	resetLastSelectionMergeState(t)
 
 	fake := NewFakeClient()
 	providers := []ProviderInfo{

@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"mcode/internal/locale"
 )
@@ -172,20 +171,6 @@ func turnToolStatsFor(s *chatState, turnIndex int) turnToolStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return collectTurnToolStats(s.messages, turnIndex)
-}
-
-// shortenModelName 把模型名压缩成适合一行的短名：去掉末尾的 -YYYYMMDD 日期后缀，超长时截断加省略号。
-func shortenModelName(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
-	}
-	name = trimModelDateSuffix(name)
-	const maxRunes = 24
-	if utf8.RuneCountInString(name) > maxRunes {
-		name = string([]rune(name)[:maxRunes-1]) + "…"
-	}
-	return name
 }
 
 // trimModelDateSuffix 去掉模型 ID 末尾的 -YYYYMMDD 日期后缀（如 claude-sonnet-4-5-20250929）。

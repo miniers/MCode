@@ -52,62 +52,6 @@ func TestConfigDir(t *testing.T) {
 	}
 }
 
-func TestAuthStatus(t *testing.T) {
-	t.Run("空文件视为未登录", func(t *testing.T) {
-		dir := writeConfigDir(t, map[string][]byte{"auth.json": loadPiTestdata(t, "auth_empty.json")})
-		signedIn, providers, err := AuthStatus(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir)
-		if err != nil {
-			t.Fatalf("AuthStatus 失败: %v", err)
-		}
-		if signedIn || len(providers) != 0 {
-			t.Errorf("空 auth.json 应视为未登录，实际 signedIn=%v providers=%v", signedIn, providers)
-		}
-	})
-
-	t.Run("有键的对象视为已登录并返回排序键名", func(t *testing.T) {
-		dir := writeConfigDir(t, map[string][]byte{"auth.json": loadPiTestdata(t, "auth_full.json")})
-		signedIn, providers, err := AuthStatus(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir)
-		if err != nil {
-			t.Fatalf("AuthStatus 失败: %v", err)
-		}
-		if !signedIn {
-			t.Fatal("有登录条目的 auth.json 应视为已登录")
-		}
-		want := []string{"anthropic", "google", "openai-codex", "some-api-key"}
-		if len(providers) != len(want) {
-			t.Fatalf("provider 列表不符: %v", providers)
-		}
-		for i, key := range want {
-			if providers[i] != key {
-				t.Errorf("第 %d 个 provider = %q，期望 %q（应排序）", i, providers[i], key)
-			}
-		}
-	})
-
-	t.Run("空对象视为未登录", func(t *testing.T) {
-		dir := writeConfigDir(t, map[string][]byte{"auth.json": []byte("{}\n")})
-		signedIn, providers, err := AuthStatus(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir)
-		if err != nil || signedIn || len(providers) != 0 {
-			t.Errorf("{} 应视为未登录: signedIn=%v providers=%v err=%v", signedIn, providers, err)
-		}
-	})
-
-	t.Run("文件不存在视为未登录且不是错误", func(t *testing.T) {
-		dir := t.TempDir()
-		signedIn, providers, err := AuthStatus(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir)
-		if err != nil || signedIn || providers != nil {
-			t.Errorf("缺文件时应有 (false, nil, nil)，实际 (%v, %v, %v)", signedIn, providers, err)
-		}
-	})
-
-	t.Run("不是 JSON 对象时报错", func(t *testing.T) {
-		dir := writeConfigDir(t, map[string][]byte{"auth.json": []byte("[1,2]")})
-		if _, _, err := AuthStatus(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir); err == nil {
-			t.Error("auth.json 不是对象时应报错")
-		}
-	})
-}
-
 func TestSettings(t *testing.T) {
 	dir := writeConfigDir(t, map[string][]byte{"settings.json": loadPiTestdata(t, "settings.json")})
 	settings := Settings(map[string]string{"PI_CODING_AGENT_DIR": dir}, dir)

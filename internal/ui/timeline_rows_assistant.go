@@ -94,12 +94,6 @@ func shouldShowAssistantActions(m Message, isStreaming, isLastAssistant, reveale
 	return isLastAssistant && !isStreaming && revealed && strings.TrimSpace(m.Text) != ""
 }
 
-// messageActionBarVisible 判断消息操作栏此刻是否显示：指针停在消息行上，或复制对勾反馈仍在
-// 显示窗口内（刚复制完就把指针移开时，反馈不能被立刻藏起来）。
-func messageActionBarVisible(rowHovered, copied bool) bool {
-	return rowHovered || copied
-}
-
 // renderCopyMessageButton 渲染消息操作栏的复制按钮：自绘无边框浅底胶囊，点击把正文原文写入剪贴板，
 // 1.4 秒内图标换成绿色对勾。助手回复与用户提问的操作栏共用这一个按钮。
 func renderCopyMessageButton(s *chatState, m Message, key string) {

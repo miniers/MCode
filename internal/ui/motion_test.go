@@ -114,29 +114,6 @@ func TestStaggerDelayForReduceMotion(t *testing.T) {
 	}
 }
 
-// animateDuration 是全局过渡时长的唯一入口：减少动效时必须返回 0。
-func TestAnimateDurationReduceMotion(t *testing.T) {
-	var normal, reduced time.Duration
-	tt := ui.NewTester(func() {
-		ui.Effect(func() {
-			if reduceMotion() {
-				reduced = animateDuration(motionUnfold)
-				return
-			}
-			normal = animateDuration(motionUnfold)
-		})
-	}, 100, 100)
-	tt.SetPreferences(ui.Preferences{TextScale: 1})
-	if normal != motionUnfold {
-		t.Fatalf("正常动效时应返回原时长 %v，实际 %v", motionUnfold, normal)
-	}
-	setAppReduceMotion(t, true)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	if reduced != 0 {
-		t.Fatalf("减少动效时应返回 0，实际 %v", reduced)
-	}
-}
-
 // 折叠内容展开后可见、展开途中有中间高度、收起完成后不再渲染。
 func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 	setAppReduceMotion(t, false)

@@ -30,7 +30,6 @@ const (
 // 设置页局部控件尺寸与面板宽度：一次性布局尺寸，不进全局令牌。
 const (
 	settingsModelRowHeight     float32 = 58  // 模型行卡片高度
-	settingsModelPickerWidth   float32 = 96  // 模型选择按钮宽度（兼容英文 Starred/Remove 文案）
 	settingsQRCodeSize         float32 = 200 // 远程配对二维码边长
 	settingsPreviewTileW       float32 = 64  // 外观预览色块宽度
 	settingsPreviewTileH       float32 = 44  // 外观预览色块高度

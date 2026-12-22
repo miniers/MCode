@@ -26,7 +26,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 `internal/ui/icons_assets/provider-*.svg` holds the monochrome provider icons (every
 `fill`/`stroke` set to `currentColor`, so the icon follows the surrounding text color)
 and `internal/ui/icons_assets/color/provider-*.svg` the colour versions drawn through
-`ProviderIconColor`. Each mark is a trademark of its owner, used only to identify the
+`providerIconColorFor`. Each mark is a trademark of its owner, used only to identify the
 corresponding product or service; no endorsement or affiliation is implied. Path data is
 copied as published apart from the fill colour and, where the published file wraps it in
 decoration MyGo cannot draw (filters, masks, glows), from the layers the icon needs; the

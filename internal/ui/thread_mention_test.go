@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// 引用链接的格式化与解析往返。
+// 引用链接的格式化。
 func TestThreadMentionLinkFormatAndParse(t *testing.T) {
 	if got := FormatThreadMentionLink("修复 登录", "t-1"); got != "[@修复 登录](mcode://thread/t-1)" {
 		t.Fatalf("unexpected link: %q", got)
@@ -17,27 +17,6 @@ func TestThreadMentionLinkFormatAndParse(t *testing.T) {
 	// 标题中的 ']' 与换行替换为空格
 	if got := FormatThreadMentionLink("a]b\nc", "t2"); got != "[@a b c](mcode://thread/t2)" {
 		t.Fatalf("title must be sanitized, got %q", got)
-	}
-
-	first := FormatThreadMentionLink("会话 A", "a1")
-	second := FormatThreadMentionLink("会话B", "b2")
-	text := "先看 " + first + " 再看 " + second + " 结束"
-	refs := ParseThreadMentionLinks(text)
-	if len(refs) != 2 {
-		t.Fatalf("expected 2 refs, got %+v", refs)
-	}
-	if refs[0].Title != "会话 A" || refs[0].ThreadID != "a1" || refs[1].Title != "会话B" || refs[1].ThreadID != "b2" {
-		t.Fatalf("unexpected refs: %+v", refs)
-	}
-	if refs[0].Start >= refs[1].Start {
-		t.Fatalf("refs must be ordered by position: %+v", refs)
-	}
-	if text[refs[0].Start:refs[0].End] != first || text[refs[1].Start:refs[1].End] != second {
-		t.Fatalf("byte offsets do not slice the links: %+v", refs)
-	}
-
-	if refs := ParseThreadMentionLinks("没有引用的普通文本"); refs != nil {
-		t.Fatalf("expected nil for plain text, got %+v", refs)
 	}
 }
 

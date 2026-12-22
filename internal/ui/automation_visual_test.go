@@ -14,10 +14,6 @@ func TestAutomationVisualRowFields(t *testing.T) {
 	if all.Name != "检查" || !strings.HasPrefix(all.Schedule, "项目 · ") || strings.Contains(one.Schedule, "项目") || all.Next != "今天 12:00" || all.Result != "上次失败" || all.Plan != "" {
 		t.Fatalf("字段错误: %+v %+v", all, one)
 	}
-	run := automationVisualRunFields(AutomationRun{Status: "failed", Summary: "摘要", Error: "错误"}, now)
-	if run.Status != "失败" || run.Summary != "错误" || run.Time != "" {
-		t.Fatalf("运行字段错误: %+v", run)
-	}
 }
 
 func TestAutomationVisualStatusIndependence(t *testing.T) {
@@ -39,9 +35,6 @@ func TestAutomationVisualStatusIndependence(t *testing.T) {
 	row = automationVisualRowFields(a, "", "", false, now)
 	if row.Result != "mystery" || row.Plan != "" {
 		t.Fatal(row)
-	}
-	if automationVisualRunFields(AutomationRun{}, now).Status != "未知" {
-		t.Fatal("未知状态")
 	}
 }
 

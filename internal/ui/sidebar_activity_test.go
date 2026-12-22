@@ -99,39 +99,6 @@ func TestGroupThreadsByActivityExcludesHelpers(t *testing.T) {
 	}
 }
 
-// TestSearchHasAnyMatch 验证「是否全部未命中」判定：项目名与会话标题、大小写与空词。
-func TestSearchHasAnyMatch(t *testing.T) {
-	projects := []Project{{ID: "p1", Name: "mcode"}, {ID: "p2", Name: "Aspen"}}
-	threadsByProj := map[string][]Thread{
-		"p1": {{ID: "t1", ProjectID: "p1", Title: "侧栏列表改造"}},
-		"p2": {{ID: "t2", ProjectID: "p2", Title: "Mcode 打包"}},
-	}
-
-	tests := []struct {
-		name  string
-		query string
-		want  bool
-	}{
-		{"空搜索词视为命中", "", true},
-		{"仅空白视为命中", "   ", true},
-		{"命中项目名", "mcode", true},
-		{"命中项目名忽略大小写", "ASPEN", true},
-		{"命中会话标题", "侧栏", true},
-		{"命中会话标题忽略大小写", "打包", true},
-		{"全部未命中", "不存在的词", false},
-	}
-	for _, tc := range tests {
-		if got := searchHasAnyMatch(projects, threadsByProj, tc.query); got != tc.want {
-			t.Errorf("%s: searchHasAnyMatch(%q) = %v, want %v", tc.name, tc.query, got, tc.want)
-		}
-	}
-
-	// 没有任何项目与会话时，非空搜索词必然全部未命中
-	if searchHasAnyMatch(nil, nil, "任意") {
-		t.Fatal("空数据下非空搜索词应为未命中")
-	}
-}
-
 // TestSidebarActivityToggle 验证动态视图开关按窗口独立保存，翻转后状态随之变化。
 func TestSidebarActivityToggle(t *testing.T) {
 	s := newChatState(NewFakeClient())

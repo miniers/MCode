@@ -9,9 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"unicode"
 
 	"mcode/internal/locale"
 )
+
+// Caller 是调用 Copilot CLI RPC 的注入点，
+// 签名对应 JSONRPCConnection.request(method, params)。
+type Caller func(ctx context.Context, method string, params any) (json.RawMessage, error)
 
 // AccountMethod 是 Copilot CLI 上报当前登录所用的 RPC 方法名。
 const AccountMethod = "account.getCurrentAuth"
@@ -72,4 +77,24 @@ func ReadAccountFromCLI(ctx context.Context, binary string) (Account, error) {
 		return raw, nil
 	}
 	return ReadAccount(ctx, call)
+}
+
+// planLabel 拼装方案名：首字母大写并加
+// "Copilot " 前缀（如 "individual" -> "Copilot Individual"）；空串返回空串。
+func planLabel(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	runes := []rune(raw)
+	runes[0] = unicode.ToUpper(runes[0])
+	return "Copilot " + string(runes)
+}
+
+// planText 读取字符串值；缺失、null 或类型不符时返回空串。
+func planText(raw json.RawMessage) string {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return ""
+	}
+	return text
 }

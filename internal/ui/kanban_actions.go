@@ -107,20 +107,3 @@ var moveTargetOptions = []moveTargetOption{
 	{status: "done", key: "kanban-move-done"},
 	{status: "rejected", key: "kanban-move-rejected"},
 }
-
-// moveTargetsFor 返回 from 状态可选的移动目标：跳过当前状态所在列，并按后端
-// kanban.CanTransition 过滤，避免给 done / rejected 这类只剩「待办」的卡片提供
-// 必定被后端拒绝的目标（否则选中只会得到「移动任务失败」）。
-func moveTargetsFor(from string) []moveTargetOption {
-	out := make([]moveTargetOption, 0, len(moveTargetOptions))
-	for _, opt := range moveTargetOptions {
-		if opt.status == from {
-			continue
-		}
-		if !kanban.CanTransition(kanban.TaskStatus(from), kanban.TaskStatus(opt.status)) {
-			continue
-		}
-		out = append(out, moveTargetOption{status: opt.status, label: kanbanStatusLabel(opt.status), key: opt.key})
-	}
-	return out
-}

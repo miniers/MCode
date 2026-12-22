@@ -460,10 +460,6 @@ func renderTimelineItemWithReader(s *chatState, rowReader ui.Reader[timelineRowD
 	})
 }
 
-func timelineFlashAnimation(s *chatState, item timelineItem) (*ui.Animated, func() bool) {
-	return timelineFlashAnimationReader(s, nil, item)
-}
-
 func timelineFlashAnimationReader(s *chatState, rowReader ui.Reader[timelineRowData], fallback timelineItem) (*ui.Animated, func() bool) {
 	anim := ui.NewAnimated(0, ui.Animation{})
 	currentItem := func() timelineItem {

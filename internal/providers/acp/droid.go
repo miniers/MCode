@@ -36,19 +36,6 @@ const (
 	DroidAuthWeb    DroidAuthMode = "browser"
 )
 
-// ParseDroidAuthMode 解析认证模式字符串。
-// 未知值返回默认值 apiKey。
-func ParseDroidAuthMode(s string) DroidAuthMode {
-	switch DroidAuthMode(s) {
-	case DroidAuthAPIKey:
-		return DroidAuthAPIKey
-	case DroidAuthWeb:
-		return DroidAuthWeb
-	default:
-		return DroidAuthAPIKey
-	}
-}
-
 // DroidAuthEnv 基于 base 环境变量计算 Droid 认证所需的环境变量。
 // 复制 base，不修改原切片；先移除其中所有 FACTORY_API_KEY= 开头的项，
 // 当 mode 为 API Key 且 apiKey 去掉首尾空白后非空时再追加。

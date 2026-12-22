@@ -123,12 +123,8 @@ func (s *Service) CheckWaits(ctx context.Context, now time.Time) error {
 				opts = []DecisionOption{{Key: "A", Text: "Keep waiting"}, {Key: "B", Text: "Stop"}}
 			}
 			res = ExecutorResult{Status: ResultNeedsDecision, Summary: meta.Summary, Question: question, Options: opts, Recommendation: "A"}
-			if err := s.applyExecutorResult(ctx, &t, res, now); err != nil {
-				return err
-			}
-			s.markReceiptBlocked(t.ID)
 		}
-		updated, err := s.opts.Store.UpdateTask(ctx, t, t.Revision)
+		updated, err := s.commitWait(ctx, t, res, now)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -142,6 +138,30 @@ func (s *Service) CheckWaits(ctx context.Context, now time.Time) error {
 		s.notifyChange()
 	}
 	return firstErr
+}
+
+// commitWait 在锁内先核对版本再建决策卡，避免给检查期间被改过的任务留下关不掉的卡。
+func (s *Service) commitWait(ctx context.Context, t store.Task, res ExecutorResult, now time.Time) (store.Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, err := s.opts.Store.GetTask(ctx, t.ID)
+	if err != nil {
+		return store.Task{}, err
+	}
+	if current.Revision != t.Revision {
+		return store.Task{}, store.ErrRevisionConflict
+	}
+	if err := s.applyExecutorResult(ctx, &t, res, now); err != nil {
+		return store.Task{}, err
+	}
+	updated, err := s.opts.Store.UpdateTask(ctx, t, t.Revision)
+	if err != nil {
+		return store.Task{}, err
+	}
+	if res.Status != "" {
+		s.markReceiptBlocked(t.ID)
+	}
+	return updated, nil
 }
 
 func (s *Service) recordWaitFailure(ctx context.Context, t *store.Task, failure error) error {
@@ -161,15 +181,29 @@ func (s *Service) recordWaitFailure(ctx context.Context, t *store.Task, failure 
 }
 
 func (s *Service) WakeParents(ctx context.Context) error {
+	changed := false
+	defer func() {
+		if changed {
+			s.notifyChange()
+		}
+	}()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	tasks, err := s.opts.Store.ListTasks(ctx, "")
 	if err != nil {
 		return err
 	}
 	byID := make(map[string]struct{ title, status, summary string }, len(tasks))
+	var firstErr error
 	for _, t := range tasks {
 		meta, err := ParseTaskMeta(t.Meta)
 		if err != nil {
-			return err
+			meta = TaskMeta{}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 		byID[t.ID] = struct{ title, status, summary string }{t.Title, t.Status, meta.Summary}
 	}
@@ -179,7 +213,7 @@ func (s *Service) WakeParents(ctx context.Context) error {
 		}
 		meta, err := ParseTaskMeta(t.Meta)
 		if err != nil {
-			return err
+			continue
 		}
 		if meta.WaitKind != "children" {
 			continue
@@ -202,10 +236,13 @@ func (s *Service) WakeParents(ctx context.Context) error {
 		meta.Children, meta.WaitKind = nil, ""
 		t.Meta = EncodeTaskMeta(meta)
 		if _, err := s.opts.Store.UpdateTask(ctx, t, t.Revision); err != nil {
-			return err
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
 		s.revision.Add(1)
-		s.notifyChange()
+		changed = true
 	}
-	return nil
+	return firstErr
 }

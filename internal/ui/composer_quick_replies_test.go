@@ -1,26 +1,23 @@
 package mcodeui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
+	"mcode/internal/config"
 	"mcode/internal/testenv"
 )
 
-// configQuickReplyStub 模拟任务 4 将要加到 config.Config 里的 QuickReplies 元素结构。
-type configQuickReplyStub struct {
-	Label   string
-	Message string
-}
-
-// TestDecodeQuickReplies 验证配置解码清洗：空正文的项丢弃、空标签退回正文首行、过长标签截断。
-func TestDecodeQuickReplies(t *testing.T) {
-	items := decodeQuickReplies([]configQuickReplyStub{
+// TestQuickRepliesFromConfig 验证配置清洗：空正文的项丢弃、空标签退回正文首个非空行、过长标签截断并补省略号。
+func TestQuickRepliesFromConfig(t *testing.T) {
+	long := strings.Repeat("长", quickReplyMaxLabelRunes+1)
+	items := quickRepliesFromConfig([]config.QuickReply{
 		{Label: "继续", Message: " 继续按计划推进 "},
-		{Label: "", Message: "第一行\n第二行"},
+		{Label: "", Message: "\n  \n第一行\n第二行"},
 		{Label: "空正文", Message: "   "},
-		{Label: "这是一个超过四十个字上限的非常非常长的快捷回复标签用来验证截断逻辑是否正确生效", Message: "正文"},
+		{Label: long, Message: long},
 	})
 	if len(items) != 3 {
 		t.Fatalf("应保留 3 条（丢弃空正文），got %d: %+v", len(items), items)
@@ -29,10 +26,13 @@ func TestDecodeQuickReplies(t *testing.T) {
 		t.Fatalf("第 1 条应去掉首尾空格，got %+v", items[0])
 	}
 	if items[1].Label != "第一行" {
-		t.Fatalf("空标签应退回正文首行，got %q", items[1].Label)
+		t.Fatalf("空标签应退回正文首个非空行，got %q", items[1].Label)
 	}
-	if got := len([]rune(items[2].Label)); got > quickReplyMaxLabelRunes {
-		t.Fatalf("过长标签应截断到 %d 字，got %d", quickReplyMaxLabelRunes, got)
+	if want := strings.Repeat("长", quickReplyMaxLabelRunes-1) + "…"; items[2].Label != want {
+		t.Fatalf("过长标签应截断到 %d 字并以省略号结尾，got %q", quickReplyMaxLabelRunes, items[2].Label)
+	}
+	if items[2].Message != long {
+		t.Fatalf("正文应保持完整，got %q", items[2].Message)
 	}
 }
 

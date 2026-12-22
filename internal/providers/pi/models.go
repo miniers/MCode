@@ -309,20 +309,6 @@ func ListModelsWith(ctx context.Context, binary string, env map[string]string, h
 	return models, nil
 }
 
-// BinaryAvailable 在登录 shell 的 PATH 中查找 pi 可执行文件；找不到时返回空路径与 false。
-// 对应状态监控里的“Pi 是否安装”。
-func BinaryAvailable(binary string) (path string, ok bool) {
-	name := strings.TrimSpace(binary)
-	if name == "" {
-		return "", false
-	}
-	resolved, err := loginenv.LookPath(name)
-	if err != nil {
-		return "", false
-	}
-	return resolved, true
-}
-
 // piSupportedThinkingLevels 读模型自己报的
 // thinkingLevelMap 里映射为 null 的等级被隐藏，xhigh / max 只有模型显式映射时才出现，
 // 其余等级默认可用。传入了 models-store.json 的条目（含空对象）时它整份取代模型自报的

@@ -103,29 +103,6 @@ func TestModelCapsuleLabel_DefaultShowsResolvedName(t *testing.T) {
 	}
 }
 
-// 测试配对时卡片说明行：主导侧 caption 只含主导模型名，不含“+”与 Provider 名；执行侧 caption 等于执行模型名。
-func TestModelPickerSideCaptionPaired(t *testing.T) {
-	providers := modelPickerTestProviders()
-	props := ModelPickerProps{
-		Mode:      ModelPickerSwarm,
-		SwarmOn:   true,
-		Providers: providers,
-		Selection: ModelSelection{Provider: "codex", Model: "o3-mini"},
-		Bees:      ModelSelection{Provider: "claude", Model: "claude-3-5-haiku"},
-	}
-	leadCaption := modelPickerSideCaption(props, ModelPickerSideLead)
-	if leadCaption != "o3-mini" {
-		t.Fatalf("lead caption = %q, want %q", leadCaption, "o3-mini")
-	}
-	if strings.Contains(leadCaption, "+") || strings.Contains(leadCaption, "Codex") {
-		t.Fatalf("lead caption %q should not contain '+' or provider name", leadCaption)
-	}
-	beesCaption := modelPickerSideCaption(props, ModelPickerSideBees)
-	if beesCaption != "Claude 3.5 Haiku" {
-		t.Fatalf("bees caption = %q, want %q", beesCaption, "Claude 3.5 Haiku")
-	}
-}
-
 // 测试禁用原因：整体禁用优先，其次按侧别给出保存中提示，未禁用返回空串。
 func TestModelSideDisabledReason(t *testing.T) {
 	if got := modelSideDisabledReason(false, false); got != "" {
@@ -689,31 +666,20 @@ func TestModelPickerQueryMatch(t *testing.T) {
 	}
 }
 
-// 分组折叠状态按 scopeKey/side/provider 分别记录，互不影响，且可往返切换。
-func TestModelPanelProviderCollapsed(t *testing.T) {
-	const scope = "t-collapse"
-	t.Cleanup(func() {
-		setModelPanelProviderCollapsed(scope, "lead", "claude", false)
-		setModelPanelProviderCollapsed(scope, "bees", "claude", false)
-		setModelPanelProviderCollapsed(scope, "lead", "codex", false)
-	})
-
-	if isModelPanelProviderCollapsed(scope, "lead", "claude") {
-		t.Fatalf("初始状态应为展开")
-	}
-	setModelPanelProviderCollapsed(scope, "lead", "claude", true)
-	if !isModelPanelProviderCollapsed(scope, "lead", "claude") {
-		t.Fatalf("设置折叠后应读到折叠状态")
-	}
-	if isModelPanelProviderCollapsed(scope, "bees", "claude") {
-		t.Fatalf("另一侧的折叠状态不应受影响")
-	}
-	if isModelPanelProviderCollapsed(scope, "lead", "codex") {
-		t.Fatalf("另一个 provider 的折叠状态不应受影响")
-	}
-	setModelPanelProviderCollapsed(scope, "lead", "claude", false)
-	if isModelPanelProviderCollapsed(scope, "lead", "claude") {
-		t.Fatalf("取消折叠后应回到展开状态")
+// TestModelPickerPanelBgFollowsTheme 验证模型面板底色跟随深浅主题。
+func TestModelPickerPanelBgFollowsTheme(t *testing.T) {
+	resetRuntimeTheme(t)
+	for _, tc := range []struct {
+		theme string
+		panel style.Color
+	}{
+		{config.ThemeLight, ColorSurfaceMainLight.Alpha(0.95)},
+		{config.ThemeDark, ColorSurfaceMainDark.Alpha(0.95)},
+	} {
+		setActiveTheme(config.AppearanceConfig{Theme: tc.theme})
+		if got := modelPickerPanelBg(); got != tc.panel {
+			t.Errorf("主题 %s 的面板底色 = %v，应为 %v", tc.theme, got, tc.panel)
+		}
 	}
 }
 

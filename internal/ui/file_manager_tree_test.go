@@ -606,11 +606,11 @@ func TestQuietChosenRowColor(t *testing.T) {
 		t.Fatalf("文件树选中行底色不应使用强调色: got=%v accent=%v", treePx, wantAccent)
 	}
 
-	gs, gps, gh, gclient := gitHistoryTestState(t)
+	gs, _, gh, gclient := gitHistoryTestState(t)
 	gclient.log = []git.LogCommit{{SHA: "abcdef012345", Subject: "测试提交", AuthorTime: time.Now()}}
 	var gitWantColor, gitWantText, gitWindowBg, gitAccent style.Color
 	gtt := ui.NewTester(func() {
-		renderGitPaneHistory(gs, gps.threadID, gps)
+		renderGitPane(gs)
 		gitWantColor, gitWantText, gitWindowBg, gitAccent = ui.Untrack(ThemeSelected), ui.Untrack(ThemePrimaryText), ui.Untrack(ThemeWindowBg), ui.Untrack(ThemeAccent)
 	}, 500, 320)
 	gitHistoryWaitLoaded(t, gh)

@@ -388,29 +388,6 @@ func setModelPanelProviderMoreOpen(scopeKey, side, providerID string, open bool)
 	}
 }
 
-// 二级模型列表里各 provider 分组的折叠状态（key: ScopeKey+"/"+side+"/"+providerID）。
-// 关闭弹层时不清除，折叠偏好保留到本次进程结束。
-var (
-	modelPanelProviderCollapsedMu sync.Mutex
-	modelPanelProviderCollapsed   = make(map[string]bool)
-)
-
-func isModelPanelProviderCollapsed(scopeKey, side, providerID string) bool {
-	modelPanelProviderCollapsedMu.Lock()
-	defer modelPanelProviderCollapsedMu.Unlock()
-	return modelPanelProviderCollapsed[scopeKey+"/"+side+"/"+providerID]
-}
-
-func setModelPanelProviderCollapsed(scopeKey, side, providerID string, collapsed bool) {
-	modelPanelProviderCollapsedMu.Lock()
-	defer modelPanelProviderCollapsedMu.Unlock()
-	if collapsed {
-		modelPanelProviderCollapsed[scopeKey+"/"+side+"/"+providerID] = true
-	} else {
-		delete(modelPanelProviderCollapsed, scopeKey+"/"+side+"/"+providerID)
-	}
-}
-
 // modelPickerQueryMatch 判断模型是否命中列表页搜索词；查询为空时一律命中。
 // 规则与设置页 filterProviderModels 一致：大小写不敏感，命中模型名、ID、说明、Agent 名称/ID
 // 或模型行的实际显示名之一即可。
@@ -1005,23 +982,6 @@ func modelPickerModelTitle(providers []ProviderInfo, s modelPickerSide) string {
 	return name
 }
 
-// modelPickerSideCaption 返回档位标题下方的模型说明行（模型名）：
-// 主导侧返回主导模型名；执行侧跟随主导时注明跟随关系，否则返回执行模型名。
-func modelPickerSideCaption(p ModelPickerProps, side ModelPickerSide) string {
-	lead := modelPickerSideInfo(p, ModelPickerSideLead)
-	bees := modelPickerSideInfo(p, ModelPickerSideBees)
-	leadTitle := modelPickerModelTitle(p.Providers, lead)
-	beesTitle := modelPickerModelTitle(p.Providers, bees)
-
-	if side == ModelPickerSideBees {
-		if bees.FollowsLead {
-			return locale.T("cmpFollowLeadWithTitle", "lead", leadTitle)
-		}
-		return beesTitle
-	}
-	return leadTitle
-}
-
 // renderModelPicker 渲染公共模型选择组件。
 // Swarm 模式提供主导/执行两侧的模型、推理强度、快速模式、配对模板与并发上限（即 Composer 的完整功能）；
 // Simple 模式只提供单侧 provider + model、推理强度与快速模式。
@@ -1460,11 +1420,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 	renderSelectorRow()
 }
 
-func modelPickerPanelBg() style.Color       { return ThemeSurfaceMain().Alpha(0.95) }
-func modelPickerCardBg() style.Color        { return ThemeSurfacePopover() }
-func modelPickerDivider() style.Color       { return ThemeBorder() }
-func modelPickerTextPrimary() style.Color   { return ThemePrimaryText() }
-func modelPickerTextSecondary() style.Color { return ThemeSecondaryText() }
+func modelPickerPanelBg() style.Color { return ThemeSurfaceMain().Alpha(0.95) }
 
 // modelPickerPanelWidth 是模型选择面板的宽度。
 const modelPickerPanelWidth = 368

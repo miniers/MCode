@@ -118,7 +118,6 @@ const (
 	DurSheet = 280 * time.Millisecond
 	DurSlow  = 420 * time.Millisecond
 
-	staggerBase  = 50 * time.Millisecond
 	staggerStep  = 30 * time.Millisecond
 	staggerLimit = 8
 )
@@ -202,8 +201,4 @@ func weightForTheme(w int, dark bool) int {
 		}
 	}
 	return w
-}
-
-func staggerDelay(i int) time.Duration {
-	return staggerBase + time.Duration(min(max(i, 0), staggerLimit))*staggerStep
 }

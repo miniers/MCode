@@ -137,7 +137,7 @@ Download installers from the [MCode Releases](https://github.com/miniers/MCode/r
 
 - **Platform Support**: macOS 14.0+ is the primary platform; Windows is best-effort.
 - **Setup & Usage**: See [docs/user-guide.md](docs/user-guide.md) (Chinese) for installation and setup, and [docs/agent-install.md](docs/agent-install.md) (Chinese) for automated agent setup.
-- **Local Development**: Run `go tool mygo dev` (requires Go 1.27.3). Run `scripts/check.sh` for full checks, or pass `--changed` to reuse test cache and skip frontend checks when `web/` is unchanged. See [docs/reference.md](docs/reference.md) (Chinese) for the full developer and release guide.
+- **Local Development**: Run `go tool mygo dev` (requires Go 1.27.5). Run `scripts/check.sh` for full checks, or pass `--changed` to reuse test cache and skip frontend checks when `web/` is unchanged. See [docs/reference.md](docs/reference.md) (Chinese) for the full developer and release guide.
 
 ## Documentation
 

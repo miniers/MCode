@@ -1,7 +1,6 @@
 package mcodeui
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -28,26 +27,6 @@ const composerQuickReplyMaxWidth float32 = 240
 // quickRepliesFromConfig 读取配置里的快捷回复列表并做基础清洗。
 func quickRepliesFromConfig(raw []config.QuickReply) []quickReplyItem {
 	if len(raw) == 0 {
-		return nil
-	}
-	items := make([]quickReplyItem, 0, len(raw))
-	for _, item := range raw {
-		if normalized, ok := normalizeQuickReplyItem(item.Label, item.Message); ok {
-			items = append(items, normalized)
-		}
-	}
-	return items
-}
-
-// decodeQuickReplies 把配置里的快捷回复列表解成渲染项并做基础清洗。
-// 单独拿出来是为了在配置字段刚落地的过渡期也能测：传任意带 Label/Message 字段的切片都成立。
-func decodeQuickReplies(value any) []quickReplyItem {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil
-	}
-	var raw []quickReplyItem
-	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil
 	}
 	items := make([]quickReplyItem, 0, len(raw))

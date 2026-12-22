@@ -721,14 +721,6 @@
       "heights": 0,
       "raw_white": 0
     },
-    "internal/ui/scroll_contain.go": {
-      "colors": 0,
-      "font_sizes": 0,
-      "radii": 0,
-      "paddings": 0,
-      "heights": 0,
-      "raw_white": 0
-    },
     "internal/ui/scroll_follow.go": {
       "colors": 0,
       "font_sizes": 0,
@@ -1658,14 +1650,6 @@
       "raw_white": 0
     },
     "internal/ui/timeline_skeleton.go": {
-      "colors": 0,
-      "font_sizes": 0,
-      "radii": 0,
-      "paddings": 0,
-      "heights": 0,
-      "raw_white": 0
-    },
-    "internal/ui/timeline_tool_output.go": {
       "colors": 0,
       "font_sizes": 0,
       "radii": 0,

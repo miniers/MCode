@@ -255,22 +255,6 @@ func remoteURLString(scheme, host string, port int) string {
 	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
-// remoteExposureNotice 说明当前 HTTP 入口的暴露范围与传输保护，让用户看到 0.0.0.0 监听的真实含义。
-func remoteExposureNotice(listen string) string {
-	if strings.TrimSpace(listen) == "" {
-		listen = config.DefaultRemoteListen
-	}
-	host, _ := parseListenHostPort(listen, config.DefaultRemoteHTTPPort)
-	switch host {
-	case "", "0.0.0.0", "::", "[::]":
-		return locale.T("setPageRemoteExpAll", "listen", listen)
-	case "localhost", "127.0.0.1", "[::1]", "::1":
-		return locale.T("setPageRemoteExpLocal", "listen", listen)
-	default:
-		return locale.T("setPageRemoteExpAddr", "listen", listen)
-	}
-}
-
 // remotePairingTargetOption 描述配对页可选的一个二维码入口。
 // Value 是 remotePageState.pairingTarget 的取值，URL 为该入口对应的配对链接。
 type remotePairingTargetOption struct {

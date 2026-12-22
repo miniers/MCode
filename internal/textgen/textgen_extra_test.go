@@ -2,9 +2,6 @@ package textgen
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -74,16 +71,6 @@ func TestBranchNameFallbackAndPrefix(t *testing.T) {
 	}
 }
 
-func TestCommitMessageTruncatesAndFails(t *testing.T) {
-	if _, err := CommitMessage(context.Background(), "bogus", "", "stat", strings.Repeat("x", 20000), "", false); err == nil {
-		t.Error("expected error for unsupported provider")
-	}
-	msg, err := CommitMessage(context.Background(), "memory", "", "stat", "patch", "", false)
-	if err != nil || msg == "" {
-		t.Errorf("msg=%q err=%v", msg, err)
-	}
-}
-
 func TestCleanTitleUnchanged(t *testing.T) {
 	if got := CleanTitle("标题：「修复登录」。"); got == "" {
 		// 保底：现有行为对常规标题返回非空
@@ -91,38 +78,6 @@ func TestCleanTitleUnchanged(t *testing.T) {
 	}
 	if got := CleanTitle("Sorry, I cannot"); got != "" {
 		t.Errorf("got %q", got)
-	}
-}
-
-func TestGenerateOpenAICompatible(t *testing.T) {
-	var gotAuth string
-	var gotBody map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/chat/completions" || r.Method != http.MethodPost {
-			http.Error(w, "bad", http.StatusNotFound)
-			return
-		}
-		gotAuth = r.Header.Get("Authorization")
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"  hello  "}}]}`))
-	}))
-	defer srv.Close()
-
-	out, err := GenerateOpenAICompatible(context.Background(), srv.URL+"/v1/", "k", "m", "hi")
-	if err != nil || out != "hello" {
-		t.Fatalf("out=%q err=%v", out, err)
-	}
-	if gotAuth != "Bearer k" || gotBody["stream"] != false || gotBody["model"] != "m" {
-		t.Errorf("auth=%q body=%v", gotAuth, gotBody)
-	}
-
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "Bearer secretsecret123", http.StatusUnauthorized)
-	}))
-	defer bad.Close()
-	_, err = GenerateOpenAICompatible(context.Background(), bad.URL, "k", "m", "hi")
-	if err == nil || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "secretsecret123") {
-		t.Errorf("err=%v", err)
 	}
 }
 

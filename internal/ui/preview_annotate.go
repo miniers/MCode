@@ -285,29 +285,6 @@ func previewAppendAnnotations(existing, incoming []previewAnnotation) []previewA
 	return out
 }
 
-// previewMaybePollAnnotations 按最小间隔读取页面里已拾取的标注，与错误轮询共用间隔常量。
-// force 为真时忽略间隔（用于启动标注模式后的首次读取）。
-func previewMaybePollAnnotations(s *chatState, st *browserTab, force bool) {
-	if st == nil {
-		return
-	}
-	previewMu.Lock()
-	if !st.visible || !st.annotating || st.annotPolling || st.page == nil {
-		previewMu.Unlock()
-		return
-	}
-	if !force && time.Since(st.annotLastPoll) < previewConsolePollInterval {
-		previewMu.Unlock()
-		return
-	}
-	st.annotLastPoll = time.Now()
-	st.annotPolling = true
-	page, token := st.page, previewPageTokenLocked(st)
-	previewMu.Unlock()
-
-	go previewPollAnnotations(s, token, page)
-}
-
 func previewPollAnnotations(s *chatState, token previewPageToken, page previewPage) {
 	token.state.annotOps.Lock()
 	defer token.state.annotOps.Unlock()

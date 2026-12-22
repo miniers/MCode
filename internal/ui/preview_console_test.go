@@ -316,10 +316,6 @@ func TestBrowserConsoleHiddenResumesIncrementally(t *testing.T) {
 	tab.consoleErrors = []previewConsoleError{{Sequence: 5, Kind: "info", Message: "保留"}}
 	previewMu.Unlock()
 	hideBrowserTab(s, tab)
-	previewMaybePollConsoleErrors(s, tab, true)
-	if calls.Load() != 0 {
-		t.Fatal("隐藏仍轮询")
-	}
 	previewMu.Lock()
 	tab.visible = true
 	token := previewPageTokenLocked(tab)

@@ -25,7 +25,6 @@ var motionCollapsed = s.Of(s.Collapse(true), s.Opacity(0))
 
 var (
 	motionPressStyle = ui.Animate(&ui.Transition{Animation: springSnappy, Pose: true})
-	motionHoverStyle = ui.Animate(&ui.Transition{Animation: springGentle, Pose: true})
 
 	motionDialogStyle = s.Of(
 		ui.Animate(&ui.Transition{
@@ -51,14 +50,6 @@ var (
 		}),
 		s.Enter(motionListItemEnter),
 		s.Exit(motionListItemExit),
-	)
-	motionToastStyle = s.Of(
-		ui.Animate(&ui.Transition{
-			Animation: ui.Animation{Duration: DurSheet, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true,
-			ExitDuration: DurSnap, ExitEase: EaseOut,
-		}),
-		s.Enter(s.Y(2*motionRiseOffset), s.Opacity(0)),
-		s.Exit(s.Y(motionRiseOffset), s.Opacity(0)),
 	)
 	motionFeedbackStyle = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true})
 	motionCapsuleStyle  = s.Of(
@@ -151,11 +142,6 @@ func motionTransition(t ui.Transition, enter, exit s.Attr) s.Attr {
 //	btn.Style(func() ui.Style { return base.With(motionPressScale(!busy && btn.Pressed())) })
 func motionPressScale(pressed bool) s.Attr {
 	return motionScale(motionPressStyle, pressed, 0.975)
-}
-
-// motionHoverScale 按悬停状态给出缩放，用法同 motionPressScale。
-func motionHoverScale(hovered bool) s.Attr {
-	return motionScale(motionHoverStyle, hovered, 1.015)
 }
 
 func motionScale(base s.Attr, on bool, scale float32) s.Attr {
@@ -255,8 +241,6 @@ func motionSidePanel(fromLeft bool) s.Attr {
 func motionCollapse() s.Attr { return motionStyle(motionCollapseStyle) }
 
 func motionListItem() s.Attr { return motionStyle(motionListItemStyle) }
-
-func motionToast() s.Attr { return motionStyle(motionToastStyle) }
 
 func motionFeedback() s.Attr { return motionStyle(motionFeedbackStyle) }
 

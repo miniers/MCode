@@ -120,11 +120,6 @@ func TestInspectorHideKeepsWebView(t *testing.T) {
 	if page.evaluated.Load() != 1 {
 		t.Fatal("隐藏时未停用页面拾取")
 	}
-	previewMaybePollConsoleErrors(s, st, true)
-	previewMaybePollAnnotations(s, st, true)
-	if page.evaluated.Load() != 1 {
-		t.Fatal("隐藏后仍启动轮询")
-	}
 	togglePreview(s)
 	if ensureWebView(s, st) {
 		t.Fatal("重新打开时重建了页面")

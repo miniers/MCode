@@ -826,23 +826,7 @@ func ProviderIcon(id string) *ui.SVG {
 	return iconBrain
 }
 
-// ProviderIconColor 按 Provider ID 返回内置品牌资源里的彩色图标，映射与 ProviderIcon 一致。
-// 没有彩色资源（Magpie、custom- 端点、未知 ID）时退回 ProviderIcon。
-//
-// 彩色图标要用 renderProviderIconColor 绘制：ui.Icon 会强制用文字色覆盖它的形状，
-// 而 ui.Image 会按 SVG 自身颜色绘制，只在 SVG 使用 currentColor 的地方取文字色。
-//
-// Antigravity、Codex 等资源本身是纯黑，渲染时用 providerIconColorFor 把 currentColor
-// 与纯黑换成主题文字色，确保在深色背景下清晰可见，其余品牌色与渐变原样保留。
-func ProviderIconColor(id string) *ui.SVG {
-	base := colorProviderIcons[providerIconKey(id)]
-	if base == nil {
-		return ProviderIcon(id)
-	}
-	return base
-}
-
-// providerIconColorFor 是渲染用的彩色图标：在 ProviderIconColor 基础上做两处主题适配并缓存结果：
+// providerIconColorFor 是渲染用的彩色图标：在 colorProviderIcons 内置彩色资源基础上做两处主题适配并缓存结果：
 //   - currentColor 换成当前主题的 secondary 文字色（Zai 本身就使用 currentColor）；
 //   - 纯黑资源（Antigravity、Codex、CommandCode 等）在深浅主题下均适配为当前主题的主文字色，
 //     避免在深色背景上因纯黑而不可见；其余品牌原色原样保留。

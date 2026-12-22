@@ -24,22 +24,6 @@ func TestDensityOf(t *testing.T) {
 	}
 }
 
-func TestStaggerDelay(t *testing.T) {
-	for _, tc := range []struct {
-		input int
-		want  time.Duration
-	}{
-		{0, 50 * time.Millisecond},
-		{8, 290 * time.Millisecond},
-		{20, 290 * time.Millisecond},
-		{-1, 50 * time.Millisecond},
-	} {
-		if got := staggerDelay(tc.input); got != tc.want {
-			t.Errorf("staggerDelay(%d) = %v, want %v", tc.input, got, tc.want)
-		}
-	}
-}
-
 func TestWeightForTheme(t *testing.T) {
 	for _, tc := range []struct {
 		weight int

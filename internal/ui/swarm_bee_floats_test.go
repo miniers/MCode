@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -724,68 +723,6 @@ func TestSwarmCapsuleText(t *testing.T) {
 	}
 	if got := swarmCapsuleReport(SwarmBee{}); got != "" {
 		t.Fatalf("全空时应返回空串：%q", got)
-	}
-}
-
-// TestSwarmNewlyWaiting 验证提问弹出的判定：首次进入等待弹一次，持续等待不重复弹，结束后再等待会再弹。
-func TestSwarmNewlyWaiting(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		prev     map[string]bool
-		waiting  []string
-		wantNew  []string
-		wantNext map[string]bool
-	}{
-		{
-			name:     "首次等待要弹",
-			waiting:  []string{"h1"},
-			wantNew:  []string{"h1"},
-			wantNext: map[string]bool{"h1": true},
-		},
-		{
-			name:     "持续等待不重复弹",
-			prev:     map[string]bool{"h1": true},
-			waiting:  []string{"h1"},
-			wantNew:  nil,
-			wantNext: map[string]bool{"h1": true},
-		},
-		{
-			name:     "新增的弹已有的不弹",
-			prev:     map[string]bool{"h1": true},
-			waiting:  []string{"h1", "h2"},
-			wantNew:  []string{"h2"},
-			wantNext: map[string]bool{"h1": true, "h2": true},
-		},
-		{
-			name:     "不再等待从集合里删掉",
-			prev:     map[string]bool{"h1": true},
-			waiting:  nil,
-			wantNew:  nil,
-			wantNext: map[string]bool{},
-		},
-		{
-			name:     "结束后再次等待会再弹",
-			prev:     map[string]bool{},
-			waiting:  []string{"h1"},
-			wantNew:  []string{"h1"},
-			wantNext: map[string]bool{"h1": true},
-		},
-		{
-			name:     "空 ID 忽略",
-			waiting:  []string{"", "h1"},
-			wantNew:  []string{"h1"},
-			wantNext: map[string]bool{"h1": true},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			newIDs, next := swarmNewlyWaiting(tc.prev, tc.waiting)
-			if !slices.Equal(newIDs, tc.wantNew) {
-				t.Fatalf("newIDs = %v, want %v", newIDs, tc.wantNew)
-			}
-			if !maps.Equal(next, tc.wantNext) {
-				t.Fatalf("next = %v, want %v", next, tc.wantNext)
-			}
-		})
 	}
 }
 

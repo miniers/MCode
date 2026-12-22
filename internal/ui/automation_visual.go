@@ -1,7 +1,6 @@
 package mcodeui
 
 import (
-	"strings"
 	"time"
 
 	"mcode/internal/locale"
@@ -81,19 +80,4 @@ func automationVisualRowFields(a Automation, projectName, scopeID string, runnin
 		}
 	}
 	return row
-}
-
-type automationVisualRun struct{ Status, Kind, Summary, Time, Duration string }
-
-func automationVisualRunFields(run AutomationRun, now time.Time) automationVisualRun {
-	status, kind := automationRunStatus(run.Status)
-	summary := run.Summary
-	if kind == "failed" && strings.TrimSpace(run.Error) != "" {
-		summary = run.Error
-	}
-	duration := automationRunDuration(run)
-	if run.Status == "running" && run.FinishedAt.IsZero() {
-		duration = "—"
-	}
-	return automationVisualRun{Status: status, Kind: kind, Summary: summary, Time: automationVisualTime(run.StartedAt, now), Duration: duration}
 }

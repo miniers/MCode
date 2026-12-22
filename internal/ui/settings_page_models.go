@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -290,17 +289,6 @@ func modelDragTargetIndex(from int, dy, rowHeight float32, n int) int {
 		return n - 1
 	}
 	return target
-}
-
-// commitModelReorder 将 pins 列表重排并在 client 非空时持久化保存新顺序。
-func commitModelReorder(client Client, pins []ModelPin, from, to int) ([]ModelPin, error) {
-	newPins := reorderPins(pins, from, to)
-	if client != nil {
-		if err := client.ReorderModelList(context.Background(), newPins); err != nil {
-			return pins, err
-		}
-	}
-	return newPins, nil
 }
 
 // canAddModel 纯函数：判断指定 pin 是否允许添加到列表（未达上限且不重复）。
@@ -786,22 +774,6 @@ func providerModelsFor(lib *modelsLibraryView, id string) (ProviderInfo, bool) {
 	return ProviderInfo{}, false
 }
 
-// leftoverProviderModels 返回没有对应供应商行的供应商（例如 API 预设的模型），保持原顺序。
-func leftoverProviderModels(providers []ProviderInfo, rowIDs []string) []ProviderInfo {
-	hasRow := make(map[string]bool, len(rowIDs))
-	for _, id := range rowIDs {
-		hasRow[id] = true
-	}
-	var left []ProviderInfo
-	for _, p := range providers {
-		if hasRow[p.ID] {
-			continue
-		}
-		left = append(left, p)
-	}
-	return left
-}
-
 func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client, providers []ProviderInfo, visiblePins []ModelPin, idx int, pin ModelPin, dragFromSig *ui.Signal[int], dragDySig *ui.Signal[float32]) {
 	st.bindUI(ui.Current())
 	pinKey := pin.Key()
@@ -1119,191 +1091,4 @@ func providerModelLimitHint(ps *modelsPageState) string {
 		return ""
 	}
 	return locale.T("setExtModelPinLimitHint", "limit", ps.limit)
-}
-
-// formatModelCost 将 API 参考价格式化为「API 参考价 $输入/$输出 每百万 token」，c 为 nil 时返回空串。
-func formatModelCost(c *ModelCost) string {
-	if c == nil {
-		return ""
-	}
-	trim := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-	return locale.T("setExtModelAPICost", "in", trim(c.Input), "out", trim(c.Output))
-}
-
-// providerModelRowExtras 是模型行的可选附加行为：leading 渲染在行首（名称列之前），
-// beforeAdd 在点「+」时、canAddModel 判断之后最先同步调用，返回错误则不再加入列表。
-type providerModelRowExtras struct {
-	leading   func()
-	beforeAdd func() error
-	// inset 是行的左右内边距；0 表示沿用默认的 16。
-	inset int
-	// addTooltip 是「+」按钮的悬停提示，空串表示不显示。
-	addTooltip string
-}
-
-// providerModelRowInset 返回模型行的左右内边距，inset 为 0 时用默认值。
-func providerModelRowInset(inset int) float32 {
-	if inset <= 0 {
-		return 16
-	}
-	return float32(inset)
-}
-
-func renderProviderModelRow(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo) {
-	st.bindUI(ui.Current())
-	renderProviderModelRowExt(st, ps, client, p, m, providerModelRowExtras{})
-}
-
-func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo, extras providerModelRowExtras) {
-	st.bindUI(ui.Current())
-	pin := ModelPin{Provider: p.ID, ModelID: m.ID}
-	pinKey := pin.Key()
-	dispName := m.Name
-	if dispName == "" {
-		dispName = m.ID
-	}
-	var descParts []string
-	if m.Detail != "" {
-		descParts = append(descParts, m.Detail)
-	}
-	if cost := formatModelCost(m.Cost); cost != "" {
-		descParts = append(descParts, cost)
-	}
-	desc := strings.Join(descParts, " · ")
-
-	isAdded := false
-	for _, pPin := range ps.pins {
-		if pPin.Key() == pinKey {
-			isAdded = true
-			break
-		}
-	}
-	busy := ps.pinBusy(pin)
-	canAdd := !busy && ps.canEdit() && ps.loadErr == "" && client != nil && canAddModel(ps.pins, ps.limit, pin)
-
-	ui.Row().Key("row-provider-model-"+pinKey).
-		Style(style.Padding(Space4, providerModelRowInset(extras.inset)), style.Gap(Space4), style.Align(style.Center)).
-		Children(func() {
-			if extras.leading != nil {
-				extras.leading()
-			}
-			ui.Column().Key("col-provider-model-"+pinKey).
-				Style(style.Grow(1), style.Gap(Space0)).
-				Children(func() {
-					ui.Text(dispName).
-						Style(style.FontSize(uiFontBind(TypeBody)), style.FontWeight(500), style.TextColor(style.Palette.Text))
-					if desc != "" {
-						ui.Text(desc).
-							Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted))
-					}
-				})
-
-			if isAdded {
-				// 已添加的模型可以在这里直接移除：高度固定 24 与「+」按钮一致，行高不变。
-				// 宽度也固定 72 并右对齐内容：悬停时文字从「已收藏」换成「移除」，若宽度随内容收缩，
-				// 按钮左边缘会移动，指针停在左侧那一段时会在悬停/非悬停之间来回切换而闪烁。
-				canRemove := !busy && ps.canEdit() && ps.loadErr == "" && client != nil
-				addedHovered := ui.NewSignal(false)
-				addedAttrs := []style.Attr{
-					style.Width(max(settingsModelPickerWidth, 84)), style.Height(ControlSM),
-					style.Padding(0, Space2), style.Align(style.Center), style.Justify(style.End),
-					style.Gap(Space1), style.Radius(RadiusXS), style.Background(style.Transparent),
-				}
-				if canRemove {
-					addedAttrs = append(addedAttrs,
-						style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
-						composerPressStyle(true),
-					)
-				}
-				btnAdded := ui.ButtonBase().Key("models-added-" + pinKey).
-					Label("models-added-" + pinKey).
-					Style(addedAttrs...).
-					Disabled(!canRemove)
-
-				btnAdded.OnHover(addedHovered.Set)
-				focusRing(btnAdded)
-
-				if canRemove {
-					btnAdded.OnClick(func() {
-						ps.removePin(st, client, pin)
-					})
-				}
-
-				btnAdded.Children(func() {
-					if busy {
-						LoadingIndicator(nil, "", IconSM)
-						return
-					}
-					// 悬停且可移除时显示危险色的「移除」，其余时候保持静态的「已收藏」。
-					ui.Show(func() bool { return canRemove && addedHovered.Get() }, func() {
-						ui.Row().Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
-							ui.Icon(iconMinusCircle).
-								Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.Danger))
-							ui.Text(locale.T("setExtRemove")).
-								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
-						})
-					}, func() {
-						ui.Row().Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
-							ui.Icon(IconCheck()).
-								Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted))
-							ui.Text(locale.T("setExtPinned")).
-								Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
-						})
-					})
-				})
-			} else {
-				addAttrs := []style.Attr{
-					style.Width(ControlSM), style.Height(ControlSM),
-					style.Align(style.Center), style.Justify(style.Center), style.Radius(RadiusXS),
-					style.Background(style.Transparent),
-				}
-				if canAdd {
-					addAttrs = append(addAttrs,
-						style.Cursor(style.CursorPointer),
-						style.Hover(style.Background(style.Palette.Text.Alpha(0.08))),
-						composerPressStyle(true),
-					)
-				}
-				btnAdd := ui.ButtonBase().Key("models-add-" + pinKey).
-					Label("models-add-" + pinKey).
-					Style(addAttrs...).Disabled(!canAdd)
-
-				if extras.addTooltip != "" {
-					btnAdd.Tooltip(extras.addTooltip)
-				}
-				focusRing(btnAdd)
-
-				if canAdd {
-					btnAdd.OnClick(func() {
-						if ps.pinBusy(pin) || !canAddModel(ps.pins, ps.limit, pin) {
-							return
-						}
-						if extras.beforeAdd != nil {
-							if err := extras.beforeAdd(); err != nil {
-								ps.opErr = locale.T("setExtModelAddErr", "err", err.Error())
-								st.publish(settingsDomainProviders)
-								return
-							}
-						}
-						magpieAddModelPin(st, ps, client, pin)
-					})
-				}
-
-				btnAdd.Children(func() {
-					if busy {
-						LoadingIndicator(nil, "", IconSM)
-						return
-					}
-					col := ThemeAccent()
-					op := float32(1.0)
-					if !canAdd {
-						col = ThemeSecondaryText()
-						op = 0.35
-					}
-					ui.Icon(IconPlus()).
-						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(col), style.Opacity(op))
-				})
-			}
-		})
 }

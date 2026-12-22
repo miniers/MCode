@@ -2220,26 +2220,6 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 		})
 }
 
-// gitPRStateLabel 返回状态标签文案：草稿优先，其次按归一化状态显示中文。
-func gitPRStateLabel(state string, draft bool) string {
-	if draft {
-		return locale.T("gitPRDraft")
-	}
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "open":
-		return locale.T("gitPROpen")
-	case "closed":
-		return locale.T("gitPRClosed")
-	case "merged":
-		return locale.T("gitPRMerged")
-	case "locked":
-		return locale.T("gitPRLocked")
-	case "":
-		return locale.T("gitPRUnknownState")
-	}
-	return strings.TrimSpace(state)
-}
-
 // gitPRChecksLabel 返回 CI 汇总状态的文案。
 func gitPRChecksLabel(state string) string {
 	switch strings.ToLower(strings.TrimSpace(state)) {
@@ -2255,56 +2235,10 @@ func gitPRChecksLabel(state string) string {
 	return locale.T("gitPRChecksUnknown")
 }
 
-// gitPRReviewLabel 返回评审结论的文案。
-func gitPRReviewLabel(decision string) string {
-	switch strings.ToUpper(strings.TrimSpace(decision)) {
-	case "APPROVED":
-		return locale.T("gitPRReviewApproved")
-	case "CHANGES_REQUESTED":
-		return locale.T("gitPRReviewChangesRequested")
-	case "REVIEW_REQUIRED":
-		return locale.T("gitPRReviewRequired")
-	case "":
-		return locale.T("gitPRNoReviews")
-	}
-	return locale.T("gitPRReviewPending")
-}
-
-// gitPRChangeStats 拼出改动统计：「+120 · -8 · 5 个文件」。
-func gitPRChangeStats(additions, deletions, changedFiles int) string {
-	parts := []string{fmt.Sprintf("+%d", additions), fmt.Sprintf("-%d", deletions)}
-	if changedFiles > 0 {
-		parts = append(parts, locale.T("gitFilesCount", "count", changedFiles))
-	}
-	return strings.Join(parts, " · ")
-}
-
 // gitPRUpdatedLabel 把时间格式化成中文短格式；零值返回空字符串。
 func gitPRUpdatedLabel(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
 	return formatRelativeTime(t.Local())
-}
-
-// gitPRMetaLine 拼出详情里的元信息行：作者、分支、更新时间。
-func gitPRMetaLine(summary git.PRSummary) string {
-	var parts []string
-	if author := strings.TrimSpace(summary.Author); author != "" {
-		parts = append(parts, locale.T("gitPRAuthorBy", "author", author))
-	}
-	head := strings.TrimSpace(summary.HeadBranch)
-	base := strings.TrimSpace(summary.BaseBranch)
-	switch {
-	case head != "" && base != "":
-		parts = append(parts, head+" → "+base)
-	case head != "":
-		parts = append(parts, head)
-	case base != "":
-		parts = append(parts, "→ "+base)
-	}
-	if rel := gitPRUpdatedLabel(summary.UpdatedAt); rel != "" {
-		parts = append(parts, locale.T("gitPRUpdatedAt", "time", rel))
-	}
-	return strings.Join(parts, " · ")
 }

@@ -113,15 +113,6 @@ func automationRunUnread(reads map[string]time.Time, runID string) bool {
 	return !ok || at.IsZero()
 }
 
-// automationUnreadTotal 汇总给定自动化集合的未读数，用于入口角标。
-func automationUnreadTotal(unread map[string]int, autos []Automation) int {
-	total := 0
-	for _, a := range autos {
-		total += unread[a.ID]
-	}
-	return total
-}
-
 // loadAutomationUnread 异步刷新项目下各自动化的未读运行记录数，供入口角标使用。
 func (s *chatState) loadAutomationUnread(projectID string) {
 	client, ok := s.automationRunsStateClient()

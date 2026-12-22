@@ -91,40 +91,6 @@ func ParseBatch(text string, ids []int) (map[int]Decision, []int, error) {
 	return result, missing, nil
 }
 
-// ParseDecision 从单只 bee 的模型输出中解析一条结论，用于批量解析失败后的回退。
-//
-// 接受两种形状：单条 {"verdict":...} 对象，或 reviews 数组里只有一条的批量对象。
-// 校验规则与 ParseBatch 相同；找不到合法结论时返回 false。
-func ParseDecision(text string) (Decision, bool) {
-	var decision Decision
-	found := false
-
-	forEachJSONObject(text, func(obj map[string]json.RawMessage) bool {
-		if raw, ok := obj["reviews"]; ok {
-			var entries []reviewEntry
-			if err := json.Unmarshal(raw, &entries); err == nil && len(entries) == 1 {
-				if d, ok := entries[0].decision(); ok {
-					decision = d
-					found = true
-					return true
-				}
-			}
-		}
-		entry := entryFromObject(obj)
-		if strings.TrimSpace(entry.Verdict) == "" {
-			return false
-		}
-		if d, ok := entry.decision(); ok {
-			decision = d
-			found = true
-			return true
-		}
-		return false
-	})
-
-	return decision, found
-}
-
 // EstimateTokens 按字节数除以 4 向上取整估算 token 数，用于展示和调参。
 func EstimateTokens(s string) int {
 	if s == "" {
@@ -204,30 +170,6 @@ func forEachJSONObject(text string, fn func(map[string]json.RawMessage) bool) {
 			return
 		}
 	}
-}
-
-// entryFromObject 从已解码的 JSON 对象读取单条结论字段。
-func entryFromObject(obj map[string]json.RawMessage) reviewEntry {
-	var entry reviewEntry
-	if raw, ok := obj["index"]; ok {
-		var index int
-		if err := json.Unmarshal(raw, &index); err == nil {
-			entry.Index = &index
-		}
-	}
-	if raw, ok := obj["name"]; ok {
-		_ = json.Unmarshal(raw, &entry.Name)
-	}
-	if raw, ok := obj["verdict"]; ok {
-		_ = json.Unmarshal(raw, &entry.Verdict)
-	}
-	if raw, ok := obj["reason"]; ok {
-		_ = json.Unmarshal(raw, &entry.Reason)
-	}
-	if raw, ok := obj["concerns"]; ok {
-		_ = json.Unmarshal(raw, &entry.Concerns)
-	}
-	return entry
 }
 
 // conflictingNameIndexes 找出被多个不同 index 复用的 name，这些 index 都按缺失处理。

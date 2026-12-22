@@ -426,8 +426,8 @@ func TestCompletion_IsComposing(t *testing.T) {
 
 // runLocalSlashCommand 对本地命令执行、清空草稿及非本地命令转发测试。
 func TestRunLocalSlashCommand_FastAndCompact(t *testing.T) {
-	testenv.TempHome(t)
-	t.Cleanup(waitUIStateWrites)
+	// 本测试会写入上次使用的模型，结束时须清掉缓存与 MCODE_DATA。
+	resetLastSelectionMergeState(t)
 
 	fake := NewFakeClient()
 	s := newChatState(fake)

@@ -117,27 +117,6 @@ func TestParseBatchConcernsCapped(t *testing.T) {
 	}
 }
 
-func TestParseDecision(t *testing.T) {
-	single := `{"verdict":"approve","reason":"看起来没问题","concerns":[]}`
-	decision, ok := ParseDecision("noise before\n" + single + "\nnoise after")
-	if !ok || decision.Verdict != VerdictApprove {
-		t.Fatalf("单条结论解析失败: %+v ok=%v", decision, ok)
-	}
-
-	batch := `{"reviews":[{"index":4,"name":"delta","verdict":"reject","reason":"越界","concerns":["internal/x.go:9 未处理错误"]}]}`
-	decision, ok = ParseDecision(batch)
-	if !ok || decision.Verdict != VerdictReject {
-		t.Fatalf("单条批量结论解析失败: %+v ok=%v", decision, ok)
-	}
-
-	if _, ok := ParseDecision(`{"verdict":"ok","reason":"x","concerns":[]}`); ok {
-		t.Fatalf("非法 verdict 不应解析成功")
-	}
-	if _, ok := ParseDecision("没有 JSON"); ok {
-		t.Fatalf("没有 JSON 不应解析成功")
-	}
-}
-
 func TestParseBatchNoJSON(t *testing.T) {
 	if _, _, err := ParseBatch("模型没有返回 JSON", []int{0}); err == nil {
 		t.Fatalf("没有 JSON 时应返回错误")

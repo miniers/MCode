@@ -351,57 +351,6 @@ func TestResolveEndpointQuotaProviders(t *testing.T) {
 	}
 }
 
-func TestFilterHiddenDirectProviders(t *testing.T) {
-	candidates := []string{"claude", "agy", "zai", "cline", "droid", "vibe"}
-
-	tests := []struct {
-		name       string
-		candidates []string
-		hidden     []string
-		want       []string
-	}{
-		{
-			name:       "nil hidden 不隐藏任何项",
-			candidates: candidates,
-			hidden:     nil,
-			want:       []string{"claude", "agy", "zai", "cline", "droid", "vibe"},
-		},
-		{
-			name:       "空 hidden 不隐藏任何项",
-			candidates: candidates,
-			hidden:     []string{},
-			want:       []string{"claude", "agy", "zai", "cline", "droid", "vibe"},
-		},
-		{
-			name:       "隐藏部分直连组（大小写与首尾空白不敏感）",
-			candidates: candidates,
-			hidden:     []string{" Claude ", "ZAI"},
-			want:       []string{"agy", "cline", "droid", "vibe"},
-		},
-		{
-			name:       "全部隐藏时返回空列表",
-			candidates: candidates,
-			hidden:     []string{"claude", "agy", "zai", "cline", "droid", "vibe"},
-			want:       []string{},
-		},
-		{
-			name:       "候选为空时返回 nil",
-			candidates: nil,
-			hidden:     []string{"claude"},
-			want:       nil,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := filterHiddenDirectProviders(tt.candidates, tt.hidden)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("filterHiddenDirectProviders(%v, %v) = %v, 期望 %v", tt.candidates, tt.hidden, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestMagpieProviderDisplayName(t *testing.T) {
 	tests := []struct {
 		provider string

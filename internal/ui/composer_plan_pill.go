@@ -216,12 +216,6 @@ func collapseTodoMessages(messages []Message) []Message {
 	return filtered
 }
 
-// latestTodoPlan 返回最新的整份清单或增量任务聚合结果及其下标。
-func latestTodoPlan(msgs []Message) ([]todoItem, int) {
-	items, idx, _, _ := latestTodoPlanWithStarts(msgs)
-	return items, idx
-}
-
 func latestTodoPlanWithStarts(msgs []Message) (items []todoItem, latestIdx int, taskStarts []int, taskIndex int) {
 	tasks, starts, taskIdx := claudeTaskPlanWithStarts(msgs)
 	for i := len(msgs) - 1; i > taskIdx; i-- {
@@ -263,24 +257,6 @@ func lastUserMessageIndex(msgs []Message) int {
 		}
 	}
 	return -1
-}
-
-// shouldShowPlanPill 决定是否显示待办进度胶囊：有待办、未全部完成，
-// 而且会话正在运行，或最新待办出现在最后一条用户消息之后（这一轮的新进度）。
-// 全部完成或没有待办时都不显示。
-func shouldShowPlanPill(msgs []Message, running bool) bool {
-	items, idx := latestTodoPlan(msgs)
-	if len(items) == 0 || idx < 0 {
-		return false
-	}
-	done, total := todoPlanProgress(items)
-	if done >= total {
-		return false
-	}
-	if running {
-		return true
-	}
-	return idx > lastUserMessageIndex(msgs)
 }
 
 // buildPlanPillView 汇总一帧胶囊要展示的内容。

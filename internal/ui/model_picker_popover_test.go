@@ -5,27 +5,24 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mcode/internal/config"
 	"mcode/internal/testenv"
 )
 
-func TestModelPickerPanelFollowsLightTheme(t *testing.T) {
-	resetRuntimeTheme(t)
-	for _, tc := range []struct {
-		theme                                    string
-		panel, card, divider, primary, secondary style.Color
-	}{
-		{config.ThemeLight, ColorSurfaceMainLight.Alpha(0.95), ColorSurfacePopoverLight, ColorBorderLight, ColorTextPrimaryLight, ColorTextSecondaryLight},
-		{config.ThemeDark, ColorSurfaceMainDark.Alpha(0.95), ColorSurfacePopoverDark, ColorBorderDark, ColorTextPrimaryDark, ColorTextSecondaryDark},
-	} {
-		setActiveTheme(config.AppearanceConfig{Theme: tc.theme})
-		if modelPickerPanelBg() != tc.panel || modelPickerCardBg() != tc.card || modelPickerDivider() != tc.divider || modelPickerTextPrimary() != tc.primary || modelPickerTextSecondary() != tc.secondary {
-			t.Errorf("模型面板颜色与主题 %s 不匹配", tc.theme)
+// testModelPickerAnchor 是打开「添加模型」浮层的最小锚点按钮。
+func testModelPickerAnchor(st *SettingsState, ps *modelsPageState, popoverKey, label string) ui.Element {
+	btn := ui.ButtonBase().Key(popoverKey + "-button").Label(label)
+	btn.OnClick(func() {
+		if ps.openPopoverKey == popoverKey {
+			ps.openPopoverKey = ""
+		} else {
+			ps.openPopoverKey = popoverKey
 		}
-	}
+		st.publish(settingsDomainProviders)
+	})
+	btn.Children(func() { ui.Text(label) })
+	return btn
 }
 
 // clickWhenSettled 等待元素位置稳定后再点击。
@@ -84,7 +81,7 @@ func TestModelPicker_Flyout(t *testing.T) {
 		c := ui.Current()
 		entry.ctx = c
 		st.bindUI(c)
-		anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
+		anchor := testModelPickerAnchor(st, &ps, "test-picker", "打开模型")
 		renderModelPickerPopover(st, &ps, "test-picker", anchor, func() modelPickerPopoverData {
 			st.domainSignal(settingsDomainProviders).Get()
 			return modelPickerPopoverData{items: items, onToggle: func(_ modelPickerItem, checked bool) {
@@ -219,7 +216,7 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 		c := ui.Current()
 		entry.ctx = c
 		st.bindUI(c)
-		anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
+		anchor := testModelPickerAnchor(st, &ps, "scroll-picker", "打开模型")
 		renderModelPickerPopover(st, &ps, "scroll-picker", anchor, func() modelPickerPopoverData {
 			st.domainSignal(settingsDomainProviders).Get()
 			return modelPickerPopoverData{items: items}

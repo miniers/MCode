@@ -794,23 +794,6 @@ func TestSettingsRemote_TLSActions(t *testing.T) {
 	})
 }
 
-// TestRemoteExposureNotice 覆盖暴露面提示：默认 0.0.0.0 监听必须点明全网卡可达与明文传输。
-func TestRemoteExposureNotice(t *testing.T) {
-	open := remoteExposureNotice(config.DefaultRemoteListen)
-	for _, want := range []string{"所有网卡", "明文 HTTP"} {
-		if !strings.Contains(open, want) {
-			t.Fatalf("0.0.0.0 监听提示缺少 %q：%s", want, open)
-		}
-	}
-	local := remoteExposureNotice("127.0.0.1:43117")
-	if strings.Contains(local, "所有网卡") {
-		t.Fatalf("回环监听不应提示全网卡：%s", local)
-	}
-	if !strings.Contains(local, "明文 HTTP") {
-		t.Fatalf("回环监听也要提示明文传输：%s", local)
-	}
-}
-
 // TestRemoteTLSCertInstalled 覆盖「已安装证书」不再等同于「TLSListen 非空」。
 func TestRemoteTLSCertInstalled(t *testing.T) {
 	listenOnly := RemoteTLSStatus{Configured: true, TLSPort: 8443}

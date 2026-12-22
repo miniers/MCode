@@ -31,33 +31,6 @@ type modelPickerGroup struct {
 	items []modelPickerItem
 }
 
-// renderModelPickerAddButton 渲染模型区的「添加模型」按钮，返回按钮元素作为浮层锚点。
-// label 是按钮的无障碍名称，可见文字仍是「添加模型」。
-func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverKey, label string) ui.Element {
-	btn := ui.ButtonBase().Key(popoverKey+"-button").
-		Label(label).
-		Style(s.Radius(RadiusXS), s.Padding(Space0, Space2))
-	btn.OnClick(func() {
-		if ps.openPopoverKey == popoverKey {
-			ps.openPopoverKey = ""
-		} else {
-			ps.openPopoverKey = popoverKey
-		}
-		st.publish(settingsDomainProviders)
-	})
-	btn.Children(func() {
-		ui.Row().Key(popoverKey+"-button-inner").
-			Style(s.Gap(Space1), s.Align(s.Center)).
-			Children(func() {
-				ui.Icon(IconPlus()).
-					Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(s.Palette.Accent))
-				ui.Text(locale.T("cmpAddModel")).
-					Style(s.FontSize(uiFontBind(TypeFootnote)), s.TextColor(s.Palette.Accent))
-			})
-	})
-	return btn
-}
-
 // modelPickerCustom 给「添加模型」浮层注入一条「添加自定义模型」入口；零值表示不显示。
 type modelPickerCustom struct {
 	Candidate func(query string) (id string, ok bool) // 返回 ok=false 时不渲染

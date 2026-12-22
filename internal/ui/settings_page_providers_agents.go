@@ -603,35 +603,6 @@ func orderedProviderIDs(st *SettingsState) []string {
 	return result
 }
 
-// providerGroupInput 是 groupProviderIDs 的单个入参快照，避免纯函数直接读 SettingsState。
-type providerGroupInput struct {
-	HasSwitch    bool // 行头有启用开关
-	Enabled      bool // 开关处于启用状态
-	Ready        bool // providerStatusFor 判定可直接使用，用于没有开关的行
-	NotInstalled bool // 探测结果已知且确认未安装；加载中或结果未知时为 false
-}
-
-// groupProviderIDs 把供应商行分成三组：已启用、已安装未启用、未安装，组内保持 ids 的顺序。
-// 有开关的按开关状态分组；没有开关的（例如 agy）按是否就绪分组；确定未安装的单独成组。
-func groupProviderIDs(ids []string, inputs map[string]providerGroupInput) (enabled, installedOff, uninstalled []string) {
-	for _, id := range ids {
-		in := inputs[id]
-		switch {
-		case in.HasSwitch && in.Enabled:
-			enabled = append(enabled, id)
-		case in.NotInstalled:
-			uninstalled = append(uninstalled, id)
-		case in.HasSwitch:
-			installedOff = append(installedOff, id)
-		case in.Ready:
-			enabled = append(enabled, id)
-		default:
-			installedOff = append(installedOff, id)
-		}
-	}
-	return enabled, installedOff, uninstalled
-}
-
 // providerRowSwitchState 返回某行启用开关是否存在、当前是否启用：claude/codex 读固定配置，
 // CLI harness 读 ProviderSettings.Enabled；其余 Provider（例如 agy）没有启用开关。
 func providerRowSwitchState(st *SettingsState, id string) (hasSwitch bool, enabled bool) {

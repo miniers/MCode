@@ -13,7 +13,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -401,19 +400,6 @@ func TestShouldShowAssistantActions(t *testing.T) {
 		if got := shouldShowAssistantActions(msg, tc.streaming, isLast, tc.revealed); got != tc.want {
 			t.Errorf("shouldShowAssistantActions(%s, streaming=%v, isLast=%v, revealed=%v) = %v, want %v", tc.id, tc.streaming, isLast, tc.revealed, got, tc.want)
 		}
-	}
-}
-
-// TestMessageActionBarVisible 验证操作栏默认隐藏，hover 消息行或复制反馈窗口内才显示。
-func TestMessageActionBarVisible(t *testing.T) {
-	if messageActionBarVisible(false, false) {
-		t.Fatalf("未 hover 且没有复制反馈时应隐藏操作栏")
-	}
-	if !messageActionBarVisible(true, false) {
-		t.Fatalf("hover 消息行后应显示操作栏")
-	}
-	if !messageActionBarVisible(false, true) {
-		t.Fatalf("复制反馈窗口内应保持操作栏可见")
 	}
 }
 
@@ -1415,16 +1401,6 @@ func TestFormatTurnFinishedTooltipRequestSpeed(t *testing.T) {
 
 // TestShortenModelNameAndCost 验证模型短名的日期后缀裁剪、超长截断与费用文本的精度规则。
 func TestShortenModelNameAndCost(t *testing.T) {
-	if got := shortenModelName("claude-sonnet-4-5-20250929"); got != "claude-sonnet-4-5" {
-		t.Fatalf("模型短名 = %q, want claude-sonnet-4-5", got)
-	}
-	long := "a-very-long-model-name-with-extra-tokens"
-	if got := shortenModelName(long); utf8.RuneCountInString(got) != 24 || !strings.HasSuffix(got, "…") {
-		t.Fatalf("超长模型名 = %q, want 24 个字符且以省略号结尾", got)
-	}
-	if got := shortenModelName("  Opus 4.5  "); got != "Opus 4.5" {
-		t.Fatalf("模型短名 = %q, want Opus 4.5", got)
-	}
 	if got := formatTurnCost(0.0123); got != "≈ $0.01" {
 		t.Fatalf("formatTurnCost(0.0123) = %q", got)
 	}

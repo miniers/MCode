@@ -2,82 +2,9 @@ package mcodeui
 
 import (
 	"regexp"
-	"strings"
 	"sync"
 	"time"
-
-	"mcode/internal/locale"
 )
-
-// errorRetryTarget 描述「重试」要重新发送的内容：错误之前最近一条用户消息的正文与附件。
-type errorRetryTarget struct {
-	text  string
-	media []MessageMedia
-}
-
-// available 判断这条目标是否值得显示「重试」：有正文或有附件即可。
-func (t errorRetryTarget) available() bool {
-	return strings.TrimSpace(t.text) != "" || len(t.media) > 0
-}
-
-// errorRetryTargetFor 找出错误消息之前最近一条用户消息，返回它的正文与附件列表。
-// 正文为空但带附件的用户消息也算找到，这样只发了图片的消息出错后仍能重试。
-func errorRetryTargetFor(messages []Message, errorID string) errorRetryTarget {
-	end := len(messages)
-	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].ID == errorID {
-			end = i
-			break
-		}
-	}
-	for i := end - 1; i >= 0; i-- {
-		if messages[i].Role != "user" {
-			continue
-		}
-		text := messages[i].Text
-		media := messages[i].Media
-		if strings.TrimSpace(text) == "" && len(media) == 0 {
-			continue
-		}
-		return errorRetryTarget{text: text, media: media}
-	}
-	return errorRetryTarget{}
-}
-
-// errorRetryMediaCandidates 返回本次重试要重新上传的附件：超过单条消息附件上限的部分直接截掉。
-func errorRetryMediaCandidates(media []MessageMedia, limit int) []MessageMedia {
-	if len(media) <= limit {
-		return media
-	}
-	return media[:limit]
-}
-
-// errorRetryMediaFits 判断取回的原图能否重新上传：空内容或超过单文件 20MiB 上限都不行。
-func errorRetryMediaFits(size int) bool {
-	return size > 0 && size <= maxAttachmentBytes
-}
-
-// errorRetryMediaMeta 决定重新上传用的文件名与 MIME 类型：依次取读取接口返回的、消息里记录的、
-// 按文件名与内容嗅探的，最后兜底为二进制流。
-func errorRetryMediaMeta(media MessageMedia, readMimeType string, data []byte) (string, string) {
-	name := strings.TrimSpace(media.Name)
-	if name == "" {
-		name = locale.T("tlAttachment")
-	}
-	mimeType := strings.TrimSpace(readMimeType)
-	if mimeType == "" {
-		mimeType = strings.TrimSpace(media.MimeType)
-	}
-	if mimeType == "" {
-		if detected, ok := detectAttachmentMime(name, data); ok {
-			mimeType = detected
-		}
-	}
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
-	}
-	return name, mimeType
-}
 
 // errorRetryInFlight 记录正在重新上传附件、还没发出去的「重试」，避免重复点击叠加多次发送。
 var (

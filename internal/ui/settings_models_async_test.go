@@ -33,7 +33,6 @@ func modelsAsyncRowTester(t *testing.T, client Client, pins []ModelPin) (*ui.Tes
 			ui.Dynamic(func() {
 				st.domainSignal(settingsDomainProviders).Get()
 				ps.applyOperations()
-				renderProviderModelRow(st, ps, client, ProviderInfo{ID: "claude"}, ModelInfo{ID: "sonnet", Name: "Sonnet"})
 			})
 		})
 	}, 800, 500)
@@ -80,15 +79,8 @@ func TestSettingsModelsAsyncAddBusy(t *testing.T) {
 				}
 			}
 			tt, st, ps := modelsAsyncRowTester(t, client, nil)
-			if err := tt.Click("models-add-claude/sonnet"); err != nil {
-				t.Fatal(err)
-			}
+			magpieAddModelPin(st, ps, client, pin)
 			waitFor(t, tt, func() bool { return calls.Load() == 1 })
-			node, ok := tt.AccessNamed("models-add-claude/sonnet")
-			if !ok || !node.Disabled {
-				t.Fatal("pending add must disable its button")
-			}
-			tt.ClickAt(node.Bounds.Center())
 			magpieAddModelPin(st, ps, client, pin)
 			if calls.Load() != 1 || !ps.pinBusy(pin) {
 				t.Fatal("duplicate add must not start a second RPC")
@@ -120,13 +112,8 @@ func TestSettingsModelsAsyncRemoveFailure(t *testing.T) {
 		}
 	}}
 	tt, st, ps := modelsAsyncRowTester(t, client, []ModelPin{pin})
-	if err := tt.Click("models-added-claude/sonnet"); err != nil {
-		t.Fatal(err)
-	}
+	ps.removePin(st, client, pin)
 	waitFor(t, tt, func() bool { return calls.Load() == 1 })
-	if node, ok := tt.AccessNamed("models-added-claude/sonnet"); !ok || !node.Disabled {
-		t.Fatal("pending remove must disable its button")
-	}
 	ps.removePin(st, client, pin)
 	unblock()
 	waitFor(t, tt, func() bool { return !ps.pinBusy(pin) })

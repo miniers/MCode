@@ -26,9 +26,6 @@ func TestAutomationLayoutFilterAndUnreadTotal(t *testing.T) {
 	if len(paused) != 1 || paused[0].ID != "b" {
 		t.Fatalf("暂停筛选包含已完成: %+v", paused)
 	}
-	if total := automationUnreadTotal(unread, autos); total != 7 {
-		t.Fatalf("全量未读数 = %d，期望 7", total)
-	}
 }
 
 func TestAutomationLayoutEditorDismiss(t *testing.T) {

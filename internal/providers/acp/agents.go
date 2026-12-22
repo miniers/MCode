@@ -189,38 +189,3 @@ func ExtraEnv(a Agent) []string {
 		return nil
 	}
 }
-
-// Capabilities 描述 ACP Agent 暴露的交互能力。
-type Capabilities struct {
-	SupportsPlanMode  bool
-	SupportsSubagents bool
-}
-
-// AgentCapabilities 返回对应 Agent 的能力标记：
-//   - droid: plan mode=true, subagents=true
-//   - cursor: plan mode=true, subagents=false
-//   - cline: plan mode=true, subagents=false
-//   - opencode/opencodeGo: plan mode=true, subagents=true
-//   - grok: plan mode=true, subagents=false
-//   - devin: plan mode=true, subagents=false
-//   - vibe: plan mode=true（靠 ask 审批策略加 mcode 只读应答）, subagents=false
-func AgentCapabilities(a Agent) Capabilities {
-	switch a {
-	case AgentDroid:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: true}
-	case AgentOpenCode:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: true}
-	case AgentCursor:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: false}
-	case AgentCline:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: false}
-	case AgentGrok:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: false}
-	case AgentDevin:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: false}
-	case AgentVibe:
-		return Capabilities{SupportsPlanMode: true, SupportsSubagents: false}
-	default:
-		return Capabilities{}
-	}
-}

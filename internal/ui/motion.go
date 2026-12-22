@@ -59,15 +59,6 @@ func reduceMotion() bool {
 // reduceMotionPeek 读取开关但不追踪，任何线程都可调用。
 func reduceMotionPeek() bool { return appReduceMotionNow.Load() }
 
-// animateDuration 在减少动效时返回 0。
-// 不要直接填进 ui.Animation.Duration：1.0 里 0 表示弹簧，用 motionAnimateTo 或预设。
-func animateDuration(d time.Duration) time.Duration {
-	if reduceMotionPeek() {
-		return 0
-	}
-	return d
-}
-
 // motionAnimateTo 返回跟随 target 的动画值。开启减少动效时跳到目标。
 func motionAnimateTo(target func() float32, d time.Duration, ease ui.Easing) *ui.Animated {
 	a := ui.Animation{Duration: d, Ease: ease}
@@ -88,7 +79,6 @@ func motionAnimateTo(target func() float32, d time.Duration, ease ui.Easing) *ui
 
 // staggerDelayFor 返回第 i 项交错入场的延迟：减少动效时整体关闭（返回 0），
 // 否则按 step 线性递增；i 为 0 或更小时没有延迟。
-// 名字避开 tokens.go 里按令牌算基准延迟的 staggerDelay(i)。
 func staggerDelayFor(i int, step time.Duration) time.Duration {
 	if reduceMotionPeek() || i <= 0 {
 		return 0
