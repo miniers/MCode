@@ -3781,9 +3781,12 @@ func resolveSwarmReportTier(s *chatState, tierStr string) (chipColor style.Color
 		return style.Palette.TextMuted, "", false
 	}
 	var tiers []config.SwarmTier
-	if st := getChatSettings(s); st != nil && len(st.cfg.Orchestration.Tiers) > 0 {
-		tiers = st.cfg.Orchestration.Tiers
-	} else {
+	if st := getChatSettings(s); st != nil {
+		st.cfgMu.Lock()
+		tiers = slices.Clone(st.cfg.Orchestration.Tiers)
+		st.cfgMu.Unlock()
+	}
+	if len(tiers) == 0 {
 		tiers = config.DefaultSwarmTiers()
 	}
 	for _, t := range tiers {

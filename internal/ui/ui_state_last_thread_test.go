@@ -213,3 +213,50 @@ func TestInitialThreadNotInListStillSelected(t *testing.T) {
 	state.loadProjects()
 	waitSelectedThread(t, state, "archived-thread")
 }
+
+// TestLoadProjectsAndLoadThreadsKeepUserSelection 验证列表刷新与自动选中之间的用户切换不被覆盖。
+func TestLoadProjectsAndLoadThreadsKeepUserSelection(t *testing.T) {
+	for name, load := range map[string]func(*chatState){
+		"loadProjects": func(s *chatState) { s.loadProjects() },
+		"loadThreads":  func(s *chatState) { s.loadThreads("p1", true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("MCODE_DATA", settingsTestDir(t))
+			testenv.TempHome(t)
+			fake := NewFakeClient()
+			fake.SetProjectsAndThreads(
+				[]Project{{ID: "p1", Name: "Proj1"}},
+				map[string][]Thread{"p1": {{ID: "t1", ProjectID: "p1", UpdatedAt: time.Now()}}},
+			)
+			state := newChatState(fake)
+
+			// 占住 settingsMu，让加载协程停在解锁 s.mu 之后、自动选中之前（autoDormantDays）。
+			settingsMu.Lock()
+			release := sync.OnceFunc(settingsMu.Unlock)
+			defer release()
+			load(state)
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				state.mu.Lock()
+				if len(state.threads) > 0 {
+					break
+				}
+				state.mu.Unlock()
+				if time.Now().After(deadline) {
+					t.Fatal("会话列表未加载")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			// 直接模拟切换：selectThread 本身会取 settingsMu。
+			state.watchSeq++
+			state.selectedThreadID = "t2"
+			state.mu.Unlock()
+			release()
+
+			time.Sleep(100 * time.Millisecond)
+			if got := state.chatSelectedThreadID(); got != "t2" {
+				t.Fatalf("自动选中覆盖了用户选择，got %q", got)
+			}
+		})
+	}
+}

@@ -96,9 +96,6 @@ type Turn struct {
 	Env       []string
 	Images    []string // 本地图片绝对路径
 
-	// LeadPlansOnly 表示主代理本轮的实现修改必须委派。
-	LeadPlansOnly bool
-
 	// HardLocked 表示本轮是看板任务执行会话，危险命令需要用户先答决策卡。
 	HardLocked bool
 	// HardLockOverride 非空表示任务已获一次性解锁，只对本次运行有效。

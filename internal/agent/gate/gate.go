@@ -271,38 +271,6 @@ var git = " status log diff show blame branch ls-files describe rev-parse rev-li
 var branch = " -a -r -v -vv --list --all --remotes --show-current --verbose --contains --merged --no-merged "
 var find = " -delete -exec -execdir -ok -okdir -fprint -fprint0 -fprintf -fls "
 
-// LeadPlansOnlyDenial 判断主代理工具调用是否违反只规划约束。
-func LeadPlansOnlyDenial(toolName string, args json.RawMessage) string {
-	const denial = "The lead agent is only responsible for planning and verification; delegate modifications to a bee and do not retry with another tool or command."
-	name := strings.ToLower(strings.TrimSpace(toolName))
-	if strings.HasPrefix(name, "mcp__mcode__") {
-		return ""
-	}
-	switch name {
-	case "read", "glob", "grep", "ls", "webfetch", "websearch":
-		return ""
-	case "bash", "exec_command", "shell", "terminal":
-		var input map[string]json.RawMessage
-		if json.Unmarshal(args, &input) != nil {
-			return denial
-		}
-		var command string
-		if value, ok := input["command"]; ok {
-			if json.Unmarshal(value, &command) != nil {
-				return denial
-			}
-		} else if value, ok := input["cmd"]; ok {
-			if json.Unmarshal(value, &command) != nil {
-				return denial
-			}
-		}
-		if !strings.ContainsAny(command, "<>") && onlyReads(command, true) {
-			return ""
-		}
-	}
-	return denial
-}
-
 func goCheckArgs(args []string) bool {
 	for i := 0; i < len(args); i++ {
 		a := args[i]

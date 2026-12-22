@@ -190,6 +190,60 @@ func TestRaceStewardPickerTiers(t *testing.T) {
 	}
 }
 
+// 后台只持 cfgMu 改配置（同 saveSnapshot），渲染路径的读取也必须持 cfgMu。
+func TestRaceConfigSnapshotReaders(t *testing.T) {
+	testenv.TempHome(t)
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	st := NewSettingsState(t.TempDir(), nil, s)
+	st.stewardSecrets = config.NewMemorySecretStore()
+	setChatSettings(s, st)
+	t.Cleanup(func() { setChatSettings(s, nil) })
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			provider, model, view := "openai", "gpt-test", config.KanbanViewList
+			if i%2 == 1 {
+				provider, model, view = "anthropic", "claude-test", config.KanbanViewKanban
+			}
+			st.cfgMu.Lock()
+			st.cfg.Orchestration.Steward.Provider = provider
+			st.cfg.Orchestration.Steward.Model = model
+			st.cfg.Orchestration.Tiers = []config.SwarmTier{{ID: "read", Name: model}}
+			st.cfg.Workbench.KanbanDefaultView = view
+			st.cfgMu.Unlock()
+			time.Sleep(50 * time.Microsecond)
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-done
+	}()
+
+	renders := []func(){
+		func() { renderStewardComposerModel(s) },
+		func() { renderStewardModelControl(st) },
+		func() { renderStewardTaskModelControl(st) },
+	}
+	for range 10 {
+		_ = kanbanConfiguredDefaultView(s)
+		_, _, _ = resolveSwarmReportTier(s, "read")
+		_ = normalizeSwarmSelection(st, ModelSelection{Provider: "mcode", Model: "anthropic/claude-test"})
+		// 新建 tester 让 memo 重新计算，每轮都真正读一次配置。
+		for _, render := range renders {
+			ui.NewTester(render, 1000, 700).Frame()
+		}
+	}
+}
+
 func waitComposerPRSettledWithoutFrame(t *testing.T, s *chatState, threadID string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

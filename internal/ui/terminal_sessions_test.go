@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -225,7 +226,10 @@ func TestTerminalSessions_PaletteResume(t *testing.T) {
 	waitChatReady(t, tt)
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Type("面板终端会话")
-	waitFor(t, tt, func() bool { return hasText(tt, "面板终端会话") })
+	// 输入框里已有同样的文字，须等候选项进入面板列表才能回车。
+	waitFor(t, tt, func() bool {
+		return slices.ContainsFunc(getPaletteState(s).cachedItems, func(it paletteItem) bool { return it.id == "terminal-session-palette" })
+	})
 	tt.Key(0, ui.KeyEnter)
 	waitFor(t, tt, func() bool { return len(fake.ResumeCalls()) == 1 })
 	if calls := fake.ResumeCalls(); calls[0].ProjectID != "p1" || calls[0].Session.ID != "palette" {

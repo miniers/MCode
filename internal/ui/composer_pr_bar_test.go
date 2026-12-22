@@ -151,9 +151,8 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		if hasText(tt, "合并") || hasText(tt, "推送并合并") || hasText(tt, "#") {
 			t.Fatalf("未实现 gitPRFlowClient 时不应显示 PR 条: %v", tt.Texts())
 		}
-		if tt.FrameRequested() {
-			t.Fatal("非 PR 会话不应请求下一帧")
-		}
+		// 后台刷新可能晚于就绪条件，允许补帧；持续请求帧仍会超时失败。
+		waitFor(t, tt, func() bool { return !tt.FrameRequested() })
 	})
 
 	t.Run("非PR分支不显示", func(t *testing.T) {
@@ -164,9 +163,8 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		if hasText(tt, "合并") || hasText(tt, "推送并合并") {
 			t.Fatalf("非 PR 分支不应显示 PR 条: %v", tt.Texts())
 		}
-		if tt.FrameRequested() {
-			t.Fatal("非 PR 分支不应请求下一帧")
-		}
+		// 后台刷新可能晚于就绪条件，允许补帧；持续请求帧仍会超时失败。
+		waitFor(t, tt, func() bool { return !tt.FrameRequested() })
 	})
 
 	t.Run("嵌入子代理输入框不显示", func(t *testing.T) {

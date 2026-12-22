@@ -1501,6 +1501,8 @@ func (s *chatState) loadProjects() {
 				s.pendingDraftFillIfEmpty = false
 			}
 		}
+		// 列表刷新后用户可能已自行切换会话，自动选中不得覆盖。
+		selectSeq := s.watchSeq
 		s.mu.Unlock()
 		if loadedProjects == len(projects) {
 			inspectorPrunePreferences(s)
@@ -1514,7 +1516,7 @@ func (s *chatState) loadProjects() {
 		s.maybeAutoDormant(time.Now(), s.autoDormantDays())
 
 		if targetThreadID != "" {
-			s.selectThread(targetThreadID)
+			s.selectThreadState(targetThreadID, false, &selectSeq)
 		}
 	}()
 }
@@ -1559,6 +1561,8 @@ func (s *chatState) loadThreads(projectID string, autoSelect bool) {
 				targetThreadID = firstVisibleThreadID(sorted)
 			}
 		}
+		// 列表刷新后用户可能已自行切换会话，自动选中不得覆盖。
+		selectSeq := s.watchSeq
 		s.mu.Unlock()
 
 		s.publishCatalog()
@@ -1568,7 +1572,7 @@ func (s *chatState) loadThreads(projectID string, autoSelect bool) {
 		s.maybeAutoDormant(time.Now(), s.autoDormantDays())
 
 		if targetThreadID != "" {
-			s.selectThread(targetThreadID)
+			s.selectThreadState(targetThreadID, false, &selectSeq)
 		}
 	}()
 }

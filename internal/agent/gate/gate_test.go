@@ -457,6 +457,7 @@ func TestOnlyReadsOrGoChecks(t *testing.T) {
 		"go build ./...",
 		"go test -v -race ./internal/agent/gate/",
 		"ls && go test ./...",
+		"go test -timeout 60s -run TestName -count=1 -race -v -tags unit ./...",
 	}
 	for _, cmd := range allowed {
 		if !OnlyReadsOrGoChecks(cmd) {
@@ -476,6 +477,20 @@ func TestOnlyReadsOrGoChecks(t *testing.T) {
 		"go test -o x ./pkg",
 		"awk '{print}' a.go",
 		"go test -mod=mod ./...",
+		"go test -exec=x ./...",
+		"go test -toolexec x ./...",
+		"go test -overlay=x ./...",
+		"go test -modfile x ./...",
+		"go test -coverprofile=x ./...",
+		"go test -cpuprofile x ./...",
+		"go test -memprofile=x ./...",
+		"go test -trace x ./...",
+		"go test -blockprofile=x ./...",
+		"go test -mutexprofile x ./...",
+		"go test -outputdir=x ./...",
+		"go test -args x",
+		"go test -unknown ./...",
+		"go test ./... && git commit -m x",
 	}
 	for _, cmd := range blocked {
 		if OnlyReadsOrGoChecks(cmd) {
@@ -1067,5 +1082,4 @@ func TestModelFacingTextIsEnglish(t *testing.T) {
 	assertNoHan("readonly-bash", Check(Input{Mode: harness.ModeReadOnly, ToolName: "bash", Args: rmArgs}).Reason)
 
 	assertNoHan("readonly-tool", Check(Input{Mode: harness.ModeReadOnly, ToolName: "write"}).Reason)
-	assertNoHan("lead-plans-only", LeadPlansOnlyDenial("write", nil))
 }

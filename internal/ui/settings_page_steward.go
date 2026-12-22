@@ -154,10 +154,11 @@ func renderStewardTaskModelControl(st *SettingsState) {
 		st.domainSignal(settingsDomainSwarm).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
+		cfg := st.configSnapshot()
 		catalog := settingsModelPickerCatalog(st)
-		sel := stewardTaskModelSelection(st.cfg, catalog)
-		pairs := readySwarmPairs(st.cfg, st.cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
-		pair, hasPair := stewardTaskPair(st.cfg, pairs)
+		sel := stewardTaskModelSelection(cfg, catalog)
+		pairs := readySwarmPairs(cfg, cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
+		pair, hasPair := stewardTaskPair(cfg, pairs)
 		if hasPair {
 			sel = ModelSelection{}
 		}
@@ -190,10 +191,11 @@ func renderStewardTaskModelControl(st *SettingsState) {
 		st.domainSignal(settingsDomainSwarm).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
+		cfg := st.configSnapshot()
 		catalog := settingsModelPickerCatalog(st)
-		sel := stewardTaskModelSelection(st.cfg, catalog)
-		pairs := readySwarmPairs(st.cfg, st.cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
-		_, hasPair := stewardTaskPair(st.cfg, pairs)
+		sel := stewardTaskModelSelection(cfg, catalog)
+		pairs := readySwarmPairs(cfg, cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
+		_, hasPair := stewardTaskPair(cfg, pairs)
 		return hasPair || !swarmEmptySelection(sel)
 	}
 
@@ -235,8 +237,9 @@ func renderStewardModelControl(st *SettingsState) {
 	propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
-		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
-		sel := stewardModelSelection(st.cfg, catalog)
+		cfg := st.configSnapshot()
+		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), cfg)
+		sel := stewardModelSelection(cfg, catalog)
 		props := swarmModelCapsuleProps(st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
 			commitSettingsControl(st, func(cfg *config.Config) {
 				cfg.Orchestration.Steward.Provider = next.Provider
@@ -250,8 +253,9 @@ func renderStewardModelControl(st *SettingsState) {
 	canClear := func() bool {
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
-		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
-		sel := stewardModelSelection(st.cfg, catalog)
+		cfg := st.configSnapshot()
+		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), cfg)
+		sel := stewardModelSelection(cfg, catalog)
 		return !swarmEmptySelection(sel)
 	}
 

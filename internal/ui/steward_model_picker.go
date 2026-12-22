@@ -42,6 +42,13 @@ func getStewardLabelAsyncState(st *SettingsState) *stewardLabelAsyncState {
 	return state
 }
 
+// configSnapshot 返回配置深拷贝；后台保存只持 cfgMu 回写，读取方只持 mu 不够。
+func (st *SettingsState) configSnapshot() config.Config {
+	st.cfgMu.Lock()
+	defer st.cfgMu.Unlock()
+	return cloneConfig(st.cfg)
+}
+
 func (st *SettingsState) stewardAutoLabel(catalog modelPickerCatalog, sel ModelSelection) string {
 	if st == nil {
 		return ""
@@ -81,9 +88,7 @@ func (st *SettingsState) stewardAutoLabel(catalog modelPickerCatalog, sel ModelS
 	st.stewardLabelMu.Unlock()
 
 	if needStart {
-		st.cfgMu.Lock()
-		cfg := cloneConfig(st.cfg)
-		st.cfgMu.Unlock()
+		cfg := st.configSnapshot()
 		catCopy := modelPickerCatalog{
 			Providers:    append([]ProviderInfo(nil), catalog.Providers...),
 			MagpieFilter: catalog.MagpieFilter,
@@ -195,8 +200,9 @@ func renderStewardComposerModel(s *chatState) {
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()
 		s.catalogSignal().Get()
-		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
-		sel := stewardModelSelection(st.cfg, catalog)
+		cfg := st.configSnapshot()
+		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), cfg)
+		sel := stewardModelSelection(cfg, catalog)
 		label := st.stewardAutoLabel(catalog, sel)
 		return catalog.apply(swarmModelCapsuleProps(st, "composer-steward-model", "composer-steward-model", sel, label, locale.T("tlStewardSelectFrontModel"), func(next ModelSelection) {
 			commitSettingsControl(st, func(cfg *config.Config) {

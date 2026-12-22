@@ -306,9 +306,9 @@ func (ks *kanbanState) goalDetailScrollState() *ui.ScrollState {
 // kanbanConfiguredDefaultView 返回配置中的默认视图，未知值回退到看板。
 func kanbanConfiguredDefaultView(s *chatState) string {
 	if st := getChatSettings(s); st != nil {
-		st.mu.Lock()
+		st.cfgMu.Lock()
 		view := st.cfg.Workbench.KanbanDefaultView
-		st.mu.Unlock()
+		st.cfgMu.Unlock()
 		if view == config.KanbanViewList {
 			return config.KanbanViewList
 		}

@@ -569,12 +569,10 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 
 		b.mu.Lock()
-		leadPlansOnlyFor := b.swarmLeadPlansOnlyFor
 		if tdCur, exists := b.threads[threadID]; exists && tdCur.sessionEpoch == recordedEpoch && tdCur.activeTurn != nil && tdCur.activeTurn.turnID == turnID {
 			tdCur.activeTurn.approver = approver
 		}
 		b.mu.Unlock()
-		leadPlansOnly := leadPlansOnlyFor != nil && leadPlansOnlyFor(threadID)
 		systemPolicy := ""
 		if carrier, ok := h.(harness.SystemPolicyCarrier); ok && carrier.CarriesSystemPolicy(threadID) && systemPolicyFunc != nil {
 			systemPolicy = systemPolicyFunc(threadID)
@@ -592,7 +590,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			ForkIfActive:       forkIfActive && firstAttempt,
 			Model:              model,
 			Mode:               turnMode,
-			LeadPlansOnly:      leadPlansOnly,
 			HardLocked:         hardLocked,
 			HardLockOverride:   hardLockOverride,
 			Approver:           approver,

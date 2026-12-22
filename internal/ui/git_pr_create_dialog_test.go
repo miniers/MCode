@@ -617,19 +617,21 @@ func TestGitPRCreateDialogInAppAIGenerateEmptyDisableAndReduceMotion(t *testing.
 		t.Fatal(err)
 	}
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating && d.title == "feat: AI 重生成" })
-	tt.Frame()
-	if node, ok := tt.AccessNamed("创建"); !ok || node.Disabled {
-		t.Fatalf("生成标题后创建按钮应启用: %+v, ok=%v", node, ok)
-	}
+	// 状态更新早于界面刷新，以按钮启用为准。
+	waitFor(t, tt, func() bool {
+		node, ok := tt.AccessNamed("创建")
+		return ok && !node.Disabled
+	})
 	if err := tt.Click("创建"); err != nil {
 		t.Fatal(err)
 	}
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.creating && d.createdURL != "" })
-	tt.Frame()
-	if tt.FrameRequested() {
-		t.Fatal("ReduceMotion 开启时成功态切换不应继续排帧")
-	}
-	if !hasText(tt, "已创建") || hasText(tt, "#") {
+	// ReduceMotion 下成功态不应持续排帧：不推进测试时钟，动画会一直请求帧直到超时；后台补刷的一帧可通过。
+	gitPaneWait(t, func() bool {
+		tt.Frame()
+		return hasText(tt, "已创建") && !tt.FrameRequested()
+	})
+	if hasText(tt, "#") {
 		t.Fatal("无法解析编号时应只显示「已创建」")
 	}
 	if err := tt.Click("查看"); err != nil {

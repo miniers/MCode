@@ -20,7 +20,7 @@ func renderSwarmModelCapsuleEx(st *SettingsState, key, scopeKey string, sel Mode
 
 func normalizeSwarmSelection(st *SettingsState, sel ModelSelection) ModelSelection {
 	if st != nil {
-		sel.Provider, sel.Model, _ = apisource.NormalizeBeeModel(st.cfg, nil, sel.Provider, sel.Model)
+		sel.Provider, sel.Model, _ = apisource.NormalizeBeeModel(st.configSnapshot(), nil, sel.Provider, sel.Model)
 	}
 	return sel
 }
