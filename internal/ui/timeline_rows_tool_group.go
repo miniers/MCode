@@ -672,24 +672,31 @@ func toolGroupLive(s *chatState, tools []Message, liveID string) bool {
 // toolGroupPreviewTools 返回折叠预览要显示的非命令卡片工具行：按原始顺序排列，最多 limit 条。
 // 运行中/后台命令卡片在同一容器内占行且不截断，这里扣掉它们的数量给它们留出位置，
 // 新命令到来时旧工具让位，总高度保持 limit 行不跳动（命令卡片超过 limit 时全部显示）。
+// 例外：最近一条运行中的非命令工具一定保留，命令卡片占满 limit 时总行数会超过 limit。
 func toolGroupPreviewTools(tools []Message, limit int) []Message {
 	if limit <= 0 {
 		return nil
 	}
 	running := 0
-	for _, m := range tools {
+	live := -1 // 最近一条运行中的非命令工具
+	for i, m := range tools {
 		if isCommandCard(m) {
 			running++
+		} else if m.Role == "tool" && isToolRunning(m) && !isTodoTimelineMessage(m) {
+			live = i
 		}
 	}
-	limit -= running
-	if limit < 0 {
-		limit = 0
+	limit = max(limit-running, 0)
+	if live >= 0 {
+		limit = max(limit, 1)
 	}
 	picked := make([]Message, 0, limit)
 	for i := len(tools) - 1; i >= 0 && len(picked) < limit; i-- {
 		if tools[i].Role != "tool" || isTodoTimelineMessage(tools[i]) || isCommandCard(tools[i]) {
 			continue
+		}
+		if live >= 0 && i > live && len(picked) == limit-1 {
+			continue // 最后一个名额留给 live
 		}
 		picked = append(picked, tools[i])
 	}
@@ -780,7 +787,11 @@ func (s *chatState) renderToolChipReadOnlyReactive(msgFn func() Message) {
 	}
 	fontFam := codeFontFamily(appCfg)
 	label := ui.NewMemo(func() string {
-		verb, target, detail := toolCallTitle(msgFn())
+		cur := msgFn()
+		verb, target, detail := toolCallTitle(cur)
+		if isToolBackground(cur) {
+			verb = toolCallVerb(verb, cur)
+		}
 		return locale.T("tlPreviewPrefix", "label", toolCallRowLabel(verb, target, detail))
 	})
 	title := ui.NewMemo(func() string {

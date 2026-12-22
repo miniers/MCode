@@ -1816,6 +1816,34 @@ func TestToolGroupPreviewTools(t *testing.T) {
 	}
 }
 
+// TestToolGroupPreviewKeepsRunningTool 验证命令卡片占满名额时，运行中的非命令工具仍留在预览里。
+func TestToolGroupPreviewKeepsRunningTool(t *testing.T) {
+	bg := func(id string) Message {
+		return Message{ID: id, Role: "tool", ToolName: "Bash", ToolStatus: "background", ToolInput: `{"command":"sleep 10"}`}
+	}
+	read := func(id, status string) Message {
+		return Message{ID: id, Role: "tool", ToolName: "Read", ToolStatus: status, ToolInput: `{"file_path":"/tmp/a.go"}`}
+	}
+	cases := []struct {
+		name  string
+		tools []Message
+		want  []string
+	}{
+		{"3 条后台命令 + 运行中 Read", []Message{bg("c1"), bg("c2"), bg("c3"), read("live", "running")}, []string{"live"}},
+		{"运行中 Read 之后有已完成 Read", []Message{bg("c1"), bg("c2"), read("live", "running"), read("done", "completed")}, []string{"live"}},
+		{"没有运行中工具", []Message{bg("c1"), bg("c2"), bg("c3"), read("done", "completed")}, nil},
+	}
+	for _, tc := range cases {
+		var got []string
+		for _, m := range toolGroupPreviewTools(tc.tools, toolGroupPreviewCount) {
+			got = append(got, m.ID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: 预览 = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestToolGroupPreviewStaysThreeRowsWithRunningCommand 验证运行中的折叠工具组在已有 3 条工具预览时，
 // 新命令执行（单独渲染为命令卡片）后预览让出一行，总行数保持 3 行。
 func TestToolGroupPreviewStaysThreeRowsWithRunningCommand(t *testing.T) {
@@ -2706,6 +2734,24 @@ func TestToolChipReadOnlyBackgroundTicks(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if !hasText(tt, "后台 · 7s") {
 		t.Fatalf("推进 2s 后只读后台胶囊应更新为 7s，实际: %v", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "timeline_rows_tool.go")
+}
+
+// TestToolChipReadOnlyBackgroundLabel 验证后台读取类工具的只读胶囊标签按进行时显示。
+func TestToolChipReadOnlyBackgroundLabel(t *testing.T) {
+	s := newChatState(nil)
+	defer s.close()
+	m := Message{
+		ID:         "bg-read",
+		Role:       "tool",
+		ToolName:   "Read",
+		ToolStatus: "background",
+		ToolInput:  `{"file_path":"/tmp/bgread.go"}`,
+	}
+	tt := ui.NewTester(func() { renderToolChipReadOnly(s, m) }, 500, 100)
+	if !hasText(tt, "预览 正在读取 bgread.go") {
+		t.Fatalf("只读后台胶囊标签应为进行时，实际: %v", tt.Texts())
 	}
 	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "timeline_rows_tool.go")
 }
