@@ -37,7 +37,7 @@
   2. 组件仅在构建时读一次状态而不订阅信号时，开关切换后不会更新样式。
   3. 1.0 中 `ui.Animation.Duration` 为 `0` 表示弹簧动画，而非跳过动画（`internal/ui/motion.go:63`）。
 - **正确写法**：
-  1. 样式按 `reduceMotion()` 开关切换时用 `style.When(func() bool { return !reduceMotion() }, motionCollapseStyle)`（`internal/ui/sidebar_bees.go:905`）或 `style.Dynamic` 订阅；视图体和 `Draw` 中改用 `reduceMotionPeek()`（`internal/ui/motion.go:60`）。
+  1. 样式按 `reduceMotion()` 开关切换时用 `style.When(func() bool { return !reduceMotion() }, motionCollapseStyle)`（`internal/ui/sidebar_bees.go:905`）；视图体和 `Draw` 中改用 `reduceMotionPeek()`（`internal/ui/motion.go:60`）。
   2. 需要随减少动效跳过过渡的动画使用 `motionAnimateTo` 或 `motion_presets.go` 封装，禁止把 `animateDuration` 的 0 值直接填进 `ui.Animation.Duration`。
   3. 测试里使用 `setAppReduceMotion(t, ...)` 与 `storeReduceMotion(...)`（`internal/ui/motion_test.go:11`）。
 - **怎么验证/防回归**：`internal/ui/motion_test.go:24` `TestReduceMotionUsesAppPreference`。

@@ -18,7 +18,7 @@ description: Use when designing UI or interface mockups; produce interactive, hi
    - Write option labels as the visible outcome, such as "Title only", not implementation approaches or jargon.
    - Write each option description in one sentence stating what changes in the UI if chosen.
    - Keep jargon, acronyms, and component names out of questions and options; when unavoidable, explain in parentheses what it looks like on screen.
-   - Ask one thing per question, in one short sentence (under 30 characters / 15 words).
+   - Ask one thing per question, in one short sentence (under 30 Chinese characters or 15 English words).
 4. Do not draw ASCII wireframes. Write UI mockups as HTML files under `.mcode/design/<topic>.html` (this directory is untracked by git), one file per proposal; place multiple states or viewports of the same proposal side by side in the same file.
 5. Look for the project's real design tokens first: CSS variable files, Tailwind config, theme files, or component library styles. Link them with a relative `<link>` when possible, or copy exact values verbatim when linking is not possible; never invent colors, font sizes, spacing, or radii. When the project has no tokens, define a centralized set of CSS variables at the top of the file:
    - Translate the requirement into English keywords (product type plus 2 to 4 characteristic words), call the `design_system` tool, place the returned CSS variables at the top of the file, and follow the style, fonts, and practices to avoid.
