@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -266,97 +265,36 @@ func TestToolOutputExpandLongUnbrokenLine(t *testing.T) {
 	})
 }
 
-func TestBreakLongRuns(t *testing.T) {
-	cases := []struct {
-		name            string
-		input           string
-		maxRun          int
-		want            string
-		wantZeroAlloc   bool
-		checkStripEqual bool
-	}{
-		{
-			name:            "empty",
-			input:           "",
-			maxRun:          4,
-			want:            "",
-			wantZeroAlloc:   true,
-			checkStripEqual: true,
-		},
-		{
-			name:            "no_long_run",
-			input:           "short text",
-			maxRun:          10,
-			want:            "short text",
-			wantZeroAlloc:   true,
-			checkStripEqual: true,
-		},
-		{
-			name:            "exact_max_run",
-			input:           "abcd",
-			maxRun:          4,
-			want:            "abcd",
-			wantZeroAlloc:   true,
-			checkStripEqual: true,
-		},
-		{
-			name:            "exceeds_max_run",
-			input:           "abcdefghij",
-			maxRun:          4,
-			want:            "abcd\nefgh\nij",
-			checkStripEqual: true,
-		},
-		{
-			name:            "multibyte_cjk_not_split",
-			input:           "你好世界啊",
-			maxRun:          4,
-			want:            "你好世界\n啊",
-			checkStripEqual: true,
-		},
-		{
-			name:            "multibyte_emoji_not_split",
-			input:           "😀😁😂😃😄",
-			maxRun:          2,
-			want:            "😀😁\n😂😃\n😄",
-			checkStripEqual: true,
-		},
-		{
-			name:          "spaces_and_newlines_reset_count_unchanged",
-			input:         "abcd efg\nhijk\tlmno",
-			maxRun:        4,
-			want:          "abcd efg\nhijk\tlmno",
-			wantZeroAlloc: true,
-		},
-		{
-			name:   "spaces_and_newlines_reset_count_partial_break",
-			input:  "abcd efg\nhijklm",
-			maxRun: 4,
-			want:   "abcd efg\nhijk\nlm",
-		},
+func TestToolOutputLongRunCopiesOriginal(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	want := "输出：\n" + strings.Repeat("abcdefghij", 500)
+	m := Message{ID: "expand-copy-long-run", Role: "tool", Text: want}
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderToolDetail(s, m)
+	}, 800, 600)
+
+	clickText(t, tt, "展开全部")
+	waitFor(t, tt, func() bool {
+		return !hasText(tt, "展开全部")
+	})
+
+	r, ok := tt.Find(want)
+	if !ok {
+		t.Fatalf("展开后应渲染不含多余换行的原文，got %q", tt.Texts())
+	}
+	// 高度超过两行说明长串确实换行了，而不是单行溢出后被裁掉。
+	if r.X < 0 || r.X+r.W > 800 || r.H < 60 {
+		t.Fatalf("长串应在容器宽度内换行，got %+v", r)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := breakLongRuns(tc.input, tc.maxRun)
-			if got != tc.want {
-				t.Fatalf("breakLongRuns(%q, %d) = %q, want %q", tc.input, tc.maxRun, got, tc.want)
-			}
-			if !utf8.ValidString(got) {
-				t.Fatalf("breakLongRuns(%q, %d) 产生非法 UTF-8", tc.input, tc.maxRun)
-			}
-			if tc.checkStripEqual && strings.ReplaceAll(got, "\n", "") != tc.input {
-				t.Fatalf("去掉换行后与原文不一致: got %q, want %q", strings.ReplaceAll(got, "\n", ""), tc.input)
-			}
-			if tc.wantZeroAlloc {
-				allocs := testing.AllocsPerRun(50, func() {
-					if res := breakLongRuns(tc.input, tc.maxRun); len(res) != len(tc.input) {
-						t.Fatalf("unexpected len: %d", len(res))
-					}
-				})
-				if allocs != 0 {
-					t.Fatalf("无超长连续段时应零分配，got %.1f 次", allocs)
-				}
-			}
-		})
+	tt.ClickAt(ui.Point{X: r.X + 2, Y: r.Y + 2})
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != want {
+		t.Fatalf("复制内容应等于原文，got %d 字节 %q", len(got), got)
 	}
+	assertReactiveClean(t, tt, "timeline_rows_tool")
 }

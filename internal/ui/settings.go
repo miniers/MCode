@@ -135,6 +135,9 @@ type SettingsState struct {
 	currentPage string
 	// navSearch 是左侧导航的搜索词；信号只在主线程读写，不要在持有 mu 时 Set。
 	navSearch *ui.Signal[string]
+	// openAtLogin 是「登录时启动」开关的显示值，openAtLoginValue 是它最近一次应有的值；只在界面线程读写。
+	openAtLogin      *ui.Signal[bool]
+	openAtLoginValue bool
 	// pendingPage 是在渲染期请求切到的页。渲染中不能直接切页（selectSettingsPage 要加锁、
 	// 补拉目标页数据并请求重绘，中途改页会重入渲染），所以先记在这里，由下一帧的
 	// renderSettingsDetail 在渲染前走同一条切页入口执行。
@@ -336,6 +339,7 @@ func NewSettingsState(dataDir string, lockedKeys map[string]bool, chat *chatStat
 		open:            false,
 		currentPage:     "general",
 		navSearch:       ui.NewSignal(""),
+		openAtLogin:     ui.NewSignal(false),
 		cfg:             cfg,
 		base:            cloneConfig(cfg),
 		remoteHostsText: strings.Join(cfg.Remote.ExtraHosts, ", "),

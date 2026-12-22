@@ -173,6 +173,13 @@ var pageGeneral = settingsPage{
 			TitleKey: "setPageGenSecStartup",
 			Rows: []setting{
 				{
+					ID:       "row-open-at-login",
+					TitleKey: "setPageGenOpenAtLogin",
+					Aliases:  []string{"登录", "开机启动", "自启动", "Open at Login"},
+					Visible:  func(*SettingsState) bool { return openAtLoginPackaged() },
+					Control:  custom(renderOpenAtLogin),
+				},
+				{
 					ID:       "row-tray",
 					TitleKey: trayIconTitleKey(runtime.GOOS),
 					Aliases:  []string{"菜单栏", "托盘", "图标", "重启", "会话数"},

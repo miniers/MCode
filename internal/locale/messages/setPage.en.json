@@ -95,6 +95,7 @@
   "setPageGenModeSupervised": "Supervised",
   "setPageGenModeAuto": "Auto",
   "setPageGenModeFullAccess": "Full Access",
+  "setPageGenOpenAtLogin": "Open at Login",
   "setPageGenTrayIcon": "Tray Icon",
   "setPageGenMenubarIcon": "Menu Bar Icon",
   "setPageGenSecPermissions": "Permissions",

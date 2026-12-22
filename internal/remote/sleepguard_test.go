@@ -141,3 +141,31 @@ func TestSleepGuard_LaunchFailureRetriesNextRefresh(t *testing.T) {
 		t.Fatalf("失败后应在下次刷新重试且成功后不再启动，实际尝试 %d 次", attempts.Load())
 	}
 }
+
+func TestKeepRunningGuard(t *testing.T) {
+	var busy atomic.Bool
+	var acquired, released atomic.Int32
+	g := NewKeepRunningGuard(busy.Load, func() func() {
+		acquired.Add(1)
+		return func() { released.Add(1) }
+	}, time.Hour)
+	g.goos = "darwin"
+
+	busy.Store(true)
+	g.refresh()
+	g.refresh()
+	if acquired.Load() != 1 {
+		t.Fatalf("忙碌时应只获取一次，实际 %d", acquired.Load())
+	}
+	busy.Store(false)
+	g.refresh()
+	if released.Load() != 1 {
+		t.Fatalf("空闲后应释放，实际 %d", released.Load())
+	}
+	busy.Store(true)
+	g.refresh()
+	g.Stop()
+	if acquired.Load() != 2 || released.Load() != 2 {
+		t.Fatalf("Stop 应释放持有项：获取 %d，释放 %d", acquired.Load(), released.Load())
+	}
+}

@@ -74,6 +74,14 @@ func NewSleepGuard(busy func() bool, interval time.Duration) *SleepGuard {
 	}
 }
 
+// NewKeepRunningGuard 复用同一套轮询与释放逻辑：busy 期间持有 acquire 返回的释放函数。
+// 由调用方传入系统能力（应用降速豁免），本包不依赖界面框架。
+func NewKeepRunningGuard(busy func() bool, acquire func() (release func()), interval time.Duration) *SleepGuard {
+	g := NewSleepGuard(busy, interval)
+	g.launch = func(int) (func(), error) { return acquire(), nil }
+	return g
+}
+
 // Start 启动后台轮询协程。在不支持防休眠的平台上直接返回，不执行任何操作。
 func (g *SleepGuard) Start() {
 	if !supportsSleepGuard(g.goos) {

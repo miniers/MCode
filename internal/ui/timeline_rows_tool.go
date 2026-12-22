@@ -929,9 +929,17 @@ func renderToolDetail(s *chatState, m Message) {
 						previewText := func() string {
 							preview, _ := truncateFoldPrefix(text, foldRunThreshold)
 							if !foldedFn() {
-								return toolExpandedOutputPreview(m.ID, text)
+								preview, _ = toolExpandedOutputPreview(m.ID, text)
 							}
 							return preview
+						}
+						// 只给超长连续段开 BreakAll，普通输出仍按词换行。
+						breakAllFn := func() bool {
+							if foldedFn() {
+								return false
+							}
+							_, breakAll := toolExpandedOutputPreview(m.ID, text)
+							return breakAll
 						}
 						st := s.toolOutputScrollStateFor(m.ID)
 						ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
@@ -940,7 +948,7 @@ func renderToolDetail(s *chatState, m Message) {
 								sv.FollowEnd()
 							}
 							sv.Children(func() {
-								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
+								ui.Text(previewText).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted), style.BreakAll(breakAllFn)).Selectable()
 							})
 							ui.Show(foldedFn, func() {
 								color := style.Palette.Text.Alpha(0.08)
@@ -969,11 +977,10 @@ func renderToolDetail(s *chatState, m Message) {
 const (
 	toolOutputExpandedMaxBytes = 200_000
 	toolOutputExpandedMaxLines = 4000
-	// shortcut: 插入的换行会进入复制内容，mygo 支持任意位置断行后改用该选项
-	toolOutputMaxUnbrokenRun  = 1024
-	toolOutputTruncatedNotice = "输出过长，已截断"
-	toolDiffStatCacheMax      = 1024
-	toolExpandedCacheMax      = 128
+	toolOutputMaxUnbrokenRun   = 1024
+	toolOutputTruncatedNotice  = "输出过长，已截断"
+	toolDiffStatCacheMax       = 1024
+	toolExpandedCacheMax       = 128
 )
 
 type toolDiffStatCacheKey struct {
@@ -995,8 +1002,9 @@ type toolExpandedCacheKey struct {
 }
 
 type toolExpandedCacheEntry struct {
-	raw     string
-	preview string
+	raw      string
+	preview  string
+	breakAll bool
 }
 
 var (
@@ -1009,63 +1017,46 @@ var (
 	toolExpandedCache   = make(map[toolExpandedCacheKey]toolExpandedCacheEntry, 32)
 )
 
-// toolExpandedOutputPreview 缓存展开后的输出预览，避免包含超长连续段的文本每帧重算与重复分配。
-func toolExpandedOutputPreview(id, text string) string {
-	if id == "" || len(text) <= toolOutputMaxUnbrokenRun {
+// toolExpandedOutputPreview 返回展开后的输出预览，以及它是否含超长连续段；结果缓存，避免每帧扫描全文。
+func toolExpandedOutputPreview(id, text string) (string, bool) {
+	if len(text) <= toolOutputMaxUnbrokenRun {
 		preview, _ := truncateExpandedToolOutput(text, toolOutputExpandedMaxBytes, toolOutputExpandedMaxLines)
-		return breakLongRuns(preview, toolOutputMaxUnbrokenRun)
+		return preview, false
 	}
 	key := toolExpandedCacheKey{id: id, textLen: len(text), locale: i18n.Locale()}
 	toolExpandedCacheMu.Lock()
 	if e, ok := toolExpandedCache[key]; ok && e.raw == text {
 		toolExpandedCacheMu.Unlock()
-		return e.preview
+		return e.preview, e.breakAll
 	}
 	toolExpandedCacheMu.Unlock()
 
 	preview, _ := truncateExpandedToolOutput(text, toolOutputExpandedMaxBytes, toolOutputExpandedMaxLines)
-	preview = breakLongRuns(preview, toolOutputMaxUnbrokenRun)
+	breakAll := hasLongRun(preview, toolOutputMaxUnbrokenRun)
 
 	toolExpandedCacheMu.Lock()
 	if _, exists := toolExpandedCache[key]; !exists && len(toolExpandedCache) >= toolExpandedCacheMax {
 		toolExpandedCache = make(map[toolExpandedCacheKey]toolExpandedCacheEntry, 32)
 	}
-	toolExpandedCache[key] = toolExpandedCacheEntry{raw: text, preview: preview}
+	toolExpandedCache[key] = toolExpandedCacheEntry{raw: text, preview: preview, breakAll: breakAll}
 	toolExpandedCacheMu.Unlock()
-	return preview
+	return preview, breakAll
 }
 
-// breakLongRuns 在连续非空白字符超过 maxRun 个 rune 时按字符边界插入换行，避免 Core Text 在单行超长词上耗时数秒。
-func breakLongRuns(text string, maxRun int) string {
-	if maxRun <= 0 {
-		return text
-	}
-	var b strings.Builder
-	built := false
-	last := 0
+// hasLongRun 报告 text 是否有超过 maxRun 个 rune 的连续非空白串；这种串按词换行时 Core Text 要耗时数秒。
+func hasLongRun(text string, maxRun int) bool {
 	run := 0
-	for i, r := range text {
+	for _, r := range text {
 		if unicode.IsSpace(r) {
 			run = 0
 			continue
 		}
 		run++
 		if run > maxRun {
-			if !built {
-				built = true
-				b.Grow(len(text) + len(text)/maxRun)
-			}
-			b.WriteString(text[last:i])
-			b.WriteByte('\n')
-			last = i
-			run = 1
+			return true
 		}
 	}
-	if !built {
-		return text
-	}
-	b.WriteString(text[last:])
-	return b.String()
+	return false
 }
 
 // truncateFoldPrefix 在未展开时截取前 maxRunes 个字符，避免把整段超长输出转为 []rune。

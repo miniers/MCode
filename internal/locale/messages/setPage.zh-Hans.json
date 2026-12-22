@@ -95,6 +95,7 @@
   "setPageGenModeSupervised": "监督",
   "setPageGenModeAuto": "自动",
   "setPageGenModeFullAccess": "完全访问",
+  "setPageGenOpenAtLogin": "登录时启动",
   "setPageGenTrayIcon": "托盘图标",
   "setPageGenMenubarIcon": "菜单栏图标",
   "setPageGenSecPermissions": "权限",

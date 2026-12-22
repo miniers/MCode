@@ -1,7 +1,9 @@
 package mcodeui
 
 import (
+	"errors"
 	"runtime"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -130,5 +132,80 @@ func TestSettings_PermissionModeDisplayUsesLaunchModeWhenLocked(t *testing.T) {
 	})
 	if hasText(tt, "完全访问") {
 		t.Fatalf("锁定时不应显示磁盘默认的完全访问: %v", tt.Texts())
+	}
+}
+
+// stubOpenAtLogin 用内存里的假系统状态替换登录项调用，测试绝不碰真实登录项。
+func stubOpenAtLogin(t *testing.T, packaged bool) (system func() bool, setSystem func(open bool, writeErr error)) {
+	t.Helper()
+	var mu sync.Mutex
+	var open bool
+	var fail error
+	oldPackaged, oldRead, oldWrite := openAtLoginPackaged, readOpenAtLogin, writeOpenAtLogin
+	t.Cleanup(func() { openAtLoginPackaged, readOpenAtLogin, writeOpenAtLogin = oldPackaged, oldRead, oldWrite })
+	openAtLoginPackaged = func() bool { return packaged }
+	readOpenAtLogin = func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return open
+	}
+	writeOpenAtLogin = func(v bool) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if fail == nil {
+			open = v
+		}
+		return fail
+	}
+	return readOpenAtLogin, func(v bool, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		open, fail = v, err
+	}
+}
+
+func newOpenAtLoginTester(t *testing.T) (*SettingsState, *ui.Tester) {
+	t.Helper()
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
+	st.open = true
+	st.currentPage = "general"
+	return st, ui.NewTester(func() { renderSettingsWindow(st) }, 960, 1400)
+}
+
+func TestOpenAtLogin_Toggle(t *testing.T) {
+	system, setSystem := stubOpenAtLogin(t, true)
+	setSystem(true, nil) // 系统里已开启：打开设置页应读到它
+	st, tt := newOpenAtLoginTester(t)
+	waitFor(t, tt, func() bool { return st.openAtLogin.Peek() })
+
+	for _, want := range []bool{false, true} {
+		if err := tt.Click("切换登录时启动"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, tt, func() bool { return system() == want && st.openAtLogin.Peek() == want })
+	}
+	assertReactiveClean(t, tt, "settings_page_general")
+}
+
+func TestOpenAtLogin_WriteFailureRestoresAndToasts(t *testing.T) {
+	system, setSystem := stubOpenAtLogin(t, true)
+	setSystem(false, errors.New("登录项写入失败"))
+	st, tt := newOpenAtLoginTester(t)
+	tt.Frame()
+	if err := tt.Click("切换登录时启动"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, func() bool { return tt.HasText("登录项写入失败") && !st.openAtLogin.Peek() })
+	if system() {
+		t.Fatal("写入失败后系统状态不应改变")
+	}
+}
+
+func TestOpenAtLogin_HiddenWhenNotPackaged(t *testing.T) {
+	stubOpenAtLogin(t, false)
+	_, tt := newOpenAtLoginTester(t)
+	tt.Frame()
+	if tt.HasText("登录时启动") {
+		t.Fatal("未打包时不应显示「登录时启动」")
 	}
 }

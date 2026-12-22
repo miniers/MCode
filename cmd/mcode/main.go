@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
@@ -29,6 +31,7 @@ import (
 	"mcode/internal/locale"
 	"mcode/internal/mcp"
 	"mcode/internal/providers/loginenv"
+	"mcode/internal/remote"
 	"mcode/internal/startuptrace"
 	mcodeui "mcode/internal/ui"
 )
@@ -479,6 +482,14 @@ func main() {
 		}
 	}()
 
+	// keepRunning 在有会话运行时关闭系统对后台应用的降速；注册在 a.Close 之后，故先于它停止。
+	var keepRunning *remote.SleepGuard
+	defer func() {
+		if keepRunning != nil {
+			keepRunning.Stop()
+		}
+	}()
+
 	var cleanupNative func()
 	// trayActive 由 WhenReady 里的 setupNative 写入，之后只被主线程上的生命周期回调读取。
 	var trayActive bool
@@ -610,6 +621,16 @@ func main() {
 		// 主窗口开启界面状态持久化：启动时恢复侧边栏宽度与显隐，变化时写回 ui-state.json。
 		mcodeui.OpenThreadWindow(a.Client(), "", title, mcodeui.WithSettings(*dataFlag, lockedKeys), mcodeui.WithLaunchMode(string(permMode)), mcodeui.WithUIStatePersistence(), mcodeui.WithOnboarding(autoOpen))
 		startuptrace.Mark("window created")
+		client := a.Client()
+		keepRunning = remote.NewKeepRunningGuard(func() bool {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			threads, err := client.Threads(ctx, "")
+			return err == nil && slices.ContainsFunc(threads, func(th mcodeui.Thread) bool { return th.IsRunning })
+		}, func() func() {
+			return mygo.Power.KeepRunning("Agent sessions are running")
+		}, 20*time.Second)
+		keepRunning.Start()
 		cleanupNative, trayActive, sendOwnerNotification, sendAutomationNotification = setupNative(a.Hub(), a.Client(), *dataFlag, cfg, showWindow, mcodeui.ActivateThread, onForceQuit)
 		// 总管汇报走同一个通知器：同一时段的多条通知合并成一条；未接入时 notify_owner 会返回明确错误。
 		a.SetOwnerNotifier(func(title, body, threadID string) error {
