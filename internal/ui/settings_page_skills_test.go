@@ -132,9 +132,8 @@ func TestSkillsImportPicker(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("选择器调用次数：%d", calls.Load())
 	}
-	if !hasText(tt, "imported-skill") {
-		t.Fatal("导入后未刷新技能列表")
-	}
+	// 状态可能在 waitFor 的 Frame 之后才写入，需等下一帧画出列表。
+	waitFor(t, tt, func() bool { return hasText(tt, "imported-skill") })
 	if _, err := os.Stat(filepath.Join(home, ".agents", "skills", "imported-skill", "SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
