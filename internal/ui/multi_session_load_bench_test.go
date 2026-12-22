@@ -270,3 +270,23 @@ func TestMultiSessionLoadHarness(t *testing.T) {
 		t.Fatalf("预期渲染出当前选中会话消息标记 %q", multiSessionSelectedMarker)
 	}
 }
+
+// TestSelectedStreamMeasureBudget 限定当前会话每次流式更新的平均测量次数。
+func TestSelectedStreamMeasureBudget(t *testing.T) {
+	const warmup, rounds, budget = 3, 50, 10
+	m := newMultiSessionLoadState(t)
+	for i := 0; i < warmup; i++ {
+		m.pushSelectedStream(i)
+		m.tt.Frame()
+	}
+	before := m.tt.Stats()
+	for i := warmup; i < warmup+rounds; i++ {
+		m.pushSelectedStream(i)
+		m.tt.Frame()
+	}
+	avg := float64(m.tt.Stats().Measured-before.Measured) / rounds
+	t.Logf("平均每次 Measured = %.2f", avg)
+	if avg >= budget {
+		t.Fatalf("平均每次 Measured = %.2f，预期小于 %d", avg, budget)
+	}
+}

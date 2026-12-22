@@ -373,7 +373,8 @@ func renderTimelineItemWithReader(s *chatState, rowReader ui.Reader[timelineRowD
 		enterStyle = motionUnfoldNewRow(row)
 	}
 	return row.Style(rowStyle, enterStyle).Children(func() {
-		ui.Column().Key("timeline-col-"+item.id).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(0, colPadX)).Children(func() {
+		// 不设最小宽度时，引擎每次流式更新都会测量整段回复的内在宽度。
+		ui.Column().Key("timeline-col-"+item.id).Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(0, colPadX)).Children(func() {
 			switch item.kind {
 			case timelineItemLoadError:
 				renderTimelineLoadError(s, item)
