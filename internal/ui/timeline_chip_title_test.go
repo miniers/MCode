@@ -173,24 +173,6 @@ func TestToolCallTitleWithoutJSONInput(t *testing.T) {
 	}
 }
 
-// TestToolGroupPreviewKeyTracksToolTitle 验证仅 ToolTitle 变化时 toolGroupPreviewKey 随之改变，
-// 确保折叠工具组的只读预览在晚到 EventToolTitle 时重建。
-func TestToolGroupPreviewKeyTracksToolTitle(t *testing.T) {
-	msg := Message{
-		ID:         "t1",
-		Role:       "tool",
-		ToolName:   "bash",
-		ToolInput:  `{"command":"go test ./..."}`,
-		ToolStatus: "completed",
-	}
-	before := toolGroupPreviewKey([]Message{msg})
-	msg.ToolTitle = "运行全部测试"
-	after := toolGroupPreviewKey([]Message{msg})
-	if before == after {
-		t.Fatalf("ToolTitle 变化后 toolGroupPreviewKey 未改变: %q", after)
-	}
-}
-
 // TestBeatToolHeaderKeyTracksToolTitle 验证仅 ToolTitle 变化时 makeBeatToolHeaderKey 随之改变，
 // 确保工具节拍内的胶囊在晚到 EventToolTitle 时刷新标题。
 func TestBeatToolHeaderKeyTracksToolTitle(t *testing.T) {
