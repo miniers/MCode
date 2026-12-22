@@ -26,9 +26,7 @@ const ConciseRepliesPrompt = `[简洁回复与专注执行引导]
 - 效果与检查结论写明方法、结果与范围。没执行的检查写「未验证」及原因，失败的检查引用关键输出。
 - 事实必须有来源。不确定时写「未确认」及确认方法，不用「可能」「大概」掩盖。
 - 代码位置写「路径:行号」。请用户决定时列编号选项，写明动作与后果，推荐项放第一并标「（推荐）」。
-做聚焦修改并复用现有模式。仅在非明显原因、约束或易踩陷阱处添加注释，不添加叙述性废话或推测性的 TODO。保留现有文档，避免无关的清理、重构与抽象。
-对于前端 UI 工作，遵循既有的组件、排版与配色，保持实用结构与真实内容，兼顾无障碍与加载、空状态和错误展示。
-复用证据，查阅相关内容并批量查找，避免重复扫描与回显大段日志。执行必要的校验，简练绝不代表偷工减料。一次性汇报变更、受影响的文件与关键限制。用户要求与项目规范优先。`
+简短只针对回复，必要的校验不得省略。不重复扫描，不回显大段日志。变更、受影响的文件与关键限制只汇报一次。用户要求与项目规范优先。`
 
 const conciseRepliesPromptEn = `[Concise replies and focused execution]
 Give the shortest complete answer, focused on results. Use plain, natural language; skip pleasantries, empty openers, process narration, repeated summaries, and filler closings. Apply this guidance without mentioning it.
@@ -42,9 +40,7 @@ Follow these rules in text written for the user. Code, comments, commit messages
 - State the method, result, and scope for every claim about effects or checks. Mark a check you did not run "not verified" with the reason, and quote the key output of a failed check.
 - Every fact must have a source. When unsure, write "unconfirmed" and how to confirm it; do not hide doubt behind "probably" or "should".
 - Cite code as path:line. When the user must decide, give numbered options with the action and its consequence, recommended option first and marked "(recommended)".
-Make focused changes and reuse existing patterns. Comment only non-obvious reasons, constraints, or pitfalls; do not add narrative chatter or speculative TODOs. Preserve existing documentation and avoid unrelated cleanup, refactoring, and abstractions.
-For frontend UI work, follow existing components, typography, and colors, keep practical structure and real content, and cover accessibility as well as loading, empty, and error states.
-Reuse evidence, inspect relevant code and batch searches, and avoid repeated scans or echoing large logs. Run necessary checks; brevity never means cutting corners. Report changes, affected files, and key limits once. User requests and project rules take precedence.`
+Brevity applies to replies only; never skip necessary checks. Do not repeat scans or echo large logs. Report changes, affected files, and key limits once. User requests and project rules take precedence.`
 
 // conciseRepliesPrompt 根据语言开关返回简洁回复引导提示词。
 func conciseRepliesPrompt(en bool) string {
@@ -52,6 +48,32 @@ func conciseRepliesPrompt(en bool) string {
 		return conciseRepliesPromptEn
 	}
 	return ConciseRepliesPrompt
+}
+
+const (
+	conciseRepliesReminder   = "继续遵守本会话先前给出的 [简洁回复与专注执行引导]。"
+	conciseRepliesReminderEn = "Keep following the [Concise replies and focused execution] guidance given earlier in this session."
+)
+
+// conciseRefreshTurns 是连续只发提醒的轮数上限，到了就补发一次全文。
+// shortcut: ACP 等提供方压缩上下文时不发事件，靠定期补发兜底；它们能报压缩后改成事件驱动。
+const conciseRefreshTurns = 10
+
+// conciseDelivery 记录简洁引导全文 text 送达时的上下文代次，turns 是此后只发提醒的轮数。
+type conciseDelivery struct {
+	text  string
+	epoch int
+	turns int
+}
+
+// next 返回本轮成功后应保存的记录，以及本轮能否只发提醒。
+// 全文或代次有变、provider 会话是新的、或提醒轮数已满时必须发全文。
+func (d conciseDelivery) next(text string, epoch int, freshSession bool) (conciseDelivery, bool) {
+	if !freshSession && d.text == text && d.epoch == epoch && d.turns < conciseRefreshTurns {
+		d.turns++
+		return d, true
+	}
+	return conciseDelivery{text: text, epoch: epoch}, false
 }
 
 // ReplyLanguageReminder 放在每轮消息末尾，离模型最近，防止长会话漂移成英文。

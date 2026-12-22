@@ -262,10 +262,15 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	guidanceBuilder := b.guidanceBuilder
 	if guidanceBuilder == nil {
 		// 派发给子代理（bee）的线程带精简技能目录，其余线程带全量技能清单。
+		build := b.defaultGuidanceBuilder
 		if swarm.IsBeePrompt(userText) {
-			guidanceBuilder = b.beeGuidanceBuilder
-		} else {
-			guidanceBuilder = b.defaultGuidanceBuilder
+			build = b.beeGuidanceBuilder
+		}
+		guidanceBuilder = func(workDir string) string {
+			if loader, ok := h.(harness.NativeSkillLoader); ok {
+				return build(workDir, loader.NativeSkillDirs(workDir)...)
+			}
+			return build(workDir)
 		}
 	}
 	// 首轮额外段落（普通会话的移交提示）与指导词一起只注入一次。
@@ -489,7 +494,8 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			}
 		}
 		if merged := strings.Join(parts, "\n\n"); merged != "" {
-			harnessPrompt = merged + "\n\n" + harnessPrompt
+			// 分隔线标出注入内容的结尾，避免用户消息被读成最后一段的正文。
+			harnessPrompt = merged + "\n\n---\n\n" + harnessPrompt
 			guidanceInjected = true
 		}
 	}
@@ -505,8 +511,18 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 		harnessPrompt = decorator(threadID, harnessPrompt)
 	}
-	if !compactOnly && sessionCfg.ConciseReplies() {
-		harnessPrompt = conciseRepliesPrompt(en) + "\n\n" + harnessPrompt
+	// 能承载系统规则的 provider 走 SystemPolicy，避免每轮重发并随历史累积；compact 轮次也要带上，
+	// 否则系统规则变化会让常驻进程重启。
+	policyCarrier, isCarrier := h.(harness.SystemPolicyCarrier)
+	carriesPolicy := isCarrier && policyCarrier.CarriesSystemPolicy(threadID)
+	concisePolicy, concisePrefix := "", ""
+	if sessionCfg.ConciseReplies() {
+		if carriesPolicy {
+			concisePolicy = conciseRepliesPrompt(en)
+		} else if !compactOnly {
+			concisePrefix = conciseRepliesPrompt(en)
+			harnessPrompt = concisePrefix + "\n\n" + harnessPrompt
+		}
 	}
 	if !compactOnly && !attachTurn {
 		if langPrompt := ReplyLanguagePrompt(sessionCfg.ReplyLanguageValue()); langPrompt != "" {
@@ -514,8 +530,28 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 	}
 
+	// 全文已在 provider 会话历史里时，本轮只发一句提醒。harnessPrompt 保留全文，供下面重建会话的重试使用。
+	// 零值 conciseNext（compact 轮次、引导已关闭）会让下一次发全文。
+	var conciseNext conciseDelivery
+	conciseReminded := false
+	turnPrompt := harnessPrompt
+	if concisePrefix != "" {
+		epoch := b.ContextEpoch(threadID)
+		b.mu.Lock()
+		last := td.concise
+		b.mu.Unlock()
+		conciseNext, conciseReminded = last.next(concisePrefix, epoch, sessionID == "" || needsHandoff)
+		if conciseReminded {
+			reminder := conciseRepliesReminder
+			if en {
+				reminder = conciseRepliesReminderEn
+			}
+			turnPrompt = reminder + strings.TrimPrefix(harnessPrompt, concisePrefix)
+		}
+	}
+
 	var (
-		currPrompt          = harnessPrompt
+		currPrompt          = turnPrompt
 		currSessionID       = sessionID
 		lostSessionRetried  = false
 		crashedRetried      = false
@@ -573,9 +609,11 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			tdCur.activeTurn.approver = approver
 		}
 		b.mu.Unlock()
-		systemPolicy := ""
-		if carrier, ok := h.(harness.SystemPolicyCarrier); ok && carrier.CarriesSystemPolicy(threadID) && systemPolicyFunc != nil {
-			systemPolicy = systemPolicyFunc(threadID)
+		systemPolicy := concisePolicy
+		if carriesPolicy && systemPolicyFunc != nil {
+			if hostPolicy := systemPolicyFunc(threadID); hostPolicy != "" {
+				systemPolicy = strings.TrimSpace(hostPolicy + "\n\n" + concisePolicy)
+			}
 		}
 
 		turn := harness.Turn{
@@ -1680,6 +1718,14 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			// 让下一轮按分割线之后的历史补上下文，而不是把历史凭空丢掉。
 			if !rotated || td.sessionID != "" {
 				td.needsHandoff = false
+			}
+			// 成功后才记账，失败轮次的全文不算送达；attach 轮没有发用户帧，不改记录。
+			if !attachTurn {
+				if conciseReminded && td.sessionID != sessionID {
+					// 只发了提醒，provider 却换了会话：新会话里没有全文。
+					conciseNext = conciseDelivery{}
+				}
+				td.concise = conciseNext
 			}
 		}
 		b.mu.Unlock()

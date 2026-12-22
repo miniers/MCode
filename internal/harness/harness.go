@@ -236,6 +236,16 @@ type GlobalInstructionsCarrier interface {
 	CarriesGlobalInstructions() bool
 }
 
+// NativeSubagentBlocker 表示实现方已在 CLI 层禁用原生子代理工具，宿主不再注入对应的软约束。
+type NativeSubagentBlocker interface {
+	BlocksNativeSubagents() bool
+}
+
+// NativeSkillLoader 返回实现方会自行加载并告知模型的技能根目录，宿主的技能目录不再重复列出其中的技能。
+type NativeSkillLoader interface {
+	NativeSkillDirs(workDir string) []string
+}
+
 // Emit 校验事件并在合法时派发给接收函数。
 func Emit(emit func(Event), e Event) error {
 	if err := e.Validate(); err != nil {

@@ -151,6 +151,27 @@ func (h *Harness) ProcessRootPIDs(threadID string) []int {
 // swarm_delegate MCP 工具派发，不依赖它们；bee 与未开编排的主线程同样不允许自行起子代理。
 const nativeSubagentTools = "Agent,Task"
 
+// BlocksNativeSubagents 表示 buildArgs 始终用 --disallowed-tools 禁用原生子代理工具。
+func (h *Harness) BlocksNativeSubagents() bool { return true }
+
+// NativeSkillDirs 返回 Claude CLI 自行加载的用户级与项目级技能根目录。
+func (h *Harness) NativeSkillDirs(workDir string) []string {
+	var dirs []string
+	configDir := configDirectory()
+	if configDir == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			configDir = filepath.Join(home, ".claude")
+		}
+	}
+	if configDir != "" {
+		dirs = append(dirs, filepath.Join(configDir, "skills"))
+	}
+	if workDir != "" {
+		dirs = append(dirs, filepath.Join(workDir, ".claude", "skills"))
+	}
+	return dirs
+}
+
 // 每轮都带上计划模式提示，避免切换计划模式改变常驻进程启动键而重建进程。
 const planModeHint = "When this session is in plan mode and your plan is ready, call ExitPlanMode to submit it for the user's approval; this is the only way the user sees an approval prompt. If ExitPlanMode is listed as a deferred tool, load it first with ToolSearch (query \"select:ExitPlanMode\") and then call it. Never end a plan-mode turn by asking the user to leave plan mode instead."
 

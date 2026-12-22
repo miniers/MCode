@@ -1663,9 +1663,9 @@ func wireSwarmWithModes(ctx context.Context, mgr *swarm.Manager, backend *remote
 				return block + "\n\n---\n\n" + prompt
 			}
 		}
-		// 未开启编排的主线程（也不是 bee）：默认禁用原生子代理工具。
+		// 未开启编排的主线程（也不是 bee）：默认禁用原生子代理工具；CLI 已硬禁用的 provider 不需要这条软约束。
 		if !swarm.IsNotice(prompt) {
-			if !isBeeThread(threadID) {
+			if !isBeeThread(threadID) && !backend.BlocksNativeSubagents(threadID) {
 				return swarm.NativeSubagentRule + "\n\n---\n\n" + prompt
 			}
 		}

@@ -36,15 +36,25 @@ func (b *MemoryBackend) SetSystemPolicyFunc(fn func(threadID string) string) {
 
 // CarriesSystemPolicy 按会话当前的 Provider 路由判断系统规则承载能力。
 func (b *MemoryBackend) CarriesSystemPolicy(threadID string) bool {
-	b.mu.Lock()
-	td, ok := b.threads[threadID]
-	var h harness.Harness
-	if ok {
-		h = b.threadHarnessLocked(td.summary.Provider)
-	}
-	b.mu.Unlock()
-	carrier, ok := h.(harness.SystemPolicyCarrier)
+	carrier, ok := b.threadHarness(threadID).(harness.SystemPolicyCarrier)
 	return ok && carrier.CarriesSystemPolicy(threadID)
+}
+
+// BlocksNativeSubagents 按会话当前的 Provider 路由判断原生子代理工具是否已在 CLI 层禁用。
+func (b *MemoryBackend) BlocksNativeSubagents(threadID string) bool {
+	blocker, ok := b.threadHarness(threadID).(harness.NativeSubagentBlocker)
+	return ok && blocker.BlocksNativeSubagents()
+}
+
+// threadHarness 返回会话当前路由到的 harness；会话不存在或 provider 未注册时返回 nil。
+func (b *MemoryBackend) threadHarness(threadID string) harness.Harness {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	td, ok := b.threads[threadID]
+	if !ok {
+		return nil
+	}
+	return b.threadHarnessLocked(td.summary.Provider)
 }
 
 // SetNowledge 注入 Nowledge Mem 客户端。为 nil 时所有 Nowledge 功能（首轮 Working Memory
@@ -124,21 +134,22 @@ func (b *MemoryBackend) extraGuidance() string {
 
 // defaultGuidanceBuilder 组装首轮注入的内容：项目 Context 指导词加技能精简目录（描述放宽到
 // projctx.LeadSkillIndexDescriptionMaxRunes 个字符），空的部分省略。
-func (b *MemoryBackend) defaultGuidanceBuilder(workDir string) string {
-	return b.buildGuidance(workDir, projctx.LeadSkillIndexDescriptionMaxRunes, false)
+func (b *MemoryBackend) defaultGuidanceBuilder(workDir string, nativeSkillDirs ...string) string {
+	return b.buildGuidance(workDir, projctx.LeadSkillIndexDescriptionMaxRunes, false, nativeSkillDirs...)
 }
 
 // beeGuidanceBuilder 组装派发给子代理（bee）的首轮注入内容：在项目 Context 指导词之外附带
 // 一份精简技能目录（每个技能一行，描述截断），避免全量描述挤占 bee 的上下文，bee 需要时
 // 自行读取对应 SKILL.md。
-func (b *MemoryBackend) beeGuidanceBuilder(workDir string) string {
-	return b.buildGuidance(workDir, beeSkillIndexDescriptionMaxRunes, true)
+func (b *MemoryBackend) beeGuidanceBuilder(workDir string, nativeSkillDirs ...string) string {
+	return b.buildGuidance(workDir, beeSkillIndexDescriptionMaxRunes, true, nativeSkillDirs...)
 }
 
 // buildGuidance 组装首轮注入的内容：项目 Context 指导词加技能段落，空的部分省略。
 // maxSkillRunes 大于 0 时技能段落输出精简技能目录（描述按该值截断），等于 0 时输出带完整
 // 描述的全量清单。forBee 为 true 时代表为子代理（bee）组装，跳过记忆工具说明等仅主会话适用的段落。
-func (b *MemoryBackend) buildGuidance(workDir string, maxSkillRunes int, forBee bool) string {
+// nativeSkillDirs 是 provider 自行加载的技能根目录，其中已有的技能不再列出。
+func (b *MemoryBackend) buildGuidance(workDir string, maxSkillRunes int, forBee bool, nativeSkillDirs ...string) string {
 	var parts []string
 	workbench := b.workbenchSettings()
 	if workbench.ContextGuidanceEnabled() {
@@ -158,9 +169,8 @@ func (b *MemoryBackend) buildGuidance(workDir string, maxSkillRunes int, forBee 
 		if home, err := os.UserHomeDir(); err == nil {
 			// 停用状态由设置页写入 <dataDir>/skills-projects/ 下，这里只做剔除，不改注入格式。
 			disabled := b.disabledSkillPaths(home, workDir)
-			var excluded func(path string) bool
-			if len(disabled) > 0 {
-				excluded = func(path string) bool { return disabled[normalizeSkillPath(path)] }
+			excluded := func(path string) bool {
+				return disabled[normalizeSkillPath(path)] || nativeSkillLoaded(path, nativeSkillDirs)
 			}
 			var skills string
 			if maxSkillRunes > 0 {
@@ -208,6 +218,25 @@ func (b *MemoryBackend) buildGuidance(workDir string, maxSkillRunes int, forBee 
 		parts = append(parts, snap)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// nativeSkillLoaded 判断 path 指向的 SKILL.md 是否已在 dirs 下（通常经符号链接指向同一文件）。
+// 只认同一文件：同名但内容不同的技能（如项目级覆盖）仍要列出。
+func nativeSkillLoaded(path string, dirs []string) bool {
+	if len(dirs) == 0 {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	rel := filepath.Join(filepath.Base(filepath.Dir(path)), "SKILL.md")
+	for _, dir := range dirs {
+		if native, err := os.Stat(filepath.Join(dir, rel)); err == nil && os.SameFile(info, native) {
+			return true
+		}
+	}
+	return false
 }
 
 const maxGlobalInstructionsBytes = 32 * 1024

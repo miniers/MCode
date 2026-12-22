@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -145,5 +146,20 @@ func TestSystemPolicyResidentFingerprintPlanMode(t *testing.T) {
 		if planLaunch.key != buildLaunch.key {
 			t.Fatalf("build 与 plan 的常驻指纹应相同，policy=%q: build=%s plan=%s", basePolicy, buildLaunch.key, planLaunch.key)
 		}
+	}
+}
+
+func TestNativeCapabilities(t *testing.T) {
+	configDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	h := New(Options{})
+	var blocker harness.NativeSubagentBlocker = h
+	if !blocker.BlocksNativeSubagents() {
+		t.Fatal("Claude 应声明已禁用原生子代理")
+	}
+	var loader harness.NativeSkillLoader = h
+	want := []string{filepath.Join(configDir, "skills"), filepath.Join("work", ".claude", "skills")}
+	if got := loader.NativeSkillDirs("work"); !slices.Equal(got, want) {
+		t.Fatalf("NativeSkillDirs = %q, want %q", got, want)
 	}
 }

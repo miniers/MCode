@@ -25,9 +25,9 @@ import (
 	"mcode/internal/testenv"
 )
 
-var workspaceSnapshotRe = regexp.MustCompile(`(?s)<workspace_snapshot>.*?</workspace_snapshot>\s*`)
+var workspaceSnapshotRe = regexp.MustCompile(`(?s)<workspace_snapshot>.*?</workspace_snapshot>\s*(?:---\s*)?`)
 
-// stripWorkspaceSnapshot 去掉首轮注入的 <workspace_snapshot> 段落及其后紧跟的空白换行。
+// stripWorkspaceSnapshot 去掉首轮注入的 <workspace_snapshot> 段落及其后紧跟的分隔线与空白换行。
 func stripWorkspaceSnapshot(s string) string {
 	return workspaceSnapshotRe.ReplaceAllString(s, "")
 }
@@ -874,7 +874,18 @@ func TestSwarmPromptDecoratorSkipsUnregisteredHelperThread(t *testing.T) {
 	if !strings.HasPrefix(got, swarm.NativeSubagentRule) {
 		t.Fatalf("普通线程应带 NativeSubagentRule 前缀:\n%s", got)
 	}
+
+	// provider 已在 CLI 层禁用原生子代理时，不再注入软约束。
+	b.SetHarness(&nativeSubagentBlockedHarness{h}, dir, harness.ModeFullAccess)
+	b.AddThread(wire.ThreadSummary{ID: "blocked", ProjectID: "p", Provider: "prompt-capture"}, nil)
+	if got := capture("blocked", "blocked first prompt"); strings.Contains(got, swarm.NativeSubagentRule) {
+		t.Fatalf("已硬禁用原生子代理的 provider 不应带 NativeSubagentRule:\n%s", got)
+	}
 }
+
+type nativeSubagentBlockedHarness struct{ *promptCaptureHarness }
+
+func (*nativeSubagentBlockedHarness) BlocksNativeSubagents() bool { return true }
 
 func TestSwarmStoreAdapterReopenAndProjectResolution(t *testing.T) {
 	ctx := context.Background()

@@ -97,3 +97,39 @@ func TestBuildGuidance_CompactSkillIndexLimits(t *testing.T) {
 		t.Fatalf("beeGuidanceBuilder 应与 buildGuidance(workDir, %d, true) 一致：\ngot  %q\nwant %q", beeSkillIndexDescriptionMaxRunes, got, compact)
 	}
 }
+
+// provider 自行加载的技能（符号链接到同一文件）不再列出；同名但内容不同的技能仍保留。
+func TestBuildGuidance_SkipsNativeSkills(t *testing.T) {
+	home := t.TempDir()
+	workDir := t.TempDir()
+	testenv.SetHome(t, home)
+	for _, name := range []string{"linked", "copied", "extra"} {
+		writeBeeGuidanceSkill(t, home, name, name+" description")
+	}
+	native := filepath.Join(home, ".claude", "skills")
+	if err := os.MkdirAll(filepath.Join(native, "copied"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(native, "copied", "SKILL.md"), []byte("other"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, ".agents", "skills", "linked"), filepath.Join(native, "linked")); err != nil {
+		t.Skipf("无法创建符号链接: %v", err)
+	}
+
+	backend := NewMemoryBackend(nil)
+	t.Cleanup(backend.Close)
+
+	got := backend.defaultGuidanceBuilder(workDir, native)
+	if strings.Contains(got, "- linked (") {
+		t.Fatalf("原生已加载的技能不应重复列出: %q", got)
+	}
+	for _, name := range []string{"copied", "extra"} {
+		if !strings.Contains(got, "- "+name+" (") {
+			t.Fatalf("技能 %s 应保留: %q", name, got)
+		}
+	}
+	if got := backend.defaultGuidanceBuilder(workDir); !strings.Contains(got, "- linked (") {
+		t.Fatalf("没有原生技能目录时应全部列出: %q", got)
+	}
+}

@@ -20,7 +20,8 @@ const reportStyleRule = `When you report back, give each bee one line that start
 // 答案块格式与 defer、skip 写法随转发提问消息下发，见 internal/swarm/answer.go 的 buildForwardQuestionMessage。
 // 不要再把它们加回常驻段，事件消息里已有等价指引。
 
-// NativeSubagentRule 是未开启编排时追加的软约束：默认禁止主线程自行调用原生子代理工具。
+// NativeSubagentRule 是未开启编排时追加的软约束：默认禁止主线程自行调用原生子代理工具；
+// 实现 harness.NativeSubagentBlocker 的 provider 已硬禁用这些工具，不注入。
 const NativeSubagentRule = `Native sub-agent tools (Agent, Task, spawn_agent and similar) are disabled by default in this session: do the work yourself with your own tools, and only use a native sub-agent when the user explicitly asks for one.`
 
 // planOnlyRule 是「主导只规划」模式追加在策略末尾的规则段。

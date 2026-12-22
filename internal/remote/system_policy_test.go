@@ -2,10 +2,12 @@ package remote
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"mcode/internal/config"
 	"mcode/internal/harness"
 	"mcode/internal/remote/wire"
 )
@@ -74,6 +76,46 @@ func TestSystemPolicyCallbackOutsideLock(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待 Turn 超时")
+	}
+}
+
+// 简洁引导对能承载系统规则的 provider 只走 SystemPolicy，且普通轮次与 compact 轮次一致，避免常驻进程重启。
+func TestConciseRepliesUsesSystemPolicy(t *testing.T) {
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+	defer b.Close()
+	h := &systemPolicyHarness{mockHarness{kind: "carrier", runFunc: func(_ context.Context, _ harness.Turn, emit func(harness.Event)) error {
+		emit(harness.Event{Type: harness.EventText, Text: "ok"})
+		return nil
+	}}}
+	b.SetHarness(h, t.TempDir(), harness.ModeAgent)
+	b.SetGuidanceBuilder(func(string) string { return "" })
+	b.SetGeneralSettingsFunc(func() config.Config {
+		return config.Config{Session: config.SessionConfig{ConciseRepliesEnabled: testBoolPtr(true)}}
+	})
+	hostPolicy := ""
+	b.SetSystemPolicyFunc(func(string) string { return hostPolicy })
+	b.AddThread(wire.ThreadSummary{ID: "thread", Provider: "carrier"}, nil)
+
+	for _, tc := range []struct{ text, host, want string }{
+		{"普通消息", "", ConciseRepliesPrompt},
+		{"/compact", "", ConciseRepliesPrompt},
+		{"再来一条", "host policy", "host policy\n\n" + ConciseRepliesPrompt},
+	} {
+		hostPolicy = tc.host
+		if _, err := b.SendMessage(context.Background(), wire.SendMessageParams{ThreadID: "thread", Text: tc.text}); err != nil {
+			t.Fatal(err)
+		}
+		waitThreadIdle(t, b, context.Background(), "thread")
+		calls := h.getTurnCalls()
+		turn := calls[len(calls)-1]
+		if turn.SystemPolicy != tc.want {
+			t.Fatalf("%s: SystemPolicy = %q, want %q", tc.text, turn.SystemPolicy, tc.want)
+		}
+		if strings.Contains(turn.Prompt, ConciseRepliesPrompt) {
+			t.Fatalf("%s: Prompt 不应再带简洁引导: %q", tc.text, turn.Prompt)
+		}
 	}
 }
 

@@ -18,8 +18,9 @@ func TestFirstTurnExtraOnlyInFirstTurn(t *testing.T) {
 		t.Fatalf("首轮提示词应包含额外段落: %q", first.Prompt)
 	}
 	// 指导词在前、额外段落在后，两段之间空一行。
-	if !strings.Contains(first.Prompt, "GUIDANCE\n\nEXTRA") {
-		t.Fatalf("额外段落应排在指导词之后: %q", first.Prompt)
+	// 用户消息与注入内容之间有分隔线，不会被读成最后一段的正文。
+	if !strings.Contains(first.Prompt, "GUIDANCE\n\nEXTRA\n\n---\n\n第一条消息") {
+		t.Fatalf("额外段落应排在指导词之后并与用户消息分隔: %q", first.Prompt)
 	}
 
 	second := rig.sendTurn(t, threadID, "第二条消息")

@@ -221,6 +221,9 @@ type memoryThread struct {
 	// compactions 是 provider 报告的上下文压缩次数，与 sessionEpoch 一起构成 ContextEpoch。
 	compactions int
 
+	// concise 是最近一次成功送达简洁引导的记录，零值表示下一轮要发全文；由 b.mu 保护。
+	concise conciseDelivery
+
 	// activeText 与 activeReason 缓冲正在流式输出的末尾正文与思考片段，避免每次 delta
 	// 对越来越长的 Text 做 O(N²) 字符串拼接拷贝。
 	activeText   activeStreamText
