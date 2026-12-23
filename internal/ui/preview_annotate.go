@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1220,6 +1221,56 @@ const (
 	previewDesignPickLockScript  = "window.__mcodePick && window.__mcodePick.setLocked && window.__mcodePick.setLocked(true)"
 )
 
+// previewDesignPickMemory 保存用户在设计稿里亲自改过的选择（设计稿主题 -> 问题 -> 选项），由 previewMu 保护。
+// 页面重载或打开新版设计稿后据此恢复，否则选择会退回推荐版。
+// shortcut: 只存内存，重启应用后失效；需要跨重启保留时再落盘。
+var previewDesignPickMemory = make(map[string]map[string]string)
+
+var previewDesignVersionSuffix = regexp.MustCompile(`(?i)-v\d+(\.html?)$`)
+
+// previewDesignPickMemoryKeyLocked 让同一会话里 card.html 与 card-v2.html 共用一份选择；调用方须持有 previewMu。
+func previewDesignPickMemoryKeyLocked(st *browserTab) string {
+	threadID := previewFeedbackThreadIDLocked(st, "")
+	if threadID == "" || st.localPath == "" {
+		return ""
+	}
+	return threadID + "\x00" + previewDesignVersionSuffix.ReplaceAllString(st.localPath, "$1")
+}
+
+// previewRememberDesignPicksLocked 只记录相对上次状态有变化的问题，避免旧版标签里没动过的问题覆盖新版的选择。
+// 新文档的 version 从 0 重新计数，不增大说明不是用户改选。调用方须持有 previewMu。
+func previewRememberDesignPicksLocked(st *browserTab, prev, next previewDesignPickState) {
+	if next.Version <= prev.Version {
+		return
+	}
+	key := previewDesignPickMemoryKeyLocked(st)
+	if key == "" {
+		return
+	}
+	before := make(map[string]string, len(prev.Choices))
+	for _, ch := range prev.Choices {
+		before[ch.Question] = ch.Option
+	}
+	for _, ch := range next.Choices {
+		if old, ok := before[ch.Question]; !ok || old == ch.Option {
+			continue
+		}
+		if previewDesignPickMemory[key] == nil {
+			previewDesignPickMemory[key] = make(map[string]string)
+		}
+		previewDesignPickMemory[key][ch.Question] = ch.Option
+	}
+}
+
+// previewDesignPickRestoreScriptLocked 返回恢复选择的脚本；页面会忽略已不存在的问题或选项。调用方须持有 previewMu。
+func previewDesignPickRestoreScriptLocked(st *browserTab) string {
+	var script strings.Builder
+	for question, option := range previewDesignPickMemory[previewDesignPickMemoryKeyLocked(st)] {
+		script.WriteString(previewDesignPickSelectScript(question, option))
+	}
+	return script.String()
+}
+
 func previewDesignPickReduceMotionScript(reduced bool) string {
 	return fmt.Sprintf("window.__mcodePick && window.__mcodePick.setReduceMotion && window.__mcodePick.setReduceMotion(%t)", reduced)
 }
@@ -1319,13 +1370,21 @@ func previewInitDesignPickOnLoad(s *chatState, token previewPageToken, page prev
 	token.state.designPickOps.Lock()
 	defer token.state.designPickOps.Unlock()
 	previewMu.Lock()
-	valid := previewStateForTokenLocked(s, token) != nil
+	st := previewStateForTokenLocked(s, token)
+	var restore string
+	if st != nil {
+		restore = previewDesignPickRestoreScriptLocked(st)
+	}
 	previewMu.Unlock()
-	if !valid {
+	if st == nil {
 		previewClearDesignPickPolling(s, token)
 		return
 	}
 	_, _ = page.Eval(previewDesignPickReduceMotionScript(reduced))
+	// 锁定后页面不再接受改选，必须先恢复。
+	if restore != "" {
+		_, _ = page.Eval(restore)
+	}
 	if finalized {
 		_, _ = page.Eval(previewDesignPickLockScript)
 	}
@@ -1388,6 +1447,9 @@ func previewPollDesignPickLockedOps(s *chatState, token previewPageToken, page p
 	if ok {
 		hadValid := st.designPickValid
 		prev := st.designPick
+		if hadValid {
+			previewRememberDesignPicksLocked(st, prev, parsed)
+		}
 		st.designPick = parsed
 		st.designPickValid = true
 		changed = (!hadValid && len(parsed.Choices) > 0) ||

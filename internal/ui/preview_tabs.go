@@ -503,7 +503,11 @@ func previewTabNeedsDesignPickPollingLocked(tab *browserTab, view *swarmStateVie
 		return false
 	}
 	beeID := previewFeedbackThreadIDLocked(tab, "")
-	return beeID != "" && view.awaitingFinalize[beeID]
+	if beeID == "" {
+		return false
+	}
+	// 改稿期间页面仍可改选，继续轮询才能在新版打开后恢复。
+	return view.awaitingFinalize[beeID] || (len(tab.designPick.Choices) > 0 && !view.finalized[beeID])
 }
 
 func browserNeedsPollingLocked(tab *browserTab, capture bool) bool {

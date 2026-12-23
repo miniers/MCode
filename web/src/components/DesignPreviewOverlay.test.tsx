@@ -466,6 +466,39 @@ try {
     }
   });
   assertEqual(postedToIframe.length, 2, '已 locked:true 时不再重发 lock');
+
+  // 重新加载后恢复用户改过的选择；其他主题不受影响
+  const postedOnLoad = async (activePath: string): Promise<unknown[]> => {
+    currentProps = { ...currentProps, activePath };
+    renderOverlay();
+    await flushMicrotasks();
+    renderOverlay();
+    postedToIframe.length = 0;
+    emitWindowMessage(fakeIframeWindow, {
+      source: 'mcode-pick',
+      type: 'state',
+      state: {
+        version: 0,
+        changed: 0,
+        locked: false,
+        choices: [{ question: '列表行数', option: 'A', recommended: true, options: ['A', 'B', 'C'] }]
+      }
+    });
+    return postedToIframe.map(({ msg }) => msg);
+  };
+  const restored = await postedOnLoad('.mcode/design/home-v2.html');
+  assertEqual(
+    JSON.stringify(restored[0]),
+    JSON.stringify({ source: 'mcode-pick', type: 'select', question: '列表行数', option: 'B' }),
+    '打开新版后恢复用户改选的 B'
+  );
+  assertEqual((restored[restored.length - 1] as { type?: string }).type, 'lock', '恢复选择先于 lock');
+  const otherTopic = await postedOnLoad('.mcode/design/sidebar.html');
+  assertEqual(
+    otherTopic.some((msg) => (msg as { type?: string }).type === 'select'),
+    false,
+    '其他主题不套用选择'
+  );
 } finally {
   for (const slot of effectSlots) {
     slot.cleanup?.();

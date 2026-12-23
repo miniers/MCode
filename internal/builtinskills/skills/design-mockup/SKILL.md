@@ -19,7 +19,11 @@ description: Use when designing UI or interface mockups; produce interactive, hi
    - Write each option description in one sentence stating what changes in the UI if chosen.
    - Keep jargon, acronyms, and component names out of questions and options; when unavoidable, explain in parentheses what it looks like on screen.
    - Ask one thing per question, in one short sentence (under 30 Chinese characters or 15 English words).
-4. Do not draw ASCII wireframes. Write UI mockups as HTML files under `.mcode/design/<topic>.html` (this directory is untracked by git), one file per proposal; place multiple states or viewports of the same proposal side by side in the same file.
+4. Do not draw ASCII wireframes. Write UI mockups as HTML files under `.mcode/design/<topic>.html` (this directory is untracked by git), one file per proposal; place multiple states or viewports of the same proposal side by side in the same file. Keep every version the user has reviewed:
+   - After user feedback, write the revision to a new file in the same directory, `<topic>-v2.html` (then `-v3`, and so on), and leave the earlier file unchanged. Edit in place only for fixes made before the user has seen that version.
+   - In the revision's `<head>`, name the file it was revised from: `<meta name="mc-parent" content="<topic>.html">`.
+   - Keep the question text and option names of decisions that are still open unchanged; the preview uses them to restore the user's picks in the new version.
+   - When the design is finalized, report the latest version's path unless the user names an earlier one.
 5. Look for the project's real design tokens first: CSS variable files, Tailwind config, theme files, or component library styles. Link them with a relative `<link>` when possible, or copy exact values verbatim when linking is not possible; never invent colors, font sizes, spacing, or radii. When the project has no tokens, define a centralized set of CSS variables at the top of the file:
    - Translate the requirement into English keywords (product type plus 2 to 4 characteristic words), call the `design_system` tool, place the returned CSS variables at the top of the file, and follow the style, fonts, and practices to avoid.
    - When the tool is unavailable, use `grep` under `references/design-data/` by exact product type (check `products.csv` first, then `colors.csv` and `ui-reasoning.csv` by product type name); do not read entire tables.
