@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,11 +18,14 @@ import (
 // commandGaugePopoverWidth 是 CPU 仪表悬停浮层的宽度。
 const commandGaugePopoverWidth float32 = 280
 
-// commandCardHeadHeight 是折叠态命令卡片的外框高度（含上下各 Hairline 边框）；折叠预览里的只读胶囊与它对齐。
-const commandCardHeadHeight float32 = ControlLG
+// commandCardHeadHeight 是命令条目标题行的高度。
+const commandCardHeadHeight float32 = ControlMD
 
-// commandCardHeadInnerHeight 是扣除上下边框后的标题行高度。
-const commandCardHeadInnerHeight = commandCardHeadHeight - 2*Hairline
+// commandCardIndent 让最新输出与展开区和标题文字左对齐。
+const commandCardIndent = Space3 + IconSM + Space3
+
+// commandFailedTailLines 是失败的命令在收起时保留的输出行数。
+const commandFailedTailLines = 3
 
 // commandActivityFillWidth 计算进程 CPU 占用条的目标宽度，并按整像素量化，避免动画目标随浮点抖动触发重绘。
 func commandActivityFillWidth(rowWidth float32, cpu float64) float32 {
@@ -34,19 +38,89 @@ func commandGaugeBarHeight(value, peak float64, full float32) float32 {
 	return float32(math.Max(1, math.Round(min(max(value, 0)/peak, 1)*float64(full))))
 }
 
-// isCommandCard 判断工具消息是否用命令卡片渲染：运行中的命令或 provider 托管的后台命令。
-// 只认状态明确为 running / background 的命令：历史或中断会话里状态为空的命令仍走胶囊加详情。
+// isCommandLine 判断工具消息是否渲染成一行命令条目，运行中和结束后形态相同。
 // 等待审批的命令仍走普通胶囊，详情里要显示待批准的入参。
-func isCommandCard(m Message) bool {
-	return isCommandTool(m) && (isToolRunning(m) || isToolBackground(m)) && toolMessageState(m) != ToolPending
+func isCommandLine(m Message) bool {
+	return isCommandTool(m) && toolMessageState(m) != ToolPending
 }
 
-// commandOutputText 取命令工具消息正文里第一行（工具头）之后的实时输出。
+// isCommandCard 判断命令条目是否仍在进行：运行中的命令或 provider 托管的后台命令。
+// 只认状态明确为 running / background 的命令：历史或中断会话里状态为空的命令算已结束。
+func isCommandCard(m Message) bool {
+	return isCommandLine(m) && (isToolRunning(m) || isToolBackground(m))
+}
+
+// commandOutputText 取命令工具消息正文里的输出：去掉第一行工具头与末尾的 [failed] 标记。
 func commandOutputText(m Message) string {
-	if idx := strings.IndexByte(m.Text, '\n'); idx >= 0 {
-		return m.Text[idx+1:]
+	text := m.Text
+	first, rest, _ := strings.Cut(text, "\n")
+	if isCommandCard(m) || strings.HasPrefix(strings.TrimSpace(first), toolMessageName(m)) {
+		text = rest
 	}
-	return ""
+	if trimmed, ok := strings.CutSuffix(strings.TrimRight(text, " \n"), "[failed]"); ok && (trimmed == "" || strings.HasSuffix(trimmed, "\n")) {
+		return strings.TrimRight(trimmed, "\n")
+	}
+	return text
+}
+
+// commandOutputTail 返回输出的最后 n 个非空行；用 \r 原地刷新的进度只取最新一段。
+func commandOutputTail(text string, n int) []string {
+	var lines []string
+	for text != "" && len(lines) < n {
+		line := text
+		if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+			line, text = text[i+1:], text[:i]
+		} else {
+			text = ""
+		}
+		line = strings.TrimRight(line, " \t\r")
+		line = line[strings.LastIndexByte(line, '\r')+1:]
+		if line == "" {
+			continue
+		}
+		line, _ = truncateFoldPrefix(line, foldRunThreshold)
+		lines = append(lines, strings.ReplaceAll(line, "\t", "    "))
+	}
+	slices.Reverse(lines)
+	return lines
+}
+
+// commandCardTail 返回收起时露出的输出：运行中露最新一行，失败留最后几行，其余状态不露。
+func commandCardTail(m Message) []string {
+	if isToolBackground(m) {
+		return nil
+	}
+	switch toolMessageState(m) {
+	case ToolRunning:
+		tail := commandOutputTail(commandOutputText(m), 1)
+		for i := range tail {
+			tail[i] = strings.TrimSpace(tail[i])
+		}
+		return tail
+	case ToolError:
+		return commandOutputTail(commandOutputText(m), commandFailedTailLines)
+	}
+	return nil
+}
+
+// commandRawText 返回完整的命令原文；没有结构化入参时退回从正文解析的命令。
+func commandRawText(m Message) string {
+	if command := commandActivityCommand(m); command != "" {
+		return command
+	}
+	return parseCommandToolInfo(m).Command
+}
+
+// commandCardIntent 返回命令的自然语言说明；provider 把命令原文当说明上报时返回空串。
+func commandCardIntent(m Message) string {
+	intent := toolChipDescription(m)
+	if intent == "" {
+		intent = toolChipProviderTitle(m, toolCategoryCommand)
+	}
+	if intent == strings.Join(strings.Fields(commandRawText(m)), " ") {
+		return ""
+	}
+	return intent
 }
 
 var commandGaugePopoverRenderHook func()
@@ -253,16 +327,25 @@ func renderCommandProcessRowStoreReactive(key string, item *ui.Store[commandGaug
 type commandBadgeState struct {
 	text    string
 	stalled bool
+	failed  bool
 }
 
-type commandStepsKey struct {
-	command string // 只有一步时显示的命令原文
-	count   int
-	maxStep int
+// commandCardBadge 返回标题行右侧的耗时；失败时前面加退出码。
+func (s *chatState) commandCardBadge(c *ui.Context, m Message) commandBadgeState {
+	if text, stalled := s.runningCommandBadge(c, m); text != "" {
+		return commandBadgeState{text: text, stalled: stalled}
+	}
+	info := parseCommandToolInfo(m)
+	badge := commandBadgeState{text: info.Duration, failed: toolMessageState(m) == ToolError}
+	if badge.failed && info.ExitCode != nil && *info.ExitCode != 0 {
+		code := locale.T("tlCommandExitCode", "code", *info.ExitCode)
+		badge.text = strings.TrimSuffix(code+" · "+badge.text, " · ")
+	}
+	return badge
 }
 
-// renderCommandCard 渲染运行中命令或后台命令的卡片：标题行（状态图标、标题、CPU 仪表、悬停才出现的复制与终止、耗时）
-// 加可收起的主体（多步命令的步骤列表与实时输出）。点标题行展开或收起，展开状态与普通工具胶囊共用。
+// renderCommandCard 渲染一行命令条目：状态图标、意图、主命令和耗时。收起时运行中的命令露最新一行输出，
+// 失败的命令留最后几行；点标题行展开完整命令与输出，展开状态与普通工具胶囊共用。
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	renderCommandCardReactive(s, func() Message { return m }, func() []Message { return beatTools })
 }
@@ -272,60 +355,57 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 	s.bindUIContext(c)
 	initMsg := ui.Untrack(msgFn)
 	msgID := initMsg.ID
-	background := isToolBackground(initMsg)
-	s.mu.Lock()
-	ensureCommandActivityLocked(s, initMsg)
-	s.mu.Unlock()
-	open := func() bool {
-		if s != nil {
-			_ = s.timelineExpandedRevSignal().Get()
-		}
+	if isCommandCard(initMsg) {
+		s.mu.Lock()
+		ensureCommandActivityLocked(s, initMsg)
+		s.mu.Unlock()
+	}
+	live := ui.NewMemo(func() bool { return isCommandCard(msgFn()) })
+	background := ui.NewMemo(func() bool { return isToolBackground(msgFn()) })
+	open := ui.NewMemo(func() bool {
+		_ = s.timelineExpandedRevSignal().Get()
 		return s.toolMessageExpanded(msgFn())
-	}
-	var tick *ui.Signal[time.Time]
-	if c != nil {
-		tick = timelineSecond(c)
-	}
-	badgeMemo := ui.NewMemo(func() commandBadgeState {
-		if tick != nil {
-			_ = tick.Get()
+	})
+
+	// 只有进行中的命令按秒刷新，历史命令不占定时器。
+	tick := ui.NewSignal(0)
+	var cancelTick func()
+	stopTick := func() {
+		if cancelTick != nil {
+			cancelTick()
+			cancelTick = nil
 		}
-		if s != nil {
+	}
+	ui.OnCleanup(stopTick)
+	ui.Effect(func() {
+		_ = tick.Get()
+		stopTick()
+		if live.Get() {
+			cancelTick = c.After(time.Second-time.Duration(c.Now().UnixNano()%int64(time.Second)), func() { tick.Set(tick.Peek() + 1) })
+		}
+	})
+	badge := ui.NewMemo(func() commandBadgeState {
+		if live.Get() {
+			_ = tick.Get()
 			_ = s.commandActivitySignal().Get()
 		}
-		text, stalled := s.runningCommandBadge(c, msgFn())
-		return commandBadgeState{text: text, stalled: stalled}
+		return s.commandCardBadge(c, msgFn())
 	})
-	if c != nil {
-		ui.Effect(func() {
-			_ = badgeMemo.Get()
-		})
-	}
 
-	titleMemo := ui.NewMemo(func() string {
-		m := msgFn()
-		verb, target, _ := toolCallTitle(m)
-		return toolChipFullTitle(m, verb, target)
-	})
-	monoTitleMemo := ui.NewMemo(func() bool {
-		return !toolChipCommandDescription(msgFn())
-	})
-	labelMemo := ui.NewMemo(func() string {
+	intent := ui.NewMemo(func() string { return commandCardIntent(msgFn()) })
+	rawCmd := ui.NewMemo(func() string { return commandRawText(msgFn()) })
+	mainCmd := ui.NewMemo(func() string { return commandMainStep(rawCmd.Get()) })
+	label := ui.NewMemo(func() string {
 		verb, target, detail := toolCallTitle(msgFn())
 		return toolCallRowLabel(verb, target, detail)
 	})
-	rawCmdMemo := ui.NewMemo(func() string {
-		return commandActivityCommand(msgFn())
-	})
-	killingFn := func() bool {
-		if s == nil {
-			return false
-		}
+	output := ui.NewMemo(func() string { return commandOutputText(msgFn()) })
+	tail := ui.NewMemoFunc(func() []string { return commandCardTail(msgFn()) }, slices.Equal[[]string])
+	killing := func() bool {
 		_ = s.commandActivitySignal().Get()
 		s.mu.Lock()
-		killing := s.killingTools[msgID]
-		s.mu.Unlock()
-		return killing
+		defer s.mu.Unlock()
+		return s.killingTools[msgID]
 	}
 
 	var appCfg config.AppearanceConfig
@@ -333,99 +413,166 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		appCfg = cs.cfg.Appearance
 	}
 	fontFam := codeFontFamily(appCfg)
-	toneColorFn := func() style.Color {
-		if badgeMemo.Get().stalled {
-			return ThemeWarning()
-		}
-		return ThemeAccent()
-	}
 	metaColor := func() style.Color {
-		if badgeMemo.Get().stalled {
+		switch b := badge.Get(); {
+		case b.stalled:
 			return ThemeWarning()
+		case b.failed:
+			return ThemeDanger()
 		}
 		return ThemeSecondaryText()
 	}
 
-	ui.Column().Key("command-card-"+msgID).Style(style.Width(style.Fill), style.Radius(RadiusMD), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).Children(func() {
+	ui.Column().Key("command-card-" + msgID).Style(style.Width(style.Fill)).Children(func() {
 		headHovered := ui.NewSignal(false)
 		headFocused := ui.NewSignal(false)
 		head := ui.Row().Key("command-card-head-"+msgID).
-			Style(style.Width(style.Fill), style.Height(commandCardHeadInnerHeight), style.Radius(RadiusMD), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
-			Focusable().Label(labelMemo)
-		showActions := func() bool { return headHovered.Get() || (head.Valid() && head.FocusWithin()) }
+			Style(style.Width(style.Fill), style.Height(commandCardHeadHeight), style.Radius(RadiusSM), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
+			Focusable().Label(label)
 		focusRing(head)
+		toggle := func() { s.toggleToolChip(ui.Untrack(msgFn), ui.Untrack(beatToolsFn)) }
 		head.OnHover(headHovered.Set).
 			OnFocus(headFocused.Set).
-			OnClick(func() {
-				s.toggleToolChip(ui.Untrack(msgFn), ui.Untrack(beatToolsFn))
-			}).
+			OnClick(toggle).
 			OnKey(func(k ui.KeyEvent) bool {
 				if headFocused.Get() && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
-					s.toggleToolChip(ui.Untrack(msgFn), ui.Untrack(beatToolsFn))
+					toggle()
 					return true
 				}
 				return false
 			})
+		showActions := func() bool {
+			return open.Get() || headHovered.Get() || (head.Valid() && head.FocusWithin())
+		}
 		head.Children(func() {
-			renderRunningGlyphFn("command-card-run-"+msgID, Space4, toneColorFn)
-			// 标题外包一层可伸缩的行：运行中扫光的包裹行不带 Grow，由这一层把仪表与耗时推到右侧。
+			renderCommandCardStatus(msgID, func() ToolState { return toolMessageState(msgFn()) }, func() bool { return badge.Get().stalled })
 			ui.Row().Key("command-card-title-"+msgID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-				renderToolChipTitleReactive(msgID, func() bool {
-					m := msgFn()
-					return isToolRunning(m) || isToolBackground(m)
-				}, func() ui.Element {
-					nameStyle := style.Of(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.When(monoTitleMemo, style.Font(fontFam)))
-					return ui.Text(titleMemo).Style(nameStyle)
+				titleColor := func() style.Color {
+					if toolMessageState(msgFn()) == ToolDone {
+						return ThemeSecondaryText()
+					}
+					return style.Palette.Text
+				}
+				renderToolChipTitleReactive(msgID, live.Get, func() ui.Element {
+					return ui.Row().Key("command-card-text-"+msgID).Style(style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+						ui.Show(func() bool { return intent.Get() != "" }, func() {
+							ui.Text(intent).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(60)), style.NoShrink(true))
+						})
+						ui.Text(mainCmd).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(func() style.Color {
+							if intent.Get() == "" {
+								return titleColor()
+							}
+							return ThemeSecondaryText()
+						}), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					})
 				})
 			})
-			// Keep the gauge under the pointer when hovering reveals the actions.
-			renderCommandCardActions(s, msgID, rawCmdMemo.Get, killingFn, background, showActions)
-			renderCommandGaugeReactive("command-gauge-"+msgID, func() commandActivityState {
-				if s != nil {
+			renderCommandCardActions(s, msgID, rawCmd.Get, killing, func() bool { return live.Get() && !background.Get() }, showActions)
+			ui.Show(func() bool { return open.Get() && live.Get() }, func() {
+				renderCommandGaugeReactive("command-gauge-"+msgID, func() commandActivityState {
 					_ = s.commandActivitySignal().Get()
-				}
-				return commandActivitySnapshot(s, msgID)
-			}, func() bool { return badgeMemo.Get().stalled })
-			badgeStyle := style.Of(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
-			ui.Show(func() bool { return badgeMemo.Get().text != "" }, func() {
-				ui.Text(func() string { return badgeMemo.Get().text }).Style(badgeStyle)
+					return commandActivitySnapshot(s, msgID)
+				}, func() bool { return badge.Get().stalled })
+			})
+			ui.Show(func() bool { return badge.Get().text != "" }, func() {
+				ui.Text(func() string { return badge.Get().text }).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
 			})
 		})
 
-		outputMemo := ui.NewMemo(func() string { return commandOutputText(msgFn()) })
-		hasOutputMemo := ui.NewMemo(func() bool { return strings.TrimSpace(outputMemo.Get()) != "" })
-		stepsKeyMemo := ui.NewMemo(func() commandStepsKey {
-			if s != nil {
-				_ = s.commandActivitySignal().Get()
-			}
-			st := commandActivitySnapshot(s, msgID)
-			if len(st.steps) < 2 {
-				return commandStepsKey{command: rawCmdMemo.Get()}
-			}
-			return commandStepsKey{count: len(st.steps), maxStep: st.maxStep}
+		motionUnfoldBody("command-card-tail-"+msgID, func() bool { return !open.Get() && len(tail.Get()) > 0 }, func() {
+			ui.Column().Key("command-card-tail-lines-"+msgID).Style(style.Width(style.Fill), style.Padding(0, Space3, Space2, commandCardIndent)).Children(func() {
+				for i := range commandFailedTailLines {
+					line := func() string {
+						if lines := tail.Get(); i < len(lines) {
+							return lines[i]
+						}
+						return ""
+					}
+					ui.Show(func() bool { return line() != "" }, func() {
+						ui.Text(line).Style(style.Width(style.Fill), style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+					})
+				}
+			})
 		})
+
 		motionUnfoldBody("command-card-body-"+msgID, open, func() {
-			dens := currentDensity(s)
 			outputMax := toolOutputMaxHeight
-			if dens.isCompact() {
+			if currentDensity(s).isCompact() {
 				outputMax = toolOutputMaxHeightCompact
 			}
-			ui.Column().Key("command-card-content-"+msgID).Style(style.Width(style.Fill), style.Padding(0, Space3, Space3, Space3), style.Gap(Space2)).Children(func() {
-				ui.DynamicOn(stepsKeyMemo.Get, func(sk commandStepsKey) {
-					if sk.count < 2 {
-						if sk.command != "" {
-							renderCommandCardSteps(s, msgID, commandActivityState{steps: []string{sk.command}}, fontFam)
-						}
-						return
+			hasOutput := ui.NewMemo(func() bool { return strings.TrimSpace(output.Get()) != "" })
+			ui.Column().Key("command-card-inset-"+msgID).Style(style.Width(style.Fill), style.Padding(Space1, Space3, Space3, commandCardIndent)).Children(func() {
+				ui.Column().Key("command-card-content-"+msgID).Style(style.Width(style.Fill), style.Padding(Space4), style.Gap(Space4), style.Radius(RadiusMD), style.Background(style.Palette.Surface)).Children(func() {
+					renderCommandCardSource(msgID, rawCmd, fontFam, outputMax)
+					ui.Show(func() bool { return background.Get() && !hasOutput.Get() }, func() {
+						renderCommandCardBackgroundLog(s, c, msgID)
+					})
+					ui.Show(hasOutput, func() {
+						ui.DynamicOn(live.Get, func(running bool) {
+							renderCommandCardOutputReactive(s, msgID, output, running, fontFam, outputMax)
+						})
+					})
+				})
+			})
+		})
+	})
+}
+
+// renderCommandCardStatus 渲染条目左侧的状态图标，各状态占同样大小的位置。
+func renderCommandCardStatus(msgID string, state func() ToolState, stalled func() bool) {
+	ui.DynamicOn(func() [2]bool { return [2]bool{state() == ToolRunning, state() == ToolError} }, func(k [2]bool) {
+		icon := func(svg *ui.SVG, color func() style.Color) {
+			ui.Icon(svg).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(color))
+		}
+		switch {
+		case k[1]:
+			icon(IconX(), ThemeDanger)
+		case k[0]:
+			ui.Show(stalled, func() { icon(IconAlertTriangle(), ThemeWarning) })
+			ui.Show(func() bool { return !stalled() }, func() {
+				renderRunningGlyphFn("command-card-run-"+msgID, IconSM, ThemeAccent)
+			})
+		default:
+			icon(IconCheck(), ThemeTertiaryText)
+		}
+	})
+}
+
+// renderCommandCardSource 渲染完整命令，heredoc 正文默认收成「N 行」，点开就地显示。
+func renderCommandCardSource(msgID string, command ui.Reader[string], fontFam string, maxHeight float32) {
+	text := func(value string, color style.Color) ui.Element {
+		return ui.Text(value).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.LineHeight(1.5), style.TextColor(color), style.MinWidth(0)).Selectable()
+	}
+	ui.ScrollView().Key("command-card-source-"+msgID).Style(style.Width(style.Fill), style.MaxHeight(maxHeight)).Children(func() {
+		ui.DynamicOn(command.Get, func(cmd string) {
+			ui.Column().Key("command-card-source-body-" + msgID).Style(style.Width(style.Fill)).Children(func() {
+				for i, part := range commandSourceParts(cmd) {
+					if part.body == "" {
+						text(part.text, style.Palette.Text)
+						continue
 					}
-					renderCommandCardSteps(s, msgID, commandActivitySnapshot(s, msgID), fontFam)
-				})
-				ui.Show(func() bool { return background && !hasOutputMemo.Get() }, func() {
-					renderCommandCardBackgroundLog(s, c, msgID)
-				})
-				ui.Show(hasOutputMemo, func() {
-					renderCommandCardOutputReactive(s, msgID, outputMemo, fontFam, outputMax)
-				})
+					// 折叠按钮跟在打开 heredoc 的那一行后面。
+					last := part.text
+					if at := strings.LastIndexByte(part.text, '\n'); at >= 0 {
+						text(part.text[:at], style.Palette.Text)
+						last = part.text[at+1:]
+					}
+					expanded := ui.NewSignal(false)
+					ui.Row().Key(fmt.Sprintf("command-heredoc-%s-%d", msgID, i)).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+						if last != "" {
+							text(last, style.Palette.Text)
+						}
+						count := locale.T("cmpMentionLinesCount", "count", part.lines)
+						fold := ui.ButtonBase().Key(fmt.Sprintf("command-heredoc-toggle-%s-%d", msgID, i)).
+							Label(count).
+							Style(style.Height(ControlXS), style.Padding(0, Space2), style.Radius(RadiusXS), style.NoShrink(true), style.Cursor(style.CursorPointer), style.Background(style.Palette.Text.Alpha(0.08)), style.Hover(style.Background(style.Palette.Text.Alpha(0.12)))).
+							OnClick(func() { expanded.Set(!expanded.Peek()) })
+						fold.Children(func() {
+							ui.Text(count).Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						})
+					})
+					ui.Show(expanded, func() { text(part.body, style.Palette.TextMuted) })
+				}
 			})
 		})
 	})
@@ -495,22 +642,24 @@ func renderCommandCardBackgroundLog(s *chatState, c *ui.Context, id string) {
 	})
 }
 
-// renderCommandCardActions 渲染标题行里的复制与终止按钮：悬停或键盘聚焦标题行时宽度展开，
+// renderCommandCardActions 渲染标题行里的复制与终止按钮：展开、悬停或键盘聚焦标题行时宽度展开，
 // 其余时间收成零宽（按钮仍在树里，键盘 Tab 能到达，聚焦后标题行 FocusWithin 即展开）。
 // 终止只杀这一条命令、不中断本轮；后台任务由后台任务面板停止，这里不给终止按钮。
-func renderCommandCardActions(s *chatState, msgID string, rawCmdFn func() string, killingFn func() bool, background bool, show func() bool) {
-	full := ControlXS
-	if !background {
-		full = ControlXS*2 + Space1
+func renderCommandCardActions(s *chatState, msgID string, rawCmdFn func() string, killingFn, canStop, show func() bool) {
+	full := func() float32 {
+		if canStop() {
+			return ControlXS*2 + Space1
+		}
+		return ControlXS
 	}
 	widthAnim := motionAnimateTo(func() float32 {
-		if show != nil && show() {
-			return full
+		if show() {
+			return full()
 		}
 		return 0
 	}, DurSnap, ui.EaseOut)
 	acts := ui.Row().Key("command-card-actions-"+msgID).
-		Style(style.NoShrink(true), style.Overflow(style.Clip), style.Gap(Space1), style.Align(style.Center), style.Width(func() float32 { return float32(widthAnim.Get()) }), style.Opacity(func() float32 { return float32(widthAnim.Get()) / full }))
+		Style(style.NoShrink(true), style.Overflow(style.Clip), style.Gap(Space1), style.Align(style.Center), style.Width(func() float32 { return float32(widthAnim.Get()) }), style.Opacity(func() float32 { return min(float32(widthAnim.Get())/full(), 1) }))
 	acts.Children(func() {
 		copyKey := "command-copy-" + msgID
 		copyCmdLabel := locale.T("miscCopyCommand")
@@ -529,90 +678,31 @@ func renderCommandCardActions(s *chatState, msgID string, rawCmdFn func() string
 			Value:    func() string { return rawCmdFn() },
 			OnCopy:   func() { markCopyFeedback(s, copyKey) },
 		}).Style(style.NoShrink(true))
-		if !background {
+		ui.Show(canStop, func() {
 			stopCmdLabel := locale.T("miscStopCommand")
 			IconButton(IconButtonProps{Key: "tool-kill-" + msgID, Icon: IconCircleStop(), Label: stopCmdLabel, Tooltip: stopCmdLabel, Size: ControlXS, Variant: ButtonGhost, Loading: killingFn, Disabled: killingFn, OnClick: func() { s.killRunningCommand(msgID) }}).Style(style.NoShrink(true))
-		}
-	})
-}
-
-// renderCommandCardSteps 渲染命令的步骤列表：多步时每步一个状态图标，默认最多三行，
-// 任一步超出三行时右侧给「展开命令」按钮。
-func renderCommandCardSteps(s *chatState, msgID string, st commandActivityState, fontFam string) {
-	s.mu.Lock()
-	expanded := ui.NewSignal(s.expandedCommandSteps[msgID])
-	s.mu.Unlock()
-	hasOverflowSig := ui.NewSignal(expanded.Peek())
-	ui.Row().Key("command-header-"+msgID).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
-		ui.Column().Key("command-steps-"+msgID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
-			for i, step := range st.steps {
-				step := step
-				status := commandStepStatus(i, st.maxStep)
-				ui.Row().Key(fmt.Sprintf("command-step-%s-%d", msgID, i)).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
-					if len(st.steps) > 1 {
-						ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", msgID, i)).Style(style.Padding(Space0, 0, 0, 0), style.NoShrink(true)).Children(func() {
-							renderTodoStatusIcon(fmt.Sprintf("command-step-icon-%s-%d", msgID, i), status, true)
-						})
-					}
-					color := style.Palette.TextMuted
-					if status == "completed" {
-						color = color.Alpha(0.75)
-					} else if status == "in_progress" {
-						color = style.Palette.Text
-					}
-					weight := 0
-					if status == "in_progress" {
-						weight = 500
-					}
-					base := style.Of(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.FontWeight(style.Weight(weight)), style.Grow(1), style.MinWidth(0), style.TextColor(color))
-					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", msgID, i)).Style(base, style.When(func() bool { return !expanded.Get() }, style.Of(style.MaxLines(3), style.Ellipsis("…")))).Selectable()
-					trunc := label.Truncated()
-					ui.Watch(trunc.Get, func(over, _ bool) {
-						if over {
-							hasOverflowSig.Set(true)
-						}
-					})
-				})
-			}
-		})
-		ui.Dynamic(func() {
-			if !hasOverflowSig.Get() {
-				return
-			}
-			isExpanded := expanded.Get()
-			toggleIcon := IconChevronRight()
-			toggleLabel := locale.T("miscExpandCommand")
-			if isExpanded {
-				toggleIcon = IconChevronDown()
-				toggleLabel = locale.T("miscCollapseCommand")
-			}
-			IconButton(IconButtonProps{
-				Key:     "command-steps-toggle-" + msgID,
-				Icon:    toggleIcon,
-				Label:   toggleLabel,
-				Tooltip: toggleLabel,
-				Size:    ControlXS,
-				Variant: ButtonGhost,
-				OnClick: func() {
-					s.mu.Lock()
-					if s.expandedCommandSteps == nil {
-						s.expandedCommandSteps = make(map[string]bool)
-					}
-					s.expandedCommandSteps[msgID] = !isExpanded
-					s.mu.Unlock()
-					expanded.Set(!isExpanded)
-				},
-			}).Style(style.NoShrink(true))
 		})
 	})
 }
 
-// renderCommandCardOutputReactive 渲染实时输出：限高滚动，默认贴底跟随新输出，用户上滚则停止跟随。
-func renderCommandCardOutputReactive(s *chatState, msgID string, text ui.Reader[string], fontFam string, outputMax float32) {
+// renderCommandCardOutputReactive 渲染输出：限高滚动。运行中默认贴底跟随新输出，用户上滚则停止跟随；
+// 结束后从头显示，并限制最大字节与行数，避免单次渲染超大文本卡顿。
+func renderCommandCardOutputReactive(s *chatState, msgID string, text ui.Reader[string], running bool, fontFam string, outputMax float32) {
 	stScroll := s.toolOutputScrollStateFor(msgID)
+	preview := func() (string, bool) {
+		if running {
+			return text.Get(), false
+		}
+		return toolExpandedOutputPreview(msgID, text.Get())
+	}
 	ui.Box().Key("tool-output-wrap-" + msgID).Style(style.Width(style.Fill)).Children(func() {
-		ui.ScrollView().Key("tool-output-scroll-"+msgID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(stScroll).FollowEnd().Children(func() {
-			ui.Text(text.Get).Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Selectable()
+		sv := ui.ScrollView().Key("tool-output-scroll-"+msgID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(stScroll)
+		if running {
+			sv.FollowEnd()
+		}
+		sv.Children(func() {
+			ui.Text(func() string { shown, _ := preview(); return shown }).
+				Style(style.Font(fontFam), style.FontSize(scaledCodeFontBind), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted), style.BreakAll(func() bool { _, long := preview(); return long })).Selectable()
 		})
 	})
 }

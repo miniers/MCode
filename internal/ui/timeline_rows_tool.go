@@ -225,7 +225,7 @@ func renderSingleToolItem(s *chatState, m Message) ui.Element {
 
 	// 单条工具没有节拍同伴，传自己即可满足“同一节拍只展开一个”的约定
 	siblings := []Message{m}
-	if isCommandCard(m) {
+	if isCommandLine(m) {
 		return ui.Column().Key("msg-tool-"+m.ID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
 			renderCommandCard(s, m, siblings)
 		})

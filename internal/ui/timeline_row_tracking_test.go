@@ -96,8 +96,10 @@ func TestTimelineBackgroundTaskCPUUpdates(t *testing.T) {
 			s.close()
 		}
 	})
+	waitFor(t, tt, func() bool { return s != nil && hasText(tt, "$ npm run build") })
+	clickText(t, tt, "$ npm run build")
 	waitFor(t, tt, func() bool {
-		return s != nil && commandActivitySnapshot(s, "bg-cpu-1").sampleCount > 0 && hasText(tt, "10%")
+		return commandActivitySnapshot(s, "bg-cpu-1").sampleCount > 0 && hasText(tt, "10%")
 	})
 
 	fake.SetRunningCommandActivity("t1", map[string][]CommandProc{

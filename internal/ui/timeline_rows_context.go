@@ -137,7 +137,7 @@ func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
 	if a.item.kind == b.item.kind && a.item.id == b.item.id {
 		switch a.item.kind {
 		case timelineItemSingle:
-			if isCommandCard(a.item.msg) && isCommandCard(b.item.msg) {
+			if isCommandLine(a.item.msg) && isCommandLine(b.item.msg) {
 				if isToolBackground(a.item.msg) != isToolBackground(b.item.msg) {
 					return false
 				}
@@ -435,7 +435,7 @@ func renderTimelineItemWithReader(s *chatState, rowReader ui.Reader[timelineRowD
 			case timelineItemForwardedContext:
 				renderForwardedContextRow(s, item)
 			case timelineItemSingle:
-				if rowReader != nil && isCommandCard(item.msg) {
+				if rowReader != nil && isCommandLine(item.msg) {
 					ui.Column().Key("msg-tool-"+item.msg.ID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
 						renderCommandCardReactive(s, func() Message { return rowReader.Get().item.msg }, func() []Message { return []Message{rowReader.Get().item.msg} })
 					})

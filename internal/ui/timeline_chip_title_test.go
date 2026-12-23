@@ -181,8 +181,8 @@ func TestBeatToolHeaderKeyTracksToolTitle(t *testing.T) {
 	msg := Message{
 		ID:         "t1",
 		Role:       "tool",
-		ToolName:   "bash",
-		ToolInput:  `{"command":"go test ./..."}`,
+		ToolName:   "browser",
+		ToolInput:  `{"url":"https://example.com"}`,
 		ToolStatus: "completed",
 	}
 	before := makeBeatToolHeaderKey(msg)

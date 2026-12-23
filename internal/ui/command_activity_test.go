@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,23 +52,69 @@ func TestCommandSteps(t *testing.T) {
 	}
 }
 
-func TestCommandActivityProgressAndCPU(t *testing.T) {
+func TestCommandActivityCPU(t *testing.T) {
 	base := time.Unix(100, 0)
-	st := &commandActivityState{steps: []string{"go build ./...", "go vet ./...", "go test ./..."}, previous: make(map[int]CommandProc)}
-	updateCommandActivity(st, []CommandProc{{PID: 1, PPID: 0, StartTime: base, CPUTime: time.Second, Command: "sh -c go build"}, {PID: 2, PPID: 1, StartTime: base, CPUTime: time.Second, Command: "/go/compile -p main"}}, base.Add(10*time.Second))
-	if st.maxStep != 1 || st.sampleCount != 1 || st.lastBusyAt.IsZero() {
-		t.Fatalf("first sample = maxStep %d samples %d busy %v", st.maxStep, st.sampleCount, st.lastBusyAt)
-	}
-	updateCommandActivity(st, []CommandProc{{PID: 1, PPID: 0, StartTime: base, CPUTime: time.Second, Command: "sh -c go vet"}, {PID: 3, PPID: 1, StartTime: base, CPUTime: 2 * time.Second, Command: "/go/vet -p pkg"}}, base.Add(20*time.Second))
-	if st.maxStep != 2 {
-		t.Fatalf("second sample maxStep = %d, want 2", st.maxStep)
-	}
-	updateCommandActivity(st, []CommandProc{{PID: 4, PPID: 0, StartTime: base, CPUTime: 3 * time.Second, Command: "/tmp/pkg.test -test.v"}}, base.Add(30*time.Second))
-	if st.maxStep != 3 {
-		t.Fatalf("third sample maxStep = %d, want 3", st.maxStep)
-	}
 	if got := commandActivityCPU(map[int]CommandProc{9: {PID: 9, CPUTime: time.Second}}, base.Add(10*time.Second), CommandProc{PID: 9, CPUTime: 2 * time.Second}, base.Add(20*time.Second)); got < 9.9 || got > 10.1 {
 		t.Fatalf("CPU = %.2f, want 10", got)
+	}
+}
+
+func TestCommandMainStep(t *testing.T) {
+	for _, tt := range []struct{ command, want string }{
+		{"go test ./...", "go test ./..."},
+		{"cd /a/b && go vet ./... && go test ./... 2>&1 | tail -5", "go test ./... 2>&1 | tail -5"},
+		{"cat > a.go <<'E'\nx; y\nE\ngo test ./a; echo done", "go test ./a"},
+		{"git commit -m \"$(cat <<'E'\nfix\nE\n)\"", "git commit -m \"$(cat <<'E'"},
+		{"for f in a b; do\n  go vet $f\ndone", "for f in a b; do go vet $f done"},
+		{"X=1; go test \\\n  ./...", "go test ./..."},
+		{"bash -lc 'cd x && npm test'", "npm test"},
+		{"echo hi; echo bye", "echo hi"},
+		{"cat > a.txt <<E\nhi\nE", "cat > a.txt <<E"},
+		{"# 只有注释", "# 只有注释"},
+		{"", ""},
+	} {
+		if got := commandMainStep(tt.command); got != tt.want {
+			t.Errorf("commandMainStep(%q) = %q, want %q", tt.command, got, tt.want)
+		}
+	}
+}
+
+func TestCommandSourceParts(t *testing.T) {
+	for _, tt := range []struct {
+		command string
+		want    []commandSourcePart
+	}{
+		{"go test", []commandSourcePart{{text: "go test"}}},
+		{"cd x\ncat > a <<'E'\n1\n2\nE\ngo test", []commandSourcePart{{text: "cd x\ncat > a <<'E'", body: "1\n2\nE", lines: 2}, {text: "go test"}}},
+		{"diff <(cat <<A) - <<B\n1\nA\n2\nB", []commandSourcePart{{text: "diff <(cat <<A) - <<B", body: "1\nA", lines: 1}, {body: "2\nB", lines: 1}}},
+		{"cat <<E\nE\nls", []commandSourcePart{{text: "cat <<E\nE\nls"}}},
+		{"", nil},
+	} {
+		if got := commandSourceParts(tt.command); !slices.Equal(got, tt.want) {
+			t.Errorf("commandSourceParts(%q) = %#v, want %#v", tt.command, got, tt.want)
+		}
+	}
+}
+
+func TestCommandCardTail(t *testing.T) {
+	msg := func(status, output string) Message {
+		return Message{Role: "tool", ToolName: "Bash", ToolStatus: status, ToolInput: `{"command":"go test"}`, Text: `Bash {"command":"go test"}` + "\n" + output}
+	}
+	for _, tt := range []struct {
+		name string
+		m    Message
+		want []string
+	}{
+		{"运行中取最新一行", msg("running", "a\n    b\n\n"), []string{"b"}},
+		{"进度行取最新一段", msg("running", "10%\r20%\r30%\r\n"), []string{"30%"}},
+		{"运行中没有输出", msg("running", ""), nil},
+		{"失败留最后三行", msg("failed", "a\nb\n  c\nFAIL\td\n[failed]"), []string{"b", "  c", "FAIL    d"}},
+		{"完成不露", msg("completed", "a"), nil},
+		{"后台不露", msg("background", "a"), nil},
+	} {
+		if got := commandCardTail(tt.m); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: commandCardTail = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -135,24 +182,6 @@ func TestCommandActivityNoOutputExpected(t *testing.T) {
 	for _, tt := range tests {
 		if got := commandActivityNoOutputExpected(tt.command); got != tt.want {
 			t.Errorf("commandActivityNoOutputExpected(%q) = %v, want %v", tt.command, got, tt.want)
-		}
-	}
-}
-
-func TestCommandStepStatus(t *testing.T) {
-	for _, tt := range []struct {
-		i, maxStep int
-		want       string
-	}{
-		{0, 2, "completed"},
-		{1, 2, "in_progress"},
-		{2, 2, "pending"},
-		{0, 0, "pending"},
-		{1, 0, "pending"},
-		{2, 0, "pending"},
-	} {
-		if got := commandStepStatus(tt.i, tt.maxStep); got != tt.want {
-			t.Errorf("commandStepStatus(%d, %d) = %q, want %q", tt.i, tt.maxStep, got, tt.want)
 		}
 	}
 }
@@ -293,10 +322,10 @@ func TestRunningCommandCopyButton(t *testing.T) {
 	}
 }
 
-// TestRunningCommandHeredocCollapse 验证只有一步的 heredoc 命令默认折叠，且能展开看全文。
+// TestRunningCommandHeredocCollapse 验证展开后 heredoc 正文收成「N 行」，点开才显示。
 func TestRunningCommandHeredocCollapse(t *testing.T) {
 	setAppReduceMotion(t, true)
-	m := commandCardTestMessage("collapse-heredoc", "cat > a.go <<'E'\n"+strings.Repeat("if a; b {\n", 30)+"E", "running", 10*time.Second)
+	m := commandCardTestMessage("collapse-heredoc", "cat > a.go <<'E'\nHEREDOC_BODY\nx\nE\ngo test", "running", 10*time.Second)
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	s.expandedTool[m.ID] = true
@@ -304,72 +333,23 @@ func TestRunningCommandHeredocCollapse(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if err := tt.Click("展开命令"); err != nil {
-		t.Fatalf("单步长命令应能展开: %v", err)
+	shown := func() bool {
+		for _, text := range tt.Texts() {
+			if strings.HasPrefix(text, "HEREDOC_BODY") {
+				return true
+			}
+		}
+		return false
+	}
+	if shown() {
+		t.Fatalf("heredoc 正文应默认收起: %q", tt.Texts())
+	}
+	if err := tt.Click("2 行"); err != nil {
+		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tt.Find("收起命令"); !ok {
-		t.Fatal("展开后应显示「收起命令」按钮")
+	if !shown() {
+		t.Fatalf("点击「2 行」后应显示正文: %q", tt.Texts())
 	}
 	assertReactiveClean(t, tt, "command_activity_view")
-}
-
-func TestRunningCommandStepsCollapse(t *testing.T) {
-	setAppReduceMotion(t, true)
-	longStep := strings.Repeat("flag-value ", 200) + "UNIQUE_STEP_END_MARKER"
-	longCmd := "go build ./... && echo " + longStep
-	mLong := Message{
-		ID: "collapse-long", Role: "tool", ToolName: "Bash", ToolStatus: "running",
-		ToolInput: `{"command":"` + longCmd + `"}`,
-		Text:      `Bash {"command":"` + longCmd + `"}` + "\noutput",
-		CreatedAt: time.Now().Add(-10 * time.Second).Format(time.RFC3339Nano),
-	}
-	s := newChatState(NewFakeClient())
-	s.expandedTool[mLong.ID] = true
-	tt := ui.NewTester(func() {
-		renderSingleToolItem(s, mLong)
-	}, 900, 500)
-	for i := 0; i < 3; i++ {
-		tt.Frame()
-	}
-	if _, ok := tt.Find("展开命令"); !ok {
-		t.Fatal("超三行步骤应默认显示「展开命令」按钮")
-	}
-	if err := tt.Click("展开命令"); err != nil {
-		t.Fatalf("点击「展开命令」失败: %v", err)
-	}
-	tt.Frame()
-	if _, ok := tt.Find("收起命令"); !ok {
-		t.Fatal("展开后应显示「收起命令」按钮")
-	}
-	s.mu.Lock()
-	expanded := s.expandedCommandSteps[mLong.ID]
-	s.mu.Unlock()
-	if !expanded {
-		t.Fatal("点击展开后 s.expandedCommandSteps[m.ID] 应为 true")
-	}
-	if err := tt.Click("收起命令"); err != nil {
-		t.Fatalf("点击「收起命令」失败: %v", err)
-	}
-	if _, ok := tt.Find("展开命令"); !ok {
-		t.Fatal("收起后应恢复「展开命令」按钮")
-	}
-
-	mShort := Message{
-		ID: "collapse-short", Role: "tool", ToolName: "Bash", ToolStatus: "running",
-		ToolInput: `{"command":"go build ./... && go test ./..."}`,
-		Text:      `Bash {"command":"go build ./... && go test ./..."}` + "\noutput",
-		CreatedAt: time.Now().Add(-10 * time.Second).Format(time.RFC3339Nano),
-	}
-	sShort := newChatState(NewFakeClient())
-	sShort.expandedTool[mShort.ID] = true
-	ttShort := ui.NewTester(func() {
-		renderSingleToolItem(sShort, mShort)
-	}, 900, 500)
-	for i := 0; i < 3; i++ {
-		ttShort.Frame()
-	}
-	if _, ok := ttShort.Find("展开命令"); ok {
-		t.Fatal("短两步命令不应显示「展开命令」按钮")
-	}
 }

@@ -96,6 +96,7 @@
   "tlCollapse": "Collapse",
   "tlCollapseArrow": "Toggle chevron",
   "tlCollapsePromptTooltip": "Collapse this prompt",
+  "tlCommandExitCode": "Exit Code {code, number, ::group-off}",
   "tlContextCompacted": "Context compacted",
   "tlContinue": "Continue",
   "tlContinueTooltip": "Continue from where it stopped without resending the last message",

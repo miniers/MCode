@@ -130,3 +130,69 @@ func shellNestDelta(command string) int {
 	}
 	return delta
 }
+
+// commandMainStep 返回最能说明这条命令的一步，压成单行：从后往前跳过 cd、echo、写文件之类的准备与收尾动作；
+// 全被跳过时取第一步。
+func commandMainStep(command string) string {
+	oneLine := func(step string) string {
+		if strings.Contains(step, "<<") {
+			step, _, _ = strings.Cut(step, "\n")
+		}
+		return strings.Join(strings.Fields(strings.ReplaceAll(step, "\\\n", " ")), " ")
+	}
+	steps := commandSteps(command)
+	if len(steps) == 0 {
+		return oneLine(command)
+	}
+	for _, step := range slices.Backward(steps) {
+		if !commandMinorStep(step) {
+			return oneLine(step)
+		}
+	}
+	return oneLine(steps[0])
+}
+
+func commandMinorStep(step string) bool {
+	if toolChipNoiseSegment(step) {
+		return true
+	}
+	words := strings.Fields(step)
+	switch words[0] {
+	case "echo", "printf", "exit", "true", "sleep", "wait", "rm", "cd":
+		return true
+	case "cat", "tee":
+		return strings.Contains(step, "<<")
+	}
+	return len(words) == 1 && toolChipEnvAssignment(words[0])
+}
+
+// commandSourcePart 是命令原文的一段；body 是紧跟其后的 heredoc 正文（含结束标记），lines 是正文行数。
+type commandSourcePart struct {
+	text  string
+	body  string
+	lines int
+}
+
+// commandSourceParts 按 heredoc 正文切开命令，供界面折叠正文。
+func commandSourceParts(command string) []commandSourcePart {
+	script := strings.TrimSpace(toolChipShellScript(command))
+	var parts []commandSourcePart
+	pos := 0
+	scanShell(script, func(int, int) {}, func(_, start, end int) {
+		if end <= start {
+			return
+		}
+		body := script[start+1 : end]
+		if lines := strings.Count(body, "\n"); lines > 0 {
+			parts = append(parts, commandSourcePart{text: script[min(pos, start):start], body: body, lines: lines})
+			pos = end
+			if pos < len(script) {
+				pos++
+			}
+		}
+	})
+	if pos < len(script) {
+		parts = append(parts, commandSourcePart{text: script[pos:]})
+	}
+	return parts
+}

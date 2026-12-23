@@ -638,8 +638,8 @@ func renderToolGroupItemReactive(s *chatState, itemFn func() timelineItem, liveI
 					)
 			})
 		})
-		// 末尾运行中且折叠时，组头下方以同一个列表容器渲染最近几条工具行与运行中/后台命令卡片；
-		// 组跑完或展开后不再渲染。两者共用同一套间距与 32 DIP 外框高度，避免形态切换时高度抖动。
+		// 末尾运行中且折叠时，组头下方以同一个列表容器渲染最近几条工具行与命令条目；
+		// 组跑完或展开后不再渲染。
 		ui.Show(func() bool { return runningMemo.Get() && !open() && len(previewRowIDsMemo.Get()) > 0 }, func() {
 			renderToolGroupPreview(s, itemFn, groupID, previewRowIDsMemo)
 		})
@@ -727,8 +727,8 @@ func toolGroupPreviewChipKey(m Message) string {
 	return b.String()
 }
 
-// renderToolGroupPreview 在同一个列表容器里竖排折叠预览的只读胶囊与运行中/后台命令卡片：
-// 共用同一套间距和固定外框高度，并按消息 ID 稳定复用行节点，避免相邻胶囊变化时重建运行卡片。
+// renderToolGroupPreview 在同一个列表容器里竖排折叠预览的只读胶囊与命令条目：
+// 共用同一套间距，并按消息 ID 稳定复用行节点，命令结束时条目原地更新而不重建。
 func renderToolGroupPreview(s *chatState, itemFn func() timelineItem, groupID string, rowIDs *ui.Memo[[]string]) {
 	ui.Column().Key("group-preview-"+groupID).
 		Style(style.Width(style.Fill), style.Gap(Space1), style.Padding(Hairline, Space2, Hairline, toolBeatPadLeft)).
@@ -742,14 +742,14 @@ func renderToolGroupPreview(s *chatState, itemFn func() timelineItem, groupID st
 					}
 					return last
 				}, messageEqual)
-				isCardMemo := ui.NewMemo(func() bool {
-					return isCommandCard(msgMemo.Get())
+				isLineMemo := ui.NewMemo(func() bool {
+					return isCommandLine(msgMemo.Get())
 				})
 				ui.Column().Key("group-preview-item-" + id).Style(style.Width(style.Fill)).Children(func() {
-					ui.Show(isCardMemo, func() {
+					ui.Show(isLineMemo, func() {
 						renderCommandCardReactive(s, msgMemo.Get, func() []Message { return itemFn().tools })
 					})
-					ui.Show(func() bool { return !isCardMemo.Get() }, func() {
+					ui.Show(func() bool { return !isLineMemo.Get() }, func() {
 						chipKeyMemo := ui.NewMemo(func() string {
 							return toolGroupPreviewChipKey(msgMemo.Get())
 						})
@@ -769,7 +769,7 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 }
 
 // renderToolChipReadOnlyReactive 渲染预览里的只读胶囊，消息内容由 msgFn 驱动。
-// 运行中或后台命令走同一容器内的命令卡片分支；非命令的后台任务仍在这里显示实时时长。
+// 命令走同一容器内的命令条目分支；非命令的后台任务仍在这里显示实时时长。
 func (s *chatState) renderToolChipReadOnlyReactive(msgFn func() Message) {
 	m := ui.Untrack(msgFn)
 	cmdInfo := parseCommandToolInfo(m)
@@ -808,8 +808,8 @@ func (s *chatState) renderToolChipReadOnlyReactive(msgFn func() Message) {
 	chipStyle := style.Of(
 		style.AlignSelf(style.Start),
 		style.Gap(Space2),
-		style.Height(commandCardHeadHeight),
-		style.Radius(commandCardHeadHeight/2),
+		style.Height(toolChipHeight),
+		style.Radius(toolChipHeight/2),
 		style.Padding(0, Space3),
 		style.Background(style.Palette.TextMuted.Alpha(0.06)),
 	)

@@ -697,8 +697,8 @@ type beatToolDetailKey struct {
 }
 
 func makeBeatToolHeaderKey(tm Message) beatToolHeaderKey {
-	if isCommandCard(tm) {
-		return beatToolHeaderKey{isCmd: true, toolStatus: tm.ToolStatus}
+	if isCommandLine(tm) {
+		return beatToolHeaderKey{isCmd: true}
 	}
 	var firstLine string
 	if tm.ToolInput == "" {
@@ -787,7 +787,7 @@ func renderToolBeatItemReactive(s *chatState, itemFn func() timelineItem, liveID
 									if _, ok := todoItemsFromMessage(prev); ok {
 										continue
 									}
-									if isCommandCard(prev) {
+									if isCommandLine(prev) {
 										continue
 									}
 									if s.toolMessageExpanded(prev) {

@@ -276,7 +276,7 @@ func TestTimelineRows_ToolBeatChips(t *testing.T) {
 	if detail.W <= 0 {
 		t.Fatalf("详情文本宽度应大于零: detail=%+v", detail)
 	}
-	if detail.X-middle.X >= toolBeatPadLeft+2*Space4 {
+	if detail.X-middle.X > commandCardIndent+Space4 {
 		t.Fatalf("详情不应双重缩进: middle=%+v detail=%+v", middle, detail)
 	}
 
@@ -1868,9 +1868,8 @@ func TestToolGroupPreviewStaysThreeRowsWithRunningCommand(t *testing.T) {
 	assertReactiveClean(t, tt, "timeline_rows_tool_group.go", "command_activity_view.go")
 }
 
-// TestToolGroupPreviewRowPitchStableWhenCommandCompletes 验证折叠预览的 3 条命令在
-// 0/3、1/2、2/1、3/0 四种运行卡片/已完成胶囊组合下，共用同一列表容器与 32 DIP 外框高度：
-// 每行高度、行间距、y 坐标与总高度均完全一致。
+// TestToolGroupPreviewRowPitchStableWhenCommandCompletes 验证折叠预览的 3 条命令从全部运行到全部完成的过程中，
+// 每行的高度、行间距与 y 坐标完全一致。
 func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 	setAppReduceMotion(t, true)
 	now := time.Now()
@@ -1938,38 +1937,8 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 		return n
 	}
 
-	// 量真实渲染像素：每一行的外框带（背景或边框与画布底色不同）高度必须为 64px（32 DIP @2x），
-	// 行间缝必须为 8px（Space1 = 4 DIP @2x）。
-	measureRowBands := func(x int) [][2]int {
-		t.Helper()
-		img := tt.Image()
-		b := img.Bounds()
-		bg := img.RGBAAt(b.Max.X-5, 200)
-		var bands [][2]int
-		inBand := false
-		start := 0
-		for y := 60; y < 300; y++ {
-			c := img.RGBAAt(x, y)
-			diff := max(absInt(int(c.R)-int(bg.R)), max(absInt(int(c.G)-int(bg.G)), absInt(int(c.B)-int(bg.B))))
-			if diff > 2 && !inBand {
-				inBand = true
-				start = y
-			} else if diff <= 2 && inBand {
-				inBand = false
-				if y-start >= 20 {
-					bands = append(bands, [2]int{start, y})
-				}
-			}
-		}
-		if inBand && 300-start >= 20 {
-			bands = append(bands, [2]int{start, 300})
-		}
-		return bands
-	}
-
 	type snapshot struct {
 		centers [3]float64
-		bands   [][2]int
 	}
 	states := []struct {
 		name        string
@@ -1991,7 +1960,7 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 		tt.Frame()
 
 		if got := countStopButtons(); got != st.wantRunning {
-			t.Fatalf("%s: 运行命令卡片数量 = %d, want %d (texts=%q)", st.name, got, st.wantRunning, tt.Texts())
+			t.Fatalf("%s: 运行中的命令数量 = %d, want %d (texts=%q)", st.name, got, st.wantRunning, tt.Texts())
 		}
 		y1, h1 := rowOf("go vet")
 		y2, h2 := rowOf("go build")
@@ -2002,14 +1971,8 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 			t.Fatalf("%s: 行中心距应恒为 %.1f: c1=%.1f c2=%.1f c3=%.1f (y=%.1f/%.1f/%.1f h=%.1f/%.1f/%.1f)", st.name, wantPitch, c1, c2, c3, y1, y2, y3, h1, h2, h3)
 		}
 
-		// 在标题文字左侧的空白区采样（避开文字抗锯齿，同时覆盖卡片边框和胶囊底色）。
-		bands := measureRowBands(100)
-		if len(bands) != 3 {
-			t.Fatalf("%s: 像素行带数量 = %d, want 3 (%v)", st.name, len(bands), bands)
-		}
 		cur := snapshot{
 			centers: [3]float64{c1, c2, c3},
-			bands:   bands,
 		}
 		if i == 0 {
 			base = cur
@@ -2018,9 +1981,6 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 		for j := 0; j < 3; j++ {
 			if cur.centers[j] != base.centers[j] {
 				t.Fatalf("%s 第 %d 行中心偏移: base=%.1f got=%.1f", st.name, j+1, base.centers[j], cur.centers[j])
-			}
-			if cur.bands[j] != base.bands[j] {
-				t.Fatalf("%s 第 %d 行像素带变化: base=%v got=%v", st.name, j+1, base.bands[j], cur.bands[j])
 			}
 		}
 	}
@@ -2574,12 +2534,12 @@ func toolDetailTestLines(n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestRenderToolDetail_TailPreview 验证命令工具超过 30 行时详情默认显示尾部 30 行，并提示前面省略的行数。
+// TestRenderToolDetail_TailPreview 验证工具输出超长时详情默认折叠，并提供展开入口。
 func TestRenderToolDetail_TailPreview(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetMessages("t1", []Message{
 		{ID: "u1", Role: "user", Text: "跑一下构建", TurnIndex: 1, IsFinal: true},
-		{ID: "t1", Role: "tool", ToolName: "bash", ToolInput: `{"command":"ls"}`, Text: toolDetailTestLines(40), TurnIndex: 1},
+		{ID: "t1", Role: "tool", ToolName: "browser", ToolInput: `{"url":"https://example.com"}`, Text: toolDetailTestLines(40), TurnIndex: 1},
 	})
 	s, root := buildRoot(fake)
 	s.mu.Lock()
@@ -2595,13 +2555,12 @@ func TestRenderToolDetail_TailPreview(t *testing.T) {
 	}
 }
 
-// TestRenderToolDetail_TailExpand 验证点开「显示完整输出」后改用独立弹窗展示全文：
-// 时间线保持 30 行尾部预览（不再展开全文），弹窗里能看全文，并提供「复制输出」/「关闭」。
+// TestRenderToolDetail_TailExpand 验证点开「展开全部」后就地显示完整输出。
 func TestRenderToolDetail_TailExpand(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetMessages("t1", []Message{
 		{ID: "u1", Role: "user", Text: "跑一下构建", TurnIndex: 1, IsFinal: true},
-		{ID: "t1", Role: "tool", ToolName: "bash", ToolInput: `{"command":"ls"}`, Text: toolDetailTestLines(40), TurnIndex: 1},
+		{ID: "t1", Role: "tool", ToolName: "browser", ToolInput: `{"url":"https://example.com"}`, Text: toolDetailTestLines(40), TurnIndex: 1},
 	})
 	s, root := buildRoot(fake)
 	s.mu.Lock()

@@ -96,6 +96,7 @@
   "tlCollapse": "收起",
   "tlCollapseArrow": "折叠箭头",
   "tlCollapsePromptTooltip": "收起这条提问",
+  "tlCommandExitCode": "退出码 {code, number, ::group-off}",
   "tlContextCompacted": "已压缩上下文",
   "tlContinue": "继续",
   "tlContinueTooltip": "从中断处继续执行，不重发上一条消息",

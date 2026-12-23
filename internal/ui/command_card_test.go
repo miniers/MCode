@@ -30,7 +30,6 @@ func commandCardTestActivity(command string, sampled bool) *commandActivityState
 		st.cpu = 99
 		st.history = []float64{40, 99}
 		st.rss = 8 << 30
-		st.maxStep = 1
 		st.lastBusyAt = time.Now()
 		st.processes = []commandProcessView{{name: "compile", object: "ui", cpu: 78, rss: 8 << 30}}
 	}
@@ -45,8 +44,10 @@ func commandCardTestState(m Message, st *commandActivityState) *chatState {
 }
 
 func commandCardTestTitle(m Message) string {
-	verb, target, _ := toolCallTitle(m)
-	return toolChipShortTitle(m, verb, target)
+	if intent := commandCardIntent(m); intent != "" {
+		return intent
+	}
+	return commandMainStep(commandRawText(m))
 }
 
 // commandCardHover 把指针移到名为 label 的元素中心，并推进时钟让悬停动画走完。
@@ -368,8 +369,7 @@ func TestCommandCardReactiveUpdatesTitleOnLateToolTitle(t *testing.T) {
 	s.expandedTool[m.ID] = false
 	t.Cleanup(s.close)
 
-	verb, target, _ := toolCallTitle(m)
-	initTitle := toolChipFullTitle(m, verb, target)
+	initTitle := commandCardTestTitle(m)
 
 	msgSig := ui.NewSignalFunc(m, messageEqual)
 	tt := ui.NewTester(func() {
@@ -407,7 +407,7 @@ func TestCommandCardOutputFollowEndAndScrollAway(t *testing.T) {
 	textSig := ui.NewSignal(makeLines(12))
 	tt := ui.NewTester(func() {
 		ui.Box().Style(style.Width(320), style.Height(100)).Children(func() {
-			renderCommandCardOutputReactive(s, msgID, textSig, "monospace", 60)
+			renderCommandCardOutputReactive(s, msgID, textSig, true, "monospace", 60)
 		})
 	}, 360, 120)
 	tt.Frame()
@@ -436,6 +436,64 @@ func TestCommandCardOutputFollowEndAndScrollAway(t *testing.T) {
 	tt.Frame()
 	if scroll.Y() >= scroll.MaxY()-10 {
 		t.Fatalf("用户上滚后不应再自动追底: Y=%v MaxY=%v", scroll.Y(), scroll.MaxY())
+	}
+	assertReactiveClean(t, tt, "command_activity_view")
+}
+
+// TestCommandCardLifecycle 验证同一条目从运行到结束原地更新：运行中露最新一行，成功后收起，失败留最后三行。
+func TestCommandCardLifecycle(t *testing.T) {
+	setAppReduceMotion(t, true)
+	m := commandCardTestMessage("card-life", "cd /x && go test ./...", "running", 10*time.Second)
+	header := "Bash " + m.ToolInput + "\n"
+	m.Text = header + "OUT-1\nOUT-2"
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	msg := ui.NewSignalFunc(m, messageEqual)
+	tt := ui.NewTester(func() {
+		renderCommandCardReactive(s, msg.Get, func() []Message { return []Message{msg.Get()} })
+	}, 900, 400)
+	tt.Frame()
+	if !hasText(tt, "go test ./...") || !hasText(tt, "OUT-2") || hasText(tt, "OUT-1") {
+		t.Fatalf("运行中应显示主命令与最新一行输出: %q", tt.Texts())
+	}
+
+	m.Text = header + "OUT-1\nOUT-2\nOUT-3\nOUT-4"
+	msg.Set(m)
+	tt.Frame()
+	if !hasText(tt, "OUT-4") || hasText(tt, "OUT-2") {
+		t.Fatalf("新输出应原地替换最新一行: %q", tt.Texts())
+	}
+
+	done := m
+	done.ToolStatus = "completed"
+	done.ToolCompletedAt = time.Now().Format(time.RFC3339Nano)
+	msg.Set(done)
+	tt.Frame()
+	if hasText(tt, "OUT-") {
+		t.Fatalf("成功后应收起输出: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("终止此命令"); ok {
+		t.Fatal("结束后不应再有终止按钮")
+	}
+	tt.Advance(3 * time.Second)
+	if tt.FrameRequested() {
+		t.Fatal("结束后的条目不应再按秒刷新")
+	}
+
+	failed := done
+	failed.ToolStatus = "failed"
+	failed.Text = header + "Exit code 1\nOUT-1\nOUT-2\nOUT-3\n[failed]"
+	msg.Set(failed)
+	tt.Frame()
+	if !hasText(tt, "OUT-1") || !hasText(tt, "OUT-3") || !hasText(tt, "退出码 1") || hasText(tt, "[failed]") {
+		t.Fatalf("失败应显示退出码与最后三行: %q", tt.Texts())
+	}
+	if err := tt.Click("go test ./..."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !hasText(tt, "Exit code 1") || !hasText(tt, "cd /x && go test ./...") {
+		t.Fatalf("点击后应展开完整命令与输出: %q", tt.Texts())
 	}
 	assertReactiveClean(t, tt, "command_activity_view")
 }

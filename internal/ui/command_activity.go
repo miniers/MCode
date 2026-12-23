@@ -35,7 +35,6 @@ type commandActivityState struct {
 	history     []float64
 	rss         int64
 	lastBusyAt  time.Time
-	maxStep     int
 	processes   []commandProcessView
 }
 
@@ -211,50 +210,6 @@ func commandActivityCPU(previous map[int]CommandProc, previousAt time.Time, p Co
 	return p.CPUTime.Seconds() / age.Seconds() * 100
 }
 
-func commandActivityStepMatches(step string, p CommandProc) bool {
-	stepWords := commandActivityWords(step)
-	if len(stepWords) == 0 {
-		return false
-	}
-	for len(stepWords) > 0 && strings.Contains(stepWords[0], "=") && !strings.HasPrefix(stepWords[0], "=") {
-		stepWords = stepWords[1:]
-	}
-	if len(stepWords) == 0 {
-		return false
-	}
-	argv := commandActivityWords(p.Command)
-	if len(argv) == 0 {
-		return false
-	}
-	name := strings.ToLower(commandActivityBasename(argv[0]))
-	first := strings.ToLower(commandActivityBasename(stepWords[0]))
-	second := ""
-	if len(stepWords) > 1 && !strings.HasPrefix(stepWords[1], "-") {
-		second = stepWords[1]
-	}
-	if (name == "compile" || name == "asm" || name == "link") && first == "go" && len(stepWords) > 1 && stepWords[1] == "build" {
-		return true
-	}
-	if name == "vet" && first == "go" && len(stepWords) > 1 && stepWords[1] == "vet" {
-		return true
-	}
-	if strings.HasSuffix(name, ".test") && first == "go" && len(stepWords) > 1 && stepWords[1] == "test" {
-		return true
-	}
-	if name != first {
-		return false
-	}
-	if second == "" {
-		return true
-	}
-	for _, arg := range argv[1:] {
-		if arg == second {
-			return true
-		}
-	}
-	return false
-}
-
 func commandActivityObject(argv []string, name string) string {
 	if name == "compile" || name == "vet" || name == "asm" || name == "link" {
 		for i := 1; i < len(argv); i++ {
@@ -329,25 +284,6 @@ func updateCommandActivity(st *commandActivityState, procs []CommandProc, now ti
 	}
 	st.sampleCount++
 	st.hasProcess = st.hasProcess || len(procs) > 0
-	start := st.maxStep - 1
-	if start < 0 {
-		start = 0
-	}
-	for i := start; i < len(st.steps); i++ {
-		matched := false
-		for _, p := range procs {
-			if commandActivityStepMatches(st.steps[i], p) {
-				matched = true
-				break
-			}
-		}
-		if matched {
-			if i+1 > st.maxStep {
-				st.maxStep = i + 1
-			}
-			break
-		}
-	}
 	st.processes = views
 	st.previous = make(map[int]CommandProc, len(procs))
 	for _, p := range procs {
@@ -394,19 +330,6 @@ func commandActivityHidesOutput(step string, i int) bool {
 		return next == "tail" || next == "head"
 	}
 	return false
-}
-
-func commandStepStatus(i, maxStep int) string {
-	if maxStep <= 0 {
-		return "pending"
-	}
-	if i < maxStep-1 {
-		return "completed"
-	}
-	if i == maxStep-1 {
-		return "in_progress"
-	}
-	return "pending"
 }
 
 func commandActivitySnapshot(s *chatState, id string) commandActivityState {
