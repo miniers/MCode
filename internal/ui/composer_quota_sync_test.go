@@ -137,6 +137,62 @@ func TestComposerQuotaReloadsOnQuotaChange(t *testing.T) {
 	}
 }
 
+// TestComposerQuotaPollsWhileMounted 校验不打开面板、没有额度通知时，额度条也会定期更新。
+func TestComposerQuotaPollsWhileMounted(t *testing.T) {
+	testenv.TempHome(t)
+	fake := NewFakeClient()
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	setQuota := func(used float64) {
+		fake.mu.Lock()
+		fake.providerQuotaResult = []ProviderQuotaWindow{{Label: "5 hours", Period: "5h", UsedPercent: used}}
+		fake.mu.Unlock()
+	}
+	expire := func() {
+		s.mu.Lock()
+		s.quotaLoadedProviders["codex"] = time.Now().Add(-2 * time.Minute)
+		s.mu.Unlock()
+	}
+	var tt *ui.Tester
+	// 加载标记在 UI 线程同步写入，读取完成时间在后台写入，两者都没变才算没有发起读取。
+	assertNoRead := func(when string) {
+		t.Helper()
+		s.mu.Lock()
+		before := s.quotaLoadedProviders["codex"]
+		s.mu.Unlock()
+		tt.Advance(composerQuotaPollInterval)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.quotaLoadingProviders["codex"] || !s.quotaLoadedProviders["codex"].Equal(before) {
+			t.Fatalf("%s不应读取额度", when)
+		}
+	}
+	setQuota(17)
+	th := &Thread{ID: "t1", Provider: "codex", IsRunning: true}
+	tt = quotaPopoverTester(s, th, 480, 400)
+	waitFor(t, tt, func() bool { return hasText(tt, "17%") })
+
+	// 未满一分钟时不重复读取。
+	assertNoRead("节流期内")
+
+	// 窗口在后台但会话运行中：数据过期后自动更新。
+	s.windowActive.Store(false)
+	setQuota(42)
+	expire()
+	tt.Advance(composerQuotaPollInterval)
+	waitFor(t, tt, func() bool { return hasText(tt, "42%") })
+
+	// 窗口在后台且会话空闲：不读取；回到前台后恢复。
+	th.IsRunning = false
+	setQuota(63)
+	expire()
+	assertNoRead("后台空闲时")
+	s.windowActive.Store(true)
+	tt.Advance(composerQuotaPollInterval)
+	waitFor(t, tt, func() bool { return hasText(tt, "63%") })
+	assertReactiveClean(t, tt, "composer_usage_panel")
+}
+
 func TestQuotaAccountRefreshStateShown(t *testing.T) {
 	testenv.TempHome(t)
 	var windows []ProviderQuotaWindow

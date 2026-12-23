@@ -328,6 +328,10 @@ const composerQuotaLoadTimeout = 15 * time.Second
 
 const quotaChangeReadDelay = 200 * time.Millisecond
 
+// composerQuotaPollInterval 是额度条检查数据是否过期的间隔。它必须短于一分钟读取节流，
+// 否则按整分钟检查会因读取耗时错过一轮，实际变成两分钟更新一次。
+const composerQuotaPollInterval = 15 * time.Second
+
 type composerQuotaRead struct {
 	provider string
 	threadID string
@@ -1621,11 +1625,26 @@ func renderComposerQuotaStripReactive(s *chatState, provider string, tier compos
 		_ = s.composerAuxSignal().Get()
 		return quotaStripProviders(s, thread())
 	}, slices.Equal)
-	ui.Effect(func() {
+	load := func() {
 		for _, g := range groups.Get() {
 			s.loadComposerQuotaForProvider(g.provider, g.threadID, g.model, false)
 		}
-	})
+	}
+	ui.Effect(load)
+	// 长回合运行中没有额度通知，挂载期间定期补读；窗口在后台且会话空闲时不读。
+	c := ui.Current()
+	var cancelPoll func()
+	var poll func()
+	poll = func() {
+		cancelPoll = c.After(composerQuotaPollInterval, func() {
+			poll()
+			if th := thread(); s.windowActive.Load() || (th != nil && th.IsRunning) {
+				load()
+			}
+		})
+	}
+	poll()
+	ui.OnCleanup(func() { cancelPoll() })
 	plans := ui.NewMemoFunc(func() []quotaStripDisplayPlan {
 		_ = s.selectionSignal().Get()
 		_ = s.composerQuotaDataSignal().Get()
