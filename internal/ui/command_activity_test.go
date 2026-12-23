@@ -17,6 +17,26 @@ func TestCommandSteps(t *testing.T) {
 		{`bash -lc 'go build && echo "a && b" || go test'`, []string{"go build", `echo "a && b"`, "go test"}},
 		{"printf 'a|b' | tee out\ngo test", []string{"printf 'a|b' | tee out", "go test"}},
 		{`echo a \; echo b; echo c`, []string{`echo a \; echo b`, "echo c"}},
+		{"cat > a.go <<'E'\nif a; b {\n\tit's\nE\ngo test", []string{"cat > a.go <<'E'\nif a; b {\n\tit's\nE", "go test"}},
+		{"cat > a.py <<'E' && python3 a.py\nx = 1; y = 2\nE\nls", []string{"cat > a.py <<'E'\nx = 1; y = 2\nE", "python3 a.py", "ls"}},
+		{"cat <<-A; cat <<\"B\"\n1\n\tA\n2\nB\nls", []string{"cat <<-A\n1\n\tA", "cat <<\"B\"\n2\nB", "ls"}},
+		{"git commit -m \"$(cat <<'E'\nfix \"a; b\"\nE\n)\" && git status", []string{"git commit -m \"$(cat <<'E'\nfix \"a; b\"\nE\n)\"", "git status"}},
+		{"if a; then cat <<E\n]] fi; done\nE\nfi\nls", []string{"if a; then cat <<E\n]] fi; done\nE\nfi", "ls"}},
+		{"cat <<< hi\necho $((1 << 2)); ls", []string{"cat <<< hi", "echo $((1 << 2))", "ls"}},
+		{"# don't stop; now\ngo build # it's ok; really\ngo test", []string{"go build # it's ok; really", "go test"}},
+		{"for f in a b; do go vet $f; done; go test", []string{"for f in a b; do go vet $f; done", "go test"}},
+		{"ls | while read f; do echo $f; done | sort\nls", []string{"ls | while read f; do echo $f; done | sort", "ls"}},
+		{"case $x in\na) if b; then c; fi;;\n*) d;;\nesac; ls", []string{"case $x in\na) if b; then c; fi;;\n*) d;;\nesac", "ls"}},
+		{"run() {\n  go build\n}\nrun", []string{"run() {\n  go build\n}", "run"}},
+		{"make || { echo fail; exit 1; }", []string{"make", "{ echo fail; exit 1; }"}},
+		{"[[ -f a && -f b ]] && ls", []string{"[[ -f a && -f b ]]", "ls"}},
+		{"(cd x; make); echo \"$(a; b)\"; echo `a; b`", []string{"(cd x; make)", `echo "$(a; b)"`, "echo `a; b`"}},
+		{"go test ./... |\n  tail -5\nls", []string{"go test ./... |\n  tail -5", "ls"}},
+		{"go build && \\\n  go test", []string{"go build", "go test"}},
+		{"bash -lc 'go build\ngo test'", []string{"go build", "go test"}},
+		{"/bin/zsh -o pipefail -lc \"echo \\\"a; b\\\"; grep 'a\\.b'\"", []string{`echo "a; b"`, `grep 'a\.b'`}},
+		{"bash -c 'go build' && echo 'done'", []string{"bash -c 'go build'", "echo 'done'"}},
+		{"bash <<'E'\ngrep -c foo x\nE", []string{"bash <<'E'\ngrep -c foo x\nE"}},
 	}
 	for _, tt := range tests {
 		got := commandSteps(tt.command)
@@ -108,6 +128,9 @@ func TestCommandActivityNoOutputExpected(t *testing.T) {
 		{"make &> out.txt", true},
 		{`echo "a > b"`, false},
 		{"go test ./...", false},
+		{"python3 - <<'E'\nif a > b: pass\nE", false},
+		{"go test # a > b", false},
+		{"go test ./... |\n  tail -5", true},
 	}
 	for _, tt := range tests {
 		if got := commandActivityNoOutputExpected(tt.command); got != tt.want {
@@ -268,6 +291,27 @@ func TestRunningCommandCopyButton(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRunningCommandHeredocCollapse 验证只有一步的 heredoc 命令默认折叠，且能展开看全文。
+func TestRunningCommandHeredocCollapse(t *testing.T) {
+	setAppReduceMotion(t, true)
+	m := commandCardTestMessage("collapse-heredoc", "cat > a.go <<'E'\n"+strings.Repeat("if a; b {\n", 30)+"E", "running", 10*time.Second)
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	s.expandedTool[m.ID] = true
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	if err := tt.Click("展开命令"); err != nil {
+		t.Fatalf("单步长命令应能展开: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("收起命令"); !ok {
+		t.Fatal("展开后应显示「收起命令」按钮")
+	}
+	assertReactiveClean(t, tt, "command_activity_view")
 }
 
 func TestRunningCommandStepsCollapse(t *testing.T) {

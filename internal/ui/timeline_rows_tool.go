@@ -378,21 +378,18 @@ func toolChipDescription(m Message) string {
 }
 
 // toolChipCommandShort 从命令正文里语义提取最能说明意图的一段，用于胶囊标题：
-// 先取首行并剥掉 bash -c / sh -lc 这类包装，再按 && || ; | 切段跳过 cd、export 之类的噪声段，
+// 先剥掉 bash -c / sh -lc 这类包装并取首行，再按 && || ; | 切段跳过 cd、export 之类的噪声段，
 // for/while 循环取循环体里的主命令（前缀 for: / while:），然后去掉 rtk/env/sudo 等包装前缀
 // 与 KEY=VALUE 赋值，最后保留最多 4 个 token（其中的路径换成文件名）。
 // 提取不到时退回旧行为：首行的前两个 token。
 func toolChipCommandShort(cmd string) string {
-	line := cmd
-	if idx := strings.IndexByte(line, '\n'); idx != -1 {
-		line = line[:idx]
-	}
+	line, _, _ := strings.Cut(strings.TrimSpace(toolChipShellScript(cmd)), "\n")
 	line = strings.TrimSpace(line)
 	if line == "" {
 		return ""
 	}
 
-	segments := toolChipCommandSegments(toolChipShellScript(line))
+	segments := toolChipCommandSegments(line)
 	main, prefix := "", ""
 	for _, seg := range segments {
 		if toolChipNoiseSegment(seg) {
@@ -422,47 +419,77 @@ func toolChipCommandShort(cmd string) string {
 	return prefix + strings.Join(tokens, " ")
 }
 
-// toolChipShellScript 剥掉 `bash -c '...'`、`sh -lc "..."` 这类包装，返回引号内的脚本；
-// 不是这种包装时原样返回。只去掉最外层引号，不解析转义。
+// toolChipShellScript 剥掉 `bash -c '...'`、`sh -lc "..."` 这类包装，返回去掉引号与转义的脚本；
+// 不是这种包装，或引号后面还有别的内容时原样返回。
 func toolChipShellScript(cmd string) string {
-	fields := strings.Fields(cmd)
-	if len(fields) < 3 {
-		return cmd
+	rest := cmd
+	next := func() string {
+		rest = strings.TrimSpace(rest)
+		end := strings.IndexAny(rest, " \t\r\n")
+		if end < 0 {
+			end = len(rest)
+		}
+		field := rest[:end]
+		rest = rest[end:]
+		return field
 	}
-	switch fields[0] {
+	switch filepath.Base(next()) {
 	case "bash", "sh", "zsh":
 	default:
 		return cmd
 	}
-	scriptAt := -1
-	for i := 1; i < len(fields); i++ {
-		if strings.HasPrefix(fields[i], "-") && strings.HasSuffix(fields[i], "c") {
-			scriptAt = i
+	for {
+		option := next()
+		if !strings.HasPrefix(option, "-") {
+			return cmd
+		}
+		if strings.HasPrefix(option, "--") {
+			continue
+		}
+		if strings.HasSuffix(option, "c") {
 			break
 		}
+		if strings.HasSuffix(option, "o") {
+			next() // -o pipefail
+		}
 	}
-	if scriptAt < 0 || scriptAt == len(fields)-1 {
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
 		return cmd
 	}
-	script := strings.Join(fields[scriptAt+1:], " ")
-	if len(script) >= 2 {
-		first, last := script[0], script[len(script)-1]
-		if (first == '\'' && last == '\'') || (first == '"' && last == '"') {
-			script = script[1 : len(script)-1]
-		}
+	if rest[0] != '\'' && rest[0] != '"' {
+		return rest
 	}
-	return strings.TrimSpace(script)
+	if words := commandActivityWords(rest); len(words) == 1 {
+		return strings.TrimSpace(words[0])
+	}
+	return cmd
 }
 
-// toolChipCommandSegments 按顶层分隔符 && || ; | 把脚本切成命令段（不处理引号内的分隔符）。
+// toolChipCommandSegments 按顶层分隔符 && || ; | 与换行把脚本切成命令段。
 func toolChipCommandSegments(script string) []string {
-	replacer := strings.NewReplacer("&&", "\n", "||", "\n", ";", "\n", "|", "\n")
 	var segments []string
-	for _, seg := range strings.Split(replacer.Replace(script), "\n") {
-		if seg = strings.TrimSpace(seg); seg != "" {
+	start := 0
+	cut := func(end, next int) {
+		if seg := strings.TrimSpace(script[start:end]); seg != "" {
 			segments = append(segments, seg)
 		}
+		start = next
 	}
+	scanShell(script, func(i, depth int) {
+		if i < start || depth > 0 {
+			return
+		}
+		switch script[i] {
+		case '\n', ';', '|':
+			cut(i, i+1)
+		case '&':
+			if strings.HasPrefix(script[i:], "&&") {
+				cut(i, i+2)
+			}
+		}
+	}, nil)
+	cut(len(script), len(script))
 	return segments
 }
 

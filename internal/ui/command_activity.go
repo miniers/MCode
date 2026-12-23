@@ -39,50 +39,75 @@ type commandActivityState struct {
 	processes   []commandProcessView
 }
 
-// commandSteps splits a shell script at top-level command separators. Pipes stay
-// in their step because they describe one pipeline, not a new progress step.
+// commandSteps splits a shell script at top-level command separators. Pipes, compound
+// commands and heredoc bodies stay in their step; standalone comments are not steps.
 func commandSteps(cmd string) []string {
 	script := toolChipShellScript(cmd)
 	var steps []string
-	start := 0
-	quote := byte(0)
-	escaped := false
+	var starts []int
+	start, word, nest := 0, 0, 0
 	flush := func(end int) {
-		if part := strings.TrimSpace(script[start:end]); part != "" {
+		part := strings.TrimSpace(script[start:end])
+		for strings.HasPrefix(part, "\\\n") {
+			part = strings.TrimSpace(part[2:])
+		}
+		if part != "" {
 			steps = append(steps, part)
+			starts = append(starts, start)
 		}
 	}
-	for i := 0; i < len(script); i++ {
+	scanShell(script, func(i, depth int) {
+		if i < start || depth > 0 {
+			return
+		}
 		ch := script[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if quote != '\'' && ch == '\\' {
-			escaped = true
-			continue
-		}
-		if quote != 0 {
-			if ch == quote {
-				quote = 0
-			}
-			continue
-		}
 		switch ch {
-		case '\'', '"':
-			quote = ch
-		case '\n', ';':
+		case '#':
+			if strings.TrimSpace(script[start:i]) == "" {
+				start = len(script)
+				if end := strings.IndexByte(script[i:], '\n'); end >= 0 {
+					start = i + end
+				}
+				word = start
+			}
+			return
+		case '\n', ';', '&', '|':
+		default:
+			return
+		}
+		nest = max(nest+shellNestDelta(script[word:i]), 0)
+		word = i + 1
+		if nest > 0 {
+			return
+		}
+		switch {
+		case ch == ';', ch == '\n' && !strings.HasSuffix(strings.TrimSpace(script[start:i]), "|"):
 			flush(i)
 			start = i + 1
-		case '&', '|':
-			if i+1 < len(script) && script[i+1] == ch {
-				flush(i)
-				i++
-				start = i + 1
+		case ch != '\n' && i+1 < len(script) && script[i+1] == ch:
+			flush(i)
+			start = i + 2
+			word = start
+		}
+	}, func(at, bodyStart, bodyEnd int) {
+		nest = max(nest+shellNestDelta(script[word:bodyStart]), 0)
+		word = bodyEnd
+		if at >= start {
+			return
+		}
+		// `cat <<E && next` 的正文写在 next 之后，归还给打开它的那一步。
+		flush(bodyStart)
+		start = bodyEnd
+		for n := len(starts) - 1; n >= 0; n-- {
+			if starts[n] <= at {
+				steps[n] += script[bodyStart:bodyEnd]
+				break
 			}
 		}
+	})
+	if start < len(script) {
+		flush(len(script))
 	}
-	flush(len(script))
 	return steps
 }
 
@@ -120,7 +145,13 @@ func commandActivityWords(s string) []string {
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
 		if escaped {
-			b.WriteByte(ch)
+			// 反斜杠换行是续行；双引号里反斜杠只转义 $、反引号、双引号、反斜杠与换行。
+			if quote == '"' && strings.IndexByte("$`\"\\\n", ch) < 0 {
+				b.WriteByte('\\')
+			}
+			if ch != '\n' {
+				b.WriteByte(ch)
+			}
 			escaped = false
 			continue
 		}
@@ -326,65 +357,41 @@ func updateCommandActivity(st *commandActivityState, procs []CommandProc, now ti
 }
 
 func commandActivityNoOutputExpected(step string) bool {
-	quote := byte(0)
-	escaped := false
-	for i := 0; i < len(step); i++ {
-		ch := step[i]
-		if escaped {
-			escaped = false
-			continue
+	found := false
+	scanShell(step, func(i, _ int) {
+		found = found || commandActivityHidesOutput(step, i)
+	}, nil)
+	return found
+}
+
+// commandActivityHidesOutput 判断 step[i] 处的重定向或管道是否会让命令运行中没有输出。
+func commandActivityHidesOutput(step string, i int) bool {
+	switch step[i] {
+	case '>':
+		redirectEnd := i + 1
+		if redirectEnd < len(step) && step[redirectEnd] == '>' {
+			redirectEnd++
 		}
-		if quote != '\'' && ch == '\\' {
-			escaped = true
-			continue
+		if redirectEnd < len(step) && step[redirectEnd] == '&' {
+			return false
 		}
-		if quote != 0 {
-			if ch == quote {
-				quote = 0
+		if i > 0 && step[i-1] == '2' {
+			target := strings.TrimLeft(step[redirectEnd:], " \t")
+			if rest, ok := strings.CutPrefix(target, "/dev/null"); ok && (rest == "" || strings.IndexByte(" \t\r\n|;&)", rest[0]) >= 0) {
+				return false
 			}
-			continue
 		}
-		if ch == '\'' || ch == '"' {
-			quote = ch
-			continue
+		return true
+	case '|':
+		if i+1 < len(step) && step[i+1] == '|' {
+			return false
 		}
-		if ch == '>' {
-			redirectEnd := i + 1
-			if redirectEnd < len(step) && step[redirectEnd] == '>' {
-				redirectEnd++
-			}
-			if redirectEnd < len(step) && step[redirectEnd] == '&' {
-				continue
-			}
-			if i > 0 && step[i-1] == '2' {
-				target := redirectEnd
-				for target < len(step) && (step[target] == ' ' || step[target] == '\t') {
-					target++
-				}
-				if strings.HasPrefix(step[target:], "/dev/null") {
-					end := target + len("/dev/null")
-					if end == len(step) || strings.ContainsRune(" \t\r\n|;&", rune(step[end])) {
-						continue
-					}
-				}
-			}
-			return true
+		next := strings.TrimLeft(step[i+1:], " \t\r\n")
+		if end := strings.IndexAny(next, " \t\r\n|;)"); end >= 0 {
+			next = next[:end]
 		}
-		if ch != '|' || (i+1 < len(step) && step[i+1] == '|') {
-			continue
-		}
-		j := i + 1
-		for j < len(step) && (step[j] == ' ' || step[j] == '\t') {
-			j++
-		}
-		k := j
-		for k < len(step) && step[k] != ' ' && step[k] != '\t' && step[k] != '|' {
-			k++
-		}
-		next := strings.ToLower(commandActivityBasename(step[j:k]))
-		if next == "tail" || next == "head" {
-			return true
-		}
+		next = strings.ToLower(commandActivityBasename(next))
+		return next == "tail" || next == "head"
 	}
 	return false
 }

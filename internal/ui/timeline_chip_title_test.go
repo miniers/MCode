@@ -20,6 +20,8 @@ func TestToolChipCommandShort(t *testing.T) {
 		{"去掉环境变量赋值", "GOFLAGS=-mod=mod go build ./...", "go build ..."},
 		{"bash -lc 取引号内的脚本", "bash -lc 'cd x && npm test'", "npm test"},
 		{"管道只取第一段", "cat a.txt | grep foo", "cat a.txt"},
+		{"引号里的分隔符不切段", "grep -nE 'foo|bar' x.go", "grep -nE 'foo|bar' x.go"},
+		{"多行 bash -lc 脚本取首行", "bash -lc 'go build\ngo test'", "go build"},
 		{"空命令", "", ""},
 	}
 	for _, tc := range cases {

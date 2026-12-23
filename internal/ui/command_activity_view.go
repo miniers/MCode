@@ -256,6 +256,7 @@ type commandBadgeState struct {
 }
 
 type commandStepsKey struct {
+	command string // 只有一步时显示的命令原文
 	count   int
 	maxStep int
 }
@@ -399,7 +400,7 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 			}
 			st := commandActivitySnapshot(s, msgID)
 			if len(st.steps) < 2 {
-				return commandStepsKey{}
+				return commandStepsKey{command: rawCmdMemo.Get()}
 			}
 			return commandStepsKey{count: len(st.steps), maxStep: st.maxStep}
 		})
@@ -412,9 +413,9 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 			ui.Column().Key("command-card-content-"+msgID).Style(style.Width(style.Fill), style.Padding(0, Space3, Space3, Space3), style.Gap(Space2)).Children(func() {
 				ui.DynamicOn(stepsKeyMemo.Get, func(sk commandStepsKey) {
 					if sk.count < 2 {
-						ui.Show(func() bool { return rawCmdMemo.Get() != "" }, func() {
-							ui.Text(rawCmdMemo).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.MaxLines(3)).Selectable()
-						})
+						if sk.command != "" {
+							renderCommandCardSteps(s, msgID, commandActivityState{steps: []string{sk.command}}, fontFam)
+						}
 						return
 					}
 					renderCommandCardSteps(s, msgID, commandActivitySnapshot(s, msgID), fontFam)
@@ -535,7 +536,7 @@ func renderCommandCardActions(s *chatState, msgID string, rawCmdFn func() string
 	})
 }
 
-// renderCommandCardSteps 渲染多步命令的步骤列表：每步一个状态图标，默认最多三行，
+// renderCommandCardSteps 渲染命令的步骤列表：多步时每步一个状态图标，默认最多三行，
 // 任一步超出三行时右侧给「展开命令」按钮。
 func renderCommandCardSteps(s *chatState, msgID string, st commandActivityState, fontFam string) {
 	s.mu.Lock()
@@ -548,9 +549,11 @@ func renderCommandCardSteps(s *chatState, msgID string, st commandActivityState,
 				step := step
 				status := commandStepStatus(i, st.maxStep)
 				ui.Row().Key(fmt.Sprintf("command-step-%s-%d", msgID, i)).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
-					ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", msgID, i)).Style(style.Padding(Space0, 0, 0, 0), style.NoShrink(true)).Children(func() {
-						renderTodoStatusIcon(fmt.Sprintf("command-step-icon-%s-%d", msgID, i), status, true)
-					})
+					if len(st.steps) > 1 {
+						ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", msgID, i)).Style(style.Padding(Space0, 0, 0, 0), style.NoShrink(true)).Children(func() {
+							renderTodoStatusIcon(fmt.Sprintf("command-step-icon-%s-%d", msgID, i), status, true)
+						})
+					}
 					color := style.Palette.TextMuted
 					if status == "completed" {
 						color = color.Alpha(0.75)
