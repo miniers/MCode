@@ -1485,6 +1485,7 @@ func Open(opts Options) (*App, error) {
 		},
 	})
 	attentionSrc.Start()
+	backend.SetAutoLandHook(attentionSrc.onAutoLand)
 	rs := NewRemoteService(opts.DataDir, backend)
 	client.SetRemoteService(rs)
 	if swarmMgr != nil {

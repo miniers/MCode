@@ -15830,7 +15830,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "事项类型：thread_stalled、thread_failed、thread_quota、thread_approval、kanban_failed、kanban_needs_approval、kanban_review、automation_failed、automation_finished、bee_failed、thread_no_progress；客户端遇到未知取值时归入「其他」"
+          "description": "事项类型：thread_stalled、thread_failed、thread_quota、thread_approval、kanban_failed、kanban_needs_approval、kanban_review、automation_failed、automation_finished、bee_failed、thread_no_progress、thread_land_conflict；客户端遇到未知取值时归入「其他」"
         },
         "subjectType": {
           "type": "string",

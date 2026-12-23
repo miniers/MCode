@@ -44,6 +44,7 @@ var attentionInboxGroups = []attentionInboxKindGroup{
 	{kind: "thread_failed"},
 	{kind: "thread_quota"},
 	{kind: "thread_approval"},
+	{kind: "thread_land_conflict"},
 	{kind: "kanban_failed"},
 	{kind: "kanban_needs_approval"},
 	{kind: "kanban_review"},
@@ -571,7 +572,7 @@ func attentionKindMark(kind string) (symbol string, tone Tone) {
 		return "▲", ToneDanger
 	case "thread_stalled", "thread_quota":
 		return "▲", ToneWarning
-	case "merge_review_pending", "design_awaiting_finalize":
+	case "merge_review_pending", "design_awaiting_finalize", "thread_land_conflict":
 		return "●", ToneWarning
 	case "automation_finished":
 		return "○", ToneNeutral

@@ -19,6 +19,7 @@
   "sideAttnNoProgress": "Task Stalled",
   "sideAttnThreadApproval": "Needs Approval",
   "sideAttnThreadFailed": "Chat Error",
+  "sideAttnThreadLandConflict": "Merge Blocked",
   "sideAttnThreadQuota": "Quota Exhausted",
   "sideAttnThreadStalled": "Chat Stalled",
   "sideAutoLastFailed": "Last Failed",

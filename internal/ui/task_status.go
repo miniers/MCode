@@ -222,6 +222,8 @@ func attentionKindTitle(kind string) string {
 		return locale.T("sideAttnThreadQuota")
 	case "thread_approval":
 		return locale.T("sideAttnThreadApproval")
+	case "thread_land_conflict":
+		return locale.T("sideAttnThreadLandConflict")
 	case "kanban_failed":
 		return locale.T("sideAttnKanbanFailed")
 	case "kanban_needs_approval":

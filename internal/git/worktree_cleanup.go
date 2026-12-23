@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -33,6 +34,15 @@ func (r *Runner) DefaultBranch(ctx context.Context, root string) (string, error)
 		return "", errors.New("无法确定默认分支")
 	}
 	return branch, nil
+}
+
+// MergeBase 返回两个提交的共同祖先。
+func (r *Runner) MergeBase(ctx context.Context, root, a, b string) (string, error) {
+	out, err := r.run(ctx, root, nil, "merge-base", a, b)
+	if err != nil {
+		return "", fmt.Errorf("merge-base: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // IsBranchMerged 判断 branch 是否已完全合入 base（branch 是 base 的祖先）。

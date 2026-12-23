@@ -46,6 +46,7 @@
   "tlAuto": "Auto",
   "tlAutoCommitUndo": "Undo",
   "tlAutoCommitUndoDone": "Auto-commit undone; changes restored to workspace",
+  "tlAutoLandResolve": "Resolve with AI",
   "tlBackground": "Background",
   "tlBackgroundDuration": "Background · {duration}",
   "tlBannerAPIKeyInvalid": "API Key is invalid or expired.",

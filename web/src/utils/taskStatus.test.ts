@@ -122,8 +122,8 @@ assertEqual(automationRunStatusInfo('skipped'), {
   className: 'text-[var(--foreground-muted)]'
 });
 
-// 5. 收件箱 13 种事件类型
-assertEqual(ATTENTION_KIND_GROUPS.length, 13);
+// 5. 收件箱 14 种事件类型
+assertEqual(ATTENTION_KIND_GROUPS.length, 14);
 assertEqual(attentionKindLabel('thread_stalled'), '会话卡住');
 assertEqual(attentionKindLabel('thread_failed'), '会话出错');
 assertEqual(attentionKindLabel('thread_quota'), '额度用尽');
@@ -137,6 +137,7 @@ assertEqual(attentionKindLabel('automation_finished'), '自动化完成');
 assertEqual(attentionKindLabel('bee_failed'), '子代理失败');
 assertEqual(attentionKindLabel('merge_review_pending'), '合并待审阅');
 assertEqual(attentionKindLabel('thread_no_progress'), '任务无进展');
+assertEqual(attentionKindLabel('thread_land_conflict'), '合入受阻');
 assertEqual(attentionKindLabel('unknown_kind'), '其他');
 
 // 6. 总管来源判定

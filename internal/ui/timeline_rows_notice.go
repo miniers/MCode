@@ -18,6 +18,10 @@ type autoCommitUndoClient interface {
 	UndoAutoCommit(ctx context.Context, threadID, msgID string) error
 }
 
+type autoLandConflictClient interface {
+	ResolveAutoLandConflict(ctx context.Context, threadID string) error
+}
+
 // classifyNotice 依据关键词把系统通知归类；未命中任何关键词时为普通信息。
 func classifyNotice(text string) noticeKind {
 	lower := strings.ToLower(text)
@@ -81,7 +85,7 @@ func systemNoticePillBackground(kind noticeKind, hovered bool) style.Color {
 // 供应商限流、额度耗尽、登录失效这几类需要用户干预的提示（或带着后端上报的失败类别）
 // 改用横幅行。
 func renderSystemMessage(s *chatState, m Message) ui.Element {
-	if m.Kind == autoCommitKind || m.Kind == autoCommitUndoneKind {
+	if m.Kind == autoCommitKind || m.Kind == autoCommitUndoneKind || m.Kind == autoLandConflictKind {
 		return renderAutoCommitNotice(s, m)
 	}
 	if providerKind, resetHint := classifyMessageNotice(m); providerKind != providerNoticeNone {
@@ -129,16 +133,28 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 func renderAutoCommitNotice(s *chatState, m Message) ui.Element {
 	icon := IconGitCommitVertical()
 	fg := style.Palette.TextMuted
-	if m.Kind == autoCommitKind {
+	var actionLabel, doneToast string
+	var action func(ctx context.Context, threadID string) error
+	switch m.Kind {
+	case autoCommitKind:
 		fg = style.Palette.Accent
-	}
-	var undoClient autoCommitUndoClient
-	if m.Kind == autoCommitKind && s != nil && s.client != nil {
-		undoClient, _ = s.client.(autoCommitUndoClient)
+		if s != nil {
+			if client, ok := s.client.(autoCommitUndoClient); ok {
+				actionLabel, doneToast = locale.T("tlAutoCommitUndo"), locale.T("tlAutoCommitUndoDone")
+				action = func(ctx context.Context, threadID string) error { return client.UndoAutoCommit(ctx, threadID, m.ID) }
+			}
+		}
+	case autoLandConflictKind:
+		icon, fg = IconMerge(), style.Palette.Warning
+		if s != nil {
+			if client, ok := s.client.(autoLandConflictClient); ok {
+				actionLabel, action = locale.T("tlAutoLandResolve"), client.ResolveAutoLandConflict
+			}
+		}
 	}
 	var c *ui.Context
 	var busySig *ui.Signal[bool]
-	if undoClient != nil {
+	if action != nil {
 		c = ui.Current()
 		busySig = ui.NewSignal(false)
 	}
@@ -171,12 +187,11 @@ func renderAutoCommitNotice(s *chatState, m Message) ui.Element {
 					style.MinWidth(0),
 					style.Ellipsis("…"),
 				).Selectable()
-				if undoClient != nil {
-					undoLabel := locale.T("tlAutoCommitUndo")
+				if action != nil {
 					Button(ButtonOpts{
-						Key:      "sys-undo-" + m.ID,
-						Text:     undoLabel,
-						Label:    undoLabel,
+						Key:      "sys-action-" + m.ID,
+						Text:     actionLabel,
+						Label:    actionLabel,
 						Variant:  ButtonGhost,
 						Size:     ControlXS,
 						Muted:    true,
@@ -196,7 +211,7 @@ func renderAutoCommitNotice(s *chatState, m Message) ui.Element {
 							busySig.Set(true)
 							go func() {
 								ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-								err := undoClient.UndoAutoCommit(ctx, threadID, m.ID)
+								err := action(ctx, threadID)
 								cancel()
 								if postCtx == nil {
 									return
@@ -208,7 +223,9 @@ func renderAutoCommitNotice(s *chatState, m Message) ui.Element {
 										return
 									}
 									s.gitChanged(threadID)
-									s.setToast(locale.T("tlAutoCommitUndoDone"))
+									if doneToast != "" {
+										s.setToast(doneToast)
+									}
 								})
 							}()
 						},

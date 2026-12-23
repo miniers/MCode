@@ -51,7 +51,7 @@ func unregisterDeletedThreadAttention(w *attentionWiring) {
 }
 
 // resolveThreadApprovalsOnDelete 是删除会话钩子的追加动作：会话已经不存在，
-// 指向它的「等你审批」提醒必须立即消解，不能等下一次启动对账。
+// 指向它的「等你审批」与「合入受阻」提醒必须立即消解，不能等下一次启动对账。
 func resolveThreadApprovalsOnDelete(threadID string) {
 	if threadID == "" {
 		return
@@ -62,7 +62,7 @@ func resolveThreadApprovalsOnDelete(threadID string) {
 	if w == nil {
 		return
 	}
-	w.resolveSubject(attention.SubjectThread, threadID, attention.KindThreadApproval)
+	w.resolveSubject(attention.SubjectThread, threadID, attention.KindThreadApproval, attention.KindThreadLandConflict)
 }
 
 // reconcileThreadApprovals 在启动时一次性消解失效的「等你审批」提醒：对应会话已不存在，

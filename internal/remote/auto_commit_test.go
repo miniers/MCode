@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -963,5 +964,192 @@ func TestAutoCommit_OccupiedBySwarmReinjectGuidanceAndSetupScriptGuard(t *testin
 	mu.Unlock()
 	if !strings.Contains(p3, "GUIDANCE_DIR="+repoDir) {
 		t.Fatalf("切回主仓库后应重注主仓库指导词，实得:\n%s", p3)
+	}
+}
+
+// 独立 worktree 的完整生命周期：失败回合的遗留改动随下一次正常回合提交；合回冲突可由会话解决；
+// 转发出的会话沿用未合回的 worktree，并与原会话一起推进合回位置和清理。
+func TestAutoCommit_WorktreeLeftoversConflictAndForward(t *testing.T) {
+	ctx := context.Background()
+	held := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseMain := func() { releaseOnce.Do(func() { close(release) }) }
+
+	var mu sync.Mutex
+	workDirs := make(map[string]string)
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		mu.Lock()
+		workDirs[turn.ThreadID] = turn.WorkDir
+		mu.Unlock()
+		switch {
+		// 转发会话的提示词带有原会话历史，必须最先匹配。
+		case strings.Contains(turn.Prompt, "C_WRITE"):
+			writeRepoFile(t, turn.WorkDir, "c.txt", "from C\n")
+		case strings.Contains(turn.Prompt, "解决冲突并提交合并"):
+			branch := runAutoGit(t, filepath.Dir(runAutoGit(t, turn.WorkDir, "rev-parse", "--path-format=absolute", "--git-common-dir")), "branch", "--show-current")
+			if !strings.Contains(turn.Prompt, "把 "+branch+" 合并到当前分支") {
+				t.Errorf("提示未指明主分支 %q: %q", branch, turn.Prompt)
+			}
+			merge := exec.Command("git", "merge", branch)
+			merge.Dir = turn.WorkDir
+			if err := merge.Run(); err == nil {
+				t.Error("合并主分支时应出现冲突")
+			}
+			writeRepoFile(t, turn.WorkDir, "a.txt", "line 1: main + B\nline 2: base\nline 3: base\n")
+			runAutoGit(t, turn.WorkDir, "commit", "-aqm", "merge main")
+		case strings.Contains(turn.Prompt, "HOLD_MAIN"):
+			close(held)
+			<-release
+		case strings.Contains(turn.Prompt, "B_FAIL"):
+			writeRepoFile(t, turn.WorkDir, "left.txt", "left\n")
+			return errors.New("boom")
+		case strings.Contains(turn.Prompt, "B_CONFLICT"):
+			writeRepoFile(t, turn.WorkDir, "a.txt", "line 1: B\nline 2: base\nline 3: base\n")
+		}
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	t.Cleanup(releaseMain)
+	landState := make(map[string]string)
+	b.SetAutoLandHook(func(threadID, detail string) {
+		mu.Lock()
+		landState[threadID] = detail
+		mu.Unlock()
+	})
+	send := func(threadID, text string) {
+		t.Helper()
+		if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: threadID, Text: text}); err != nil {
+			t.Fatalf("SendMessage %s: %v", text, err)
+		}
+		waitThreadIdle(t, b, ctx, threadID)
+	}
+	conflictNotices := func(threadID string) int {
+		t.Helper()
+		hist, err := b.ThreadHistory(ctx, wire.HistoryParams{ThreadID: threadID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, m := range hist.Messages {
+			if m.Kind != nil && *m.Kind == autoLandConflictMessageKind {
+				n++
+			}
+		}
+		return n
+	}
+
+	tA, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tB, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tA.ThreadID, Text: "HOLD_MAIN"}); err != nil {
+		t.Fatal(err)
+	}
+	<-held
+
+	send(tB.ThreadID, "B_FAIL")
+	if _, err := os.Stat(filepath.Join(repoDir, "left.txt")); !os.IsNotExist(err) {
+		t.Fatalf("失败回合的改动不应合回: %v", err)
+	}
+	send(tB.ThreadID, "继续")
+	if got := readRepoFile(t, repoDir, "left.txt"); got != "left\n" {
+		t.Fatalf("遗留改动未随正常回合合回: %q", got)
+	}
+
+	writeRepoFile(t, repoDir, "a.txt", "line 1: main\nline 2: base\nline 3: base\n")
+	runAutoGit(t, repoDir, "commit", "-aqm", "main change")
+	send(tB.ThreadID, "B_CONFLICT")
+	mu.Lock()
+	wtB, detail := workDirs[tB.ThreadID], landState[tB.ThreadID]
+	mu.Unlock()
+	if conflictNotices(tB.ThreadID) != 1 || !strings.Contains(detail, "a.txt") {
+		t.Fatalf("合回冲突应留下可处理的提示并通知宿主: notices=%d detail=%q", conflictNotices(tB.ThreadID), detail)
+	}
+
+	fwd, err := b.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: tB.ThreadID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir, _ := b.ThreadWorkDir(fwd.ThreadID); !samePath(dir, wtB) {
+		t.Fatalf("转发会话应沿用未合回的 worktree %q，实得 %q", wtB, dir)
+	}
+	stored, err := b.store.GetThread(ctx, fwd.ThreadID)
+	if err != nil || stored.WorktreePath != wtB || stored.AutoWorktreeMeta == "" {
+		t.Fatalf("沿用的 worktree 未落库: %+v %v", stored, err)
+	}
+
+	if err := b.ResolveAutoLandConflict(ctx, tB.ThreadID); err != nil {
+		t.Fatal(err)
+	}
+	waitThreadIdle(t, b, ctx, tB.ThreadID)
+	if got := readRepoFile(t, repoDir, "a.txt"); !strings.Contains(got, "line 1: main + B") {
+		t.Fatalf("解决冲突后应自动合回:\n%s", got)
+	}
+	mu.Lock()
+	detailB, detailC := landState[tB.ThreadID], landState[fwd.ThreadID]
+	mu.Unlock()
+	if conflictNotices(tB.ThreadID) != 0 || detailB != "" || detailC != "" {
+		t.Fatalf("合回后应撤下冲突提示: notices=%d B=%q C=%q", conflictNotices(tB.ThreadID), detailB, detailC)
+	}
+
+	send(fwd.ThreadID, "C_WRITE")
+	if got := readRepoFile(t, repoDir, "c.txt"); got != "from C\n" {
+		t.Fatalf("转发会话的改动未合回: %q", got)
+	}
+
+	releaseMain()
+	waitThreadIdle(t, b, ctx, tA.ThreadID)
+	deadline := time.Now().Add(5 * time.Second)
+	for b.WorktreeInUse(wtB) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, id := range []string{tB.ThreadID, fwd.ThreadID} {
+		if dir, _ := b.ThreadWorkDir(id); !samePath(dir, repoDir) {
+			t.Fatalf("清理后会话 %s 应回到主工作区，实得 %q", id, dir)
+		}
+	}
+	// 全部合回后再转发，不再沿用 worktree。
+	fwd2, err := b.ForwardThread(ctx, wire.ThreadsContinueParams{ThreadID: tB.ThreadID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir, _ := b.ThreadWorkDir(fwd2.ThreadID); !samePath(dir, repoDir) {
+		t.Fatalf("没有未合回内容时应使用项目目录，实得 %q", dir)
+	}
+}
+
+// 主工作区的未提交改动挡住合回时，让 AI 合并主分支没有用，不提供该入口。
+func TestAutoCommit_LandBlockedByDirtyMainHasNoResolveEntry(t *testing.T) {
+	ctx := context.Background()
+	held := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		if strings.Contains(turn.Prompt, "HOLD_MAIN") {
+			close(held)
+			<-release
+		} else {
+			writeRepoFile(t, turn.WorkDir, "user.txt", "from B\n")
+		}
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+	tA, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tB, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	writeRepoFile(t, repoDir, "user.txt", "keep in main\n")
+	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tA.ThreadID, Text: "HOLD_MAIN"})
+	<-held
+	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tB.ThreadID, Text: "B"})
+	waitThreadIdle(t, b, ctx, tB.ThreadID)
+
+	if got := readRepoFile(t, repoDir, "user.txt"); got != "keep in main\n" {
+		t.Fatalf("主工作区的未提交改动被覆盖: %q", got)
+	}
+	hist, _ := b.ThreadHistory(ctx, wire.HistoryParams{ThreadID: tB.ThreadID})
+	last := hist.Messages[len(hist.Messages)-1]
+	if last.Kind == nil || *last.Kind != "info" || !strings.Contains(last.Text, "挡住了合回") || !strings.Contains(last.Text, "user.txt") {
+		t.Fatalf("应提示主工作区挡住了合回，实得 %+v", last)
 	}
 }

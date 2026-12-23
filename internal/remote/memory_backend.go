@@ -416,6 +416,7 @@ type MemoryBackend struct {
 	swarmEnabledFor       func(threadID string) bool
 	swarmLeadPlansOnlyFor func(threadID string) bool
 	autoCommitAvailable   bool
+	autoLandHook          func(threadID, detail string)
 	autoCommitDescribe    func(ctx context.Context, diff string) (string, error)
 
 	// inspectorPreview 是文件预览专用的 loopback 内容服务，懒启动；由 inspectorPreviewMu 保护。

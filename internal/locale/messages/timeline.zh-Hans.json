@@ -46,6 +46,7 @@
   "tlAuto": "自动",
   "tlAutoCommitUndo": "撤销",
   "tlAutoCommitUndoDone": "已撤销自动提交，改动已放回工作区",
+  "tlAutoLandResolve": "让 AI 解决冲突",
   "tlBackground": "后台",
   "tlBackgroundDuration": "后台 · {duration}",
   "tlBannerAPIKeyInvalid": "API Key 无效或已过期。",

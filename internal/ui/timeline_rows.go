@@ -61,6 +61,7 @@ const contextCompactedKind = "context_compacted"
 
 const autoCommitKind = "auto_commit"
 const autoCommitUndoneKind = "auto_commit_undone"
+const autoLandConflictKind = "auto_land_conflict"
 
 // isHiddenTriggerKind 判断 user 角色消息的 Kind 是否属于系统输入（宿主事件、总管唤醒）：
 // 它们都不是用户自己说的话，不能算用户开口。

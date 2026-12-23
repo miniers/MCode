@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,6 +25,7 @@ type autoCommitFakeClient struct {
 	mu           sync.Mutex
 	undoCalls    []autoCommitUndoCall
 	undoErr      error
+	resolveCalls []string
 	gitStateHits atomic.Int32
 }
 
@@ -108,6 +110,47 @@ func TestTimelineAutoCommitNoticeAndUndo(t *testing.T) {
 	calls := client.lastUndoCalls()
 	if calls[0].ThreadID != "t-auto" || calls[0].MsgID != "msg-ac-1" {
 		t.Fatalf("UndoAutoCommit 参数不符: %+v", calls[0])
+	}
+	assertReactiveClean(t, tt, "timeline_rows_notice.go")
+}
+
+func (f *autoCommitFakeClient) ResolveAutoLandConflict(_ context.Context, threadID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resolveCalls = append(f.resolveCalls, threadID)
+	return errors.New("会话正在运行")
+}
+
+func TestTimelineAutoLandConflictResolve(t *testing.T) {
+	testenv.TempHome(t)
+	client := &autoCommitFakeClient{FakeClient: NewFakeClient()}
+	s := newChatState(client)
+	s.mu.Lock()
+	s.selectedThreadID = "t-land"
+	s.threads = []Thread{{ID: "t-land", ProjectID: "p1"}}
+	s.mu.Unlock()
+	t.Cleanup(s.close)
+
+	msg := Message{ID: "msg-land", Role: "system", Kind: autoLandConflictKind, Text: "合回主分支存在冲突（a.txt）"}
+	tt := ui.NewTester(func() {
+		ui.Column().Key("auto-land-test-col").Style(style.Width(systemNoticeTestWidth)).Children(func() {
+			renderSystemMessage(s, msg)
+		})
+	}, 800, 200)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click(locale.T("tlAutoLandResolve")); err != nil {
+		t.Fatalf("点击解决冲突失败: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.toastMessage == "会话正在运行"
+	})
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	if len(client.resolveCalls) != 1 || client.resolveCalls[0] != "t-land" {
+		t.Fatalf("ResolveAutoLandConflict 参数不符: %v", client.resolveCalls)
 	}
 	assertReactiveClean(t, tt, "timeline_rows_notice.go")
 }

@@ -19,6 +19,7 @@
   "sideAttnNoProgress": "任务无进展",
   "sideAttnThreadApproval": "等待审批",
   "sideAttnThreadFailed": "会话出错",
+  "sideAttnThreadLandConflict": "合入受阻",
   "sideAttnThreadQuota": "额度用尽",
   "sideAttnThreadStalled": "会话卡住",
   "sideAutoLastFailed": "上次失败",

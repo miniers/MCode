@@ -113,6 +113,7 @@ func TestTaskStatusDictCompleteness(t *testing.T) {
 		{"bee_failed", "子代理失败"},
 		{"merge_review_pending", "合并待审阅"},
 		{"thread_no_progress", "任务无进展"},
+		{"thread_land_conflict", "合入受阻"},
 	}
 	for _, tc := range inboxCases {
 		if got := attentionKindTitle(tc.kind); got != tc.title {

@@ -833,6 +833,9 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 		})
 	}
 
+	// 原会话的自动 worktree 还没合回时，新会话继续用它，否则后续改动会落在两个目录里。
+	keepWorktree := b.hasUnlandedAutoWorktree(ctx, p.ThreadID)
+
 	b.mu.Lock()
 	orig, ok := b.threads[p.ThreadID]
 	if !ok {
@@ -940,7 +943,7 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 
 	continuation := buildForwardContextWithPrior(orig.summary.Title, p.ThreadID, orig.continuation, orig.messages)
 
-	b.threads[newThreadID] = &memoryThread{
+	next := &memoryThread{
 		summary:       newSummary,
 		createdAt:     forwardNow,
 		sortOrder:     sortOrder,
@@ -952,6 +955,19 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 		pending:       make(map[string]*pendingRequest),
 		alwaysAllow:   make(map[string]bool),
 	}
+	var worktreeMeta string
+	if keepWorktree && orig.autoWorktree {
+		next.summary.WorktreeRequested = true
+		next.workDir = orig.workDir
+		next.autoWorktree = true
+		next.autoWorktreeTargetRoot = orig.autoWorktreeTargetRoot
+		next.autoWorktreeBranch = orig.autoWorktreeBranch
+		next.autoWorktreeLandedSHA = orig.autoWorktreeLandedSHA
+		next.autoWorktreeArtifacts = append([]string(nil), orig.autoWorktreeArtifacts...)
+		worktreeMeta = encodeAutoWorktreeMetaLocked(next)
+	}
+	worktreePath := next.workDir
+	b.threads[newThreadID] = next
 	if p.ActionID != "" {
 		b.actionThreads[p.ActionID] = newThreadID
 	}
@@ -970,6 +986,9 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 			log.Printf("store create forwarded thread %s error: %v", newThreadID, err)
 		}
 		pCancel()
+		if worktreePath != "" {
+			b.persistAutoWorktreeUpgrade(newThreadID, worktreePath, worktreeMeta)
+		}
 	}
 
 	// 锁外调用编排继承：管理器的 notifyChange 会回调后端，持锁调用会死锁。

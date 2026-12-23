@@ -43,11 +43,13 @@ const (
 	KindDesignAwaitingFinalize Kind = "design_awaiting_finalize"
 	// KindThreadNoProgress 表示会话或 bee 长时间没有文件改动，也没有看板状态变化。
 	KindThreadNoProgress Kind = "thread_no_progress"
+	// KindThreadLandConflict 表示会话在独立 worktree 里的改动没能合回主分支。
+	KindThreadLandConflict Kind = "thread_land_conflict"
 )
 
 // OwnerActionKinds 是必须由用户亲手处理的事件类型白名单：会话等审批、看板待审批、
-// 看板待验收、目标规划失败、设计稿待确认。总管启用时收件箱只列这五类，其余告知类事件交给总管处理。
-var OwnerActionKinds = []Kind{KindThreadApproval, KindKanbanNeedsApproval, KindKanbanReview, KindKanbanPlanFailed, KindDesignAwaitingFinalize}
+// 看板待验收、目标规划失败、设计稿待确认、合入受阻。总管启用时收件箱只列这六类，其余告知类事件交给总管处理。
+var OwnerActionKinds = []Kind{KindThreadApproval, KindKanbanNeedsApproval, KindKanbanReview, KindKanbanPlanFailed, KindDesignAwaitingFinalize, KindThreadLandConflict}
 
 // OwnerActionKindNames 返回 OwnerActionKinds 的字符串形式，供存储层过滤条件使用。
 func OwnerActionKindNames() []string {

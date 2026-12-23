@@ -176,6 +176,24 @@ func countAttentionEvents(t *testing.T, svc *attention.Service, kind attention.K
 	return count
 }
 
+// 自动 worktree 合回受阻进入待处理，反复受阻只保留一条，合回后消解。
+func TestAttentionWiringAutoLand(t *testing.T) {
+	rig := newAttentionTestRig(t)
+	const threadID = "thread-land-1"
+	rig.hub.Notify(threadID, "thread.summary", wire.ThreadSummary{ID: threadID, ProjectID: "project-1", Title: "设计稿改稿"})
+	rig.wiring.onAutoLand(threadID, "存在冲突（a.txt）")
+	rig.wiring.onAutoLand(threadID, "存在冲突（a.txt）")
+	event := waitAttentionEvent(t, rig.svc, attention.KindThreadLandConflict, threadID)
+	if event.ThreadID != threadID || event.Title != "设计稿改稿" || event.Detail != "存在冲突（a.txt）" {
+		t.Fatalf("事件内容错误: %+v", event)
+	}
+	rig.wiring.onAutoLand(threadID, "")
+	waitAttentionResolved(t, rig.svc, attention.KindThreadLandConflict, threadID)
+	if n := countAttentionEvents(t, rig.svc, attention.KindThreadLandConflict, threadID); n != 1 {
+		t.Fatalf("重复受阻应去重，实得 %d 条", n)
+	}
+}
+
 // 会话事件源：出错记录、重新运行消解、审批记录与消解。
 func TestAttentionWiringThreadEvents(t *testing.T) {
 	rig := newAttentionTestRig(t)

@@ -59,6 +59,40 @@ func TestDeleteThreadWorktreeCleanup(t *testing.T) {
 	}
 }
 
+// 转发出的会话与原会话共用 worktree：删除其中一个时必须保留目录与分支。
+func TestDeleteThreadKeepsSharedWorktree(t *testing.T) {
+	c, root, thread := branchClient(t)
+	ctx := context.Background()
+	other, err := c.backend.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wtDir := filepath.Join(t.TempDir(), "wt-shared")
+	const wtBranch = "feat-worktree-shared"
+	branchGit(t, root, "worktree", "add", "-b", wtBranch, wtDir)
+	for _, id := range []string{thread, other.ThreadID} {
+		if err := c.GitSwitchWorktree(ctx, id, wtDir); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := c.DeleteThread(thread); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wtDir); err != nil {
+		t.Fatalf("仍被其他会话使用的 worktree 不应删除: %v", err)
+	}
+	if err := c.DeleteThread(other.ThreadID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wtDir); !os.IsNotExist(err) {
+		t.Fatalf("最后一个会话删除后应清理 worktree: %v", err)
+	}
+	if got := branchGit(t, root, "branch", "--list", wtBranch); got != "" {
+		t.Fatalf("worktree 分支未被删除: %q", got)
+	}
+}
+
 func TestResolveDeleteThreadWorktreeMainRootUnknown(t *testing.T) {
 	c, root, thread := branchClient(t)
 	ctx := context.Background()

@@ -160,6 +160,7 @@ export const logicUtilsMessages = defineMessages({
     attBeeFailed: '子代理失败',
     attMergeReviewPending: '合并待审阅',
     attThreadNoProgress: '任务无进展',
+    attThreadLandConflict: '合入受阻',
     attOther: '其他',
 
     // threadExport.ts
@@ -363,6 +364,7 @@ export const logicUtilsMessages = defineMessages({
     attBeeFailed: 'Bee failed',
     attMergeReviewPending: 'Merge review pending',
     attThreadNoProgress: 'No progress',
+    attThreadLandConflict: 'Merge blocked',
     attOther: 'Other',
 
     // threadExport.ts

@@ -125,6 +125,14 @@ func (c *Client) GitMarkResolved(ctx context.Context, threadID string, paths []s
 	return runner.MarkResolved(ctx, root, paths)
 }
 
+// ResolveAutoLandConflict 让会话解决自动 worktree 与主分支的冲突。
+func (c *Client) ResolveAutoLandConflict(ctx context.Context, threadID string) error {
+	if c == nil || c.backend == nil {
+		return errors.New(locale.T("appBackendUnavailable"))
+	}
+	return c.backend.ResolveAutoLandConflict(ctx, threadID)
+}
+
 // UndoAutoCommit 撤销指定自动提交消息对应的本地提交，保留工作区修改与用户暂存内容。
 func (c *Client) UndoAutoCommit(ctx context.Context, threadID, msgID string) error {
 	if c == nil || c.backend == nil {

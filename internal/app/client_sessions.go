@@ -850,7 +850,7 @@ func (c *Client) resolveDeleteThreadWorktree(ctx context.Context, threadID strin
 
 // DeleteThread 调用 backend.DeleteThread 删除指定会话。
 // 若会话运行在 mcode 管理的 worktree 中且 AutoCleanupWorktreesOnDeleteEnabled 开启，
-// 删除会话后会自动执行 git worktree remove --force 并删除对应的任务分支。
+// 删除会话后会自动执行 git worktree remove --force 并删除对应的任务分支；其他会话仍在使用时保留。
 func (c *Client) DeleteThread(threadID string) error {
 	ctx := context.Background()
 	target := c.resolveDeleteThreadWorktree(ctx, threadID)
@@ -864,7 +864,7 @@ func (c *Client) DeleteThread(threadID string) error {
 		return err
 	}
 
-	if target.isMcodeWT && cleanupEnabled && target.wtPath != "" && c.gitRunner() != nil {
+	if target.isMcodeWT && cleanupEnabled && target.wtPath != "" && c.gitRunner() != nil && !c.backend.WorktreeInUse(target.wtPath) {
 		repoRoot := target.repoRoot
 		if repoRoot == "" {
 			repoRoot = target.wtPath

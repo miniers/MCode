@@ -438,6 +438,46 @@ func (w *attentionWiring) onHubEvent(threadID, method string, params any) {
 	}
 }
 
+// onAutoLand 在自动 worktree 合回受阻时记一条待处理事件，合回成功（detail 为空）时消解。
+func (w *attentionWiring) onAutoLand(threadID, detail string) {
+	const kind = attention.KindThreadLandConflict
+	w.mu.Lock()
+	if w.isIgnoredLocked(threadID) {
+		w.mu.Unlock()
+		return
+	}
+	var jobs []func()
+	if detail == "" {
+		jobs = w.resolveThreadLocked(threadID, kind)
+	} else {
+		state := w.threadStateLocked(threadID, "", "")
+		title := state.title
+		if title == "" {
+			title = detail
+		}
+		enteredAt, ok := state.entered[kind]
+		if !ok {
+			enteredAt = w.nowTime()
+			state.entered[kind] = enteredAt
+		}
+		input := attention.Input{
+			Kind:        kind,
+			SubjectType: attention.SubjectThread,
+			SubjectID:   threadID,
+			ProjectID:   state.projectID,
+			ThreadID:    threadID,
+			Title:       title,
+			Detail:      detail,
+			EnteredAt:   enteredAt,
+		}
+		jobs = append(jobs, func() { w.record(input) })
+	}
+	w.mu.Unlock()
+	for _, job := range jobs {
+		w.push(job)
+	}
+}
+
 // observeThreads 订阅会话广播。
 func (w *attentionWiring) observeThreads() {
 	if w.hub == nil {
