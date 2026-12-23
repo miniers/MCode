@@ -1271,6 +1271,10 @@ func previewDesignPickRestoreScriptLocked(st *browserTab) string {
 	return script.String()
 }
 
+func previewDesignPickWaitScript(since int) string {
+	return fmt.Sprintf("window.__mcodePick ? window.__mcodePick.wait(%d).then(JSON.stringify) : null", since)
+}
+
 func previewDesignPickReduceMotionScript(reduced bool) string {
 	return fmt.Sprintf("window.__mcodePick && window.__mcodePick.setReduceMotion && window.__mcodePick.setReduceMotion(%t)", reduced)
 }
@@ -1363,12 +1367,9 @@ func previewDesignChoicesFromState(st previewDesignPickState) []swarm.DesignChoi
 	return out
 }
 
-func previewInitDesignPickOnLoad(s *chatState, token previewPageToken, page previewPage, reduced, finalized bool) {
-	if s == nil || token.state == nil || page == nil {
-		return
-	}
+// previewInitDesignPickOnLoad 恢复页面设置与选择后等待改选；ctx 来自 previewDesignPickWatchContextLocked。
+func previewInitDesignPickOnLoad(ctx context.Context, s *chatState, token previewPageToken, page previewPage, reduced, finalized bool) {
 	token.state.designPickOps.Lock()
-	defer token.state.designPickOps.Unlock()
 	previewMu.Lock()
 	st := previewStateForTokenLocked(s, token)
 	var restore string
@@ -1377,7 +1378,7 @@ func previewInitDesignPickOnLoad(s *chatState, token previewPageToken, page prev
 	}
 	previewMu.Unlock()
 	if st == nil {
-		previewClearDesignPickPolling(s, token)
+		token.state.designPickOps.Unlock()
 		return
 	}
 	_, _ = page.Eval(previewDesignPickReduceMotionScript(reduced))
@@ -1388,82 +1389,63 @@ func previewInitDesignPickOnLoad(s *chatState, token previewPageToken, page prev
 	if finalized {
 		_, _ = page.Eval(previewDesignPickLockScript)
 	}
-	previewPollDesignPickLockedOps(s, token, page)
-	browserStartPolling(s, token.state)
+	token.state.designPickOps.Unlock()
+	previewWatchDesignPick(ctx, s, token, page)
 }
 
-func previewClearDesignPickPolling(s *chatState, token previewPageToken) {
-	previewMu.Lock()
-	if st := previewStateForTokenLocked(s, token); st != nil {
-		st.designPickPolling = false
+// previewDesignPickWatchContextLocked 占用标签唯一的改选等待，换代时取消。调用方须持有 previewMu。
+func previewDesignPickWatchContextLocked(tab *browserTab) context.Context {
+	if tab.designPickCancel != nil {
+		tab.designPickCancel()
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	tab.designPickCancel = cancel
+	return ctx
+}
+
+// previewStartDesignPickWatch 为重新显示的标签恢复等待；页面加载时由 previewInitDesignPickOnLoad 接手。
+func previewStartDesignPickWatch(s *chatState, tab *browserTab) {
+	previewMu.Lock()
+	if tab.designPickCancel != nil || !tab.visible || tab.page == nil || tab.loading || previewFeedbackThreadIDLocked(tab, "") == "" {
+		previewMu.Unlock()
+		return
+	}
+	ctx, token, page := previewDesignPickWatchContextLocked(tab), previewPageTokenLocked(tab), tab.page
 	previewMu.Unlock()
+	go previewWatchDesignPick(ctx, s, token, page)
 }
 
-func previewPollDesignPick(s *chatState, token previewPageToken, page previewPage) {
-	if s == nil || token.state == nil || page == nil {
-		previewClearDesignPickPolling(s, token)
-		return
-	}
-	token.state.designPickOps.Lock()
-	defer token.state.designPickOps.Unlock()
-	previewPollDesignPickLockedOps(s, token, page)
-}
-
-// 调用方须持有 token.state.designPickOps。
-func previewPollDesignPickLockedOps(s *chatState, token previewPageToken, page previewPage) {
-	previewMu.Lock()
-	current := previewStateForTokenLocked(s, token)
-	if current == nil {
-		previewMu.Unlock()
-		return
-	}
-	if current.page == nil {
-		current.designPickPolling = false
-		previewMu.Unlock()
-		return
-	}
-	previewMu.Unlock()
-
-	raw, err := page.Eval(previewDesignPickStateScript)
-	var parsed previewDesignPickState
-	var ok bool
-	if err == nil {
-		parsed, ok = previewParseDesignPickState(raw)
-	}
-
-	previewMu.Lock()
-	st := previewStateForTokenLocked(s, token)
-	if st == nil {
-		previewMu.Unlock()
-		return
-	}
-	st.designPickPolling = false
-	if st.page == nil {
-		previewMu.Unlock()
-		return
-	}
-	var changed, startPolling bool
-	if ok {
-		hadValid := st.designPickValid
-		prev := st.designPick
-		if hadValid {
-			previewRememberDesignPicksLocked(st, prev, parsed)
+// previewWatchDesignPick 等页面返回新状态并记录，直到换代、导航或页面关闭。
+// 等待期间不得持有 designPickOps，否则面板里的改选会一直排队。
+func previewWatchDesignPick(ctx context.Context, s *chatState, token previewPageToken, page previewPage) {
+	since := -1
+	for {
+		raw, err := previewEvalContext(ctx, page, previewDesignPickWaitScript(since))
+		if err != nil {
+			return
 		}
-		st.designPick = parsed
+		next, ok := previewParseDesignPickState(raw)
+		// 版本没变说明页面没有等待，继续会空转。
+		if !ok || next.Version == since {
+			return
+		}
+		previewMu.Lock()
+		st := previewStateForTokenLocked(s, token)
+		if st == nil || st.page == nil {
+			previewMu.Unlock()
+			return
+		}
+		hadValid := st.designPickValid
+		if hadValid {
+			previewRememberDesignPicksLocked(st, st.designPick, next)
+		}
+		st.designPick = next
 		st.designPickValid = true
-		changed = (!hadValid && len(parsed.Choices) > 0) ||
-			(hadValid && parsed.Version != prev.Version) ||
-			(hadValid && len(parsed.Choices) != len(prev.Choices))
-		startPolling = len(parsed.Choices) > 0
-	}
-	previewMu.Unlock()
-
-	if startPolling {
-		browserStartPolling(s, st)
-	}
-	if changed && s != nil {
-		s.previewInvalidate()
+		previewMu.Unlock()
+		if hadValid || len(next.Choices) > 0 {
+			s.previewInvalidate()
+		}
+		since = next.Version
 	}
 }
 
@@ -1496,8 +1478,8 @@ func previewSelectDesignPick(s *chatState, token previewPageToken, question, opt
 		}
 		currentPage := live.page
 		previewMu.Unlock()
+		// 页面状态变化由 previewWatchDesignPick 收到。
 		_, _ = currentPage.Eval(script)
-		previewPollDesignPickLockedOps(s, token, currentPage)
 	}()
 }
 
@@ -1675,12 +1657,6 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 		previewMu.Unlock()
 		return cur, finalizing
 	}
-	ui.Effect(func() {
-		cur, _ := readSnap()
-		if cur.token.state != nil {
-			browserStartPolling(s, cur.token.state)
-		}
-	})
 	initSnap := ui.Untrack(func() previewSnapshot {
 		cur, _ := readSnap()
 		return cur

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,34 @@ func (p *designPickTestPage) Eval(script string) (any, error) {
 		return fn(script)
 	}
 	return nil, nil
+}
+
+// EvalContext 模拟页面的 wait(since)：版本变化后才返回，其余脚本直接执行。
+func (p *designPickTestPage) EvalContext(ctx context.Context, script string) (any, error) {
+	var since int
+	if _, err := fmt.Sscanf(script, "window.__mcodePick ? window.__mcodePick.wait(%d)", &since); err != nil {
+		return p.Eval(script)
+	}
+	for {
+		p.mu.Lock()
+		fn := p.evalFn
+		p.mu.Unlock()
+		if fn == nil {
+			return nil, nil
+		}
+		raw, err := fn(previewDesignPickStateScript)
+		if err != nil {
+			return nil, err
+		}
+		if state, ok := previewParseDesignPickState(raw); !ok || state.Version != since {
+			return raw, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
 }
 
 func (p *designPickTestPage) Destroy() {}
@@ -220,17 +249,8 @@ func TestPreviewDesignPickStateJSONParse(t *testing.T) {
 	}
 }
 
-func TestPreviewDesignPickLoadAndPolling(t *testing.T) {
+func TestPreviewDesignPickLoadAndWatch(t *testing.T) {
 	setAppReduceMotion(t, true)
-	origPoll := previewConsolePollInterval
-	origPickPoll := previewDesignPickPollInterval
-	previewConsolePollInterval = 15 * time.Millisecond
-	previewDesignPickPollInterval = 400 * time.Millisecond
-	t.Cleanup(func() {
-		previewConsolePollInterval = origPoll
-		previewDesignPickPollInterval = origPickPoll
-	})
-
 	s, _, tab := setupPreviewDesignPickState(t, "completed", true, false)
 
 	var stateVersion atomic.Int32
@@ -267,47 +287,26 @@ func TestPreviewDesignPickLoadAndPolling(t *testing.T) {
 	previewMu.Unlock()
 	previewBindPageCallbacks(s, token, page)
 
-	// 触发页面加载完成：应调用 setReduceMotion(true) 并读取初始 state。
+	// 触发页面加载完成：应调用 setReduceMotion(true) 并收到初始状态。
 	page.finish()
 	waitDesignPickUntil(t, 2*time.Second, func() bool {
 		previewMu.Lock()
 		defer previewMu.Unlock()
-		return tab.designPickValid && !tab.designPickPolling
+		return tab.designPickValid
 	})
 
 	scripts := page.evalScripts()
 	hasReduceMotion := false
-	hasState := false
 	for _, sc := range scripts {
 		if strings.Contains(sc, "setReduceMotion(true)") {
 			hasReduceMotion = true
 		}
-		if strings.Contains(sc, "window.__mcodePick.state()") {
-			hasState = true
-		}
 	}
-	if !hasReduceMotion || !hasState {
-		t.Fatalf("加载完成后未调用 setReduceMotion(true) 或 state(): %v", scripts)
+	if !hasReduceMotion {
+		t.Fatalf("加载完成后未调用 setReduceMotion(true): %v", scripts)
 	}
 
-	// 验证轮询条件：标签可见且 bee 待定稿时轮询。
-	view := swarmStateViewFor(s)
-	previewMu.Lock()
-	if !previewTabNeedsDesignPickPollingLocked(tab, view) {
-		previewMu.Unlock()
-		t.Fatal("可见、待定稿且有题时应允许轮询")
-	}
-	tab.visible = false
-	if previewTabNeedsDesignPickPollingLocked(tab, view) {
-		previewMu.Unlock()
-		t.Fatal("标签不可见时不应轮询")
-	}
-	tab.visible = true
-	previewMu.Unlock()
-
-	// 允许快速测试轮询间隔并验证 version 不变时不 invalidate。
-	previewDesignPickPollInterval = 15 * time.Millisecond
-	browserStartPolling(s, tab)
+	// version 不变时不 invalidate。
 	beforeInv := s.invalidateGen.Load()
 	time.Sleep(60 * time.Millisecond)
 	afterSameVer := s.invalidateGen.Load()
@@ -315,12 +314,36 @@ func TestPreviewDesignPickLoadAndPolling(t *testing.T) {
 		t.Fatalf("version 未变化不应 invalidate: before=%d after=%d", beforeInv, afterSameVer)
 	}
 
-	// version 变化时应更新并 invalidate。
+	// 改选后应更新并 invalidate。
 	stateVersion.Store(1)
 	waitDesignPickUntil(t, 2*time.Second, func() bool {
 		previewMu.Lock()
 		defer previewMu.Unlock()
 		return tab.designPick.Version == 1 && s.invalidateGen.Load() > afterSameVer
+	})
+
+	// 隐藏会取消等待，重新显示后继续收到改选。
+	hideBrowserTab(s, tab)
+	previewMu.Lock()
+	if tab.designPickCancel != nil {
+		previewMu.Unlock()
+		t.Fatal("隐藏后不应保留等待")
+	}
+	previewMu.Unlock()
+	previewStartDesignPickWatch(s, tab)
+	previewMu.Lock()
+	if tab.designPickCancel != nil {
+		previewMu.Unlock()
+		t.Fatal("标签不可见时不应等待")
+	}
+	tab.visible = true
+	previewMu.Unlock()
+	previewStartDesignPickWatch(s, tab)
+	stateVersion.Store(2)
+	waitDesignPickUntil(t, 2*time.Second, func() bool {
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		return tab.designPick.Version == 2
 	})
 
 	// 已定稿页面刷新后应重新调用 setLocked(true)。
@@ -392,9 +415,14 @@ func TestPreviewDesignPickRestoresAfterReload(t *testing.T) {
 		previewAdvanceGenerationLocked(tab)
 		previewNextPageID++
 		tab.page, tab.pageID, tab.localPath = page, previewNextPageID, localPath
-		token := previewPageTokenLocked(tab)
+		token, ctx := previewPageTokenLocked(tab), previewDesignPickWatchContextLocked(tab)
 		previewMu.Unlock()
-		previewInitDesignPickOnLoad(s, token, page, true, false)
+		go previewInitDesignPickOnLoad(ctx, s, token, page, true, false)
+		waitDesignPickUntil(t, 5*time.Second, func() bool {
+			previewMu.Lock()
+			defer previewMu.Unlock()
+			return tab.designPickValid
+		})
 		return page, pick
 	}
 	current := func() string {
@@ -544,7 +572,7 @@ func TestPreviewDesignPickCapsuleAndPopover(t *testing.T) {
 		return false
 	})
 
-	// 点击选项分段按钮 "A" -> select 后立即重读 state 并更新 UI。
+	// 点击选项分段按钮 "A" -> select 后收到新状态并更新 UI。
 	optBtn, ok := tester.AccessByRole(ui.RoleRadio, "A")
 	if !ok {
 		optBtn, ok = tester.AccessByRole(ui.RoleButton, "A")

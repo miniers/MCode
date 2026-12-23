@@ -74,8 +74,7 @@ type browserTab struct {
 	feedbackSending             bool
 	designPick                  previewDesignPickState
 	designPickValid             bool
-	designPickPolling           bool
-	designPickLastPoll          time.Time
+	designPickCancel            context.CancelFunc
 	designPickOps               previewAnnotationOps
 	findOpen                    bool
 	findQuery                   string
@@ -496,26 +495,8 @@ func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
 	})
 }
 
-var previewDesignPickPollInterval = 400 * time.Millisecond
-
-func previewTabNeedsDesignPickPollingLocked(tab *browserTab, view *swarmStateView) bool {
-	if tab == nil || !tab.visible || tab.page == nil || view == nil {
-		return false
-	}
-	beeID := previewFeedbackThreadIDLocked(tab, "")
-	if beeID == "" {
-		return false
-	}
-	// 改稿期间页面仍可改选，继续轮询才能在新版打开后恢复。
-	return view.awaitingFinalize[beeID] || (len(tab.designPick.Choices) > 0 && !view.finalized[beeID])
-}
-
 func browserNeedsPollingLocked(tab *browserTab, capture bool) bool {
-	return browserNeedsPollingWithDesignPickLocked(tab, capture, false)
-}
-
-func browserNeedsPollingWithDesignPickLocked(tab *browserTab, capture, designPick bool) bool {
-	return tab.visible && tab.page != nil && (tab.loading || tab.annotating || capture || designPick)
+	return tab.visible && tab.page != nil && (tab.loading || tab.annotating || capture)
 }
 
 type browserPollingPage struct {
@@ -524,27 +505,29 @@ type browserPollingPage struct {
 }
 
 func (p browserPollingPage) Eval(script string) (any, error) {
-	if page, ok := p.previewPage.(interface {
+	// 隐藏保留原生页；页面不响应时也必须让周期任务有机会检查生命周期。
+	ctx, cancel := context.WithTimeout(p.ctx, previewConsolePollInterval)
+	defer cancel()
+	return previewEvalContext(ctx, p.previewPage, script)
+}
+
+func previewEvalContext(ctx context.Context, page previewPage, script string) (any, error) {
+	if page, ok := page.(interface {
 		EvalContext(context.Context, string) (any, error)
 	}); ok {
-		// 隐藏保留原生页；页面不响应时也必须让周期任务有机会检查生命周期。
-		ctx, cancel := context.WithTimeout(p.ctx, previewConsolePollInterval)
-		defer cancel()
 		return page.EvalContext(ctx, script)
 	}
-	return p.previewPage.Eval(script)
+	return page.Eval(script)
 }
 
 // 设置和窗口状态先读完再取 previewMu；持锁期间不进入页面 API 或 UI 回调。
 func browserStartPolling(s *chatState, tab *browserTab) {
 	capture := previewConsoleCaptureEnabled(s)
-	view := swarmStateViewFor(s)
 	s.mu.Lock()
 	closed := s.closed
 	s.mu.Unlock()
 	previewMu.Lock()
-	designPickActive := previewTabNeedsDesignPickPollingLocked(tab, view)
-	if closed || tab.pollDone != nil || !browserNeedsPollingWithDesignPickLocked(tab, capture, designPickActive) {
+	if closed || tab.pollDone != nil || !browserNeedsPollingLocked(tab, capture) {
 		previewMu.Unlock()
 		return
 	}
@@ -572,13 +555,11 @@ func browserStartPolling(s *chatState, tab *browserTab) {
 			case <-ticker.C:
 			}
 			capture := previewConsoleCaptureEnabled(s)
-			view := swarmStateViewFor(s)
 			s.mu.Lock()
 			closed := s.closed
 			s.mu.Unlock()
 			previewMu.Lock()
-			designPickActive := previewTabNeedsDesignPickPollingLocked(tab, view)
-			if closed || previewStateForTokenLocked(s, token) == nil || !browserNeedsPollingWithDesignPickLocked(tab, capture, designPickActive) {
+			if closed || previewStateForTokenLocked(s, token) == nil || !browserNeedsPollingLocked(tab, capture) {
 				previewMu.Unlock()
 				return
 			}
@@ -604,21 +585,6 @@ func browserStartPolling(s *chatState, tab *browserTab) {
 			previewMu.Unlock()
 			if annotate {
 				previewPollAnnotations(s, current, page)
-			}
-			previewMu.Lock()
-			designPick := previewStateForTokenLocked(s, token) != nil &&
-				previewTabNeedsDesignPickPollingLocked(tab, view) &&
-				!tab.loading &&
-				!tab.designPickPolling &&
-				time.Since(tab.designPickLastPoll) >= previewDesignPickPollInterval
-			current = previewPageTokenLocked(tab)
-			if designPick {
-				tab.designPickPolling = true
-				tab.designPickLastPoll = time.Now()
-			}
-			previewMu.Unlock()
-			if designPick {
-				previewPollDesignPick(s, current, page)
 			}
 		}
 	}()

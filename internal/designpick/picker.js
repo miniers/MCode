@@ -22,6 +22,7 @@
 
   var groups = [];
   var version = 0;
+  var waiters = [];
   var locked = false;
   var reduceMotionOverride = false;
   var initialized = false;
@@ -326,6 +327,25 @@
     }
   }
 
+  // 版本与 since 不同时立即返回，否则等到下一次变化。
+  function wait(since) {
+    if (version !== since) return Promise.resolve(getState());
+    return new Promise(function (resolve) {
+      waiters.push(resolve);
+    });
+  }
+
+  function commitChange() {
+    version += 1;
+    syncDOM();
+    var pending = waiters;
+    waiters = [];
+    for (var i = 0; i < pending.length; i++) {
+      pending[i](getState());
+    }
+    postState();
+  }
+
   function select(question, option) {
     if (locked) return;
     var group = findGroup(question);
@@ -341,9 +361,7 @@
       return;
     }
     group.selected = option;
-    version += 1;
-    syncDOM();
-    postState();
+    commitChange();
   }
 
   function scrollTo(question) {
@@ -379,9 +397,7 @@
       return;
     }
     locked = next;
-    version += 1;
-    syncDOM();
-    postState();
+    commitChange();
   }
 
   function onMessage(event) {
@@ -420,6 +436,7 @@
 
   window.__mcodePick = {
     state: getState,
+    wait: wait,
     select: select,
     scrollTo: scrollTo,
     setReduceMotion: setReduceMotion,

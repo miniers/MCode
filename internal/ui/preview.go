@@ -909,6 +909,7 @@ func renderPreviewPanel(s *chatState) {
 		ensureWebView(s, st)
 	}
 	browserStartPolling(s, st)
+	previewStartDesignPickWatch(s, st)
 
 	ui.Effect(func() {
 		cur, snap, _ := readTab()
@@ -921,6 +922,7 @@ func renderPreviewPanel(s *chatState) {
 			}
 		}
 		browserStartPolling(s, cur)
+		previewStartDesignPickWatch(s, cur)
 	})
 
 	initSnap := ui.Untrack(func() previewSnapshot {

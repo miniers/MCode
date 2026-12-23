@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -176,8 +177,10 @@ func previewAdvanceGenerationLocked(st *browserTab) {
 	st.annotPolling = false
 	st.designPick = previewDesignPickState{}
 	st.designPickValid = false
-	st.designPickPolling = false
-	st.designPickLastPoll = time.Time{}
+	if st.designPickCancel != nil {
+		st.designPickCancel()
+		st.designPickCancel = nil
+	}
 	st.findTotal = 0
 	st.findIndex = 0
 	previewResetAnnotationsLocked(st)
@@ -235,9 +238,9 @@ func previewBindPageCallbacks(s *chatState, token previewPageToken, page preview
 		runDesignPick := feedbackID != ""
 		finalized := runDesignPick && view != nil && view.finalized[feedbackID]
 		var pickToken previewPageToken
+		var pickCtx context.Context
 		if runDesignPick {
-			st.designPickPolling = true
-			st.designPickLastPoll = time.Now()
+			pickCtx = previewDesignPickWatchContextLocked(st)
 			pickToken = previewPageTokenLocked(st)
 		}
 		runConsole := captureConsole && st.visible && !st.consolePolling
@@ -261,7 +264,7 @@ func previewBindPageCallbacks(s *chatState, token previewPageToken, page preview
 		}
 		previewMu.Unlock()
 		if runDesignPick {
-			go previewInitDesignPickOnLoad(s, pickToken, page, reduced, finalized)
+			go previewInitDesignPickOnLoad(pickCtx, s, pickToken, page, reduced, finalized)
 		}
 		if runConsole {
 			go previewPollConsoleErrors(s, consoleToken, page)

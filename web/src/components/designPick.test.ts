@@ -221,6 +221,7 @@ interface PickAPI {
       options: string[];
     }>;
   };
+  wait(since: number): Promise<ReturnType<PickAPI['state']>>;
   select(question: string, option: string): void;
   scrollTo(question: string): void;
   setReduceMotion(value: boolean): void;
@@ -422,6 +423,31 @@ function createEnv(opts?: {
   assert.equal(env.group1!.querySelectorAll('.mc-pick-btn').length, 3);
   assert.equal(api.state().version, 1);
   assert.equal(api.state().choices[0].option, 'A');
+}
+
+// 5b. wait 在改选或锁定时返回新状态，版本已变时立即返回
+{
+  const env = createEnv();
+  const api = env.pick();
+  assert.equal((await api.wait(-1)).version, 0);
+
+  let settled = false;
+  const waiting = api.wait(0).then((state) => {
+    settled = true;
+    return state;
+  });
+  api.select('布局放在哪一边？', 'B');
+  await Promise.resolve();
+  assert.equal(settled, false, '重复选当前项不得结束等待');
+
+  api.select('布局放在哪一边？', 'A');
+  const changed = await waiting;
+  assert.equal(changed.version, 1);
+  assert.equal(changed.choices[0].option, 'A');
+
+  const locking = api.wait(1);
+  api.setLocked(true);
+  assert.equal((await locking).locked, true);
 }
 
 // 6. 没有有效组时不渲染 style，choices 为空
