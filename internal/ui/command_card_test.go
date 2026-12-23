@@ -497,3 +497,33 @@ func TestCommandCardLifecycle(t *testing.T) {
 	}
 	assertReactiveClean(t, tt, "command_activity_view")
 }
+
+// TestCommandCardIntentWidth 验证空间足够时意图不因命令短而被截断，空间不足时给命令留出位置。
+func TestCommandCardIntentWidth(t *testing.T) {
+	setAppReduceMotion(t, true)
+	width := func(intent, command string) float32 {
+		t.Helper()
+		m := commandCardTestMessage("card-intent", command, "running", time.Second)
+		m.ToolInput = fmt.Sprintf(`{"command":%q,"description":%q}`, command, intent)
+		s := newChatState(NewFakeClient())
+		t.Cleanup(s.close)
+		tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 700, 200)
+		for i := 0; i < 4; i++ {
+			tt.Frame()
+		}
+		r, ok := tt.Find(intent)
+		if !ok {
+			t.Fatalf("找不到意图 %q: %q", intent, tt.Texts())
+		}
+		assertReactiveClean(t, tt, "command_activity_view")
+		return float32(r.W)
+	}
+	intent := "检查中断后的残留进程、临时目录和新快照"
+	short, long := width(intent, "date"), width(intent, "go test ./internal/ui -run "+strings.Repeat("Name", 60))
+	if short < long-1 || short < 200 {
+		t.Fatalf("短命令时意图宽 %.1f，长命令时宽 %.1f，短命令不应截断意图", short, long)
+	}
+	if got := width(strings.Repeat(intent, 6), "date"); got > 700*0.6 {
+		t.Fatalf("超长意图宽 %.1f，应给命令留出位置", got)
+	}
+}

@@ -446,25 +446,26 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		}
 		head.Children(func() {
 			renderCommandCardStatus(msgID, func() ToolState { return toolMessageState(msgFn()) }, func() bool { return badge.Get().stalled })
-			ui.Row().Key("command-card-title-"+msgID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Row().Key("command-card-title-"+msgID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 				titleColor := func() style.Color {
 					if toolMessageState(msgFn()) == ToolDone {
 						return ThemeSecondaryText()
 					}
 					return style.Palette.Text
 				}
-				renderToolChipTitleReactive(msgID, live.Get, func() ui.Element {
-					return ui.Row().Key("command-card-text-"+msgID).Style(style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).Children(func() {
-						ui.Show(func() bool { return intent.Get() != "" }, func() {
-							ui.Text(intent).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(60)), style.NoShrink(true))
-						})
-						ui.Text(mainCmd).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(func() style.Color {
-							if intent.Get() == "" {
-								return titleColor()
-							}
-							return ThemeSecondaryText()
-						}), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					})
+				command := func(color func() style.Color) ui.Element {
+					return ui.Text(mainCmd).Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(color), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				}
+				ui.DynamicOn(func() bool { return intent.Get() != "" }, func(hasIntent bool) {
+					if !hasIntent {
+						renderToolChipTitleReactive(msgID, live.Get, func() ui.Element { return command(titleColor) }).Style(style.MinWidth(0))
+						return
+					}
+					// 上限写在标题区的直接子项上，60% 才按整行宽度算，而不是按文字撑开的宽度。
+					renderToolChipTitleReactive(msgID, live.Get, func() ui.Element {
+						return ui.Text(intent).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					}).Style(style.MaxWidth(style.Percent(60)), style.NoShrink(true))
+					command(ThemeSecondaryText)
 				})
 			})
 			renderCommandCardActions(s, msgID, rawCmd.Get, killing, func() bool { return live.Get() && !background.Get() }, showActions)

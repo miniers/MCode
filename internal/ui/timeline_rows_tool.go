@@ -672,8 +672,8 @@ func renderToolChipTitle(m Message, fn func() ui.Element) {
 	renderToolChipTitleReactive(m.ID, func() bool { return isToolRunning(m) || isToolBackground(m) }, fn)
 }
 
-func renderToolChipTitleReactive(msgID string, running func() bool, fn func() ui.Element) {
-	renderShimmerTitleReactive("tool-shimmer-"+msgID, locale.T("tlToolShimmer"), running, fn)
+func renderToolChipTitleReactive(msgID string, running func() bool, fn func() ui.Element) ui.Element {
+	return renderShimmerTitleReactive("tool-shimmer-"+msgID, locale.T("tlToolShimmer"), running, fn)
 }
 
 // renderToolChip 渲染一个动作胶囊：状态字形、类别标记、短标题、diff 统计与耗时，点击展开或收起这个工具的详情。
