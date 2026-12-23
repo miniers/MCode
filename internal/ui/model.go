@@ -468,7 +468,7 @@ type chatState struct {
 	answeredQuestions    map[string][]answeredQuestion // 按 threadID 记录已回答的提问历史态
 	planAnchorSeen       map[string]bool               // 同一请求只定位一次
 	collapsedPlans       map[string]bool               // 计划历史态卡片正文折叠状态（key 为 resolvedPlan.ID）
-	planDetailsOpen      map[string]bool               // 计划正文「执行细节」折叠块的展开状态（key 为渲染 key）
+	planExcluded         map[string]map[string]bool    // 待批计划里用户去掉的改动项（RequestID -> 改动项原文）
 	stopping             bool
 	stoppingSince        time.Time // 进入停止态的时刻，用于兜底超时判定
 	watchStop            func()
@@ -796,7 +796,7 @@ func newChatState(client Client) *chatState {
 		resolvedPlans:          make(map[string][]resolvedPlan),
 		answeredQuestions:      make(map[string][]answeredQuestion),
 		collapsedPlans:         make(map[string]bool),
-		planDetailsOpen:        make(map[string]bool),
+		planExcluded:           make(map[string]map[string]bool),
 		stewardTaskSeen:        make(map[string]time.Time),
 	}
 	s.windowActive.Store(true)
@@ -3340,6 +3340,7 @@ type resolvedPlan struct {
 	ID        string    // 审批请求 ID
 	Plan      string    // 计划正文
 	Feedback  string    // 驳回意见原文
+	Excluded  string    // 用户去掉的改动项，每行一项；用字符串保持结构体可比较
 	Approved  bool      // true 表示 Approved，false 表示 Dismissed
 	Time      time.Time // 裁决时间
 	TurnIndex int       // 所属 turn 序号
@@ -3381,6 +3382,7 @@ func (s *chatState) recordResolvedPlan(a Approval, approved bool, feedback ...st
 		}
 		s.resolvedPlans[threadID][i].Approved = approved
 		s.resolvedPlans[threadID][i].Feedback = comment
+		s.resolvedPlans[threadID][i].Excluded = strings.Join(a.Excluded, "\n")
 		s.resolvedPlans[threadID][i].Time = time.Now()
 		if s.resolvedPlans[threadID][i].ID == "" {
 			s.resolvedPlans[threadID][i].ID = a.RequestID
@@ -3401,6 +3403,7 @@ func (s *chatState) recordResolvedPlan(a Approval, approved bool, feedback ...st
 		Plan:      a.Detail,
 		Approved:  approved,
 		Feedback:  comment,
+		Excluded:  strings.Join(a.Excluded, "\n"),
 		Time:      time.Now(),
 		TurnIndex: turnIndex,
 		TurnID:    a.TurnID,
@@ -3478,6 +3481,12 @@ func (s *chatState) removeApprovalLocked(requestID string) {
 // respondingApproval 计的是在途响应数：批量“全部允许/全部拒绝”会并发发出多个请求，
 // 必须等全部返回才解锁按钮，否则首个响应回来就能重复提交同一批审批。
 func (s *chatState) respondApproval(a Approval, optionID string) {
+	if a.Kind == ApprovalKindPlan && optionID == findApprovalOption(a, "approve") {
+		var kept int
+		if a.Excluded, kept = s.planSelection(a); len(a.Excluded) > 0 && kept == 0 {
+			return
+		}
+	}
 	s.mu.Lock()
 	s.respondingApproval++
 	s.mu.Unlock()
@@ -3486,7 +3495,12 @@ func (s *chatState) respondApproval(a Approval, optionID string) {
 
 	go func() {
 		ctx := context.Background()
-		err := s.client.Respond(ctx, a, optionID)
+		var err error
+		if len(a.Excluded) > 0 {
+			err = s.client.RespondAnswers(ctx, a, optionID, map[string][]string{"excluded": a.Excluded}, false)
+		} else {
+			err = s.client.Respond(ctx, a, optionID)
+		}
 
 		s.mu.Lock()
 		s.respondingApproval--
@@ -3601,6 +3615,11 @@ func (s *chatState) pruneApprovalDraftsLocked() {
 	for id := range s.questionDrafts {
 		if !alive[id] {
 			delete(s.questionDrafts, id)
+		}
+	}
+	for id := range s.planExcluded {
+		if !alive[id] {
+			delete(s.planExcluded, id)
 		}
 	}
 }

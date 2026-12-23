@@ -310,18 +310,19 @@ func RemoteRequestToUI(r wire.RemoteRequest) mcodeui.Approval {
 		diff = *r.Diff
 	}
 	return mcodeui.Approval{
-		ThreadID:      r.ThreadID,
-		RunID:         r.RunID,
-		TurnID:        turnID,
-		RequestID:     r.RequestID,
-		Kind:          r.Kind,
-		Title:         title,
-		Detail:        detail,
-		Reason:        reason,
-		Options:       ApprovalOptionsWireToUI(r.Options),
-		Questions:     QuestionsWireToUI(r.Questions),
-		Diff:          diff,
-		DeliveryError: derefString(r.DeliveryError),
+		ThreadID:        r.ThreadID,
+		RunID:           r.RunID,
+		TurnID:          turnID,
+		RequestID:       r.RequestID,
+		Kind:            r.Kind,
+		Title:           title,
+		Detail:          detail,
+		Reason:          reason,
+		Options:         ApprovalOptionsWireToUI(r.Options),
+		Questions:       QuestionsWireToUI(r.Questions),
+		Diff:            diff,
+		DeliveryError:   derefString(r.DeliveryError),
+		PartialApproval: r.PartialApproval,
 	}
 }
 

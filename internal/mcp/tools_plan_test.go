@@ -79,6 +79,12 @@ func TestExitPlanModeTool(t *testing.T) {
 		t.Fatalf("批准返回文本 = %q, want %q", text, wantApproved)
 	}
 
+	// 只批准一部分时把去掉的项带给模型。
+	retFeedback = "Do not do: icons"
+	if text, _ = callThreadTool(t, srv, "thread-1", exitPlanModeToolName, map[string]any{"plan": "# Step 1"}); text != wantApproved+"\n\n"+retFeedback {
+		t.Fatalf("部分批准返回文本 = %q", text)
+	}
+
 	// 用户尚未应答时返回非错误文本提示继续等待。
 	retStatus = PlanExitPending
 	retFeedback = ""

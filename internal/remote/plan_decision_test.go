@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"mcode/internal/harness"
@@ -104,4 +105,51 @@ func TestPlanDecisionMessageWrittenOnce(t *testing.T) {
 	if msgs := planDecisionMessages(t, backend, threadID); len(msgs) != 1 {
 		t.Fatalf("expected exactly 1 plan_decision message, got %d", len(msgs))
 	}
+}
+
+// 只批准一部分：去掉的项必须是计划里的「- [x] 」项，写进交给模型的说明与历史记录。
+func TestPlanPartialApproval(t *testing.T) {
+	plan := "# 计划\n\n- [x] 改文案\n- [x] 改图标\r\n- [ ] 手动验证"
+	respond := func(backend *MemoryBackend, threadID string, req wire.RemoteRequest, option, answers string) error {
+		_, err := backend.RespondRequest(context.Background(), wire.RequestsRespondParams{
+			ThreadID: threadID, RunID: req.RunID, RequestID: req.RequestID, OptionID: &option, Answers: json.RawMessage(answers),
+		})
+		return err
+	}
+
+	threadID := "00000000-0000-0000-0000-000000000098"
+	backend, req, resultCh := startInteract(t, threadID, "00000000-0000-0000-0000-000000000818", harness.ApprovalRequest{
+		ToolName: "ExitPlanMode", Kind: harness.RequestKindPlan, Plan: plan, PlanNotes: true,
+	})
+	if !req.PartialApproval {
+		t.Fatal("能带回说明的计划应允许只批准一部分")
+	}
+	for _, bad := range []string{`{"excluded":[]}`, `{"excluded":["手动验证"]}`, `{"excluded":["不存在"]}`, `{"excluded":["改图标"],"feedback":["x"]}`, `{"other":["改图标"]}`} {
+		if err := respond(backend, threadID, req, "allow", bad); err == nil {
+			t.Fatalf("非法答复 %s 应被拒绝", bad)
+		}
+	}
+	if err := respond(backend, threadID, req, "allow", `{"excluded":["改图标"]}`); err != nil {
+		t.Fatal(err)
+	}
+	r := waitInteract(t, resultCh)
+	if r.resp.Decision != harness.DecisionAllow || !strings.Contains(r.resp.Feedback, "- 改图标") || strings.Contains(r.resp.Feedback, "改文案") {
+		t.Fatalf("去掉的项没有交给 provider：%+v", r.resp)
+	}
+	record := decodePlanDecision(t, planDecisionMessages(t, backend, threadID)[0])
+	if !record.Approved || len(record.Excluded) != 1 || record.Excluded[0] != "改图标" {
+		t.Fatalf("历史记录缺少去掉的项：%+v", record)
+	}
+
+	threadID = "00000000-0000-0000-0000-000000000099"
+	backend, req, resultCh = startInteract(t, threadID, "00000000-0000-0000-0000-000000000819", harness.ApprovalRequest{
+		ToolName: "ExitPlanMode", Kind: harness.RequestKindPlan, Plan: plan,
+	})
+	if req.PartialApproval || respond(backend, threadID, req, "allow", `{"excluded":["改图标"]}`) == nil {
+		t.Fatal("带不回说明的 provider 不能只批准一部分")
+	}
+	if err := respond(backend, threadID, req, "deny", `{"feedback":["重写"]}`); err != nil {
+		t.Fatal(err)
+	}
+	waitInteract(t, resultCh)
 }

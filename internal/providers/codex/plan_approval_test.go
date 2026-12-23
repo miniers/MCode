@@ -131,7 +131,7 @@ func TestPlanApprovalFeedbackAndPermissions(t *testing.T) {
 				if len(a.requests) == 1 {
 					return harness.ApprovalResponse{Decision: harness.DecisionDeny, Feedback: "/review revise the plan"}, nil
 				}
-				return harness.ApprovalResponse{Decision: harness.DecisionAllow}, nil
+				return harness.ApprovalResponse{Decision: harness.DecisionAllow, Feedback: "skip icons"}, nil
 			}
 			turn.Approver = a
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -143,7 +143,7 @@ func TestPlanApprovalFeedbackAndPermissions(t *testing.T) {
 			if len(turns) != 3 || len(a.requests) != 2 || len(a.acks) != 2 {
 				t.Fatalf("expected revision then implementation: turns=%d, requests=%d, acks=%v", len(turns), len(a.requests), a.acks)
 			}
-			if turns[1].Params.CollaborationMode.Mode != "plan" || turns[1].Params.Input[0].Text != "/review revise the plan" || turns[2].Params.CollaborationMode.Mode != "default" {
+			if turns[1].Params.CollaborationMode.Mode != "plan" || turns[1].Params.Input[0].Text != "/review revise the plan" || turns[2].Params.CollaborationMode.Mode != "default" || turns[2].Params.Input[0].Text != "Implement the plan.\n\nskip icons" {
 				t.Fatalf("unexpected turns: %+v", turns)
 			}
 			var params map[string]json.RawMessage

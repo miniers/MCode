@@ -176,6 +176,9 @@ func (h *Harness) Kind() harness.Kind {
 	return harness.Kind("agy")
 }
 
+// ReviewsPlans 表示计划获批时会把用户的说明带回模型。
+func (h *Harness) ReviewsPlans() bool { return true }
+
 // ProcessRootPIDs 返回指定会话当前运行的 agent 进程 PID，未在运行时返回 nil。
 func (h *Harness) ProcessRootPIDs(threadID string) []int {
 	pids := h.roots.PIDs(threadID)
@@ -581,7 +584,7 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 
 		req := harness.ApprovalRequest{
 			ToolID: "exit_plan_mode", ToolName: "exit_plan_mode",
-			Kind: harness.RequestKindPlan, Summary: "Implement this plan", Plan: body,
+			Kind: harness.RequestKindPlan, Summary: "Implement this plan", Plan: body, PlanNotes: true,
 		}
 		resp, err := interactor.Interact(ctx, req)
 		if err == nil {
@@ -597,6 +600,9 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 			}
 			turn.InteractionMode = ""
 			turn.Prompt = "Implement the plan."
+			if resp.Feedback != "" {
+				turn.Prompt += "\n\n" + resp.Feedback
+			}
 		} else if strings.TrimSpace(resp.Feedback) != "" {
 			turn.Prompt = resp.Feedback
 		} else {

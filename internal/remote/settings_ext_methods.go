@@ -34,6 +34,7 @@ const (
 	SettingsKeySessionPinSentMessage              = "session.pin_sent_message"
 	SettingsKeySessionInsertIntoRunningTurn       = "session.insert_into_running_turn"
 	SettingsKeySessionConciseRepliesEnabled       = "session.concise_replies_enabled"
+	SettingsKeySessionReadablePlanEnabled         = "session.readable_plan_enabled"
 	SettingsKeySessionReplyLanguage               = "session.reply_language"
 	SettingsKeyAppearanceLanguage                 = "appearance.language"
 	SettingsKeySessionCompactSuggestPercent       = "session.compact_suggest_percent"
@@ -89,6 +90,7 @@ var SettingsWritableKeys = []string{
 	SettingsKeySessionPinSentMessage,
 	SettingsKeySessionInsertIntoRunningTurn,
 	SettingsKeySessionConciseRepliesEnabled,
+	SettingsKeySessionReadablePlanEnabled,
 	SettingsKeySessionReplyLanguage,
 	SettingsKeyAppearanceLanguage,
 	SettingsKeySessionCompactSuggestPercent,

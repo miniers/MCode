@@ -22,6 +22,7 @@ import (
 //   - "hang"：不回任何事件，等 abort（abort 应答后补 agent_settled）。
 //   - "late"：agent_end 之后还有一段文字，随后才 agent_settled（驻留进程必须等到 settled）。
 //   - "/ext"（或 " /ext"）：应答 disposition=handled，不启动 run。
+//   - "submit-plan"：以 input 请求提交计划，收到应答后结束。
 //   - 其它：回显 "reply:<prompt>"，agent_end + agent_settled。
 func TestPiResidentHelperProcess(t *testing.T) {
 	if os.Getenv("GO_WANT_PI_RESIDENT_HELPER") != "1" {
@@ -91,8 +92,14 @@ func TestPiResidentHelperProcess(t *testing.T) {
 				respond(id, "prompt", map[string]any{"disposition": "started"})
 				running = true
 				continue
+			case "submit-plan":
+				respond(id, "prompt", map[string]any{"disposition": "started"})
+				write(map[string]any{"type": "extension_ui_request", "id": "plan-1", "method": "input", "title": `mcode-plan {"plan":"# 计划"}`})
+				answer, _ := reader.ReadString('\n')
+				appendLine(os.Getenv("FAKE_PI_LOG_FILE"), answer)
+			default:
+				respond(id, "prompt", map[string]any{"disposition": "started"})
 			}
-			respond(id, "prompt", map[string]any{"disposition": "started"})
 			write(map[string]any{"type": "message_start", "message": map[string]any{"role": "assistant"}})
 			write(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "delta": "reply:" + message}})
 			write(map[string]any{"type": "message_end", "message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "reply:" + message}}, "stopReason": "end_turn", "usage": map[string]any{"input": 10, "output": 2, "totalTokens": 12}}})

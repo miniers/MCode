@@ -336,6 +336,7 @@
   "setCoreHintShowReasoning": "在会话中显示 AI 的思考步骤。",
   "setCoreHintAutoCollapseReasoning": "打开后，AI 思考完成时自动收起思考和工具调用的细节。",
   "setCoreHintConciseReplies": "打开后，AI 先写结论，用短句和固定状态词汇报，不写客套话。",
+  "setCoreHintReadablePlan": "打开后，计划先用大白话讲清结果，技术内容放在细节里；关闭后，由模型自己决定怎么写。",
   "setCoreHintQueueWhileRunning": "AI 回复时发的新消息，等这一轮结束再发出。关闭后，新消息立即打断这一轮。",
   "setCoreHintInsertIntoRunningTurn": "AI 回复时发的新消息，直接加入这一轮。服务商不支持时，改为排队。",
   "setCoreHintRunningSendMode": "设置 AI 回复期间发消息的处理方式：插入当前回合、排队等待回合结束，或立即打断当前回合。",

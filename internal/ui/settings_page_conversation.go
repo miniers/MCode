@@ -129,6 +129,12 @@ var pageConversation = settingsPage{
 					Control:  toggle(ptr(func(c *config.Config) **bool { return &c.Session.ConciseRepliesEnabled }, false)),
 				},
 				{
+					ID:       "row-readable-plan",
+					TitleKey: "setPageConvReadablePlan",
+					Aliases:  []string{"计划", "格式", "易读", "原生", "plan", "format"},
+					Control:  toggle(ptr(func(c *config.Config) **bool { return &c.Session.ReadablePlanEnabled }, true)),
+				},
+				{
 					ID:       "row-reply-language",
 					TitleKey: "setPageConvReplyLanguage",
 					Aliases:  []string{"语言", "中文", "英文", "language", "English"},

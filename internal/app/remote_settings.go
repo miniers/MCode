@@ -136,6 +136,7 @@ func settingsSnapshotFromConfig(cfg config.Config) (wire.SettingsSnapshot, error
 		remote.SettingsKeySessionPinSentMessage:              cfg.Session.PinSentMessageEnabled(),
 		remote.SettingsKeySessionInsertIntoRunningTurn:       cfg.Session.InsertIntoRunningTurn,
 		remote.SettingsKeySessionConciseRepliesEnabled:       cfg.Session.ConciseReplies(),
+		remote.SettingsKeySessionReadablePlanEnabled:         cfg.Session.ReadablePlan(),
 		remote.SettingsKeySessionReplyLanguage:               cfg.Session.ReplyLanguageValue(),
 		remote.SettingsKeyAppearanceLanguage:                 cfg.Appearance.LanguageValue(),
 		remote.SettingsKeyOrchestrationEnabled:               cfg.Orchestration.IsEnabled(),
@@ -294,6 +295,14 @@ func applySettingsValue(cfg *config.Config, key string, raw json.RawMessage) err
 			return err
 		}
 		cfg.Session.ConciseRepliesEnabled = &value
+		return nil
+
+	case remote.SettingsKeySessionReadablePlanEnabled:
+		value, err := decodeSettingsBool(key, raw)
+		if err != nil {
+			return err
+		}
+		cfg.Session.ReadablePlanEnabled = &value
 		return nil
 
 	case remote.SettingsKeySessionReplyLanguage:

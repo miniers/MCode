@@ -1718,6 +1718,7 @@ export type RemoteRequest = {
   options: Array<RemoteRequestOption>;
   questions: Array<RemoteQuestion>;
   diff?: string;
+  partialApproval?: boolean;
 };
 
 export type RemoteRequestsListResult = {

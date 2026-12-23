@@ -22,7 +22,10 @@ export const componentsMessages = defineMessages({
     dismissHintAria: '关闭提示',
 
     // PlanMarkdown & PlanReaderSheet
-    executionDetails: '执行细节',
+    planViewAria: '计划读法',
+    planViewSummary: '概要',
+    planViewDetails: '细节',
+    planSelectedCount: (kept: number, total: number) => `已选 ${kept}/${total}`,
     planConfirmationEyebrow: '计划确认',
     fullPlanTitle: '完整计划',
 
@@ -623,7 +626,10 @@ export const componentsMessages = defineMessages({
     dismissHintAria: 'Dismiss hint',
 
     // PlanMarkdown & PlanReaderSheet
-    executionDetails: 'Execution details',
+    planViewAria: 'Plan view',
+    planViewSummary: 'Summary',
+    planViewDetails: 'Details',
+    planSelectedCount: (kept: number, total: number) => `${kept} of ${total} selected`,
     planConfirmationEyebrow: 'Plan confirmation',
     fullPlanTitle: 'Full plan',
 

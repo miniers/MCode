@@ -63,6 +63,7 @@
   "setPageConvShowReasoning": "Show Thinking",
   "setPageConvAutoCollapseReasoning": "Auto-Collapse Thinking",
   "setPageConvConciseReplies": "Concise AI Replies",
+  "setPageConvReadablePlan": "Readable Plans",
   "setPageConvReplyLanguage": "AI Reply Language",
   "setPageConvReplyLangUI": "Match interface language",
   "setPageConvReplyLangOff": "Off",

@@ -337,6 +337,7 @@ func (s *approvalServer) handleApproveCall(w http.ResponseWriter, r *http.Reques
 		}
 		_ = json.Unmarshal(args.Input, &planInput)
 		approvalReq.Plan = planInput.Plan
+		approvalReq.PlanNotes = true
 	case "Edit":
 		var in struct {
 			FilePath   string `json:"file_path"`
@@ -493,7 +494,7 @@ func (s *approvalServer) handleApproveCall(w http.ResponseWriter, r *http.Reques
 		}
 	case approvalReq.Kind == harness.RequestKindPlan:
 		if resp.Decision == harness.DecisionAllow {
-			payloadJSON = planAllowPayload(inputMsg, s.currentPlanExitMode())
+			payloadJSON = planAllowPayload(withPlanNote(inputMsg, resp.Feedback), s.currentPlanExitMode())
 		} else {
 			msg := "User rejected the plan"
 			if resp.Feedback != "" {
@@ -521,6 +522,21 @@ func (s *approvalServer) handleApproveCall(w http.ResponseWriter, r *http.Reques
 	}
 	writeErr := writeResponse(callResult, nil)
 	harness.AckDelivery(approver, approvalReq, writeErr)
+}
+
+// withPlanNote 把说明追加到 updatedInput 的计划正文末尾：CLI 会把改过的计划作为「Approved Plan (edited by user)」交给模型。
+func withPlanNote(input json.RawMessage, note string) json.RawMessage {
+	var fields map[string]any
+	if note == "" || json.Unmarshal(input, &fields) != nil {
+		return input
+	}
+	plan, _ := fields["plan"].(string)
+	fields["plan"] = plan + "\n\n---\n\n" + note
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return input
+	}
+	return out
 }
 
 // planAllowPayload 构造计划获批的放行结果。CLI 退出 plan 后默认落回 default 权限模式，

@@ -21,6 +21,7 @@ section conversation.reply 回复与思考
 row row-show-reasoning 显示思考过程
 row row-auto-collapse-reasoning 自动折叠思考过程
 row row-concise-replies 简洁 AI 回复
+row row-readable-plan 易读计划
 row row-reply-language AI 回复语言
 section conversation.messages 输入与发送
 row row-composer-send-key 发送消息快捷键

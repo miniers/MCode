@@ -199,8 +199,10 @@ func (b *MemoryBackend) prepareRespondRequestLocked(td *memoryThread, params wir
 		if optID == "allow_always" || (isSkip && (optID != "" || hasAnswers)) || (!isSkip && optID == "" && !hasAnswers) {
 			return nil, nil, &wire.RPCError{Code: wire.InvalidParams, Message: "plans require approval or rejection"}
 		}
-		if hasAnswers && (optID == "allow" || len(answers) != 1 || len(answers["feedback"]) != 1 || strings.TrimSpace(answers["feedback"][0]) == "") {
-			return nil, nil, &wire.RPCError{Code: wire.InvalidParams, Message: "plan answers must contain rejection feedback"}
+		if hasAnswers {
+			if err := validatePlanAnswers(pr.req, optID == "allow", answers); err != nil {
+				return nil, nil, &wire.RPCError{Code: wire.InvalidParams, Message: err.Error()}
+			}
 		}
 	}
 

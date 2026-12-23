@@ -1,6 +1,6 @@
 // @ts-expect-error web/ 未安装 @types/node，测试运行时由 node 提供 node:assert
 import assert from 'node:assert/strict';
-import { splitPlanDetails } from './planDetails';
+import { planChecklist, planTaskText, splitPlanDetails } from './planDetails';
 
 // 1. 正常拆分并 trim 首尾空白
 assert.deepEqual(
@@ -97,3 +97,14 @@ assert.deepEqual(splitPlanDetails(englishWrongCase), {
   summary: englishWrongCase,
   details: ''
 });
+
+// 与桌面端 TestPlanChecklist 用同一份样例，两端必须得出同样的可选项与正文。
+const checklistPlan =
+  '# 标题\n\n- [x] 改文案\n- [x] 改图标\r\n- [ ] 手动验证\n  - [x] 子项\n\n```\n- [x] 示例\n```\n\n## 执行细节\n- [x] 改 a.go';
+assert.deepEqual(planChecklist(checklistPlan, ['改图标']), {
+  text: '# 标题\n\n- [x] 改文案\n- [ ] 改图标\n- 手动验证\n  - 子项\n\n```\n- [x] 示例\n```\n\n## 执行细节\n- 改 a.go',
+  items: ['改文案', '改图标']
+});
+const nativePlan = '- [ ] 第一步\n- [ ] 第二步';
+assert.deepEqual(planChecklist(nativePlan, []), { text: nativePlan, items: [] });
+assert.equal(planTaskText('- [ ] 改图标'), '改图标');

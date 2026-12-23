@@ -173,6 +173,8 @@ type ApprovalRequest struct {
 	Questions []Question
 	// Plan 为计划类请求的 markdown 正文。
 	Plan string
+	// PlanNotes 表示计划获批时 provider 会把 ApprovalResponse.Feedback 交给模型，用户才可以只批准一部分。
+	PlanNotes bool
 	// Diff 为文件改动的统一 diff 预览，取不到时为空。
 	Diff string
 }
@@ -181,8 +183,9 @@ type ApprovalRequest struct {
 type ApprovalResponse struct {
 	Decision Decision
 	// Answers 键为题目 ID，单选与填空均为单元素数组。
-	Answers  map[string][]string
-	Skipped  bool
+	Answers map[string][]string
+	Skipped bool
+	// Feedback 是交给模型的说明：驳回时为意见，计划获批时为用户去掉的项（仅 PlanNotes 请求）。
 	Feedback string
 	// AutoDenied 表示该次拒绝由权限策略/门禁自动判定（未向用户弹窗询问），用于区分自动策略拒批与用户手动拒绝。
 	AutoDenied bool

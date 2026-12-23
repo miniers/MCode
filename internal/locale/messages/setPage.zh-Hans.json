@@ -63,6 +63,7 @@
   "setPageConvShowReasoning": "显示思考过程",
   "setPageConvAutoCollapseReasoning": "自动折叠思考过程",
   "setPageConvConciseReplies": "简洁 AI 回复",
+  "setPageConvReadablePlan": "易读计划",
   "setPageConvReplyLanguage": "AI 回复语言",
   "setPageConvReplyLangUI": "跟随界面语言",
   "setPageConvReplyLangOff": "不提醒",

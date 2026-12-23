@@ -24,24 +24,24 @@ const (
 	planToolInputMaxRunes = 64000
 )
 
-const planFormatGuide = `计划先写给用户读，再写给执行者读。用 markdown 按以下顺序写，没有内容的节省略：
-# 标题：一句话写用户能感知的结果
-标题下一句话总结要改什么。
-## 你会看到的变化：每项写「现在 → 改完」，用界面上的叫法，不写文件路径、函数名或命令。
-## 取舍：有取舍的事项，先用提问工具问用户，每题 2 到 4 个选项，推荐项放第一并标「（推荐）」；用户答完再写计划，这一节只写用户选了什么。没有提问工具时，才在这一节编号列出选项，推荐项放第一并标「（推荐）」。能从需求或代码确定的不问。
-## 不做：列出明确不做的事。
-## 怎么验证：用户能亲手做的步骤，写成 - [ ] 清单。
-## 执行细节：放在最后。文件与行号、代码改动、测试、命令、子任务分工都写在这一节，界面默认折叠这一节。`
+const planFormatGuide = `计划写给用户读，像同事当面讲方案。用 markdown 写：
+- 第一行是「# 标题」，一句话写用户能感知的结果。接着用两三句话讲清现在怎样、改完怎样。
+- 篇幅跟着任务走：小任务写到这里就够；大任务才分节，小标题按内容起，不套固定章节。用界面上的叫法，不写文件路径、函数名或命令。
+- 有取舍的事项，先用提问工具问用户，每题 2 到 4 个选项，推荐项放第一并标「（推荐）」；用户答完再写计划，计划里只写用户选了什么。没有提问工具时，才在计划里编号列出选项，推荐项放第一并标「（推荐）」。能从需求或代码确定的不问。
+- 技术内容（文件与行号、代码改动、测试、命令、子任务分工）全部放在最后一节，标题独占一行，一字不差写成「## 执行细节」，界面靠它默认收起；没有就不写这一节。`
 
-const planFormatGuideEn = `Write the plan for the user first, then for the implementer. Use markdown in the order below, omitting empty sections:
-# Title: one sentence describing the user-visible outcome
-Under the title, summarize what will change in one sentence.
-## What you will see: for each item write "Now -> After", using UI labels without file paths, function names, or commands.
-## Trade-offs: for decisions with trade-offs, ask the user first with the question tool, 2 to 4 options per question, putting the recommended option first and marking it (recommended); write the plan after the user answers, and record only what the user chose in this section. Only when no question tool is available, list numbered options in this section, putting the recommended option first and marking it (recommended). Do not ask anything that can be determined from the requirements or code.
-## Out of scope: list what will explicitly not be done.
-## How to verify: steps the user can try by hand, written as a - [ ] checklist.
-## Implementation details
-Put this section last, with the exact heading "## Implementation details" on its own line (the UI collapses this section by default). Include file paths and line numbers, code changes, tests, commands, and subtask breakdown here.`
+const planFormatGuideEn = `Write the plan for the user, the way a colleague would explain it in person. Use markdown:
+- The first line is "# Title": one sentence describing the user-visible outcome. Then two or three sentences on how it works now and how it will work after.
+- Let the length follow the task: a small task needs nothing more; only a large one gets sections, with headings that name their content instead of a fixed template. Use UI labels, without file paths, function names, or commands.
+- For decisions with trade-offs, ask the user first with the question tool, 2 to 4 options per question, putting the recommended option first and marking it (recommended); write the plan after the user answers, and record only what the user chose. Only when no question tool is available, list numbered options in the plan, putting the recommended option first and marking it (recommended). Do not ask anything that can be determined from the requirements or code.
+- Put all technical content (files and line numbers, code changes, tests, commands, subtask breakdown) in the final section, headed by a line that reads exactly "## Implementation details", which the UI uses to collapse it by default; omit the section when there is none.`
+
+// planItemsGuide 只发给能在批准时把「去掉哪些项」带回模型的 provider，见 harness.PlanReviewer；其余 provider 的批准答复只有选项，说明会丢失。
+const planItemsGuide = `
+- 去掉后其余改动仍能成立的改动，每项顶格写成一行「- [x] 改动」，界面让用户逐项勾选后再批准。只有一项或各项互相依赖时不用；其他清单不用勾选框。`
+
+const planItemsGuideEn = `
+- Write each change that can be dropped without breaking the rest as one unindented line, "- [x] change"; the UI lets the user untick items before approving. Skip this when there is only one change or the changes depend on each other, and never use checkboxes for other lists.`
 
 // finishTurnEarly 收尾轮末早退分支：仅当该线程没有其他轮次在跑时恢复空闲，
 // 并按正常路径的条件启动下一条排队消息，避免 IsRunning 永久卡在 true、跟进队列永不出队。
@@ -394,18 +394,28 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	if !compactOnly && interactionMode == "plan" {
 		planPrefix := "当前为 Plan 模式：仅分析并制定计划，不修改文件、不执行写操作、不派发会改文件的子任务。"
 		exitPlanNote := "计划写完后调用 mcode MCP 的 exit_plan_mode 工具并把完整计划放在 plan 参数里提交审批，获批后直接开始实施。"
-		guide := planFormatGuide
+		guide, itemsGuide := planFormatGuide, planItemsGuide
 		if en {
 			planPrefix = "Plan mode is active: analyze and write a plan only; do not modify files, run write operations, or dispatch subtasks that modify files."
 			exitPlanNote = " After writing the plan, call the mcode MCP server's exit_plan_mode tool with the full plan in the plan parameter for approval, and start implementing directly once approved."
-			guide = planFormatGuideEn
+			guide, itemsGuide = planFormatGuideEn, planItemsGuideEn
+		}
+		itemsSelectable := false
+		if reviewer, ok := h.(harness.PlanReviewer); ok {
+			itemsSelectable = reviewer.ReviewsPlans() && !transient
 		}
 		if usesHostPlanExit(turnProvider) {
 			if reporter, ok := h.(harness.HostToolsReporter); ok && reporter.HostToolsAvailable() {
 				planPrefix += exitPlanNote
+				itemsSelectable = true
 			}
 		}
-		planPrefix += "\n" + guide
+		if sessionCfg.ReadablePlan() {
+			planPrefix += "\n" + guide
+			if itemsSelectable {
+				planPrefix += itemsGuide
+			}
+		}
 		harnessPrompt = planPrefix + "\n\n" + harnessPrompt
 	}
 	if dataDir == "" && b.attachments != nil {

@@ -4,11 +4,13 @@ package mcode
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -141,6 +143,33 @@ func (h *Harness) CarriesSystemPolicy(string) bool { return true }
 // CarriesGlobalInstructions 表示系统提示词已由 internal/app/mcode_agent.go 的 prompt.Build 从 ~/.agents 加载。
 func (h *Harness) CarriesGlobalInstructions() bool { return true }
 
+// ReviewsPlans 表示计划获批时会把用户的说明带进续跑的提示词。
+func (h *Harness) ReviewsPlans() bool { return true }
+
+// planTool 返回计划提交工具，裁决写进 verdict 供 Run 决定是否续跑。
+func planTool(turn harness.Turn, verdict *harness.PlanVerdict) tools.Tool {
+	return tools.Tool{
+		Name:        harness.ExitPlanModeTool,
+		Description: harness.ExitPlanModeDescription,
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"plan":{"type":"string","description":"The complete plan in markdown."}},"required":["plan"]}`),
+		Run: func(ctx context.Context, _ tools.Env, raw json.RawMessage) (tools.Result, error) {
+			var args struct {
+				Plan string `json:"plan"`
+			}
+			if err := json.Unmarshal(raw, &args); err != nil {
+				return tools.Result{Text: err.Error(), IsError: true}, nil
+			}
+			req, result, err := harness.ReviewPlan(ctx, turn, args.Plan)
+			harness.AckDelivery(turn.Approver, req, err)
+			if err != nil {
+				return tools.Result{}, err
+			}
+			*verdict = result
+			return tools.Result{Text: result.Text, EndTurn: result.End}, nil
+		},
+	}
+}
+
 // Run 执行一轮内置 agent 对话。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) (retErr error) {
 	// 引擎在进程内运行，也作为 swarm bee 的运行时并发执行，任何 panic 都会带崩整个进程。
@@ -188,6 +217,10 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 
 	toolset := tools.CodingToolsFor(modelID)
 	toolset = append(toolset, agent.BuiltinTools(turn.Approver)...)
+	var verdict harness.PlanVerdict
+	if turn.CanSubmitPlan() {
+		toolset = append(toolset, planTool(turn, &verdict))
+	}
 	seen := make(map[string]bool, len(toolset))
 	for _, tool := range toolset {
 		seen[tool.Name] = true
@@ -342,6 +375,15 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 			return runErr
 		}
 		leftovers := run.closeAndTake()
+		if verdict.Approved {
+			// 计划获批：撤掉提交工具，换成用户选的档位，在同一会话里接着实施。
+			turn = turn.AfterPlan(sessionID, verdict.Note)
+			verdict = harness.PlanVerdict{}
+			agentOpts.Tools = slices.DeleteFunc(slices.Clone(toolset), func(tool tools.Tool) bool { return tool.Name == harness.ExitPlanModeTool })
+			agentOpts.Mode, agentOpts.Plan = turn.Mode, false
+			agentOpts.Env.Mode, agentOpts.Env.Sandbox = turn.Mode, bashSandbox(turn)
+			leftovers = append([]string{turn.Prompt}, leftovers...)
+		}
 		if len(leftovers) == 0 {
 			return nil
 		}

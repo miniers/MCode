@@ -759,6 +759,8 @@ type RemoteRequest struct {
 	Options       []RemoteRequestOption `json:"options"`
 	Questions     []RemoteQuestion      `json:"questions"`
 	Diff          *string               `json:"diff,omitempty"`
+	// PartialApproval 表示计划可以只批准一部分：answers.excluded 列出去掉的「- [x] 」项。
+	PartialApproval bool `json:"partialApproval,omitempty"`
 }
 
 // RequestsListParams 对应 requests.list 请求参数

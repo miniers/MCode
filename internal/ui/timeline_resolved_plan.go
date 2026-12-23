@@ -17,15 +17,16 @@ func parsePlanDecisionMessage(m Message) (resolvedPlan, bool) {
 		return resolvedPlan{}, false
 	}
 	var payload struct {
-		RequestID string `json:"requestID"`
-		Plan      string `json:"plan"`
-		Approved  *bool  `json:"approved"`
-		Feedback  string `json:"feedback"`
+		RequestID string   `json:"requestID"`
+		Plan      string   `json:"plan"`
+		Approved  *bool    `json:"approved"`
+		Feedback  string   `json:"feedback"`
+		Excluded  []string `json:"excluded"`
 	}
 	if json.Unmarshal([]byte(m.Text), &payload) != nil || strings.TrimSpace(payload.RequestID) == "" || payload.Approved == nil {
 		return resolvedPlan{}, false
 	}
-	plan := resolvedPlan{ID: strings.TrimSpace(payload.RequestID), Plan: payload.Plan, Approved: *payload.Approved, Feedback: payload.Feedback, TurnIndex: m.TurnIndex, TurnID: m.TurnID}
+	plan := resolvedPlan{ID: strings.TrimSpace(payload.RequestID), Plan: payload.Plan, Approved: *payload.Approved, Feedback: payload.Feedback, Excluded: strings.Join(payload.Excluded, "\n"), TurnIndex: m.TurnIndex, TurnID: m.TurnID}
 	plan.Time, _ = parseRFC3339Time(m.CreatedAt)
 	return plan, true
 }
@@ -72,7 +73,7 @@ func resolvedPlanExport(p resolvedPlan) string {
 	if p.Approved {
 		status = locale.T("tlPlanApproved")
 	}
-	text := "## " + status + "\n\n" + p.Plan
+	text := "## " + status + "\n\n" + p.checklist()
 	if !p.Approved && p.Feedback != "" {
 		text += "\n\n> " + strings.ReplaceAll(p.Feedback, "\n", "\n> ")
 	}

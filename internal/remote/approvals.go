@@ -201,6 +201,7 @@ func (a *threadApprover) Interact(ctx context.Context, req harness.ApprovalReque
 	// 存储实例可能首次从磁盘加载，项目键要做符号链接解析，都不能在持有 b.mu 时进行。
 	store := a.b.alwaysAllowStore()
 	project := a.b.alwaysAllowProjectKey(a.threadID)
+	readablePlan := a.b.generalSettings().Session.ReadablePlan()
 
 	a.b.mu.Lock()
 	td, ok := a.b.threads[a.threadID]
@@ -471,6 +472,8 @@ func (a *threadApprover) Interact(ctx context.Context, req harness.ApprovalReque
 			Reason:    reason,
 			Options:   requestOptions(kind, req),
 			Questions: questionsToWire(req.Questions),
+			// 模型原生格式里的「- [x] 」是已完成的意思，不能当成可去掉的改动。
+			PartialApproval: kind == harness.RequestKindPlan && req.PlanNotes && readablePlan,
 		}
 
 		if td.pending == nil {
@@ -679,14 +682,26 @@ func planDedupKey(detail *string) string {
 	return strings.TrimSpace(*detail)
 }
 
-// planApprovalResponse 把计划请求的答复转成 Provider 需要的响应：允许即放行，驳回带上反馈文本。
+// planApprovalResponse 把计划请求的答复转成 Provider 需要的响应：允许即放行，驳回带上反馈文本；用户去掉的项两种情况都写进 Feedback。
 func planApprovalResponse(resp approvalResponse) harness.ApprovalResponse {
+	excluded := ""
+	if items := resp.answers[planExcludedAnswer]; len(items) > 0 {
+		excluded = "- " + strings.Join(items, "\n- ")
+	}
 	if resp.optionID == "allow" || resp.optionID == "allow_always" {
-		return harness.ApprovalResponse{Decision: harness.DecisionAllow, Answers: resp.answers}
+		out := harness.ApprovalResponse{Decision: harness.DecisionAllow, Answers: resp.answers}
+		if excluded != "" {
+			out.Feedback = "The user approved only part of the plan. Do not do these items:\n" + excluded +
+				"\nDo everything else. If a remaining item cannot work without one of them, stop and ask the user."
+		}
+		return out
 	}
 	out := harness.ApprovalResponse{Decision: harness.DecisionDeny, Answers: resp.answers, Skipped: resp.skip}
 	if fb := resp.answers["feedback"]; len(fb) > 0 {
 		out.Feedback = fb[0]
+	}
+	if excluded != "" {
+		out.Feedback += "\n\nThe user also wants these items dropped from the plan:\n" + excluded
 	}
 	return out
 }

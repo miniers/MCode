@@ -2,6 +2,7 @@ package remote
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,12 +13,50 @@ import (
 // 这类消息只供界面在重启后回放，不参与 Provider 上下文。
 const ThreadMessageKindPlanDecision = "plan_decision"
 
+// planExcludedAnswer 是计划答复里「用户去掉的改动项」的 answers 键，值为「- [x] 」之后的原文。
+const planExcludedAnswer = "excluded"
+
+// validatePlanAnswers 校验计划答复：意见只随驳回提交，去掉的项必须是计划里的「- [x] 」项。
+func validatePlanAnswers(req wire.RemoteRequest, approved bool, answers map[string][]string) error {
+	if _, ok := answers["feedback"]; !approved && !ok || len(answers) == 0 {
+		return errors.New("plan answers must contain rejection feedback")
+	}
+	for key, values := range answers {
+		switch key {
+		case "feedback":
+			if approved || len(values) != 1 || strings.TrimSpace(values[0]) == "" {
+				return errors.New("plan answers must contain rejection feedback")
+			}
+		case planExcludedAnswer:
+			if !req.PartialApproval || req.Detail == nil || len(values) == 0 {
+				return errors.New("this plan cannot be approved in part")
+			}
+			items := make(map[string]bool)
+			for _, line := range strings.Split(*req.Detail, "\n") {
+				if text, ok := strings.CutPrefix(line, "- [x] "); ok {
+					items[strings.TrimSpace(text)] = true
+				}
+			}
+			for _, value := range values {
+				if value == "" || !items[value] {
+					return errors.New("excluded item is not in the plan")
+				}
+			}
+		default:
+			return errors.New("unknown plan answer: " + key)
+		}
+	}
+	return nil
+}
+
 // planDecisionRecord 是计划裁决记录消息的正文结构，序列化成 Text 字段的 JSON。
 type planDecisionRecord struct {
 	RequestID string `json:"requestID"`
 	Plan      string `json:"plan"`
 	Approved  bool   `json:"approved"`
 	Feedback  string `json:"feedback"`
+	// Excluded 是用户去掉的改动项原文。
+	Excluded []string `json:"excluded,omitempty"`
 }
 
 // planDecisionText 把计划请求和用户裁决合成为计划记录的 JSON 正文。
@@ -39,6 +78,7 @@ func planDecisionText(req wire.RemoteRequest, optionID string, answers map[strin
 		Plan:      plan,
 		Approved:  approved,
 		Feedback:  feedback,
+		Excluded:  answers[planExcludedAnswer],
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {

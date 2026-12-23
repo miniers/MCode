@@ -1293,11 +1293,26 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 	}
 	declineLoading := func() bool { return isResponding() && activeApprovalKey(s) == declineKey }
 	approveLoading := func() bool { return isResponding() && activeApprovalKey(s) == approveKey }
+	// selection 返回留下的改动项数与总数；计划不能只批准一部分时总数为 0。
+	selection := func() (kept, total int) {
+		if s == nil {
+			return 0, 0
+		}
+		_ = s.timelineExpandedRevSignal().Get()
+		excluded, kept := s.planSelection(approval)
+		return kept, kept + len(excluded)
+	}
 	ui.Column().Key("approval-"+id).Style(style.Width(style.Fill), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border), style.Padding(Space3), style.Gap(Space2)).Children(func() {
 		ui.Row().Key("plan-row-"+id).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 			ui.Icon(IconClipboardList()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(style.Palette.Accent), style.NoShrink(true))
 			ui.Text(title).Key("plan-title-"+id).Style(style.FontWeight(style.Bold), style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0)).TooltipTruncated()
 			ui.Spacer()
+			ui.Show(func() bool { kept, total := selection(); return kept < total }, func() {
+				ui.Text(func() string {
+					kept, total := selection()
+					return locale.T("tlApprovalPlanSelected", "count", kept, "total", total)
+				}).Key("plan-selected-"+id).Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			})
 			Button(ButtonOpts{
 				Key:      declineKey,
 				Text:     locale.T("tlApprovalReject"),
@@ -1312,13 +1327,16 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 				},
 			})
 			Button(ButtonOpts{
-				Key:      approveKey,
-				Text:     locale.T("tlApprovalApprovePlan"),
-				Variant:  ButtonPrimary,
-				Size:     ControlSM,
-				Loading:  approveLoading,
-				Disabled: func() bool { return isResponding() && !approveLoading() },
-				Tooltip:  locale.T("tlApprovalApprovePlanTooltip", "shortcut", shortcutDisplay("⌘↩")),
+				Key:     approveKey,
+				Text:    locale.T("tlApprovalApprovePlan"),
+				Variant: ButtonPrimary,
+				Size:    ControlSM,
+				Loading: approveLoading,
+				Disabled: func() bool {
+					kept, total := selection()
+					return total > 0 && kept == 0 || isResponding() && !approveLoading()
+				},
+				Tooltip: locale.T("tlApprovalApprovePlanTooltip", "shortcut", shortcutDisplay("⌘↩")),
 				OnClick: func() {
 					if optID := findApprovalOption(approval, "approve"); optID != "" {
 						setActiveApprovalKey(s, approveKey)

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 
 // pi 内置的只看不写工具（Go 侧 extension.go 的 readOnlyGateTools 须与此一致）。
-const LOOK_ONLY_TOOLS = new Set(["read", "grep", "find", "ls", "mcode_mcp_list", "ask_user_question", "todo_write", "vision"]);
+const LOOK_ONLY_TOOLS = new Set(["read", "grep", "find", "ls", "mcode_mcp_list", "ask_user_question", "exit_plan_mode", "todo_write", "vision"]);
 
 // mcode 自带 MCP 工具的前缀（见 mcp_bridge.ts）：这些工具的权限由 mcode MCP 服务端按权限档
 // 自己校验，计划模式下门禁不再当成写操作拦下。
@@ -600,6 +600,19 @@ const PLAN_PROMPT =
   "(ls, cat, rg, git status, ...), and call the mcode MCP tools. " +
   "Look into the task, then finish with the plan written in markdown.";
 
+const PLAN_SUBMIT_PROMPT =
+  "When the plan is ready, submit it with the exit_plan_mode tool instead of writing it as a reply.";
+
+// setToolActive 按本轮需要启用或停用一个工具；旧版 pi 没有这组接口时保持原样。
+function setToolActive(pi, name, on) {
+  try {
+    if (typeof pi.getActiveTools !== "function" || typeof pi.setActiveTools !== "function") return;
+    const active = pi.getActiveTools();
+    if (!Array.isArray(active) || active.includes(name) === on) return;
+    pi.setActiveTools(on ? [...active, name] : active.filter((item) => item !== name));
+  } catch {}
+}
+
 export default async function (pi) {
   // 视觉模型由上层在用户配置后注入；没配置时下面的 vision 工具完全不注册，模型也就看不到它。
   const visionModel = String(process.env[VISION_MODEL_ENV] ?? "").trim();
@@ -639,6 +652,33 @@ export default async function (pi) {
       return {
         content: [{ type: "text", text }],
         details: {},
+      };
+    },
+  });
+
+  // 注册 exit_plan_mode 工具：计划以标题 "mcode-plan {…}" 的 input 交回适配器裁决，
+  // 应答是 {text, end}。end 为 true 时结束这一段只读运行，获批后由适配器续跑。
+  pi.registerTool({
+    name: "exit_plan_mode",
+    label: "Submit plan",
+    description:
+      "Submit your finished plan for the user's approval. In plan mode, call this with the complete markdown plan " +
+      "instead of writing the plan as a reply. Once approved, implementation starts right away.",
+    parameters: Type.Object({
+      plan: Type.String({ description: "The complete plan in markdown." }),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const raw = ctx?.ui?.input
+        ? await ctx.ui.input("mcode-plan " + JSON.stringify({ plan: String(params?.plan ?? "") }))
+        : undefined;
+      let verdict = { text: "The user did not review the plan.", end: true };
+      try {
+        verdict = { ...verdict, ...JSON.parse(raw) };
+      } catch {}
+      return {
+        content: [{ type: "text", text: verdict.text }],
+        details: {},
+        terminate: verdict.end,
       };
     },
   });
@@ -718,20 +758,15 @@ export default async function (pi) {
   pi.on("before_agent_start", async (event, ctx) => {
     // 当前模型自己能看图时 vision 就是多余的，从本轮活动工具里拿掉；看不到图时保留。
     if (visionModel && ctx?.model?.input?.includes?.("image")) {
-      try {
-        if (typeof pi.getActiveTools === "function" && typeof pi.setActiveTools === "function") {
-          const active = pi.getActiveTools();
-          if (Array.isArray(active) && active.includes("vision")) {
-            pi.setActiveTools(active.filter((name) => name !== "vision"));
-          }
-        }
-      } catch {}
+      setToolActive(pi, "vision", false);
     }
 
-    if (loadTurnGate().interactionMode !== "plan") return;
+    const gate = loadTurnGate();
+    setToolActive(pi, "exit_plan_mode", gate.planReview === true);
+    if (gate.interactionMode !== "plan") return;
     const options = event.systemPromptOptions;
     if (!options) return;
-    options.appendSystemPrompt = [options.appendSystemPrompt, PLAN_PROMPT].filter(Boolean).join("\n\n");
+    options.appendSystemPrompt = [options.appendSystemPrompt, PLAN_PROMPT, gate.planReview === true && PLAN_SUBMIT_PROMPT].filter(Boolean).join("\n\n");
   });
 
   pi.on("tool_call", async (event, ctx) => {

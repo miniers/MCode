@@ -3,7 +3,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { RemoteRequest } from '../types/contract';
-import { RemoteRequestPanel, approvalShortcut, pickActiveRequestId, planFeedbackPayload, requestPanelMaxHeight } from './RemoteRequestPanel';
+import { RemoteRequestPanel, approvalShortcut, pickActiveRequestId, planFeedbackPayload, planSelection, requestPanelMaxHeight } from './RemoteRequestPanel';
 
 for (const [keyboardOpen, expected] of [
   [true, 'calc(var(--app-height, 100dvh) * 0.45)'],
@@ -86,6 +86,34 @@ if (planFeedbackPayload([{ id: 'approve', title: '批准', role: 'approve' }], '
 }
 
 const noopAsync = async (): Promise<void> => {};
+
+// 能只批准一部分的计划：改动项可以点击，去掉的项按计划顺序提交；其余供应商的勾选框保持只读。
+const partialPlan: RemoteRequest = {
+  threadID: 't-1', turnID: 'turn-1', runID: 'run-1', requestID: 'req-plan', kind: 'plan', title: null, reason: null, questions: [],
+  detail: '# 标题\n\n- [x] 改文案\n- [x] 改图标\n\n## 执行细节\n\n改 a.go',
+  options: [{ id: 'allow', title: '批准', role: 'approve' }, { id: 'deny', title: '驳回', role: 'decline' }],
+  partialApproval: true
+};
+const selection = planSelection(partialPlan, ['改图标']);
+if (JSON.stringify(selection) !== JSON.stringify({ excluded: ['改图标'], kept: 1 })) {
+  throw new Error(`计划勾选结果错误：${JSON.stringify(selection)}`);
+}
+if (planSelection({ ...partialPlan, partialApproval: false }, ['改图标']).excluded.length !== 0) {
+  throw new Error('不能只批准一部分的计划不得提交去掉的项');
+}
+const planHtml = (request: RemoteRequest): string =>
+  renderToStaticMarkup(<RemoteRequestPanel threadID="t-1" requests={[request]} isConnected onRespond={noopAsync} onRefresh={noopAsync} />);
+const checkboxes = (html: string): string[] => html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+const interactiveBoxes = checkboxes(planHtml(partialPlan));
+if (interactiveBoxes.length !== 2 || interactiveBoxes.some((box) => box.includes('disabled')) || !interactiveBoxes[1].includes('aria-label="改图标"')) {
+  throw new Error(`改动项应可点击并带名称：${interactiveBoxes.join('')}`);
+}
+if (checkboxes(planHtml({ ...partialPlan, partialApproval: false })).some((box) => !box.includes('disabled'))) {
+  throw new Error('不能只批准一部分的计划，勾选框必须只读');
+}
+if (planHtml(partialPlan).includes('改 a.go') || !planHtml(partialPlan).includes('aria-pressed="true"')) {
+  throw new Error('默认应显示概要，并提供读法切换');
+}
 
 // 带 questions 且 detail 为原始 JSON 的提问请求：不渲染 detail 也不渲染「展开完整命令/详情」
 const questionWithJsonDetail: RemoteRequest = {

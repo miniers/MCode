@@ -8,9 +8,9 @@ import { useMessages } from '../i18n/LanguageProvider';
 import { commonMessages } from '../i18n/messages/common';
 import { componentsMessages } from '../i18n/messages/components';
 import { XMarkIcon } from './Icons';
-import { PlanMarkdown } from './PlanMarkdown';
+import { PlanMarkdown, type PlanMarkdownProps } from './PlanMarkdown';
 
-export interface PlanReaderSheetProps {
+export interface PlanReaderSheetProps extends Pick<PlanMarkdownProps, 'excluded' | 'onToggleItem'> {
   /** 计划标题，为空时显示兜底文案 */
   title: string;
   /** 计划正文（Markdown 原文） */
@@ -27,6 +27,8 @@ export const PlanReaderSheet: React.FC<PlanReaderSheetProps> = ({
   text,
   eyebrow,
   actions,
+  excluded,
+  onToggleItem,
   onClose
 }) => {
   const t = useMessages(componentsMessages);
@@ -65,7 +67,7 @@ export const PlanReaderSheet: React.FC<PlanReaderSheetProps> = ({
 
         <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overflow-x-hidden pr-0.5">
           <div className="select-text">
-            <PlanMarkdown text={text} />
+            <PlanMarkdown text={text} excluded={excluded} onToggleItem={onToggleItem} />
           </div>
         </div>
 

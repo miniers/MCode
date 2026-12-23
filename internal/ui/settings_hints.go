@@ -39,6 +39,7 @@ var settingHints = map[string]string{
 	"row-show-reasoning":            "setCoreHintShowReasoning",
 	"row-auto-collapse-reasoning":   "setCoreHintAutoCollapseReasoning",
 	"row-concise-replies":           "setCoreHintConciseReplies",
+	"row-readable-plan":             "setCoreHintReadablePlan",
 	"row-running-send-mode":         "setCoreHintRunningSendMode",
 	"row-composer-send-key":         "setCoreHintComposerSendKey",
 	"row-pin-sent-message":          "setCoreHintPinSentMessage",

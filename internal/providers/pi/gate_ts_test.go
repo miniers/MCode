@@ -420,6 +420,21 @@ func TestGateTS_Behavior(t *testing.T) {
 			UIAnswer: "",
 		},
 
+		// 计划模式下提交计划直接放行；应答决定工具结果与是否结束。
+		{
+			ID:       "exit_plan_mode_plan",
+			Gate:     map[string]any{"interactionMode": "plan", "runtimeMode": "readonly", "planReview": true},
+			ToolName: "exit_plan_mode",
+			Input:    map[string]any{"plan": "# 计划"},
+		},
+		{
+			ID:       "exit_plan_mode_exec",
+			Execute:  true,
+			ToolName: "exit_plan_mode",
+			Input:    map[string]any{"plan": "# 计划"},
+			UIAnswer: `{"text":"revise","end":false}`,
+		},
+
 		// p. 没设置 MCODE_PI_VISION_MODEL 时不注册 vision 工具。
 		{
 			ID:       "p_vision_absent_without_model",
@@ -844,10 +859,21 @@ func TestGateTS_Behavior(t *testing.T) {
 	})
 
 	t.Run("registered_tools_contains_custom_tools", func(t *testing.T) {
-		for _, name := range []string{"ask_user_question", "todo_write"} {
+		for _, name := range []string{"ask_user_question", "exit_plan_mode", "todo_write"} {
 			if !slices.Contains(registeredTools, name) {
 				t.Errorf("扩展应注册 %s 工具，实际注册列表: %v", name, registeredTools)
 			}
+		}
+	})
+
+	t.Run("exit_plan_mode", func(t *testing.T) {
+		if got := results["exit_plan_mode_plan"].Result; got != "allow" {
+			t.Errorf("计划模式下 exit_plan_mode = %q，期望 allow", got)
+		}
+		res := results["exit_plan_mode_exec"]
+		raw, _ := json.Marshal(res.ExecuteResult)
+		if res.UIMethod != "input" || !strings.Contains(string(raw), `"revise"`) || !strings.Contains(string(raw), `"terminate":false`) {
+			t.Errorf("exit_plan_mode 执行结果不对: method=%q result=%s", res.UIMethod, raw)
 		}
 	})
 

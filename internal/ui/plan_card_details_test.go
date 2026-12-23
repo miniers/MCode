@@ -1,6 +1,8 @@
 package mcodeui
 
 import (
+	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -108,66 +110,136 @@ func TestSplitPlanDetailsEnglishHeading(t *testing.T) {
 	}
 }
 
-func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
-	plan := "# 整体思路\n\n这是计划摘要文字。\n\n## 执行细节\n\n这里是默认收起的执行细节正文。"
-
-	t.Run("带展开收起动效", func(t *testing.T) {
-		setAppReduceMotion(t, false)
-		s := newChatState(nil)
+// 「概要｜细节」切换正文并写进配置，下一张计划卡沿用上次的选择。
+func TestPlanViewSwitchRemembersChoice(t *testing.T) {
+	plan := "# 整体思路\n\n这是计划摘要文字。\n\n## 执行细节\n\n这里是执行细节正文。"
+	s := newChatState(nil)
+	st := NewSettingsState(settingsTestDir(t), nil, s)
+	setChatSettings(s, st)
+	t.Cleanup(func() { setChatSettings(s, nil) })
+	mount := func() *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
-				renderPlanMarkdown(s, "plan-fold-test", plan, 0)
+			s.bindUIContext(ui.Current())
+			st.bindUI(ui.Current())
+			ui.Column().Style(style.Width(style.Fill)).Children(func() {
+				renderTimelinePlanCard(s, resolvedPlan{ID: "p1", Plan: plan}, true)
 			})
 		}, 800, 600)
 		tt.Frame()
+		return tt
+	}
 
-		if !hasText(tt, "这是计划摘要文字。") {
-			t.Fatalf("默认应显示摘要文字，texts=%v", tt.Texts())
-		}
-		if hasText(tt, "这里是默认收起的执行细节正文。") {
-			t.Fatalf("执行细节正文默认应不可见，texts=%v", tt.Texts())
-		}
-		if !hasText(tt, "执行细节") {
-			t.Fatalf("应存在「执行细节」开关，texts=%v", tt.Texts())
-		}
+	tt := mount()
+	if !hasText(tt, "这是计划摘要文字。") || hasText(tt, "这里是执行细节正文。") {
+		t.Fatalf("默认应只显示概要，texts=%v", tt.Texts())
+	}
+	if err := tt.Click("细节"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+	}
+	if !hasText(tt, "这是计划摘要文字。") || !hasText(tt, "这里是执行细节正文。") {
+		t.Fatalf("细节应显示全文，texts=%v", tt.Texts())
+	}
+	assertReactiveClean(t, tt, "plan_card")
+	if !st.cfg.Session.PlanDetailsShown {
+		t.Fatal("选择没有写进配置")
+	}
+	if tt = mount(); !hasText(tt, "这里是执行细节正文。") {
+		t.Fatalf("新卡片没有沿用上次的选择，texts=%v", tt.Texts())
+	}
+}
 
-		if err := tt.Click("执行细节"); err != nil {
-			t.Fatalf("点击「执行细节」开关失败: %v", err)
-		}
-		if !tt.FrameRequested() {
-			t.Fatal("点击展开后应启动动效并请求下一帧")
-		}
+func TestPlanChecklist(t *testing.T) {
+	plan := "# 标题\n\n- [x] 改文案\n- [x] 改图标\r\n- [ ] 手动验证\n  - [x] 子项\n\n```\n- [x] 示例\n```\n\n## 执行细节\n- [x] 改 a.go"
+	text, items := planChecklist(plan, map[string]bool{"改图标": true})
+	if !slices.Equal(items, []string{"改文案", "改图标"}) {
+		t.Fatalf("items = %q", items)
+	}
+	want := "# 标题\n\n- [x] 改文案\n- [ ] 改图标\n- 手动验证\n  - 子项\n\n```\n- [x] 示例\n```\n\n## 执行细节\n- 改 a.go"
+	if text != want {
+		t.Fatalf("text = %q, want %q", text, want)
+	}
+	native := "- [ ] 第一步\n- [ ] 第二步"
+	if text, items := planChecklist(native, nil); text != native || items != nil {
+		t.Fatalf("没有可选项时应原样返回：%q %q", text, items)
+	}
+}
 
-		for i := 0; i < 20; i++ {
+type planRespondClient struct {
+	*FakeClient
+	answers chan map[string][]string
+}
+
+func (c *planRespondClient) RespondAnswers(_ context.Context, _ Approval, _ string, answers map[string][]string, _ bool) error {
+	c.answers <- answers
+	return nil
+}
+
+// 去掉一项后批准，只把去掉的项交给后端；全部去掉时不能批准。
+func TestPlanPartialApproval(t *testing.T) {
+	client := &planRespondClient{FakeClient: NewFakeClient(), answers: make(chan map[string][]string, 1)}
+	s := newChatState(client)
+	s.selectedThreadID = "t1"
+	a := Approval{
+		ThreadID: "t1", RequestID: "r1", Kind: ApprovalKindPlan, PartialApproval: true,
+		Detail:  "# 标题\n\n- [x] 改文案\n- [x] 改图标",
+		Options: []ApprovalOption{{ID: "allow", Role: "approve"}, {ID: "deny", Role: "decline"}},
+	}
+	s.approvals = []Approval{a}
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			renderTimelinePlanCard(s, resolvedPlan{ID: "r1", Plan: a.Detail}, true)
+			renderPlanCard(s, a, false)
+		})
+	}, 800, 600)
+	settle := func() {
+		for range 3 {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 		}
-		if !hasText(tt, "这里是默认收起的执行细节正文。") {
-			t.Fatalf("展开动画结束后应可见执行细节正文，texts=%v", tt.Texts())
+	}
+	settle()
+	toggle := func(item string) {
+		t.Helper()
+		box, ok := tt.AccessByRole(ui.RoleCheckBox, item)
+		if !ok {
+			t.Fatalf("找不到勾选框 %q", item)
 		}
-		if tt.FrameRequested() {
-			t.Fatal("展开动画结束后不应继续请求下一帧")
-		}
-	})
+		tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2})
+		settle()
+	}
 
-	t.Run("减少动效直接展开", func(t *testing.T) {
-		setAppReduceMotion(t, true)
-		s := newChatState(nil)
-		tt := ui.NewTester(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
-				renderPlanMarkdown(s, "plan-fold-reduce", plan, 0)
-			})
-		}, 800, 600)
-		tt.Frame()
+	toggle("改图标")
+	if !hasText(tt, "已选 1/2") {
+		t.Fatalf("应显示已选数量，texts=%v", tt.Texts())
+	}
+	toggle("改文案")
+	s.respondApproval(a, "allow")
+	select {
+	case got := <-client.answers:
+		t.Fatalf("全部去掉时不应提交：%v", got)
+	default:
+	}
+	toggle("改文案")
+	s.respondApproval(a, "allow")
+	select {
+	case got := <-client.answers:
+		if len(got) != 1 || !slices.Equal(got["excluded"], []string{"改图标"}) {
+			t.Fatalf("answers = %v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("没有提交批准")
+	}
+	assertReactiveClean(t, tt, "plan_card")
+}
 
-		if err := tt.Click("执行细节"); err != nil {
-			t.Fatalf("点击「执行细节」开关失败: %v", err)
-		}
-		if !hasText(tt, "这里是默认收起的执行细节正文。") {
-			t.Fatalf("减少动效开启时点击后应直接可见执行细节正文，texts=%v", tt.Texts())
-		}
-		if tt.FrameRequested() {
-			t.Fatal("减少动效开启时不应持续请求帧")
-		}
-	})
+func TestResolvedPlanShowsExcluded(t *testing.T) {
+	p, ok := parsePlanDecisionMessage(Message{Kind: planDecisionMessageKind, Text: `{"requestID":"r1","plan":"- [x] 甲\n- [x] 乙","approved":true,"excluded":["乙"]}`})
+	if !ok || p.checklist() != "- [x] 甲\n- [ ] 乙" {
+		t.Fatalf("checklist = %q ok=%v", p.checklist(), ok)
+	}
 }

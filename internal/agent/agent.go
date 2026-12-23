@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -303,6 +304,9 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 	}
 	if opts.Plan {
 		request.System += "\n\n" + gate.PlanModePrompt()
+		if slices.ContainsFunc(opts.Tools, func(tool tools.Tool) bool { return tool.Name == harness.ExitPlanModeTool }) {
+			request.System += " " + gate.PlanSubmitPrompt()
+		}
 	}
 	if opts.Plan || opts.Mode == harness.ModeReadOnly {
 		request.System += "\n\n" + gate.ReadOnlyPrompt(sandbox.IsReadOnly(opts.Env.Sandbox))
@@ -457,7 +461,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 			return nil
 		}
-		toolLoop := false
+		toolLoop, endTurn := false, false
 		for i := 0; i < len(response.Message.ToolCalls); {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -496,6 +500,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
+				endTurn = endTurn || result.EndTurn
 				if trackToolFailure(failures, call, &result) {
 					toolLoop = true
 				}
@@ -534,6 +539,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 			for index, item := range batch {
 				result := results[index]
+				endTurn = endTurn || result.EndTurn
 				if trackToolFailure(failures, item.call, &result) {
 					toolLoop = true
 				}
@@ -550,6 +556,9 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			err := errors.New("同一个工具调用连续失败 4 次，已停止")
 			emit(harness.Event{Type: harness.EventError, Err: err.Error(), ErrKind: harness.ErrKindToolLoop})
 			return err
+		}
+		if endTurn {
+			return nil
 		}
 	}
 	err := fmt.Errorf("agent: maximum rounds reached (%d)", opts.MaxRounds)

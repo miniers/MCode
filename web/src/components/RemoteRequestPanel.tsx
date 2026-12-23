@@ -8,7 +8,8 @@ import type {
 } from '../types/contract';
 import { ChevronDownIcon } from './Icons';
 import { DiffViewer } from './DiffViewer';
-import { PlanMarkdown } from './PlanMarkdown';
+import { planChecklist } from '../utils/planDetails';
+import { PlanMarkdown, type PlanMarkdownProps } from './PlanMarkdown';
 import { PlanReaderSheet } from './PlanReaderSheet';
 import { haptic } from '../utils/haptic';
 import { isImeComposing } from '../utils/ime';
@@ -65,6 +66,14 @@ export function planFeedbackPayload(options: RemoteRequest['options'], text: str
   return decline ? { optionID: decline.id, answers: { feedback: [feedback] } } : null;
 }
 
+/** 计划里用户去掉的改动项（按计划顺序）与留下的项数；不能只批准一部分的计划没有可选项。 */
+export function planSelection(request: RemoteRequest, excluded: readonly string[]): { excluded: string[]; kept: number } {
+  if (!request.partialApproval) return { excluded: [], kept: 0 };
+  const { items } = planChecklist(request.detail ?? '', []);
+  const dropped = items.filter((item) => excluded.includes(item));
+  return { excluded: dropped, kept: items.length - dropped.length };
+}
+
 /**
  * 多条待处理请求时只展开一条：记住的当前项还在列表里就保持，
  * 否则回到第一条；列表为空返回 null。
@@ -110,13 +119,16 @@ function useKeyboardOpen(): boolean {
   return keyboardOpen;
 }
 
+const NO_ITEMS: readonly string[] = [];
+
 /** 选项按钮组：审批卡与计划阅读弹层共用同一份样式与回调 */
 const OptionButtonRow: React.FC<{
   options: RemoteRequest['options'];
   busy: boolean;
   disabled: boolean;
+  approveDisabled?: boolean;
   onSelect: (optionID: string) => void;
-}> = ({ options, busy, disabled, onSelect }) => (
+}> = ({ options, busy, disabled, approveDisabled, onSelect }) => (
   <div className="flex flex-wrap gap-2.5 pt-1">
     {options.map((option) => {
       const isApprove = option.role === 'approve';
@@ -126,7 +138,7 @@ const OptionButtonRow: React.FC<{
         <button
           key={option.id}
           type="button"
-          disabled={disabled}
+          disabled={disabled || (isApprove && approveDisabled)}
           onClick={() => onSelect(option.id)}
           className={`items-center justify-center rounded-mc-lg px-3.5 py-3 text-sm transition active:opacity-70 disabled:opacity-50 ${
             isApprove
@@ -157,6 +169,7 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
   const [answers, setAnswers] = useState<Record<string, Record<string, string[]>>>({});
   const [otherAnswers, setOtherAnswers] = useState<Record<string, Record<string, string>>>({});
   const [planFeedback, setPlanFeedback] = useState<Record<string, string>>({});
+  const [planExcluded, setPlanExcluded] = useState<Record<string, string[]>>({});
   const [staleRequestIDs, setStaleRequestIDs] = useState<Set<string>>(() => new Set());
   const [handledRequestIDs, setHandledRequestIDs] = useState<Set<string>>(() => new Set());
   const [expandedCommandIDs, setExpandedCommandIDs] = useState<Set<string>>(() => new Set());
@@ -195,6 +208,36 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
       return [request.requestID, request.questions.find((question) => question.id)?.id ?? ''];
     })));
   }, [requests]);
+
+  const togglePlanItem = (requestID: string, item: string, checked: boolean): void => {
+    setPlanExcluded((previous) => {
+      const rest = (previous[requestID] ?? []).filter((value) => value !== item);
+      return { ...previous, [requestID]: checked ? rest : [...rest, item] };
+    });
+  };
+
+  const planItemProps = (request: RemoteRequest): Pick<PlanMarkdownProps, 'excluded' | 'onToggleItem'> =>
+    request.partialApproval
+      ? {
+          excluded: planExcluded[request.requestID] ?? NO_ITEMS,
+          onToggleItem: (item, checked) => togglePlanItem(request.requestID, item, checked)
+        }
+      : {};
+
+  const selectionOf = (request: RemoteRequest): ReturnType<typeof planSelection> =>
+    planSelection(request, planExcluded[request.requestID] ?? NO_ITEMS);
+  // 改动项全部去掉时没有可批准的内容。
+  const nothingSelected = (request: RemoteRequest): boolean => {
+    const { excluded, kept } = selectionOf(request);
+    return excluded.length > 0 && kept === 0;
+  };
+
+  // 批准或带意见驳回时，附上用户去掉的改动项。
+  const submitPlan = (request: RemoteRequest, payload: { optionID: string; answers?: Record<string, string[]> }): Promise<void> => {
+    const { excluded } = selectionOf(request);
+    const approves = request.options.some((option) => option.id === payload.optionID && option.role === 'approve');
+    return submit(request, excluded.length > 0 && (approves || payload.answers) ? { ...payload, answers: { ...payload.answers, excluded } } : payload);
+  };
 
   const toggleCommandExpand = (requestID: string) => {
     setExpandedCommandIDs((prev) => {
@@ -394,6 +437,7 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
         const isDetailLong = (request.detail?.length ?? 0) > 120;
         const deliveryNoticeText = deliveryNotice(request.deliveryError, t);
         const reason = request.reason === 'credential' || request.reason === 'controlPlane' ? '' : (request.reason ?? '').trim();
+        const selection = selectionOf(request);
         const feedback = planFeedbackPayload(request.options, planFeedback[request.requestID] ?? '');
 
         return (
@@ -427,7 +471,7 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
               /* 计划正文往往很长，卡片只给 Markdown 摘要 + 渐隐，完整计划放到阅读弹层里看 */
               <div className="space-y-2">
                 <div className="relative max-h-[276px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
-                  <PlanMarkdown text={request.detail} />
+                  <PlanMarkdown text={request.detail} {...planItemProps(request)} />
                   <div
                     className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[var(--card)] to-transparent"
                     aria-hidden="true"
@@ -441,6 +485,11 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
                   <span>{t.readFullPlan}</span>
                   <ChevronDownIcon className="h-3.5 w-3.5" />
                 </button>
+                {selection.excluded.length > 0 && (
+                  <span role="status" className="ml-2.5 text-xs text-[var(--foreground-muted)]">
+                    {t.planSelectedCount(selection.kept, selection.kept + selection.excluded.length)}
+                  </span>
+                )}
               </div>
             ) : request.detail && !(request.kind === 'question' && request.questions.length > 0) && (
               // 提问有结构化题目时不重复把原始输入 JSON 当详情铺开，无题目时保留 detail 兜底
@@ -478,13 +527,14 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
 
             {request.kind === 'plan' && <textarea value={planFeedback[request.requestID] ?? ''} onChange={(event) => setPlanFeedback((previous) => ({ ...previous, [request.requestID]: event.target.value }))} placeholder={t.writePlanFeedbackPlaceholder} disabled={busy || stale || !isConnected} className="min-h-[44px] w-full rounded-mc-lg border border-[var(--input-border)] bg-[var(--card)] p-3 text-sm text-[var(--foreground)] placeholder:text-[var(--foreground-muted)]" />}
             {request.kind === 'plan' && feedback ? (
-              <button type="button" disabled={busy || stale || !isConnected} onClick={() => void submit(request, feedback)} className="min-h-[44px] w-full rounded-mc-lg bg-[var(--primary)] px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? t.submittingEllipsis : t.submitRevisionFeedback}</button>
+              <button type="button" disabled={busy || stale || !isConnected} onClick={() => void submitPlan(request, feedback)} className="min-h-[44px] w-full rounded-mc-lg bg-[var(--primary)] px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? t.submittingEllipsis : t.submitRevisionFeedback}</button>
             ) : request.kind !== 'question' ? (
               <OptionButtonRow
                 options={request.options}
                 busy={busy}
                 disabled={busy || stale || !isConnected}
-                onSelect={(optionID) => void submit(request, { optionID })}
+                approveDisabled={nothingSelected(request)}
+                onSelect={(optionID) => void submitPlan(request, { optionID })}
               />
             ) : (
               <div className="space-y-4 pt-1">
@@ -658,6 +708,7 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
         <PlanReaderSheet
           title={planReaderRequest.title ?? t.fullPlanTitle}
           text={planReaderRequest.detail}
+          {...planItemProps(planReaderRequest)}
           onClose={() => setPlanReaderRequestID(null)}
           actions={
             <OptionButtonRow
@@ -670,7 +721,8 @@ export const RemoteRequestPanel: React.FC<RemoteRequestPanelProps> = ({
                 !planReaderRequest.turnID ||
                 !isConnected
               }
-              onSelect={(optionID) => void submit(planReaderRequest, { optionID })}
+              approveDisabled={nothingSelected(planReaderRequest)}
+              onSelect={(optionID) => void submitPlan(planReaderRequest, { optionID })}
             />
           }
         />

@@ -293,6 +293,9 @@ type Approval struct {
 	// DeliveryError 是上一次答复没有送达的原因，空表示无。非空时后端保留卡片，
 	// 用户可以重新选择，卡片需要说明上次没送达。
 	DeliveryError string
+	// PartialApproval 表示计划可以只批准一部分；Excluded 是答复时用户去掉的改动项。
+	PartialApproval bool
+	Excluded        []string
 }
 
 // ThreadUpdate 表示会话消息与状态增量更新。
@@ -1165,7 +1168,7 @@ type Client interface {
 	Approvals(ctx context.Context, threadID string) ([]Approval, error)
 	// Respond 对审批请求做出决策回复。
 	Respond(ctx context.Context, a Approval, optionID string) error
-	// RespondAnswers 携带答案答复提问或计划驳回；answers 键为题目 ID（计划驳回为 "feedback"），skip 为 true 表示跳过提问。
+	// RespondAnswers 携带答案答复提问或计划驳回；answers 键为题目 ID（计划驳回为 "feedback"，计划去掉的项为 "excluded"），skip 为 true 表示跳过提问。
 	RespondAnswers(ctx context.Context, a Approval, optionID string, answers map[string][]string, skip bool) error
 	// Watch 监听指定会话的状态更新与审批变化。
 	Watch(threadID string, onUpdate func(ThreadUpdate), onApprovals func([]Approval)) (stop func())

@@ -680,10 +680,12 @@ func TestPromptsFollowReplyLanguage(t *testing.T) {
 	backend.SetGuidanceBuilder(func(string) string { return "" })
 
 	replyLang := config.ReplyLanguageEn
+	var readablePlanSetting *bool
 	backend.SetGeneralSettingsFunc(func() config.Config {
 		return config.Config{Session: config.SessionConfig{
 			ConciseRepliesEnabled: testBoolPtr(true),
 			ReplyLanguage:         &replyLang,
+			ReadablePlanEnabled:   readablePlanSetting,
 		}}
 	})
 
@@ -728,11 +730,9 @@ func TestPromptsFollowReplyLanguage(t *testing.T) {
 		"[Concise replies and focused execution]",
 		"Plan mode is active:",
 		"exit_plan_mode",
-		"## What you will see",
-		"## Trade-offs",
-		"## Out of scope",
-		"## How to verify",
-		"\n## Implementation details\n",
+		"Let the length follow the task",
+		"## Implementation details",
+		"- [x] change",
 		"(recommended)",
 		"The user attached these local files; read them with your file tools:",
 		" (folder)",
@@ -746,12 +746,20 @@ func TestPromptsFollowReplyLanguage(t *testing.T) {
 	}
 
 	replyLang = config.ReplyLanguageZhCN
+	readablePlan := false
+	readablePlanSetting = &readablePlan
+	if prompt := sendPlanWithAttachments("Native plan"); strings.Contains(prompt, "## 执行细节") || !strings.Contains(prompt, "当前为 Plan 模式：") {
+		t.Errorf("关闭易读计划后只应保留 Plan 模式约束, got:\n%s", prompt)
+	}
+	readablePlanSetting = nil
 	zhPrompt := sendPlanWithAttachments("Plan in Chinese")
 	for _, want := range []string{
 		ConciseRepliesPrompt,
 		"当前为 Plan 模式：",
 		"exit_plan_mode",
+		"篇幅跟着任务走",
 		"## 执行细节",
+		"- [x] 改动",
 		"用户附带了以下本地文件附件，可使用文件读取工具查看：",
 		"（文件夹）",
 	} {

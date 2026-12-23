@@ -109,6 +109,11 @@ func PlanModePrompt() string {
 	return "Plan mode is on, so this turn is read-only: no file edits and no commands that change state. You can still investigate: read files, use grep / find / ls, run read-only shell commands (ls, cat, rg, git status, ...), and call the mcode MCP tools. Look into the task, then finish with the plan written in markdown."
 }
 
+// PlanSubmitPrompt 说明怎样提交计划，只在本轮带 exit_plan_mode 时追加。
+func PlanSubmitPrompt() string {
+	return "When the plan is ready, submit it with the exit_plan_mode tool instead of writing it as a reply."
+}
+
 // ReadOnlyPrompt 根据实际门禁白名单说明只读命令的使用范围。
 func ReadOnlyPrompt(sandboxed bool) string {
 	if sandboxed {
@@ -141,7 +146,7 @@ func ReadOnlyPrompt(sandboxed bool) string {
 // bash_output 只读；kill_bash 只停止本引擎自己启动的后台任务，不改变外部状态。
 func IsLookOnly(name string) bool {
 	switch name {
-	case "read", "recall", "list_files", "search_text", "grep", "find", "ls", "mcode_mcp_list", "ask_user_question", "todo_write", "vision", "bash_output", "kill_bash":
+	case "read", "recall", "list_files", "search_text", "grep", "find", "ls", "mcode_mcp_list", "ask_user_question", "exit_plan_mode", "todo_write", "vision", "bash_output", "kill_bash":
 		return true
 	}
 	return false

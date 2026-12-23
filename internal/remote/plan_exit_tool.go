@@ -158,11 +158,12 @@ func (b *MemoryBackend) ExitPlanMode(ctx context.Context, threadID, plan string)
 		}
 		b.planExits[threadID] = entry
 		req := harness.ApprovalRequest{
-			ToolID:   "exit_plan_mode",
-			ToolName: "exit_plan_mode",
-			Kind:     harness.RequestKindPlan,
-			Summary:  "Implement this plan",
-			Plan:     plan,
+			ToolID:    "exit_plan_mode",
+			ToolName:  "exit_plan_mode",
+			Kind:      harness.RequestKindPlan,
+			Summary:   "Implement this plan",
+			Plan:      plan,
+			PlanNotes: true,
 		}
 		b.wg.Add(1)
 		go func() {

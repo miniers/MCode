@@ -131,6 +131,9 @@ func (h *Harness) Kind() harness.Kind {
 	return harness.Kind("claude")
 }
 
+// ReviewsPlans 表示计划获批时会把用户的说明带回模型。
+func (h *Harness) ReviewsPlans() bool { return true }
+
 // CarriesSystemPolicy 表示常驻与单轮模式均支持追加系统规则。
 func (h *Harness) CarriesSystemPolicy(string) bool { return true }
 

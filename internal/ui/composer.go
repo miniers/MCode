@@ -768,7 +768,13 @@ func (s *chatState) declinePlanDraft(a Approval, requireFeedback bool) {
 }
 
 func (s *chatState) declinePlan(a Approval, text string) {
-	s.respondAnswers(a, findApprovalOption(a, "decline"), planDeclineAnswers(text), false)
+	answers := planDeclineAnswers(text)
+	if answers != nil {
+		if a.Excluded, _ = s.planSelection(a); len(a.Excluded) > 0 {
+			answers["excluded"] = a.Excluded
+		}
+	}
+	s.respondAnswers(a, findApprovalOption(a, "decline"), answers, false)
 }
 
 // sendDraft 发送草稿前优先展开交付物胶囊，并拦截本地斜杠命令。

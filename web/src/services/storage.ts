@@ -11,6 +11,7 @@ const DEVICE_LABEL_KEY = 'mcode_remote_device_label';
 const THEME_KEY = 'mcode_remote_theme_preference';
 const HAPTICS_KEY = 'mcode_remote_haptics';
 const AUTO_COLLAPSE_KEY = 'mcode_remote_auto_collapse_reasoning';
+const PLAN_DETAILS_KEY = 'mcode_remote_plan_details';
 const ENVIRONMENT_STATE_KEY = 'mcode_remote_environment_state_v1';
 const PAIR_TOKEN_PATTERN = /^(?:[0-9a-fA-F]{64}|[0-9]{6})$/;
 
@@ -352,3 +353,24 @@ export function setStoredAutoCollapse(enabled: boolean): void {
   window.dispatchEvent(new CustomEvent<boolean>(AUTO_COLLAPSE_CHANGED_EVENT, { detail: enabled }));
 }
 
+/** 计划上次选的读法：true 为细节（全文），默认概要。写入后通知同页其他计划卡。 */
+export const PLAN_DETAILS_CHANGED_EVENT = 'mcode:plan-details-changed';
+
+export function getStoredPlanDetails(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PLAN_DETAILS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setStoredPlanDetails(shown: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PLAN_DETAILS_KEY, shown ? 'true' : 'false');
+  } catch {
+    // 忽略
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(PLAN_DETAILS_CHANGED_EVENT, { detail: shown }));
+}

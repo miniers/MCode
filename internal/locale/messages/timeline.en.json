@@ -7,6 +7,7 @@
   "tlApprovalAllowAll": "Allow All",
   "tlApprovalApprovePlan": "Approve Plan",
   "tlApprovalApprovePlanTooltip": "Approve Plan ({shortcut})",
+  "tlApprovalPlanSelected": "{count} of {total} selected",
   "tlApprovalApproveTooltip": "Approve ({cmdReturn} / {returnKey})",
   "tlApprovalApproveTooltipHint": "Approve ({cmdReturn} / {returnKey} / {hint})",
   "tlApprovalCallTool": "Call Tool",

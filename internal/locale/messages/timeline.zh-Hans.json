@@ -7,6 +7,7 @@
   "tlApprovalAllowAll": "全部允许",
   "tlApprovalApprovePlan": "批准计划",
   "tlApprovalApprovePlanTooltip": "批准计划 ({shortcut})",
+  "tlApprovalPlanSelected": "已选 {count}/{total}",
   "tlApprovalApproveTooltip": "批准 ({cmdReturn} / {returnKey})",
   "tlApprovalApproveTooltipHint": "批准 ({cmdReturn} / {returnKey} / {hint})",
   "tlApprovalCallTool": "调用工具",

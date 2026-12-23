@@ -13,6 +13,9 @@ import (
 // gateTitlePrefix 是 pi 扩展在 select 标题里标记工具门禁的前缀。
 const gateTitlePrefix = "mcode-gate "
 
+// planTitlePrefix 是 pi 扩展在 input 标题里标记计划提交的前缀。
+const planTitlePrefix = "mcode-plan "
+
 // confirmMethod 是 pi 扩展的确认类提问，应答走 confirmed 字段而不是 value。
 const confirmMethod = "confirm"
 
@@ -26,7 +29,7 @@ type gatePayload struct {
 }
 
 // readOnlyGateTools 是门禁扩展直接放行的工具（只看不写，与 mcode-gate.ts 的 readOnly 表一致）。
-var readOnlyGateTools = map[string]bool{"read": true, "grep": true, "find": true, "ls": true, "mcode_mcp_list": true, "ask_user_question": true, "todo_write": true, "vision": true}
+var readOnlyGateTools = map[string]bool{"read": true, "grep": true, "find": true, "ls": true, "mcode_mcp_list": true, "ask_user_question": true, "exit_plan_mode": true, "todo_write": true, "vision": true}
 
 // builtinMCPToolPrefix 是 mcode 自带 MCP 工具的名字前缀（见 mcp_bridge.ts）；它们的权限由 MCP
 // 服务端自己校验，计划模式下不算写操作（与 mcode-gate.ts 的 BUILTIN_MCP_TOOL_PREFIX 一致）。
@@ -236,6 +239,52 @@ func (h *Harness) answerGate(ctx context.Context, turn harness.Turn, writer *pro
 		err = writer.WriteLine(line)
 	}
 	harness.AckDelivery(turn.Approver, req, err)
+}
+
+// parsePlanSubmission 从 input 请求的标题里取出 exit_plan_mode 提交的计划。
+func parsePlanSubmission(ev *rpcEvent) (id, plan string, ok bool) {
+	title := ev.Title
+	if len(ev.Params) > 0 {
+		var params struct {
+			Title string `json:"title"`
+		}
+		if json.Unmarshal(ev.Params, &params) == nil && params.Title != "" {
+			title = params.Title
+		}
+	}
+	raw, ok := strings.CutPrefix(title, planTitlePrefix)
+	if ev.Method != "input" || !ok {
+		return "", "", false
+	}
+	var payload struct {
+		Plan string `json:"plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return "", "", false
+	}
+	if id = ev.ID; id == "" {
+		id = ev.RequestID
+	}
+	return id, payload.Plan, id != ""
+}
+
+// answerPlan 把计划交给用户裁决，并把结果写回等待中的 exit_plan_mode 工具。
+func answerPlan(ctx context.Context, turn harness.Turn, writer *procutil.LineWriter, id, plan string) (harness.PlanVerdict, error) {
+	req, verdict, reviewErr := harness.ReviewPlan(ctx, turn, plan)
+	raw, err := json.Marshal(verdict)
+	if err != nil {
+		return verdict, err
+	}
+	line, err := requestLine(valueResponse(id, string(raw)))
+	if err == nil {
+		err = writer.WriteLine(line)
+	}
+	if reviewErr != nil {
+		harness.AckDelivery(turn.Approver, req, reviewErr)
+		return verdict, err
+	}
+	harness.AckDelivery(turn.Approver, req, err)
+	return verdict, err
 }
 
 // answerQuestion 应答 pi 扩展的选择/确认/输入请求。

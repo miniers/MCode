@@ -998,6 +998,7 @@ func resolvedPlansKey(plans []resolvedPlan) string {
 		b.WriteString(strconv.Itoa(p.TurnIndex))
 		b.WriteString(strconv.Quote(p.Plan))
 		b.WriteString(strconv.Quote(p.Feedback))
+		b.WriteString(strconv.Quote(p.Excluded))
 		b.WriteByte(';')
 	}
 	return b.String()

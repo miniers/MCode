@@ -91,7 +91,11 @@ func handleExitPlanMode(tc ToolContext, args map[string]any) ToolResult {
 	}
 	switch status {
 	case PlanExitApproved:
-		return toolSuccess("The user approved the plan. Plan mode is off; implement the plan now.")
+		msg := "The user approved the plan. Plan mode is off; implement the plan now."
+		if fb := strings.TrimSpace(feedback); fb != "" {
+			msg += "\n\n" + fb
+		}
+		return toolSuccess(msg)
 	case PlanExitPending:
 		return toolSuccess("The user has not answered yet. Call exit_plan_mode again with the same plan to keep waiting. Do not start implementing until it is approved.")
 	case PlanExitRejected:

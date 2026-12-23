@@ -7277,6 +7277,9 @@
         },
         "diff": {
           "type": "string"
+        },
+        "partialApproval": {
+          "type": "boolean"
         }
       },
       "required": [

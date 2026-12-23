@@ -204,6 +204,14 @@ const SETTINGS_ITEM_SPECS: readonly SettingsItemSpec[] = [
     settingsKey: 'session.concise_replies_enabled'
   },
   {
+    id: 'row-readable-plan',
+    page: 'conversation',
+    sectionKey: 'sectionReply',
+    titleKey: 'readablePlan',
+    aliases: ['计划', '格式', '易读', '原生', 'plan', 'format'],
+    settingsKey: 'session.readable_plan_enabled'
+  },
+  {
     id: 'row-reply-language',
     page: 'conversation',
     sectionKey: 'sectionReply',

@@ -917,6 +917,7 @@ func renderPlanHandoffCard(s *chatState, m Message, kind planHandoffKind, conten
 								Style(style.FontSize(scaledFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 						}
 					})
+					ui.Show(openFn, func() { renderPlanViewSwitch(s, key+"-view", content) })
 					renderPlanCopyButton(key+"-copy", content)
 				})
 			motionUnfoldBody(key+"-body-unfold", openFn, func() {
@@ -934,7 +935,7 @@ func renderPlanHandoffCard(s *chatState, m Message, kind planHandoffKind, conten
 					return body.SelectedTexts()
 				}))
 				body.Children(func() {
-					renderPlanMarkdown(s, key+"-markdown", content, 0)
+					renderPlanMarkdown(s, key+"-markdown", func() string { return content }, nil)
 				})
 			})
 		})
@@ -992,7 +993,8 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 			}
 			ui.Text(planTitle(plan.Plan)).Style(style.FontWeight(style.Bold), style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.MaxLines(1))
 			ui.Spacer()
-			renderPlanCopyButton(key+"-copy", plan.Plan)
+			ui.Show(func() bool { return !collapsedFn() }, func() { renderPlanViewSwitch(s, key+"-view", plan.Plan) })
+			renderPlanCopyButton(key+"-copy", plan.checklist())
 		})
 		ui.Show(func() bool { return !collapsedFn() }, func() {
 			body := ui.Column().Key(key+"-body").Style(style.Width(style.Fill), style.Gap(Space3), motionCollapse()).Selectable().CopyData(markdown.CopyData)
@@ -1000,7 +1002,18 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 				return body.SelectedTexts()
 			}))
 			body.Children(func() {
-				renderPlanMarkdown(s, key+"-markdown", plan.Plan, 0)
+				approval, partial := pendingApprovalByID(s, plan.ID)
+				if partial = partial && pending && approval.PartialApproval; partial {
+					renderPlanMarkdown(s, key+"-markdown", func() string {
+						_ = s.timelineExpandedRevSignal().Get()
+						s.mu.Lock()
+						defer s.mu.Unlock()
+						text, _ := planChecklist(plan.Plan, s.planExcluded[plan.ID])
+						return text
+					}, func(item string, checked bool) { s.setPlanItem(plan.ID, item, checked) })
+				} else {
+					renderPlanMarkdown(s, key+"-markdown", plan.checklist, nil)
+				}
 				if !pending && !plan.Approved && plan.Feedback != "" {
 					ui.Row().Key(key+"-feedback").Style(style.BorderColor(style.Palette.Border), style.Padding(0, Space3), style.BorderWidth(0, 0, 0, Space1)).Children(func() {
 						ui.Text(plan.Feedback).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted)).Selectable()

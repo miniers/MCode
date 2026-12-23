@@ -65,6 +65,8 @@ type Result struct {
 	Change    *FileChange
 	// Changes 是一次修改多个文件时的逐文件变更；非空时取代 Change。
 	Changes []FileChange
+	// EndTurn 为 true 时本批工具跑完就结束，不再请求模型。
+	EndTurn bool
 }
 
 // Tool 描述工具的参数和执行函数。

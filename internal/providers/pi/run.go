@@ -126,9 +126,49 @@ func launchKey(opts Options, turn harness.Turn, spec launchSpec) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Run 执行一轮 Pi 交互：取用（或启动）`pi --mode rpc` 进程，先取状态拿到会话 id，再写入 prompt，
-// 把 stdout 上的事件翻译成 harness 事件。ctx 取消时先发 abort 请求；进程能回到空闲就留着，否则回收。
+// ReviewsPlans 表示计划获批时会把用户的说明带进续跑的提示词。
+func (h *Harness) ReviewsPlans() bool { return true }
+
+// Run 执行一轮 Pi 交互。计划获批后在同一会话里按用户选的档位续跑，两段的用量合并上报。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	if !turn.CanSubmitPlan() {
+		return h.runOnce(ctx, turn, emit, nil)
+	}
+	var verdict harness.PlanVerdict
+	var planned harness.Usage
+	sessionID := turn.SessionID
+	err := h.runOnce(ctx, turn, func(event harness.Event) {
+		switch {
+		case event.Type == harness.EventSession && event.SessionID != "":
+			sessionID = event.SessionID
+		case event.Type == harness.EventUsage && event.Usage != nil:
+			planned = *event.Usage
+		}
+		_ = harness.Emit(emit, event)
+	}, &verdict)
+	if err != nil || !verdict.Approved {
+		return err
+	}
+	return h.runOnce(ctx, turn.AfterPlan(sessionID, verdict.Note), func(event harness.Event) {
+		switch {
+		case event.Type == harness.EventTurnAccepted:
+			return // 送达信号每轮只报一次，第一段已经报过。
+		case event.Type == harness.EventUsage && event.Usage != nil:
+			usage := *event.Usage
+			usage.InputTokens += planned.InputTokens
+			usage.OutputTokens += planned.OutputTokens
+			usage.CachedTokens += planned.CachedTokens
+			usage.CostUSD += planned.CostUSD
+			usage.Requests = append(append([]harness.RequestSpeed(nil), planned.Requests...), usage.Requests...)
+			event.Usage = &usage
+		}
+		_ = harness.Emit(emit, event)
+	}, nil)
+}
+
+// runOnce 跑一段 Pi 交互：取用（或启动）`pi --mode rpc` 进程，先取状态拿到会话 id，再写入 prompt，
+// 把 stdout 上的事件翻译成 harness 事件。ctx 取消时先发 abort 请求；进程能回到空闲就留着，否则回收。
+func (h *Harness) runOnce(ctx context.Context, turn harness.Turn, emit func(harness.Event), verdict *harness.PlanVerdict) error {
 	if turn.Prompt == "" && len(turn.Images) == 0 {
 		return fmt.Errorf("pi: prompt is required")
 	}
@@ -149,7 +189,7 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 		if err != nil {
 			return err
 		}
-		err = h.runTurn(ctx, p, turn, images, emit, pooled, reused)
+		err = h.runTurn(ctx, p, turn, images, emit, pooled, reused, verdict)
 		if errors.Is(err, errStaleProc) && attempt == 0 {
 			continue
 		}
@@ -467,7 +507,8 @@ func contextWindowFromState(ev *rpcEvent) int64 {
 
 // runTurn 在进程上跑一轮。pooled 表示进程轮后可以留下；reused 表示它是复用的，
 // 复用的进程如果在这一轮开始前就已经退出，返回 errStaleProc 让调用方换新进程重来。
-func (h *Harness) runTurn(ctx context.Context, p *proc, turn harness.Turn, images []imagePayload, emit func(harness.Event), pooled, reused bool) error {
+// verdict 非 nil 时接收用户对 exit_plan_mode 的裁决。
+func (h *Harness) runTurn(ctx context.Context, p *proc, turn harness.Turn, images []imagePayload, emit func(harness.Event), pooled, reused bool, verdict *harness.PlanVerdict) error {
 	keep := false
 	defer func() { h.release(p, pooled && keep) }()
 
@@ -547,6 +588,16 @@ func (h *Harness) runTurn(ctx context.Context, p *proc, turn harness.Turn, image
 				return h.exitedError(p, state, emit)
 			}
 			if ev.Type == "extension_ui_request" {
+				if id, plan, ok := parsePlanSubmission(ev); ok {
+					result, err := answerPlan(ctx, turn, p.writer, id, plan)
+					if err != nil {
+						return fmt.Errorf("pi: write plan verdict: %w", err)
+					}
+					if verdict != nil {
+						*verdict = result
+					}
+					continue
+				}
 				// 门禁应答可能阻塞在用户审批上，这里同步等待，与 codex 的审批管道一致。
 				h.handleExtensionUI(ctx, turn, p.writer, ev)
 				continue

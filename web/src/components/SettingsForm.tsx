@@ -376,6 +376,16 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
           error={errors['session.concise_replies_enabled']}
           onChange={(next) => void commit('session.concise_replies_enabled', next)}
         />
+        {hasKey('session.readable_plan_enabled') && (
+          <ToggleField
+            itemID="row-readable-plan"
+            label={t.readablePlan}
+            checked={asBool(values['session.readable_plan_enabled'], true)}
+            disabled={busy}
+            error={errors['session.readable_plan_enabled']}
+            onChange={(next) => void commit('session.readable_plan_enabled', next)}
+          />
+        )}
         {hasKey('session.reply_language') && (
           <ChoiceField
             itemID="row-reply-language"

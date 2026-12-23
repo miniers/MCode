@@ -117,6 +117,9 @@ func (h *Harness) Kind() harness.Kind {
 	return harness.Kind("codex")
 }
 
+// ReviewsPlans 表示计划获批时会把用户的说明带回模型。
+func (h *Harness) ReviewsPlans() bool { return true }
+
 // CatalogBinary 返回当前运行时配置的 CLI。
 func (h *Harness) CatalogBinary() string { return h.opts.Binary }
 
@@ -1437,7 +1440,7 @@ func (h *Harness) runTurnAttempt(ctx context.Context, turn harness.Turn, route *
 				}
 				req := harness.ApprovalRequest{
 					ToolID: "exit_plan_mode", ToolName: "exit_plan_mode",
-					Kind: harness.RequestKindPlan, Summary: "Implement this plan", Plan: plan,
+					Kind: harness.RequestKindPlan, Summary: "Implement this plan", Plan: plan, PlanNotes: true,
 				}
 				approvalCtx, cancel := context.WithCancel(ctx)
 				go func() {
@@ -1462,6 +1465,9 @@ func (h *Harness) runTurnAttempt(ctx context.Context, turn harness.Turn, route *
 				if resp.Decision == harness.DecisionAllow {
 					turn.Mode, turn.InteractionMode = turn.PlanExitMode, ""
 					turn.Prompt = "Implement the plan."
+					if resp.Feedback != "" {
+						turn.Prompt += "\n\n" + resp.Feedback
+					}
 				} else if strings.TrimSpace(resp.Feedback) != "" {
 					turn.Prompt = resp.Feedback
 				} else {

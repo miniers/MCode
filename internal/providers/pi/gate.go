@@ -43,6 +43,8 @@ type gateState struct {
 	RuntimeMode     string `json:"runtimeMode"`
 	InteractionMode string `json:"interactionMode"`
 	FinalReport     bool   `json:"finalReport"`
+	// PlanReview 为 true 时本轮提供 exit_plan_mode 工具。
+	PlanReview bool `json:"planReview"`
 }
 
 // runtimeModeName 把 harness 权限模式映射为门禁扩展认识的 RuntimeMode 取值
@@ -72,6 +74,7 @@ func gateContent(turn harness.Turn) ([]byte, error) {
 		RuntimeMode:     runtimeModeName(turn.Mode),
 		InteractionMode: interaction,
 		FinalReport:     false,
+		PlanReview:      turn.CanSubmitPlan(),
 	})
 	if err != nil {
 		return nil, err

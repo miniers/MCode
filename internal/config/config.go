@@ -672,6 +672,8 @@ type SessionConfig struct {
 	AutoCollapseReasoning   *bool   `json:"auto_collapse_reasoning,omitempty"`   // 思考内容自动折叠，nil 视为开启
 	PinSentMessage          *bool   `json:"pin_sent_message,omitempty"`          // 发送后把消息置顶到时间线顶部，nil 视为关闭
 	ConciseRepliesEnabled   *bool   `json:"concise_replies_enabled,omitempty"`   // 简洁回复引导，nil 视为关闭
+	ReadablePlanEnabled     *bool   `json:"readable_plan_enabled,omitempty"`     // 计划按易读格式写，nil 视为开启
+	PlanDetailsShown        bool    `json:"plan_details_shown,omitempty"`        // 计划卡上次选的读法：true 为细节，false 为概要
 	ReplyLanguage           *string `json:"reply_language,omitempty"`            // AI 回复语言提醒：ui | zh-CN | en | off，nil 视为 ui
 	QueueWhileRunning       bool    `json:"queue_while_running"`                 // 运行中插入消息，默认 true
 	InsertIntoRunningTurn   bool    `json:"insert_into_running_turn"`            // 运行中的消息插入当前回合（Provider 支持中途注入时），不支持则排队；默认 true
@@ -915,6 +917,11 @@ func (s SessionConfig) ConciseReplies() bool {
 		return false
 	}
 	return *s.ConciseRepliesEnabled
+}
+
+// ReadablePlan 返回计划是否按易读格式写，nil 时默认开启。
+func (s SessionConfig) ReadablePlan() bool {
+	return s.ReadablePlanEnabled == nil || *s.ReadablePlanEnabled
 }
 
 // ReplyLanguageValue 返回生效的 AI 回复语言设置，nil 或未知值返回 "ui"。
@@ -2519,6 +2526,7 @@ func Defaults() Config {
 			AutoCollapseReasoning:   boolPtr(true),
 			PinSentMessage:          boolPtr(false),
 			ConciseRepliesEnabled:   boolPtr(false),
+			ReadablePlanEnabled:     boolPtr(true),
 			ReplyLanguage:           stringPtr(ReplyLanguageUI),
 			QueueWhileRunning:       true,
 			InsertIntoRunningTurn:   true,

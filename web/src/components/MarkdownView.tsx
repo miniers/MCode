@@ -43,6 +43,7 @@ import {
   stripReferencedThreadBlock,
   threadMentionIDFromHref
 } from '../utils/threadMention';
+import { planTaskText } from '../utils/planDetails';
 
 // 派单块解析放在 utils/markdown.ts（时间线也要用它拆分正文），这里保持原有导出入口。
 export { parseSwarmEntries };
@@ -870,11 +871,48 @@ export interface MarkdownViewProps {
   /** Markdown 文件所在目录，供相对路径图片解析为工作区本地图片 */
   baseDir?: string;
   contextHeadings?: boolean;
+  /** 传入后任务列表的勾选框可以点击；line 是该项在 text 里的行号，从 1 开始 */
+  onTask?: (line: number, checked: boolean) => void;
 }
 
 const ContextHeading: NonNullable<Components['h2']> = ({ node, ...props }) => (
   <h2 {...props} data-context-heading="" tabIndex={-1} />
 );
+
+interface TaskList {
+  text: string;
+  onTask: (line: number, checked: boolean) => void;
+}
+
+const TaskListContext = React.createContext<TaskList | null>(null);
+// 列表项把自己的行号交给里面的勾选框：remark-gfm 生成的 input 没有源码位置。
+const TaskLineContext = React.createContext(0);
+
+// 组件引用保持不变，勾选后不会重建勾选框，键盘焦点留在原处。
+const TASK_COMPONENTS: Components = {
+  li: (props) => {
+    const Item = components.li as React.ElementType;
+    return (
+      <TaskLineContext.Provider value={props.node?.position?.start.line ?? 0}>
+        <Item {...props} />
+      </TaskLineContext.Provider>
+    );
+  },
+  input: function TaskCheckbox({ node, checked, ...props }) {
+    const list = React.useContext(TaskListContext);
+    const line = React.useContext(TaskLineContext);
+    return (
+      <input
+        {...props}
+        checked={checked ?? false}
+        disabled={!list}
+        aria-label={planTaskText(list?.text.split('\n')[line - 1] ?? '')}
+        onChange={(event) => list?.onTask(line, event.target.checked)}
+        className="mr-1.5 h-5 w-5 align-text-bottom accent-[var(--primary)]"
+      />
+    );
+  }
+};
 
 type RehypePlugins = React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'];
 
@@ -883,7 +921,8 @@ export const MarkdownView = React.memo(function MarkdownView({
   highlight,
   math: mathEnabled = true,
   baseDir,
-  contextHeadings = false
+  contextHeadings = false,
+  onTask
 }: MarkdownViewProps) {
   const query = (highlight?.query ?? '').trim();
   const caseSensitive = Boolean(highlight?.caseSensitive);
@@ -925,16 +964,19 @@ export const MarkdownView = React.memo(function MarkdownView({
       : [() => rehypeFindHighlight(query, caseSensitive, activeOccurrence), ...base];
   }, [query, caseSensitive, activeOccurrence, activeMath]);
 
+  const interactive = onTask !== undefined;
+  const taskList = React.useMemo(() => (onTask ? { text: displayText, onTask } : null), [displayText, onTask]);
   const markdownComponents = React.useMemo<Components>(
     () =>
-      baseDir === undefined && !contextHeadings
+      baseDir === undefined && !contextHeadings && !interactive
         ? components
         : {
             ...components,
             ...(baseDir === undefined ? {} : { img: ({ src, alt }) => <MarkdownImage src={src} alt={alt} baseDir={baseDir} /> }),
-            ...(contextHeadings ? { h2: ContextHeading } : {})
+            ...(contextHeadings ? { h2: ContextHeading } : {}),
+            ...(interactive ? TASK_COMPONENTS : {})
           },
-    [baseDir, contextHeadings]
+    [baseDir, contextHeadings, interactive]
   );
 
   if (!displayText.trim()) {
@@ -943,14 +985,16 @@ export const MarkdownView = React.memo(function MarkdownView({
 
   return (
     <div className="min-w-0 max-w-full space-y-2">
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={markdownComponents}
-        urlTransform={mentionSafeUrlTransform}
-      >
-        {displayText}
-      </ReactMarkdown>
+      <TaskListContext.Provider value={taskList}>
+        <ReactMarkdown
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          components={markdownComponents}
+          urlTransform={mentionSafeUrlTransform}
+        >
+          {displayText}
+        </ReactMarkdown>
+      </TaskListContext.Provider>
     </div>
   );
 });

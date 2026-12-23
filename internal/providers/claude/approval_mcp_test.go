@@ -840,6 +840,17 @@ func TestApprovalServer_ExitPlanMode(t *testing.T) {
 		}
 	})
 
+	t.Run("只批准一部分", func(t *testing.T) {
+		fake := &fakeInteractor{resp: harness.ApprovalResponse{Decision: harness.DecisionAllow, Feedback: "Do not do: 改图标"}}
+		server, cleanup := newTestApprovalServer(t, fake)
+		defer cleanup()
+		payload := callApproveTool(t, server, "ExitPlanMode", input)
+		updated, _ := payload["updatedInput"].(map[string]any)
+		if plan, _ := updated["plan"].(string); !fake.lastReq.PlanNotes || !strings.HasPrefix(plan, "# 计划\n1. 改代码") || !strings.HasSuffix(plan, "Do not do: 改图标") {
+			t.Errorf("去掉的项没有写进计划: %+v", payload)
+		}
+	})
+
 	t.Run("批准后切到运行模式", func(t *testing.T) {
 		fake := &fakeInteractor{resp: harness.ApprovalResponse{Decision: harness.DecisionAllow}}
 		server, cleanup := newTestApprovalServer(t, fake)

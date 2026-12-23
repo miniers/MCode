@@ -336,6 +336,7 @@
   "setCoreHintShowReasoning": "Show AI reasoning steps inside chats.",
   "setCoreHintAutoCollapseReasoning": "When on, automatically collapses reasoning and tool call details once AI finishes thinking.",
   "setCoreHintConciseReplies": "When on, AI leads with the conclusion, reports in short sentences with fixed status words, and skips filler.",
+  "setCoreHintReadablePlan": "When on, plans explain the outcome in plain language first and keep technical content in the details. When off, the model decides how to write them.",
   "setCoreHintQueueWhileRunning": "Queue messages sent while AI is replying until the turn finishes. When off, new messages interrupt the turn.",
   "setCoreHintInsertIntoRunningTurn": "Insert messages sent while AI is replying into the current turn. Falls back to queuing if unsupported.",
   "setCoreHintRunningSendMode": "Choose what happens when sending a message while AI is replying: insert into current turn, queue until done, or interrupt immediately.",
