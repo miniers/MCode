@@ -18,11 +18,8 @@ import (
 // commandGaugePopoverWidth 是 CPU 仪表悬停浮层的宽度。
 const commandGaugePopoverWidth float32 = 280
 
-// commandCardHeadHeight 是命令条目标题行的高度。
-const commandCardHeadHeight float32 = ControlMD
-
 // commandCardIndent 让最新输出与展开区和标题文字左对齐。
-const commandCardIndent = Space3 + IconSM + Space3
+const commandCardIndent = Space3 + IconSM + Space2
 
 // commandFailedTailLines 是失败的命令在收起时保留的输出行数。
 const commandFailedTailLines = 3
@@ -38,7 +35,7 @@ func commandGaugeBarHeight(value, peak float64, full float32) float32 {
 	return float32(math.Max(1, math.Round(min(max(value, 0)/peak, 1)*float64(full))))
 }
 
-// isCommandLine 判断工具消息是否渲染成一行命令条目，运行中和结束后形态相同。
+// isCommandLine 判断工具消息是否渲染成一行命令胶囊，运行中和结束后形态相同。
 // 等待审批的命令仍走普通胶囊，详情里要显示待批准的入参。
 func isCommandLine(m Message) bool {
 	return isCommandTool(m) && toolMessageState(m) != ToolPending
@@ -344,7 +341,7 @@ func (s *chatState) commandCardBadge(c *ui.Context, m Message) commandBadgeState
 	return badge
 }
 
-// renderCommandCard 渲染一行命令条目：状态图标、意图、主命令和耗时。收起时运行中的命令露最新一行输出，
+// renderCommandCard 渲染一行命令胶囊，外观与普通工具胶囊一致、宽度随内容：状态图标、意图、主命令和耗时。收起时运行中的命令露最新一行输出，
 // 失败的命令留最后几行；点标题行展开完整命令与输出，展开状态与普通工具胶囊共用。
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	renderCommandCardReactive(s, func() Message { return m }, func() []Message { return beatTools })
@@ -423,11 +420,14 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		return ThemeSecondaryText()
 	}
 
-	ui.Column().Key("command-card-" + msgID).Style(style.Width(style.Fill)).Children(func() {
+	card := ui.Column().Key("command-card-" + msgID).Style(style.Width(style.Fill))
+	cardSize := card.Size()
+	card.Children(func() {
 		headHovered := ui.NewSignal(false)
 		headFocused := ui.NewSignal(false)
 		head := ui.Row().Key("command-card-head-"+msgID).
-			Style(style.Width(style.Fill), style.Height(commandCardHeadHeight), style.Radius(RadiusSM), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.08)))).
+			Style(toolChipSurface(open.Get), style.AlignSelf(style.Start), style.MaxWidth(style.Fill), style.Align(style.Center),
+				style.When(func() bool { return badge.Get().failed }, style.Of(style.BorderWidth(Hairline), style.BorderColor(style.Palette.Danger)))).
 			Focusable().Label(label)
 		focusRing(head)
 		toggle := func() { s.toggleToolChip(ui.Untrack(msgFn), ui.Untrack(beatToolsFn)) }
@@ -446,7 +446,7 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		}
 		head.Children(func() {
 			renderCommandCardStatus(msgID, func() ToolState { return toolMessageState(msgFn()) }, func() bool { return badge.Get().stalled })
-			ui.Row().Key("command-card-title-"+msgID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+			ui.Row().Key("command-card-title-"+msgID).Style(style.MinWidth(0), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 				titleColor := func() style.Color {
 					if toolMessageState(msgFn()) == ToolDone {
 						return ThemeSecondaryText()
@@ -461,10 +461,15 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 						renderToolChipTitleReactive(msgID, live.Get, func() ui.Element { return command(titleColor) }).Style(style.MinWidth(0))
 						return
 					}
-					// 上限写在标题区的直接子项上，60% 才按整行宽度算，而不是按文字撑开的宽度。
+					// 胶囊宽度随内容，百分比会按文字撑开的宽度算，所以上限取整行宽度的一半。
 					renderToolChipTitleReactive(msgID, live.Get, func() ui.Element {
 						return ui.Text(intent).Style(style.FontSize(scaledFontBind(TypeBody)), style.TextColor(titleColor), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					}).Style(style.MaxWidth(style.Percent(60)), style.NoShrink(true))
+					}).Style(style.NoShrink(true), style.MaxWidth(func() float32 {
+						if w := cardSize.Get().Width; w > 0 {
+							return w / 2
+						}
+						return timelineContentMaxWidthWide // 首帧还没有布局结果
+					}))
 					command(ThemeSecondaryText)
 				})
 			})

@@ -676,6 +676,29 @@ func renderToolChipTitleReactive(msgID string, running func() bool, fn func() ui
 	return renderShimmerTitleReactive("tool-shimmer-"+msgID, locale.T("tlToolShimmer"), running, fn)
 }
 
+// toolChipSurface 是可点击工具胶囊的共用外观，普通工具与命令条目都用它。
+func toolChipSurface(openFn func() bool) style.Attr {
+	return style.Of(
+		style.Gap(Space2),
+		style.Height(toolChipHeight),
+		style.Radius(toolChipHeight/2),
+		style.Padding(0, Space3),
+		style.Cursor(style.CursorPointer),
+		style.Background(func() style.Color {
+			if openFn() {
+				return ThemeSurfaceRaised()
+			}
+			return ThemeSurfaceCard()
+		}),
+		style.When(func() bool { return !openFn() }, style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.14)))),
+		style.When(func() bool { return !reduceMotion() }, style.Of(
+			motionPressStyle,
+			style.Pose(style.Transform{Scale: 1}),
+			style.Pressed(style.Scale(0.975)),
+		)),
+	)
+}
+
 // renderToolChip 渲染一个动作胶囊：状态字形、类别标记、短标题、diff 统计与耗时，点击展开或收起这个工具的详情。
 // beatTools 是同一节拍里的全部工具，用于保证同一节拍同时只展开一个胶囊。
 // 编辑类工具的胶囊本身就是这次改动的开关，它的 Label 用「查看改动 <文件名>」/「收起改动 <文件名>」，
@@ -772,25 +795,7 @@ func renderToolChipWithSiblings(s *chatState, m Message, siblingsFn func() []Mes
 	}
 	fontFam := codeFontFamily(appCfg)
 
-	chipStyle := style.Of(
-		style.Gap(Space2),
-		style.Height(toolChipHeight),
-		style.Radius(toolChipHeight/2),
-		style.Padding(0, Space3),
-		style.Cursor(style.CursorPointer),
-		style.Background(func() style.Color {
-			if openFn() {
-				return ThemeSurfaceRaised()
-			}
-			return ThemeSurfaceCard()
-		}),
-		style.When(func() bool { return !openFn() }, style.Hover(style.Background(style.Palette.TextMuted.Alpha(0.14)))),
-		style.When(func() bool { return !reduceMotion() }, style.Of(
-			motionPressStyle,
-			style.Pose(style.Transform{Scale: 1}),
-			style.Pressed(style.Scale(0.975)),
-		)),
-	)
+	chipStyle := toolChipSurface(openFn)
 	if failed {
 		chipStyle = style.Of(chipStyle, style.BorderWidth(1), style.BorderColor(style.Palette.Danger))
 	} else if toolMessageState(m) == ToolPending {

@@ -1966,7 +1966,7 @@ func TestToolGroupPreviewRowPitchStableWhenCommandCompletes(t *testing.T) {
 		y2, h2 := rowOf("go build")
 		y3, h3 := rowOf("go test")
 		c1, c2, c3 := y1+h1/2, y2+h2/2, y3+h3/2
-		wantPitch := float64(commandCardHeadHeight + Space1)
+		wantPitch := float64(toolChipHeight + Space1)
 		if c2-c1 != wantPitch || c3-c2 != wantPitch {
 			t.Fatalf("%s: 行中心距应恒为 %.1f: c1=%.1f c2=%.1f c3=%.1f (y=%.1f/%.1f/%.1f h=%.1f/%.1f/%.1f)", st.name, wantPitch, c1, c2, c3, y1, y2, y3, h1, h2, h3)
 		}

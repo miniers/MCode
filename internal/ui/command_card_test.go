@@ -527,3 +527,37 @@ func TestCommandCardIntentWidth(t *testing.T) {
 		t.Fatalf("超长意图宽 %.1f，应给命令留出位置", got)
 	}
 }
+
+// TestCommandCardCapsule 验证命令条目与普通工具胶囊同高、宽度随内容，过长时不超出整行，运行中与结束后形态相同。
+func TestCommandCardCapsule(t *testing.T) {
+	setAppReduceMotion(t, true)
+	const paneWidth = 700
+	head := func(command, status string) ui.Rect {
+		t.Helper()
+		m := commandCardTestMessage("card-capsule", command, status, time.Second)
+		m.Text = "Bash " + m.ToolInput
+		s := newChatState(NewFakeClient())
+		t.Cleanup(s.close)
+		tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, paneWidth, 200)
+		for i := 0; i < 4; i++ {
+			tt.Frame()
+		}
+		verb, target, detail := toolCallTitle(m)
+		r, ok := tt.Find(toolCallRowLabel(verb, target, detail))
+		if !ok {
+			t.Fatalf("找不到命令胶囊 %q: %q", command, tt.Texts())
+		}
+		assertReactiveClean(t, tt, "command_activity_view")
+		return r
+	}
+	short, long := head("date", "completed"), head("go test "+strings.Repeat("./internal/ui ", 40)+"-v", "completed")
+	if short.H != toolChipHeight || long.H != toolChipHeight {
+		t.Fatalf("命令胶囊高度应为 %.0f: short=%+v long=%+v", toolChipHeight, short, long)
+	}
+	if short.W >= paneWidth/2 || long.W <= short.W || long.X+long.W > paneWidth {
+		t.Fatalf("宽度应随内容且不超出整行: short=%+v long=%+v", short, long)
+	}
+	if running := head("date", "running"); running.X != short.X || running.H != short.H || running.W >= paneWidth/2 {
+		t.Fatalf("运行中应与结束后同为胶囊: running=%+v done=%+v", running, short)
+	}
+}
