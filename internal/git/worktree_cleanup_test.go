@@ -72,6 +72,58 @@ func TestDefaultBranchAndIsBranchMerged(t *testing.T) {
 	}
 }
 
+func TestWorkingTreeLanded(t *testing.T) {
+	t.Parallel()
+	r, root := setupTestRepo(t)
+	ctx := context.Background()
+	write := func(dir, name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func() {
+		t.Helper()
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", "main"}} {
+			if _, err := r.run(ctx, root, nil, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(root, "改动.txt", "old\n")
+	write(root, "gone.txt", "gone\n")
+	commit()
+	wt := addTestWorktree(t, r, root, "feat")
+	expect := func(want bool, step string) {
+		t.Helper()
+		if got, err := r.WorkingTreeLanded(ctx, root, wt); err != nil || got != want {
+			t.Fatalf("%s: landed=%v err=%v, want %v", step, got, err, want)
+		}
+	}
+
+	write(wt, "改动.txt", "new\n")
+	write(wt, "added.txt", "added\n")
+	if err := os.Remove(filepath.Join(wt, "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	expect(false, "主分支没有这些改动")
+
+	write(root, "改动.txt", "new\n")
+	write(root, "added.txt", "added\n")
+	commit()
+	expect(false, "删除尚未进入主分支")
+
+	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(root, "改动.txt", "newer\n")
+	commit()
+	expect(true, "全部进入主分支且主分支又有新改动")
+
+	write(wt, "added.txt", "more\n")
+	expect(false, "worktree 又有新改动")
+}
+
 func TestScanWorktrees(t *testing.T) {
 	t.Parallel()
 	r, root := setupTestRepo(t)

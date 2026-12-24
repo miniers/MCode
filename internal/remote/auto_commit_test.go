@@ -1199,7 +1199,20 @@ func TestAutoCommit_InterruptedWorktreeReminder(t *testing.T) {
 		t.Fatalf("重启后应提醒未合入的改动，实得 %+v", ev)
 	}
 
+	// 相同内容直接提交到主分支、worktree 里仍是未提交副本时，下次启动撤下提醒。
+	writeRepoFile(t, repoDir, "left.txt", "left\n")
+	runAutoGit(t, repoDir, "add", "left.txt")
+	runAutoGit(t, repoDir, "commit", "-qm", "copied")
+	bCopied, eventsCopied := restart()
+	bCopied.CheckUnlandedWorktrees([]string{tB.ThreadID})
+	if ev := next(eventsCopied); ev != (landEvent{tB.ThreadID, ""}) {
+		t.Fatalf("内容已在主分支时应撤下提醒，实得 %+v", ev)
+	}
+
 	// 用户在 worktree 里手动提交并合进主分支后，下次启动撤下提醒。
+	writeRepoFile(t, wtB, "left.txt", "left again\n")
+	runAutoGit(t, repoDir, "rm", "-q", "left.txt")
+	runAutoGit(t, repoDir, "commit", "-qm", "drop copy")
 	runAutoGit(t, wtB, "add", ".")
 	runAutoGit(t, wtB, "commit", "-qm", "manual")
 	runAutoGit(t, repoDir, "merge", "-q", runAutoGit(t, wtB, "rev-parse", "HEAD"))

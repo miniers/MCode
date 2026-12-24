@@ -184,7 +184,12 @@ func (b *MemoryBackend) hasUnlandedAutoWorktree(ctx context.Context, threadID st
 		}
 	}
 	entries, err := runner.Status(gitCtx, wtPath)
-	return len(entries) > 0, err
+	if err != nil || len(entries) == 0 {
+		return false, err
+	}
+	// 改动可能已由用户或其他会话直接提交到主分支，worktree 里只剩内容相同的未提交副本。
+	landed, err := runner.WorkingTreeLanded(gitCtx, mainRoot, wtPath)
+	return err == nil && !landed, err
 }
 
 // refreshUnlandedReminder 核对会话的自动 worktree：没有未合回的内容时撤下提醒；

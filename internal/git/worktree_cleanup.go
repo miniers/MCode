@@ -61,6 +61,53 @@ func (r *Runner) IsBranchMerged(ctx context.Context, root, branch, base string) 
 	return false, err
 }
 
+// WorkingTreeLanded 判断 worktree 的未提交改动是否都已进入主仓库的当前分支：
+// 每个改动文件的最终内容（含删除）都在 worktree HEAD 之后的主分支提交里出现过。主分支随后再改这些文件不影响结果。
+func (r *Runner) WorkingTreeLanded(ctx context.Context, mainRoot, wtPath string) (bool, error) {
+	head, err := r.RevParse(ctx, wtPath, "HEAD")
+	if err != nil {
+		return false, err
+	}
+	tree, err := r.captureWorkingTree(ctx, wtPath)
+	if err != nil {
+		return false, err
+	}
+	out, err := r.run(ctx, wtPath, nil, "diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z", head, tree)
+	if err != nil {
+		return false, fmt.Errorf("diff-tree: %w", err)
+	}
+	changed := rawDiffResults(out)
+	if len(changed) == 0 {
+		return false, nil
+	}
+	out, err = r.run(ctx, mainRoot, nil, "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-z", head+"..HEAD", "--")
+	if err != nil {
+		return false, fmt.Errorf("log: %w", err)
+	}
+	landed := rawDiffResults(out)
+	for result := range changed {
+		if !landed[result] {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// rawDiffResults 解析 --raw -z 输出，返回每项改动后的「模式 对象 路径」集合；删除项的模式与对象全为 0。
+func rawDiffResults(out []byte) map[string]bool {
+	results := make(map[string]bool)
+	tokens := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(tokens); i++ {
+		meta := strings.Fields(tokens[i])
+		if len(meta) != 5 || !strings.HasPrefix(meta[0], ":") {
+			continue
+		}
+		i++
+		results[meta[1]+" "+meta[3]+" "+tokens[i]] = true
+	}
+	return results
+}
+
 // WorktreeScanItem 描述扫描到的一个附属 worktree。
 type WorktreeScanItem struct {
 	Path      string
