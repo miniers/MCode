@@ -31,8 +31,14 @@ func SetWindowsShellResolver(resolve func(string) (string, []string)) {
 
 // ShellCommand 返回用平台 shell 执行 command 的 *exec.Cmd，已隐藏 Windows 控制台窗口。
 // Windows 使用已注册的命令 shell，未注册时回退 PowerShell；其余平台用 /bin/sh -c。
+// ctx 取消时连同子进程一起结束。
 func ShellCommand(ctx context.Context, command string) *exec.Cmd {
 	name, args := ShellArgs(command)
+	return TreeCommand(ctx, name, args...)
+}
+
+// TreeCommand 与 exec.CommandContext 相同，但 ctx 取消时连同子进程一起结束，用于会派生子进程的 npm 等命令。
+func TreeCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := HideWindow(exec.CommandContext(ctx, name, args...))
 	configureShellCancel(cmd)
 	return cmd

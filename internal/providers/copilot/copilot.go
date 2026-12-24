@@ -775,6 +775,7 @@ func (p *sessionProc) abort(ctx context.Context, reason string) {
 
 // Run 执行一轮 Copilot 交互。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	turn = turn.AskWhenLocked()
 	proc, fresh, err := h.acquire(ctx, turn)
 	if err != nil {
 		return err

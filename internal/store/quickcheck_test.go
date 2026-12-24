@@ -192,3 +192,43 @@ func TestOpenOptionsFastTestMode(t *testing.T) {
 		t.Fatalf("默认 Open 期望后台 quick_check 调用 1 次，实际 %d 次", got)
 	}
 }
+
+// 全文索引由消息正文派生，只有它损坏时应重建索引，不能把整库隔离成空库。
+func TestOpenRebuildsCorruptSearchIndex(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mcode.db")
+	s, err := OpenTestPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"INSERT INTO projects(id,name,path,created_at,updated_at) VALUES('p','p','/p','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+		"INSERT INTO threads(id,project_id,title,provider,created_at,updated_at) VALUES('t','p','t','claude','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+		"INSERT INTO messages(id,thread_id,seq,role,kind,text,turn_index,created_at) VALUES('m','t',1,'user','text','needleword here',0,'2026-01-01T00:00:00Z')",
+		"UPDATE messages_fts_data SET block = x'00112233' WHERE id > 10",
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := scanQuickCheck(ctx, s.db); err == nil {
+		t.Fatal("前提不成立：索引应已损坏")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeQuickCheckMarker(path)
+
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if reopened.RecoveredFrom != "" {
+		t.Fatalf("只有索引损坏时不应隔离整库: %s", reopened.RecoveredFrom)
+	}
+	hits, err := reopened.SearchMessages(ctx, "needleword", 10)
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("重建后应能搜到消息: %v %v", hits, err)
+	}
+}

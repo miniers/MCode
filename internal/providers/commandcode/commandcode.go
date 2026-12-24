@@ -297,6 +297,7 @@ func promptText(turn harness.Turn) string {
 // 把 stdout 上的 JSON 帧翻译成 harness 事件；进程退出后按 result 帧或退出码收尾。
 // ctx 取消时按进程组发送 SIGTERM（CLI 以 130 退出，不算错误），并返回 ctx 的错误。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	turn = turn.AskWhenLocked()
 	if strings.TrimSpace(turn.Prompt) == "" && len(turn.Images) == 0 {
 		return fmt.Errorf("commandcode: prompt is required")
 	}

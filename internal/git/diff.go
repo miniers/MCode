@@ -67,9 +67,7 @@ func (r *Runner) captureWorkingTree(ctx context.Context, root string) (string, e
 	// 复制用户 index（只读）以复用其 stat 缓存，避免把整个工作区重新哈希；复制失败再回退到 read-tree HEAD。
 	copied := false
 	if userIndex, err := r.IndexPath(ctx, root); err == nil {
-		if data, err := os.ReadFile(userIndex); err == nil {
-			copied = os.WriteFile(tmpIndex, data, 0600) == nil
-		}
+		copied = copyIndexFile(userIndex, tmpIndex) == nil
 	}
 	if !copied && r.hasCommits(ctx, root) {
 		if _, err := r.run(ctx, root, env, "read-tree", "HEAD"); err != nil {

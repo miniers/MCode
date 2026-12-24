@@ -2381,3 +2381,36 @@ func TestRosterNameNotReusedWithinRequest(t *testing.T) {
 		t.Fatalf("expected first bee of new request to reset to Aria, got %s", third.Name)
 	}
 }
+
+// 已合入且存过补丁文件的 bee 不再把补丁留在记录里；查看 diff 改读补丁文件。未合入的补丁必须保留。
+func TestManager_DropsLandedPatchFromRecord(t *testing.T) {
+	t.Parallel()
+	runner, dir := initTestRepo(t)
+	ctx := context.Background()
+	landed := filepath.Join(t.TempDir(), "landed.patch")
+	if err := os.WriteFile(landed, []byte("landed diff"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	persister := newFakePersister()
+	const leadID = "lead-drop-patch"
+	if err := persister.SaveLead(ctx, LeadRecord{LeadThreadID: leadID, LeadWorkDir: dir, Bees: []Bee{
+		{ThreadID: "landed", Status: StatusCompleted, Merged: true, Reported: true, LandedPatchPath: landed, MergePatch: []byte("landed diff")},
+		{ThreadID: "no-file", Status: StatusCompleted, Merged: true, Reported: true, LandedPatchPath: landed + ".missing", MergePatch: []byte("only copy")},
+		{ThreadID: "failed", Status: StatusFailed, Reported: true, LandedPatchPath: landed, MergePatch: []byte("not merged")},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := NewManager(Options{Git: runner, Driver: newFakeDriver(), WorktreeDir: t.TempDir(), Persister: persister})
+	if err := mgr.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	records, _ := persister.LoadLeads(ctx)
+	for i, want := range []string{"", "only copy", "not merged"} {
+		if got := string(records[0].Bees[i].MergePatch); got != want {
+			t.Errorf("落盘的 %s 补丁 = %q，期望 %q", records[0].Bees[i].ThreadID, got, want)
+		}
+	}
+	if patch, err := mgr.MergeDiff(ctx, leadID, "landed"); err != nil || string(patch) != "landed diff" {
+		t.Fatalf("应从补丁文件读取 diff: %q %v", patch, err)
+	}
+}

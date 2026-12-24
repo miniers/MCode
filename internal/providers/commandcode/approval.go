@@ -117,7 +117,8 @@ func (g *gate) decide(ctx context.Context, id string, raw json.RawMessage) {
 	}
 	toolName := firstNonEmpty(request.ToolName, id)
 	req := approvalRequest(id, toolName, request.Input)
-	if g.autoApproves(toolName, request.Input) || g.granted(req.Kind) {
+	// 会话级放行按请求种类记账，硬锁生效时不能让它带过危险命令。
+	if g.autoApproves(toolName, request.Input) || !g.turn.HardLockActive() && g.granted(req.Kind) {
 		_ = g.reply(id, true, "")
 		return
 	}

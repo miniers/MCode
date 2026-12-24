@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,31 @@ func TestCompletePendingPrunesOldRollbackDirs(t *testing.T) {
 	}
 	if data, err := os.ReadFile(keepFile); err != nil || string(data) != "keep" {
 		t.Fatalf("expected non-dir file %s to remain: data=%q err=%v", keepFile, data, err)
+	}
+}
+
+// 恢复历史会替换库文件：另一个进程仍开着旧库时必须放弃恢复，否则它的写入会丢失。
+func TestApplyPendingRefusesWhileDatabaseInUse(t *testing.T) {
+	bkSetup(t)
+	source, dest := t.TempDir(), t.TempDir()
+	s := bkOpen(t, source)
+	bkThread(t, s, "source", source)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	other := bkOpen(t, dest)
+	defer other.Close()
+	bkThread(t, other, "target", dest)
+	bkWrite(t, source, "config.json", `{"version":9}`)
+	bkStage(t, dest, bkCreate(t, source, true))
+	if err := ConfirmPending(dest); err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyPending(dest)
+	if err != nil || result.Applied || !strings.Contains(result.Error, "另一个 MCode 进程") {
+		t.Fatalf("库被占用时应放弃恢复: %+v %v", result, err)
+	}
+	if threads, err := other.ListThreads(context.Background(), "target", false); err != nil || len(threads) != 1 {
+		t.Fatalf("原库应保持不变: %v %v", threads, err)
 	}
 }

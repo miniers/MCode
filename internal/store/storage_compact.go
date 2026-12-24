@@ -134,20 +134,6 @@ func CompactForIncrementalVacuum(ctx context.Context, path string, progress func
 		}
 		return v, nil
 	}
-	drainPragma := func(query string) error {
-		rows, err := conn.QueryContext(ctx, query)
-		if err != nil {
-			return fmt.Errorf("exec pragma %q: %w", query, err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-		}
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("exec pragma %q: %w", query, err)
-		}
-		return nil
-	}
-
 	mode, err := readPragma("auto_vacuum")
 	if err != nil {
 		return false, err
@@ -164,8 +150,12 @@ func CompactForIncrementalVacuum(ctx context.Context, path string, progress func
 			return false, nil
 		}
 	}
-	// 先截断 WAL：page_count/freelist_count 才和磁盘上的主文件一致，替换后也不会留下旧 WAL。
-	if err := drainPragma("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	// 独占同时把 WAL 并回主文件：page_count/freelist_count 与磁盘一致，替换后也不会留下旧 WAL。
+	if err := takeExclusive(ctx, conn); err != nil {
+		if errors.Is(err, ErrDatabaseInUse) {
+			log.Printf("store: %s 正被其他进程使用，跳过本次预整理", cleanPath)
+			return false, nil
+		}
 		return false, err
 	}
 	pageCount, err := readPragma("page_count")
@@ -243,16 +233,7 @@ func CompactForIncrementalVacuum(ctx context.Context, path string, progress func
 		progress(total, total)
 	}
 
-	// 先彻底放掉源库连接（conn.Close 只是归还连接池，db.Close 才会关闭文件句柄），
-	// 再以只读方式校验新文件，避免替换时源库仍开着旧文件。
-	if err := closeConn(); err != nil {
-		cleanupTmp()
-		return false, fmt.Errorf("close source db %s: %w", cleanPath, err)
-	}
-	if err := closeDB(); err != nil {
-		cleanupTmp()
-		return false, fmt.Errorf("close source db handle %s: %w", cleanPath, err)
-	}
+	// 校验期间仍独占源库：提前放开的话，其他进程在校验时写入的内容会随旧文件一起丢掉。
 	compacted, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(5000)", tmpPath))
 	if err != nil {
 		cleanupTmp()
@@ -284,6 +265,17 @@ func CompactForIncrementalVacuum(ctx context.Context, path string, progress func
 	if checkResult != "ok" {
 		cleanupTmp()
 		return false, fmt.Errorf("compacted db %s quick_check 未通过: %s", tmpPath, checkResult)
+	}
+
+	// 替换前彻底放掉源库连接（conn.Close 只是归还连接池，db.Close 才会关闭文件句柄），Windows 上不放开无法改名。
+	// shortcut: 放开到改名之间有毫秒级空档，别的进程恰好此时打开仍会写进旧文件；真遇到再让打开方也等同一把文件锁。
+	if err := closeConn(); err != nil {
+		cleanupTmp()
+		return false, fmt.Errorf("close source db %s: %w", cleanPath, err)
+	}
+	if err := closeDB(); err != nil {
+		cleanupTmp()
+		return false, fmt.Errorf("close source db handle %s: %w", cleanPath, err)
 	}
 
 	// 校验通过才动原库：先备份，再把新库就位；第二步失败就回滚备份，尽量不留残局。
@@ -322,6 +314,48 @@ func CompactForIncrementalVacuum(ctx context.Context, path string, progress func
 	log.Printf("store: 已用 VACUUM INTO 预整理数据库，耗时 %s，%d -> %d 字节",
 		time.Since(started).Round(time.Millisecond), info.Size(), afterBytes)
 	return true, nil
+}
+
+// ErrDatabaseInUse 表示数据库正被其他连接或进程使用，不能替换文件。
+var ErrDatabaseInUse = errors.New("store: database is in use by another process")
+
+// takeExclusive 让 conn 独占数据库直到关闭。替换库文件前必须调用：别的进程仍开着旧文件时，它之后的写入会无声丢失。
+// 主宿主锁挡不住这种情况（非主宿主不持锁），而退出 WAL 模式要求没有任何其他连接，正好用来判断。
+func takeExclusive(ctx context.Context, conn *sql.Conn) error {
+	for _, pragma := range []string{"busy_timeout = 500", "locking_mode = EXCLUSIVE"} {
+		if _, err := conn.ExecContext(ctx, "PRAGMA "+pragma); err != nil {
+			return fmt.Errorf("set pragma %s: %w", pragma, err)
+		}
+	}
+	var mode string
+	if err := conn.QueryRowContext(ctx, "PRAGMA journal_mode = DELETE").Scan(&mode); err != nil {
+		if strings.Contains(err.Error(), "locked") {
+			return ErrDatabaseInUse
+		}
+		return fmt.Errorf("leave wal mode: %w", err)
+	}
+	if mode != "delete" {
+		return ErrDatabaseInUse
+	}
+	return nil
+}
+
+// CheckNotInUse 在数据库正被其他连接使用时返回 ErrDatabaseInUse；文件不存在时返回 nil。
+func CheckNotInUse(ctx context.Context, path string) error {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	db, err := backupOpen(path, "rw")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return takeExclusive(ctx, conn)
 }
 
 // EnsureIncrementalAutoVacuum 删除重复索引并把库切到增量 auto_vacuum。

@@ -4030,3 +4030,33 @@ func TestApprovals_FullAccessSkipControlPlane(t *testing.T) {
 		})
 	}
 }
+
+// 允许过一条命令，不等于允许同名子命令的破坏性写法或其他路径下的同名程序。
+func TestCommandPrefixExcludesDestructiveAndPathPrograms(t *testing.T) {
+	for _, tc := range []struct {
+		approved, next string
+		want           bool
+	}{
+		{"git push origin dev", "git push origin feature", true},
+		{"git push", "git push --force origin main", false},
+		{"git push", "git push -f", false},
+		{"git push", "git push origin +main", false},
+		{"git push", "git push origin :old", false},
+		{"git checkout dev", "git checkout main", true},
+		{"git checkout dev", "git checkout -- .", false},
+		{"git checkout dev", "git checkout .", false},
+		{"git reset", "git reset --hard HEAD~5", false},
+		{"git branch dev", "git branch -D dev", false},
+		{"git add a.go", "git add .", true},
+		{"npm run build", "npm run test", true},
+		{"npm run build", "./evil/npm run build", false},
+		{"make -f Makefile", "make -f Makefile", true},
+	} {
+		key := alwaysAllowKey(harness.RequestKindCommand, alwaysAllowBashRequest(tc.approved))
+		req := alwaysAllowBashRequest(tc.next)
+		allowed := func(k string) bool { return k == key }
+		if got := allowed(fullAllowKey(harness.RequestKindCommand, req)) || commandPrefixesAllowed(harness.RequestKindCommand, req, allowed); got != tc.want {
+			t.Errorf("允许 %q 后执行 %q：放行=%v，期望 %v", tc.approved, tc.next, got, tc.want)
+		}
+	}
+}

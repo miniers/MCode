@@ -1,6 +1,8 @@
 name: Check
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -40,3 +42,24 @@ jobs:
 
       - name: 运行检查
         run: bash scripts/check.sh
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: 构建与静态检查
+        run: |
+          go build ./cmd/...
+          go vet ./internal/... ./cmd/...
+
+      # 只跑含 Windows 专用实现的基础包，其余测试由 macOS 任务覆盖。
+      - name: 平台相关测试
+        run: go test -timeout 300s ./internal/procattr ./internal/procs ./internal/procutil ./internal/filelock ./internal/fsutil ./internal/providers/loginenv ./internal/agent/shell ./internal/agent/tools

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -784,12 +783,15 @@ func fullAccessAutoAllow(kind harness.RequestKind, req harness.ApprovalRequest) 
 }
 
 // approvalCommand 取出命令类请求的真实命令文本：优先输入里的 command 字段，
-// 其次 agy 的 CommandLine 字段，缺失时退回 Summary（个别 provider 只把命令写进摘要）。
+// 其次 agy 的 CommandLine 与 Copilot 的 fullCommandText，缺失时退回 Summary（个别 provider 只把命令写进摘要）。
 func approvalCommand(req harness.ApprovalRequest) string {
 	if cmd := strings.TrimSpace(inputField(req.Input, "command")); cmd != "" {
 		return cmd
 	}
 	if cmd := strings.TrimSpace(inputField(req.Input, "CommandLine")); cmd != "" {
+		return cmd
+	}
+	if cmd := strings.TrimSpace(inputField(req.Input, "fullCommandText")); cmd != "" {
 		return cmd
 	}
 	return strings.TrimSpace(req.Summary)
@@ -846,13 +848,41 @@ func commandSegments(command string) []string {
 	return segments
 }
 
+// destructiveCommand 判断命令是否带有丢弃改动、强制覆盖或删除的参数。允许过 `git push` 不等于允许 `git push --force`。
+func destructiveCommand(fields []string) bool {
+	for _, arg := range fields[1:] {
+		if strings.HasPrefix(arg, "--force") || strings.HasPrefix(arg, "--delete") || arg == "--hard" || arg == "--mirror" {
+			return true
+		}
+		if fields[0] != "git" {
+			// 其他程序的 -f 多为指定文件。
+			continue
+		}
+		switch {
+		case arg == "--", strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, ":"):
+			return true
+		case arg == ".":
+			if fields[1] == "checkout" || fields[1] == "restore" {
+				return true
+			}
+		case strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.ContainsAny(arg, "fdD"):
+			return true
+		}
+	}
+	return false
+}
+
 // 只对无参数命令或明确的子命令提取前缀；带选项或普通参数的命令返回空，避免把如 `git -C`、`find -exec` 放宽为整程序始终允许。
+// 带路径的程序名可以指向任意同名文件，含破坏性参数的命令需要逐条确认，两者也返回空。
 func commandSegmentPrefix(segment string) string {
 	fields := strings.Fields(segment)
-	if len(fields) == 0 || commandAssignment.MatchString(fields[0]) {
+	if len(fields) == 0 || commandAssignment.MatchString(fields[0]) || strings.ContainsAny(fields[0], `/\`) {
 		return ""
 	}
-	name := filepath.Base(fields[0])
+	if destructiveCommand(fields) {
+		return ""
+	}
+	name := fields[0]
 	switch name {
 	case "sh", "bash", "zsh", "fish", "python", "python3", "node", "ruby", "perl", "php", "deno", "eval", "exec", "sudo", "su", "env", "xargs", "rm", "curl", "wget", "ssh", "scp", "dd", "chmod", "chown", "osascript", "security", "open":
 		return ""

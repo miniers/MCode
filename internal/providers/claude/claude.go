@@ -196,7 +196,7 @@ var sessionActive = func(sessionID string) bool {
 func buildArgs(turn harness.Turn, extra ...string) []string {
 	disallowed := nativeSubagentTools
 	// 看板任务执行会话在未解锁时把危险命令直接交给 CLI 拦截，避免模型绕开审批。
-	if turn.HardLocked && strings.TrimSpace(turn.HardLockOverride) == "" {
+	if turn.HardLockActive() {
 		disallowed += "," + strings.Join(gate.ClaudeDeniedPatterns(), ",")
 	}
 	args := []string{
@@ -598,6 +598,7 @@ func (e *processFailure) Unwrap() error { return e.err }
 // 两种情况下的重试口径相同：只有“本轮未产出任何输出即失效”才自动用 resume 重新拉起并把同一
 // prompt 再发一遍，仍失败才把错误回报给上层；同时用输出看门狗覆盖“进程还活着但一直没有输出”。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	turn = turn.AskWhenLocked()
 	// stdin 写入协程与读输出的 goroutine 都会上报事件（accepted 在写入侧上报），这里统一串行化，
 	// 同时保证同一轮的重试不会把 EventTurnAccepted 报两次。
 	var (

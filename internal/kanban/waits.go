@@ -3,13 +3,12 @@ package kanban
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"mcode/internal/agent/gate"
 	"mcode/internal/procattr"
-	"mcode/internal/procutil"
+	"mcode/internal/providers/loginenv"
 	"mcode/internal/store"
 )
 
@@ -94,9 +93,7 @@ func (s *Service) CheckWaits(ctx context.Context, now time.Time) error {
 					checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 					cmd := procattr.ShellCommand(checkCtx, meta.WaitCheck)
 					cmd.Dir = root
-					procutil.SetProcessGroup(cmd)
-					cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd, os.Kill) }
-					cmd.WaitDelay = 2 * time.Second
+					cmd.Env = loginenv.Environ()
 					err = cmd.Run()
 					cancel()
 					if ctx.Err() != nil {

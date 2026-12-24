@@ -384,7 +384,7 @@ func TestAgyACPVersionCache(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if got, err := h.channel(ctx); err != nil || got != ChannelACP {
+			if got, err := h.channel(ctx, true); err != nil || got != ChannelACP {
 				t.Errorf("channel = (%s, %v)", got, err)
 			}
 		}()
@@ -401,7 +401,10 @@ func TestAgyACPVersionCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.ResetVersionCache()
-	if got, err := h.channel(ctx); err != nil || got != ChannelPrintMode {
+	if got, err := h.channel(ctx, false); err == nil {
+		t.Fatalf("不允许单次输出时应报错，实际通道 %q", got)
+	}
+	if got, err := h.channel(ctx, true); err != nil || got != ChannelPrintMode {
 		t.Fatalf("after reset = (%s, %v)", got, err)
 	}
 	data, err = os.ReadFile(count)

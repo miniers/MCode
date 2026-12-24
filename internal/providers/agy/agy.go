@@ -644,7 +644,8 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 	if turn.Attach || h.acp.HasResidentProcess(turn.ThreadID) {
 		return h.runACP(ctx, turn, emit)
 	}
-	ch, err := h.channel(ctx)
+	// 单次输出通道跳过全部权限询问，硬锁生效时不能使用。
+	ch, err := h.channel(ctx, !turn.HardLockActive())
 	if err != nil {
 		return err
 	}

@@ -61,6 +61,34 @@ func checkpointArgsWithLineEndings(normalized bool, extra ...string) []string {
 	return append(args, extra...)
 }
 
+// copyIndexFile 原子复制 index 并保留修改时间：git 靠它判断同一时刻内又被改过的文件，时间变新会漏掉这些改动。
+func copyIndexFile(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".mcode-index-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Chtimes(tmp.Name(), info.ModTime(), info.ModTime()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
+}
+
 // checkpointLockRetries 与 checkpointLockBackoff 定义了引用写入遇到锁文件占用时的重试策略。
 const (
 	checkpointLockRetries = 3
@@ -200,8 +228,28 @@ func (r *Runner) checkpoint(ctx context.Context, root, ref, message string, norm
 		cpEnv = append(checkpointEnv(storeDir, root), cpEnv...)
 	}
 
+	// 复用上一次检查点的 index：read-tree --reset 会保留内容未变条目的 stat 信息，add 只需重新哈希改过的文件。
+	// 用自己的副本而不是用户 index，避免带入 assume-unchanged 标记、split index 与不同的换行配置。
+	cachedIndex, reused := "", false
+	if hasHead && !sparse {
+		name := "mcode/checkpoint-index"
+		if normalized {
+			name += "-normalized"
+		}
+		if p, err := r.gitPath(ctx, root, name); err == nil {
+			cachedIndex = p
+		}
+		if cachedIndex != "" && copyIndexFile(cachedIndex, tmpIndex) == nil {
+			_, err := r.run(ctx, root, cpEnv, args("read-tree", "--reset", headSHA)...)
+			reused = err == nil
+			if !reused {
+				_ = os.Remove(tmpIndex)
+			}
+		}
+	}
+
 	// 1. 若仓库已有提交，先将 HEAD 的树载入临时 index；若为空仓库则跳过
-	if hasHead {
+	if hasHead && !reused {
 		var readTreeArgs []string
 		if sparse {
 			readTreeArgs = args("-c", "index.sparse=true", "read-tree", "--reset", headSHA)
@@ -240,6 +288,10 @@ func (r *Runner) checkpoint(ctx context.Context, root, ref, message string, norm
 		return "", fmt.Errorf("checkpoint write-tree: %w", err)
 	}
 	tree := strings.TrimSpace(string(treeOut))
+	if cachedIndex != "" {
+		// 只影响下一次的速度，失败时下次完整哈希即可。
+		_ = copyIndexFile(tmpIndex, cachedIndex)
+	}
 
 	// 4. 将 tree 提交为 commit 对象，若存在 HEAD 则以 HEAD 为父提交
 	if message == "" {

@@ -35,6 +35,26 @@ func TestCheckHardLockDefaults(t *testing.T) {
 		{"cd repo && gh pr merge 1", "merge"},
 		{"cd repo; git push -f", "push-force"},
 		{"cd repo && npm publish", "publish"},
+		{"pnpm publish", "publish"},
+		{"git push origin HEAD:main", "push-main"},
+		{"git push origin HEAD:refs/heads/main", "push-main"},
+		{"git push origin :main", "push-main"},
+		{"git push origin main 2>&1", "push-main"},
+		{"git -C repo push origin main", "push-main"},
+		{"/usr/bin/git push origin main", "push-main"},
+		{"if true; then git push origin main; fi", "push-main"},
+		{"git push origin +feature", "push-force"},
+		{"env A=1 git push -f", "push-force"},
+		{"sh -c 'git push -f'", "push-force"},
+		{"(git push -f)", "push-force"},
+		{"echo $(git push -f)", "push-force"},
+		{"git push -f; echo 'unterminated", "push-force"},
+		{"sudo rm -rf /", "destructive"},
+		{"rm -r -f ~", "destructive"},
+		{"rm --recursive --force ~", "destructive"},
+		{"rm -rf -- /", "destructive"},
+		{`rm -rf "$HOME"`, "destructive"},
+		{"rm -rf ${HOME}/*", "destructive"},
 	}
 	for _, tc := range hits {
 		t.Run(tc.command, func(t *testing.T) {
@@ -59,6 +79,11 @@ func TestCheckHardLockAllowsSafeCommands(t *testing.T) {
 		"git push origin feature --tags-extra",
 		"rm -rf /tmp/build",
 		"gh pr view 12",
+		"git push origin main:feature",
+		"git commit -m 'fix; git push -f'",
+		"rm -rf ~/project/build",
+		"rm -rf $HOME/tmp",
+		"rm ~/a.txt",
 	} {
 		if lock, hit := CheckHardLock(command, ""); hit {
 			t.Fatalf("不应命中硬锁: %s（命中 %s）", command, lock.ID)

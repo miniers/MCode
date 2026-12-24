@@ -43,9 +43,9 @@ func selectChannel(printModeConfirmed bool, installedVersion string) (string, er
 	return "", errors.New(locale.T("provAgyAcpUnsupported", "version", cliupdate.ParseVersion(installedVersion)))
 }
 
-func (h *Harness) channel(ctx context.Context) (string, error) {
+func (h *Harness) channel(ctx context.Context, allowPrintMode bool) (string, error) {
 	confirmed := false
-	if h.opts.PrintModeConfirmed != nil {
+	if allowPrintMode && h.opts.PrintModeConfirmed != nil {
 		confirmed = h.opts.PrintModeConfirmed()
 	}
 	bin := resolveBinary(h.opts.Binary)

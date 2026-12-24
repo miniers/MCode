@@ -873,12 +873,22 @@ func (s *Service) triggerDue(ctx context.Context, auto store.Automation, now tim
 			checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			cmd := procattr.ShellCommand(checkCtx, spec.Check)
 			cmd.Dir = root
+			cmd.Env = loginenv.Environ()
 			err = cmd.Run()
+			timedOut := checkCtx.Err() != nil
 			cancel()
 			if ctx.Err() != nil {
 				return
 			}
 			if err != nil {
+				// 普通的非零退出表示条件不满足，不记日志；命令没能正常执行时要留下原因，否则任务会一直不运行且无从排查。
+				var exitErr *exec.ExitError
+				switch {
+				case timedOut:
+					s.logf("自动化 %s 前置检查超时，本次跳过", auto.ID)
+				case !errors.As(err, &exitErr) || exitErr.ExitCode() == 126 || exitErr.ExitCode() == 127:
+					s.logf("自动化 %s 前置检查无法执行，本次跳过: %v", auto.ID, err)
+				}
 				s.advanceWithoutRun(ctx, auto, spec, now)
 				return
 			}

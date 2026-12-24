@@ -131,6 +131,7 @@ func (h *Harness) ReviewsPlans() bool { return true }
 
 // Run 执行一轮 Pi 交互。计划获批后在同一会话里按用户选的档位续跑，两段的用量合并上报。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	turn = turn.AskWhenLocked()
 	if !turn.CanSubmitPlan() {
 		return h.runOnce(ctx, turn, emit, nil)
 	}

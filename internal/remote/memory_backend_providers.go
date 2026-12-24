@@ -31,6 +31,10 @@ func (b *MemoryBackend) ListRequests(ctx context.Context, threadID string) (wire
 
 	requests := make([]wire.RemoteRequest, 0, len(td.pending))
 	for _, pr := range td.pending {
+		// 不需要送达确认的请求答复后就算完成，只差 Interact 协程移除卡片，不能再列为待处理。
+		if pr.handled && !pr.confirmsDelivery {
+			continue
+		}
 		requests = append(requests, pr.req)
 	}
 

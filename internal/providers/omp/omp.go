@@ -326,6 +326,7 @@ func (h *Harness) prepareLaunchFiles(turn harness.Turn) (Options, func(), error)
 // 翻译成 harness 事件。ctx 取消时先发 abort 请求，再按进程组强杀。
 // 门禁扩展缺失时只有「完全访问」模式允许启动，其余模式直接报错。
 func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+	turn = turn.AskWhenLocked()
 	if turn.Prompt == "" && len(turn.Images) == 0 {
 		return fmt.Errorf("omp: prompt is required")
 	}

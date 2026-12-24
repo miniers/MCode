@@ -1072,3 +1072,41 @@ func TestCreateWithoutCreatorThreadHasNoLimit(t *testing.T) {
 		}
 	}
 }
+
+// 检查命令无法执行时要写日志；普通的条件不满足不写。
+func TestScheduledCheckLogsBrokenCommand(t *testing.T) {
+	ctx := context.Background()
+	clock := newFakeClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+	driver := newFakeDriver()
+	svc, db := setupTestService(t, clock, driver)
+	defer db.Close()
+	var logs []string
+	svc.logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	def, err := svc.Create(ctx, CreateInput{
+		ProjectID: "p1", Name: "检查", Prompt: "检查",
+		Spec: Spec{Schedule: Schedule{Type: "interval", Seconds: 60}, Check: "false"}, Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auto := def.Automation
+	for _, tc := range []struct {
+		check string
+		want  int
+	}{{"false", 0}, {"mcode-no-such-command", 1}} {
+		logs = nil
+		spec := DecodeSpec(auto.Schedule)
+		spec.Check = tc.check
+		if auto.Schedule, err = EncodeSpec(spec); err != nil {
+			t.Fatal(err)
+		}
+		clock.Advance(time.Minute)
+		svc.triggerDue(ctx, auto, clock.Now())
+		if len(logs) != tc.want {
+			t.Fatalf("%s: 日志 %q，期望 %d 条", tc.check, logs, tc.want)
+		}
+	}
+	if driver.startCount() != 0 {
+		t.Fatal("检查未通过时不应启动会话")
+	}
+}

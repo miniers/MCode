@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -601,6 +602,10 @@ func (b *MemoryBackend) runScriptAsync(threadID, root, label string, build func(
 		b.scriptRuns.setLive(runID, combined)
 
 		err := cmd.Run()
+		if errors.Is(err, exec.ErrWaitDelay) {
+			// 脚本本身已成功退出，只是后台子进程还占着输出。
+			err = nil
+		}
 		exitCode := 0
 		if err != nil {
 			if exitErr, ok := err.(*exec.ExitError); ok {
@@ -687,7 +692,7 @@ func (b *MemoryBackend) ScriptsRun(ctx context.Context, p wire.ScriptsRunParams)
 			if p, err := loginenv.LookPath(runner); err == nil {
 				bin = p
 			}
-			return procattr.HideWindow(exec.CommandContext(runCtx, bin, "run", scriptName))
+			return procattr.TreeCommand(runCtx, bin, "run", scriptName)
 		})
 
 		return wire.ScriptsRunResult{OK: true, RunID: runID}, nil

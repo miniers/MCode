@@ -1272,3 +1272,77 @@ func TestAutoCommit_LandBlockedByDirtyMainHasNoResolveEntry(t *testing.T) {
 		t.Fatalf("应提示主工作区挡住了合回，实得 %+v", last)
 	}
 }
+
+// 命令生成的被忽略文件没有工具事件可追踪：清理时必须保留 worktree 并提示一次，文件处理掉之后再正常清理。
+func TestAutoCommit_KeepsWorktreeWithUnsyncedIgnoredFiles(t *testing.T) {
+	ctx := context.Background()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	releaseA := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(releaseA)
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		switch {
+		case strings.Contains(turn.Prompt, "HOLD_A"):
+			close(entered)
+			<-release
+		case strings.Contains(turn.Prompt, "GENERATE"):
+			for _, rel := range []string{"out/result.csv", "node_modules/x/index.js", "target/cache.bin"} {
+				p := filepath.Join(turn.WorkDir, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(p, []byte("data\n"), 0o644); err != nil {
+					return err
+				}
+			}
+			emit(harness.Event{Type: harness.EventToolStart, ToolID: "c1", ToolName: "Bash", Input: []byte(`{"command":"python gen.py > out/result.csv"}`)})
+		}
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	writeRepoFile(t, repoDir, ".gitignore", "out/\nnode_modules/\ntarget/\n")
+	runAutoGit(t, repoDir, "add", ".gitignore")
+	runAutoGit(t, repoDir, "commit", "-q", "-m", "ignore")
+	tA, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tB, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tA.ThreadID, Text: "HOLD_A"}); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tB.ThreadID, Text: "GENERATE"}); err != nil {
+		t.Fatal(err)
+	}
+	waitThreadIdle(t, b, ctx, tB.ThreadID)
+	wt, _ := b.ThreadWorkDir(tB.ThreadID)
+	releaseA()
+	waitThreadIdle(t, b, ctx, tA.ThreadID)
+
+	b.tryCleanupAutoWorktrees(ctx, repoDir)
+	b.tryCleanupAutoWorktrees(ctx, repoDir)
+	if _, err := os.Stat(filepath.Join(wt, "out/result.csv")); err != nil {
+		t.Fatalf("未同步的文件不应随 worktree 删除: %v", err)
+	}
+	notices := 0
+	b.mu.Lock()
+	for _, m := range b.threads[tB.ThreadID].messages {
+		if m.Role == "system" && strings.Contains(m.Text, "out/result.csv") {
+			notices++
+			if strings.Contains(m.Text, "node_modules") || strings.Contains(m.Text, "target/") {
+				t.Errorf("可重新生成的文件不应列出: %s", m.Text)
+			}
+		}
+	}
+	b.mu.Unlock()
+	if notices != 1 {
+		t.Fatalf("应只提示一次，实际 %d 次", notices)
+	}
+
+	if err := os.RemoveAll(filepath.Join(wt, "out")); err != nil {
+		t.Fatal(err)
+	}
+	b.tryCleanupAutoWorktrees(ctx, repoDir)
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("没有未同步文件后应清理 worktree: %v", err)
+	}
+}

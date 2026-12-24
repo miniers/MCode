@@ -971,8 +971,9 @@ func (m *Manager) persistLead(leadThreadID string) {
 		RequestStartedAt: lead.requestStartedAt,
 		Bees:             make([]Bee, len(lead.bees)),
 	}
-	for i, h := range lead.bees {
-		rec.Bees[i] = h.clone()
+	for i := range lead.bees {
+		dropLandedPatch(&lead.bees[i])
+		rec.Bees[i] = lead.bees[i].clone()
 	}
 	// 排队条目只在内存里，重启即丢：按 lead 收集 m.queue 与 heldQueue 一并落盘。
 	// 同一个 lead 下两类条目都归属它，顺序按「重启前排队」在前、「重启后待决」在后。
@@ -990,6 +991,16 @@ func (m *Manager) persistLead(leadThreadID string) {
 	if err := m.opts.Persister.SaveLead(context.Background(), rec); err != nil {
 		log.Printf("swarm: persist lead %s failed: %v", leadThreadID, err)
 	}
+}
+
+// dropLandedPatch 清空已合入且存过落地补丁文件的 MergePatch：整条 lead 每次状态变化都会重写，
+// 留着历史补丁会让记录越写越大。之后查看补丁改读 LandedPatchPath。
+func dropLandedPatch(h *Bee) bool {
+	if !h.Merged || h.PendingMerge || len(h.MergePatch) == 0 || !readablePatchFile(h.LandedPatchPath) {
+		return false
+	}
+	h.MergePatch = nil
+	return true
 }
 
 // queueRecordOf 把内存里的排队条目转成可落盘的记录（BeeSpec 的 unexported 字段不落盘）。
@@ -1036,6 +1047,10 @@ func (m *Manager) Restore(ctx context.Context) error {
 		leadChanged := false
 		for i, h := range rec.Bees {
 			beeCopy := h.clone()
+			// 旧版本留在记录里的已合入补丁，清掉后随本次恢复一起落盘。
+			if dropLandedPatch(&beeCopy) {
+				leadChanged = true
+			}
 			// 重启后工作副本可能已被清理：清空路径，避免后续落地与清理对着不存在的目录反复失败。
 			if beeCopy.WorktreePath != "" {
 				if _, statErr := os.Stat(beeCopy.WorktreePath); os.IsNotExist(statErr) {
@@ -6657,8 +6672,8 @@ func (m *Manager) MergeDiff(ctx context.Context, leadThreadID, beeThreadID strin
 	if len(h.MergePatch) > 0 {
 		return h.MergePatch, nil
 	}
-	if h.WorktreePath == "" {
-		// 副本已被自动回收：优先查看落地补丁，否则查看未落地改动的存档。
+	if h.WorktreePath == "" || h.Merged {
+		// 已合入或副本已被自动回收：优先查看落地补丁，否则查看未落地改动的存档。
 		for _, path := range []string{h.LandedPatchPath, h.ArchivedPatchPath} {
 			if path == "" {
 				continue
@@ -6667,7 +6682,9 @@ func (m *Manager) MergeDiff(ctx context.Context, leadThreadID, beeThreadID strin
 				return patch, nil
 			}
 		}
-		return nil, nil
+		if h.WorktreePath == "" {
+			return nil, nil
+		}
 	}
 	if m.opts.Git == nil {
 		return nil, errors.New("swarm: git runner is nil")

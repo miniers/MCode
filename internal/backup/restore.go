@@ -478,6 +478,14 @@ func bkApplyPending(dataDir string, journal *bkJournal) (Result, error) {
 	journalPath := filepath.Join(pending, "journal.json")
 	err := bkReadJSON(journalPath, journal)
 	if errors.Is(err, os.ErrNotExist) {
+		if manifest.IncludeHistory {
+			// 恢复会替换库文件，其他进程仍开着旧库时它的写入会丢失。
+			if err := store.CheckNotInUse(context.Background(), filepath.Join(dataDir, "mcode.db")); errors.Is(err, store.ErrDatabaseInUse) {
+				return result, errors.New("另一个 MCode 进程正在使用数据库，请退出后重新恢复")
+			} else if err != nil {
+				return result, err
+			}
+		}
 		*journal = bkJournal{RestoreID: manifest.RestoreID, History: manifest.IncludeHistory, RollbackDir: filepath.Join(dataDir, "pre-restore-"+time.Now().Format("20060102-150405.000000000"))}
 		var preview Result
 		if e := bkReadJSON(filepath.Join(pending, "preview.json"), &preview); e != nil {

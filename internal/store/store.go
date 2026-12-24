@@ -671,7 +671,17 @@ func openAndMigrate(ctx context.Context, dsn string, syncCheck bool) (*sql.DB, e
 
 	// 常规启动跳过同步 quick_check，只在存在标记文件（或内存库）时同步检查完整性
 	if syncCheck {
-		if err := runQuickCheck(ctx, db); err != nil {
+		err := runQuickCheck(ctx, db)
+		if err != nil && strings.Contains(err.Error(), "messages_fts") {
+			// 全文索引由 messages 派生，坏了重建即可；重建后仍不通过才按整库损坏处理。
+			log.Printf("store: 全文索引损坏，重建索引: %v", err)
+			if _, rebuildErr := db.ExecContext(ctx, "INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')"); rebuildErr != nil {
+				log.Printf("store: 重建全文索引失败: %v", rebuildErr)
+			} else {
+				err = runQuickCheck(ctx, db)
+			}
+		}
+		if err != nil {
 			_ = db.Close()
 			return nil, err
 		}

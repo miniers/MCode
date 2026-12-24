@@ -70,6 +70,15 @@ func (r *Runner) IsIgnored(ctx context.Context, root, relPath string) (bool, err
 	return false, err
 }
 
+// IgnoredFiles 列出工作区里被忽略规则排除的文件（相对路径，正斜杠），不含 node_modules。
+func (r *Runner) IgnoredFiles(ctx context.Context, root string) ([]string, error) {
+	out, err := r.run(ctx, root, nil, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ".", ":(exclude,glob)**/node_modules/**")
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(string(out), func(c rune) bool { return c == 0 }), nil
+}
+
 // CurrentBranch 获取指定仓库根目录当前所在的分支名称。
 // 若当前处于 detached HEAD 状态，则返回空字符串与 nil 错误。
 func (r *Runner) CurrentBranch(ctx context.Context, root string) (string, error) {

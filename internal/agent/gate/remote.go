@@ -11,14 +11,16 @@ func RemoteWrites(command string) bool {
 }
 
 func remoteWrites(s string, depth int) bool {
-	return scanRemote(s, depth, false)
+	return scanCommands(s, depth, false, remoteCommand)
 }
 
 func adbShellWrites(s string, depth int) bool {
-	return scanRemote(s, depth, true)
+	return scanCommands(s, depth, true, adbShellCommand)
 }
 
-func scanRemote(s string, depth int, device bool) bool {
+// scanCommands 按 shell 语法拆出每条简单命令（含命令替换里的）交给 visit，任一返回 true 即停止并返回 true；
+// 语法无法解析时也返回 true。device 表示 adb 设备端命令，额外检查重定向。
+func scanCommands(s string, depth int, device bool, visit func(words []string, depth int) bool) bool {
 	if depth > 32 {
 		return true
 	}
@@ -34,12 +36,7 @@ func scanRemote(s string, depth int, device bool) bool {
 	}
 	check := func() bool {
 		flush()
-		var result bool
-		if device {
-			result = adbShellCommand(words, depth)
-		} else {
-			result = remoteCommand(words, depth)
-		}
+		result := visit(words, depth)
 		words = nil
 		return result
 	}
@@ -125,7 +122,7 @@ func scanRemote(s string, depth int, device bool) bool {
 					}
 				}
 			}
-			if end < 0 || scanRemote(s[start:end], depth+1, device) {
+			if end < 0 || scanCommands(s[start:end], depth+1, device, visit) {
 				return true
 			}
 			started = true
@@ -216,7 +213,9 @@ func assignment(s string) bool {
 	return true
 }
 
-func remoteCommand(t []string, depth int) bool {
+// unwrapCommand 去掉环境变量赋值与 sudo、env 等包装，返回真正的程序名与参数；
+// 程序是 sh -c 或 eval 时 script 为其中的脚本。ok 为 false 表示参数不完整。
+func unwrapCommand(t []string) (name string, args []string, script string, ok bool) {
 	for len(t) > 0 {
 		if assignment(t[0]) {
 			t = t[1:]
@@ -242,7 +241,7 @@ func remoteCommand(t []string, depth int) bool {
 					takes := name == "env" && (a == "-u" || a == "--unset" || a == "-C" || a == "--chdir") || name == "nice" && a == "-n" || name == "timeout" && (a == "-s" || a == "-k" || a == "--signal" || a == "--kill-after") || name == "stdbuf" && (a == "-i" || a == "-o" || a == "-e") || name == "xargs" && (a == "-n" || a == "-P" || a == "-s" || a == "-L" || a == "-I" || a == "-d" || a == "-E" || a == "-a") || name == "sudo" && (a == "-u" || a == "-g" || a == "-h" || a == "-p" || a == "-C" || a == "-D" || a == "-R" || a == "-T")
 					if takes {
 						if len(t) == 0 {
-							return true
+							return "", nil, "", false
 						}
 						t = t[1:]
 					}
@@ -263,46 +262,58 @@ func remoteCommand(t []string, depth int) bool {
 				}
 				if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a[1:], "c") {
 					if i+1 >= len(t) {
-						return true
+						return "", nil, "", false
 					}
-					return remoteWrites(t[i+1], depth+1)
+					return name, t, t[i+1], true
 				}
 				if !strings.HasPrefix(a, "-") {
 					break
 				}
 			}
-			return false
 		case "eval":
-			return remoteWrites(strings.Join(t, " "), depth+1)
-		case "ssh", "scp", "sftp", "rsync":
-			return true
-		case "adb":
-			return adbRemote(t, depth)
+			return name, t, strings.Join(t, " "), true
 		case "git":
 			for len(t) > 0 && strings.HasPrefix(t[0], "-") {
 				a := t[0]
 				t = t[1:]
 				if a == "-C" || a == "-c" || a == "--git-dir" || a == "--work-tree" || a == "--namespace" || a == "--super-prefix" || a == "--config-env" {
 					if len(t) == 0 {
-						return true
+						return "", nil, "", false
 					}
 					t = t[1:]
 				}
 			}
-			return len(t) > 0 && (t[0] == "push" || t[0] == "send-email")
-		case "curl":
-			return curlRemote(t)
-		case "wget":
-			return wgetRemote(t)
-		case "gh":
-			return ghRemote(t)
-		case "npm", "pnpm", "yarn", "bun", "cargo":
-			return len(t) > 0 && t[0] == "publish"
-		case "docker":
-			return len(t) > 0 && t[0] == "push"
-		default:
-			return false
 		}
+		return name, t, "", true
+	}
+	return "", nil, "", true
+}
+
+func remoteCommand(words []string, depth int) bool {
+	name, t, script, ok := unwrapCommand(words)
+	if !ok {
+		return true
+	}
+	if script != "" {
+		return remoteWrites(script, depth+1)
+	}
+	switch name {
+	case "ssh", "scp", "sftp", "rsync":
+		return true
+	case "adb":
+		return adbRemote(t, depth)
+	case "git":
+		return len(t) > 0 && (t[0] == "push" || t[0] == "send-email")
+	case "curl":
+		return curlRemote(t)
+	case "wget":
+		return wgetRemote(t)
+	case "gh":
+		return ghRemote(t)
+	case "npm", "pnpm", "yarn", "bun", "cargo":
+		return len(t) > 0 && t[0] == "publish"
+	case "docker":
+		return len(t) > 0 && t[0] == "push"
 	}
 	return false
 }

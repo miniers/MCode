@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"mcode/internal/procattr"
+	"mcode/internal/providers/loginenv"
 )
 
 const (
@@ -99,7 +101,7 @@ func runWorktreeSetupScripts(ctx context.Context, projectRoot, worktreePath stri
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	env := append(os.Environ(),
+	env := append(loginenv.Environ(),
 		"MCODE_WORKTREE_PATH="+worktreePath,
 		"MCODE_PROJECT_ROOT="+projectRoot,
 	)
@@ -116,11 +118,23 @@ func runWorktreeSetupScripts(ctx context.Context, projectRoot, worktreePath stri
 		cmd.Dir = worktreePath
 		scriptEnv, _ := procattr.ParseEnv(sc.Env) // 保存时已校验
 		cmd.Env = slices.Concat(env, scriptEnv)
-		out, err := cmd.CombinedOutput()
+		// 输出写进文件而不是管道：脚本留在后台的开发服务器不会拖住等待，之后写日志也不会因管道关闭而退出。
+		out, outErr := os.CreateTemp("", "mcode-worktree-setup-*.log")
+		if outErr != nil {
+			log.Printf("worktree 初始化脚本「%s」的输出无法保存：%v", sc.Name, outErr)
+		} else {
+			cmd.Stdout, cmd.Stderr = out, out
+		}
+		err := cmd.Run()
 		timedOut := runCtx.Err() == context.DeadlineExceeded
 		cancel()
 
-		res.Output = truncateWorktreeSetupOutput(string(out))
+		if outErr == nil {
+			data, _ := io.ReadAll(io.NewSectionReader(out, 0, worktreeSetupOutputLimit+1))
+			_ = out.Close()
+			_ = os.Remove(out.Name())
+			res.Output = truncateWorktreeSetupOutput(string(data))
+		}
 		res.Success = err == nil
 		switch {
 		case err == nil:

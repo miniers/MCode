@@ -493,3 +493,44 @@ func TestCompactForIncrementalVacuumKeepsOriginalOnFailure(t *testing.T) {
 		t.Fatalf("失败后原库消息条数期望 %d，实际 %d", compactTestMessageCount, count)
 	}
 }
+
+// 别的宿主仍开着库时不能替换文件，否则它之后的写入会无声丢失。
+func TestCompactForIncrementalVacuum_SkipsWhenDatabaseInUse(t *testing.T) {
+	oldMin := compactRewriteMinBytes
+	compactRewriteMinBytes = 0
+	t.Cleanup(func() { compactRewriteMinBytes = oldMin })
+
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mcode.db")
+	other, err := OpenTestPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	converted, err := CompactForIncrementalVacuum(ctx, path, nil)
+	if err != nil || converted {
+		t.Fatalf("库被占用时应跳过整理: converted=%v err=%v", converted, err)
+	}
+	if err := CheckNotInUse(ctx, path); !errors.Is(err, ErrDatabaseInUse) {
+		t.Fatalf("CheckNotInUse = %v，期望 ErrDatabaseInUse", err)
+	}
+	if err := other.SetSetting(ctx, "after", "kept"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckNotInUse(ctx, path); err != nil {
+		t.Fatalf("库空闲时 CheckNotInUse = %v", err)
+	}
+	if converted, err := CompactForIncrementalVacuum(ctx, path, nil); err != nil || !converted {
+		t.Fatalf("库空闲时应完成整理: converted=%v err=%v", converted, err)
+	}
+	reopened, err := OpenTestPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if v, ok, err := reopened.GetSetting(ctx, "after"); err != nil || !ok || v != "kept" {
+		t.Fatalf("另一宿主的写入丢失: %q %v %v", v, ok, err)
+	}
+}

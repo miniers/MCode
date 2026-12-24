@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -811,6 +812,53 @@ func isSyncCandidateSkipped(relSlash string) bool {
 		return true
 	}
 	return false
+}
+
+// regenerableDirs 是可以重新生成的缓存与依赖目录，随 worktree 删除不算丢失产出。
+var regenerableDirs = []string{"node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".gradle", ".next", ".turbo", "target"}
+
+// unsyncedIgnoredFiles 返回只存在于 worktree 里的被忽略文件。命令生成的文件没有工具事件可追踪，
+// 不会被 syncAutoWorktreeIgnoredFiles 带回主仓库，直接删目录就会丢失。
+func unsyncedIgnoredFiles(ctx context.Context, runner *git.Runner, wtPath, mainRoot string) ([]string, error) {
+	files, err := runner.IgnoredFiles(ctx, wtPath)
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	for _, rel := range files {
+		if isSyncCandidateSkipped(rel) || slices.ContainsFunc(strings.Split(path.Dir(rel), "/"), func(dir string) bool { return slices.Contains(regenerableDirs, dir) }) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(mainRoot, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, rel)
+		}
+	}
+	return missing, nil
+}
+
+// noticeAutoWorktreeKept 提示 worktree 因为有未同步的文件而保留；同样的提示已在共用该 worktree 的会话里时不再重复。
+func (b *MemoryBackend) noticeAutoWorktreeKept(threadID, wtPath string, files []string) {
+	const maxListed = 5
+	listed := strings.Join(files[:min(len(files), maxListed)], "、")
+	text := locale.T("rpcNoticeAutoWorktreeKept", "path", wtPath, "count", len(files), "files", listed)
+	b.mu.Lock()
+	for _, td := range b.threadsInWorktreeLocked(wtPath) {
+		b.ensureMessagesLoadedLocked(td)
+		if slices.ContainsFunc(td.messages, func(m wire.ThreadMessage) bool { return m.Text == text }) {
+			b.mu.Unlock()
+			return
+		}
+	}
+	td := b.threads[threadID]
+	if td == nil {
+		b.mu.Unlock()
+		return
+	}
+	// 查重与追加在同一次加锁内完成：多个清理任务可能同时执行到这里。
+	now := time.Now().UTC()
+	msg, summary := b.appendSystemMessageLocked(td, "info", text, now)
+	b.mu.Unlock()
+	b.publishSystemMessage(threadID, msg, summary, now)
 }
 
 // syncAutoWorktreeIgnoredFiles 把自动 worktree 内产出的受忽略文件（如 .mcode/design 下的设计稿
@@ -1723,6 +1771,15 @@ func (b *MemoryBackend) tryCleanupAutoWorktrees(ctx context.Context, mainRoot st
 		}
 		if _, syncErr := syncAutoWorktreeIgnoredFiles(gitCtx, runner, item.wtPath, mainRoot, item.artifacts); syncErr != nil {
 			log.Printf("auto-worktree cleanup sync ignored files failed (thread %s, wt %s): %v", item.threadID, item.wtPath, syncErr)
+			continue
+		}
+		missing, err := unsyncedIgnoredFiles(gitCtx, runner, item.wtPath, mainRoot)
+		if err != nil {
+			log.Printf("auto-worktree cleanup list ignored files failed (thread %s, wt %s): %v", item.threadID, item.wtPath, err)
+			continue
+		}
+		if len(missing) > 0 {
+			b.noticeAutoWorktreeKept(item.threadID, item.wtPath, missing)
 			continue
 		}
 

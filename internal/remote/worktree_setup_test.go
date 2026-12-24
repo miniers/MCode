@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestRunWorktreeSetupScripts 验证按顺序执行、注入环境变量、失败不中断后续脚本，
@@ -75,5 +76,21 @@ func TestRunWorktreeSetupScriptsTruncatesOutput(t *testing.T) {
 	}
 	if len(results[0].Output) > worktreeSetupOutputLimit+64 {
 		t.Fatalf("输出未被截断，长度 %d", len(results[0].Output))
+	}
+}
+
+// 脚本把开发服务器留在后台时，应随脚本退出立即返回并继续执行后面的脚本。
+func TestRunWorktreeSetupScriptsDoesNotWaitForBackground(t *testing.T) {
+	dir := t.TempDir()
+	started := time.Now()
+	results := runWorktreeSetupScripts(context.Background(), dir, dir, []ProjectScript{
+		{Name: "后台", Command: "sleep 20 & echo started", RunOnWorktreeCreate: true},
+		{Name: "后续", Command: "echo next", RunOnWorktreeCreate: true},
+	})
+	if elapsed := time.Since(started); elapsed > 15*time.Second {
+		t.Fatalf("不应等待后台进程: %s", elapsed)
+	}
+	if len(results) != 2 || !results[0].Success || strings.TrimSpace(results[0].Output) != "started" || !results[1].Success {
+		t.Fatalf("结果不符合预期: %+v", results)
 	}
 }

@@ -297,9 +297,6 @@ func (s *Service) runAcceptanceCommands(ctx context.Context, taskID string, comm
 		cmd.Dir = dir
 		// 与 gitCmd 一致继承登录 Shell 环境变量，并告知命令自己运行在任务 worktree 里。
 		cmd.Env = append(loginenv.Environ(), "MCODE_WORKTREE_PATH="+dir)
-		procutil.SetProcessGroup(cmd)
-		cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd, os.Kill) }
-		cmd.WaitDelay = 2 * time.Second
 		out := procutil.NewTailBuffer(acceptanceCaptureLimit)
 		cmd.Stdout = out
 		cmd.Stderr = out

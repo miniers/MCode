@@ -110,6 +110,7 @@
   "rpcNoticeAutoWorktreeFailed": "创建并发独立工作树失败（{err}），继续在当前目录运行",
   "rpcNoticeAutoWorktreeLandBlocked": "改动已提交至独立工作树分支 {branch}，但主工作区的未提交改动或 git 操作挡住了合回（{files}），下一回合结束时会再次合回",
   "rpcNoticeAutoWorktreeLandConflict": "改动已提交至独立工作树分支 {branch}，合回主分支存在冲突（{files}）",
+  "rpcNoticeAutoWorktreeKept": "独立工作树的改动已合入，但有 {count} 个被忽略的文件没有同步，目录已保留：{path}\n未同步：{files}\n需要的文件请复制到项目目录，删除后工作树会自动清理",
   "rpcNoticeAutoWorktreeUnlanded": "独立工作树分支 {branch} 里有未合入主分支的改动。继续对话，回合正常结束后会自动提交并合入",
   "rpcNoticeAutoWorktreeUpgraded": "同仓库已有活跃单代理，已自动切至独立工作树分支 {branch}",
   "rpcNoticeOutdatedCLI": "CLI 版本已过旧，请升级对应 Provider CLI 后重新发送本轮消息；不会自动执行全局安装命令。",
