@@ -109,6 +109,7 @@
   "rpcNoticeAutoWorktreeFailed": "Failed to create concurrent worktree ({err}); continuing in current directory",
   "rpcNoticeAutoWorktreeLandBlocked": "Committed to worktree branch {branch}, but uncommitted changes or a git operation in the main workspace blocked the merge back ({files}); it will be merged back after the next turn",
   "rpcNoticeAutoWorktreeLandConflict": "Committed to worktree branch {branch}, but merging back to main conflicted ({files})",
+  "rpcNoticeAutoWorktreeUnlanded": "Worktree branch {branch} has changes not merged into main. Continue the session; they will be committed and merged when a turn finishes normally",
   "rpcNoticeAutoWorktreeUpgraded": "Another single-agent session is active in this repo; switched to isolated worktree branch {branch}",
   "rpcNoticeOutdatedCLI": "CLI version is outdated; upgrade the Provider CLI and resend this message. Global install commands will not run automatically.",
   "rpcNoticeProviderCrashedRebuilt": "Provider process exited unexpectedly; context rebuilt from local history",

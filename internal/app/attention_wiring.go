@@ -438,9 +438,10 @@ func (w *attentionWiring) onHubEvent(threadID, method string, params any) {
 	}
 }
 
-// onAutoLand 在自动 worktree 合回受阻时记一条待处理事件，合回成功（detail 为空）时消解。
-func (w *attentionWiring) onAutoLand(threadID, detail string) {
+// onAutoLand 在自动 worktree 有改动没能合回时记一条待处理事件，全部合回（detail 为空）后消解。
+func (w *attentionWiring) onAutoLand(thread wire.ThreadSummary, detail string) {
 	const kind = attention.KindThreadLandConflict
+	threadID := thread.ID
 	w.mu.Lock()
 	if w.isIgnoredLocked(threadID) {
 		w.mu.Unlock()
@@ -450,7 +451,7 @@ func (w *attentionWiring) onAutoLand(threadID, detail string) {
 	if detail == "" {
 		jobs = w.resolveThreadLocked(threadID, kind)
 	} else {
-		state := w.threadStateLocked(threadID, "", "")
+		state := w.threadStateLocked(threadID, thread.Title, thread.ProjectID)
 		title := state.title
 		if title == "" {
 			title = detail

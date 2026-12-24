@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -181,17 +182,45 @@ func TestAttentionWiringAutoLand(t *testing.T) {
 	rig := newAttentionTestRig(t)
 	const threadID = "thread-land-1"
 	rig.hub.Notify(threadID, "thread.summary", wire.ThreadSummary{ID: threadID, ProjectID: "project-1", Title: "设计稿改稿"})
-	rig.wiring.onAutoLand(threadID, "存在冲突（a.txt）")
-	rig.wiring.onAutoLand(threadID, "存在冲突（a.txt）")
+	thread := wire.ThreadSummary{ID: threadID}
+	rig.wiring.onAutoLand(thread, "存在冲突（a.txt）")
+	rig.wiring.onAutoLand(thread, "存在冲突（a.txt）")
 	event := waitAttentionEvent(t, rig.svc, attention.KindThreadLandConflict, threadID)
 	if event.ThreadID != threadID || event.Title != "设计稿改稿" || event.Detail != "存在冲突（a.txt）" {
 		t.Fatalf("事件内容错误: %+v", event)
 	}
-	rig.wiring.onAutoLand(threadID, "")
+	rig.wiring.onAutoLand(thread, "")
 	waitAttentionResolved(t, rig.svc, attention.KindThreadLandConflict, threadID)
 	if n := countAttentionEvents(t, rig.svc, attention.KindThreadLandConflict, threadID); n != 1 {
 		t.Fatalf("重复受阻应去重，实得 %d 条", n)
 	}
+}
+
+// 重启后沿用上次留下的合入受阻提醒，不重复记录；启动核对新发现的会话直接带标题与项目。
+func TestAttentionWiringRestoresLandReminders(t *testing.T) {
+	rig := newAttentionTestRig(t)
+	old := wire.ThreadSummary{ID: "thread-old", ProjectID: "project-1", Title: "旧会话"}
+	rig.wiring.onAutoLand(old, "有未合入的改动")
+	waitAttentionEvent(t, rig.svc, attention.KindThreadLandConflict, old.ID)
+
+	restarted := newAttentionWiring(attentionWiringOptions{Service: rig.svc, Now: time.Now})
+	if ids := restarted.restoreLandReminders(context.Background()); !slices.Equal(ids, []string{old.ID}) {
+		t.Fatalf("应返回已有提醒的会话，实得 %v", ids)
+	}
+	restarted.Start()
+	t.Cleanup(restarted.Stop)
+	restarted.onAutoLand(old, "有未合入的改动")
+	restarted.onAutoLand(wire.ThreadSummary{ID: "thread-new", ProjectID: "project-1", Title: "新会话"}, "有未合入的改动")
+	// 写库任务串行执行，新会话的事件落库后旧会话的那条必然已处理完。
+	event := waitAttentionEvent(t, rig.svc, attention.KindThreadLandConflict, "thread-new")
+	if event.Title != "新会话" || event.ProjectID != "project-1" {
+		t.Fatalf("事件缺少会话信息: %+v", event)
+	}
+	if n := countAttentionEvents(t, rig.svc, attention.KindThreadLandConflict, old.ID); n != 1 {
+		t.Fatalf("重启后不应重复记录，实得 %d 条", n)
+	}
+	restarted.onAutoLand(old, "")
+	waitAttentionResolved(t, rig.svc, attention.KindThreadLandConflict, old.ID)
 }
 
 // 会话事件源：出错记录、重新运行消解、审批记录与消解。

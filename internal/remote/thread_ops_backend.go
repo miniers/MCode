@@ -834,7 +834,10 @@ func (b *MemoryBackend) ForwardThread(ctx context.Context, p wire.ThreadsContinu
 	}
 
 	// 原会话的自动 worktree 还没合回时，新会话继续用它，否则后续改动会落在两个目录里。
-	keepWorktree := b.hasUnlandedAutoWorktree(ctx, p.ThreadID)
+	keepWorktree, err := b.hasUnlandedAutoWorktree(ctx, p.ThreadID)
+	if err != nil {
+		log.Printf("forward thread %s: check auto worktree: %v", p.ThreadID, err)
+	}
 
 	b.mu.Lock()
 	orig, ok := b.threads[p.ThreadID]

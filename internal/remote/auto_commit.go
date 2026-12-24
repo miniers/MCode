@@ -112,8 +112,8 @@ func (b *MemoryBackend) persistAutoWorktreeMeta(threadID, metaJSON string) {
 	}
 }
 
-// SetAutoLandHook 设置自动 worktree 合回结果的回调：受阻时 detail 为提示正文，合回成功时为空。
-func (b *MemoryBackend) SetAutoLandHook(fn func(threadID, detail string)) {
+// SetAutoLandHook 设置自动 worktree 合回结果的回调：有改动没能合回时 detail 为提示正文，全部合回后为空。
+func (b *MemoryBackend) SetAutoLandHook(fn func(thread wire.ThreadSummary, detail string)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.autoLandHook = fn
@@ -157,28 +157,97 @@ func (b *MemoryBackend) autoWorktreeSharedRunning(threadID string) bool {
 }
 
 // hasUnlandedAutoWorktree 判断会话的自动 worktree 里是否还有没合回主分支的内容。
-func (b *MemoryBackend) hasUnlandedAutoWorktree(ctx context.Context, threadID string) bool {
+func (b *MemoryBackend) hasUnlandedAutoWorktree(ctx context.Context, threadID string) (bool, error) {
 	b.mu.Lock()
 	runner := b.git
 	td := b.threads[threadID]
 	if runner == nil || td == nil || !td.autoWorktree || td.workDir == "" {
 		b.mu.Unlock()
-		return false
+		return false, nil
 	}
-	wtPath, landedSHA := td.workDir, td.autoWorktreeLandedSHA
+	wtPath, mainRoot, landedSHA := td.workDir, td.autoWorktreeTargetRoot, td.autoWorktreeLandedSHA
 	b.mu.Unlock()
 
+	if _, err := os.Stat(wtPath); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 	gitCtx, cancel := context.WithTimeout(ctx, autoCommitGitTimeout)
 	defer cancel()
 	head, err := runner.RevParse(gitCtx, wtPath, "HEAD")
 	if err != nil {
-		return false
+		return false, err
 	}
 	if head != landedSHA {
-		return true
+		// 用户可能已手动把分支合进主分支，此时合回位置没有更新。
+		if merged, err := runner.IsBranchMerged(gitCtx, mainRoot, head, "HEAD"); err != nil || !merged {
+			return err == nil, err
+		}
 	}
 	entries, err := runner.Status(gitCtx, wtPath)
-	return err == nil && len(entries) > 0
+	return len(entries) > 0, err
+}
+
+// refreshUnlandedReminder 核对会话的自动 worktree：没有未合回的内容时撤下提醒；
+// remind 为 true 且仍有未合回的内容时发出提醒。只提醒，不提交，避免把写到一半的代码合进主分支。
+func (b *MemoryBackend) refreshUnlandedReminder(ctx context.Context, threadID string, remind bool) {
+	unlanded, err := b.hasUnlandedAutoWorktree(ctx, threadID)
+	if err != nil {
+		log.Printf("auto-worktree unlanded check error (thread %s): %v", threadID, err)
+		return
+	}
+	// 自己或共用 worktree 的会话又开始运行时，由那一回合结束时再核对。
+	if b.autoWorktreeSharedRunning(threadID) {
+		return
+	}
+	summary, branch := wire.ThreadSummary{ID: threadID}, ""
+	b.mu.Lock()
+	hook := b.autoLandHook
+	if td := b.threads[threadID]; td != nil {
+		if td.summary.IsRunning || td.runTurnID != "" {
+			b.mu.Unlock()
+			return
+		}
+		summary, branch = td.summary, td.autoWorktreeBranch
+	}
+	b.mu.Unlock()
+	switch {
+	case hook == nil:
+	case !unlanded:
+		hook(summary, "")
+	case remind:
+		hook(summary, locale.T("rpcNoticeAutoWorktreeUnlanded", "branch", branch))
+	}
+}
+
+// CheckUnlandedWorktrees 在启动时核对全部自动 worktree，补上重启或崩溃时没能发出的提醒。
+// reported 是已有提醒的会话，它们的 worktree 不再重复提醒；共用 worktree 的会话只提醒最近使用的一个。
+func (b *MemoryBackend) CheckUnlandedWorktrees(reported []string) {
+	ids := slices.Clone(reported)
+	covered := make(map[string]bool)
+	latest := make(map[string]*memoryThread)
+	b.mu.Lock()
+	for _, id := range reported {
+		if td := b.threads[id]; td != nil {
+			covered[td.workDir] = true
+		}
+	}
+	for _, td := range b.threads {
+		if td == nil || !td.autoWorktree || covered[td.workDir] {
+			continue
+		}
+		if cur := latest[td.workDir]; cur == nil || td.summary.UpdatedAt > cur.summary.UpdatedAt {
+			latest[td.workDir] = td
+		}
+	}
+	for _, td := range latest {
+		ids = append(ids, td.summary.ID)
+	}
+	b.mu.Unlock()
+	b.spawnAutoCommitTask(func(ctx context.Context) {
+		for _, id := range ids {
+			b.refreshUnlandedReminder(ctx, id, true)
+		}
+	})
 }
 
 // retireLandConflictLocked 把会话里的合回冲突提示降为普通提示，去掉「让 AI 解决冲突」入口。
@@ -225,7 +294,7 @@ func (b *MemoryBackend) reportAutoLandBlocked(threadID, branch string, files []s
 	text := locale.T(key, "branch", branch, "files", strings.Join(files, "、"))
 	_ = b.appendSystemMessage(threadID, kind, text)
 	if hook != nil {
-		hook(threadID, text)
+		hook(summary, text)
 	}
 }
 
@@ -254,7 +323,7 @@ func (b *MemoryBackend) markAutoWorktreeLanded(threadID, wtHead string) {
 		b.persistAutoWorktreeMeta(l.id, l.metaJSON)
 		b.publishUpdatedMessages(l.id, l.retired, l.summary)
 		if hook != nil {
-			hook(l.id, "")
+			hook(l.summary, "")
 		}
 	}
 }
@@ -1714,9 +1783,12 @@ func (b *MemoryBackend) resetThreadWorktreesLocked(threads []*memoryThread) []wi
 
 func (b *MemoryBackend) publishWorktreeReset(summaries []wire.ThreadSummary) {
 	b.mu.Lock()
-	hook := b.threadsChangedHook
+	hook, landHook := b.threadsChangedHook, b.autoLandHook
 	b.mu.Unlock()
 	for _, summary := range summaries {
+		if landHook != nil {
+			landHook(summary, "")
+		}
 		b.persistThreadWorkDir(summary.ID, "", false)
 		b.RevokeInspectorPreviews(summary.ID)
 		b.hub.Publish(summary.ID, nil, nil, summary)

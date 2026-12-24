@@ -1013,9 +1013,9 @@ func TestAutoCommit_WorktreeLeftoversConflictAndForward(t *testing.T) {
 	b, repoDir := newAutoCommitEnv(t, h, true)
 	t.Cleanup(releaseMain)
 	landState := make(map[string]string)
-	b.SetAutoLandHook(func(threadID, detail string) {
+	b.SetAutoLandHook(func(thread wire.ThreadSummary, detail string) {
 		mu.Lock()
-		landState[threadID] = detail
+		landState[thread.ID] = detail
 		mu.Unlock()
 	})
 	send := func(threadID, text string) {
@@ -1115,6 +1115,98 @@ func TestAutoCommit_WorktreeLeftoversConflictAndForward(t *testing.T) {
 	}
 	if dir, _ := b.ThreadWorkDir(fwd2.ThreadID); !samePath(dir, repoDir) {
 		t.Fatalf("没有未合回内容时应使用项目目录，实得 %q", dir)
+	}
+}
+
+// 中断回合留下的改动只提醒、不提交；重启后重新核对，改动合回或丢弃后撤下提醒。
+func TestAutoCommit_InterruptedWorktreeReminder(t *testing.T) {
+	ctx := context.Background()
+	held := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	wrote := make(chan string, 1)
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		switch {
+		case strings.Contains(turn.Prompt, "HOLD_MAIN"):
+			close(held)
+			<-release
+		case strings.Contains(turn.Prompt, "B_HANG"):
+			writeRepoFile(t, turn.WorkDir, "left.txt", "left\n")
+			wrote <- turn.WorkDir
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+
+	type landEvent struct{ threadID, detail string }
+	watch := func(b *MemoryBackend) chan landEvent {
+		events := make(chan landEvent, 16)
+		b.SetAutoLandHook(func(thread wire.ThreadSummary, detail string) { events <- landEvent{thread.ID, detail} })
+		return events
+	}
+	next := func(events chan landEvent) landEvent {
+		t.Helper()
+		select {
+		case ev := <-events:
+			return ev
+		case <-time.After(15 * time.Second):
+			t.Fatal("等待提醒超时")
+			return landEvent{}
+		}
+	}
+
+	events := watch(b)
+	tA, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tB, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tA.ThreadID, Text: "HOLD_MAIN"}); err != nil {
+		t.Fatal(err)
+	}
+	<-held
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tB.ThreadID, Text: "B_HANG"}); err != nil {
+		t.Fatal(err)
+	}
+	wtB := <-wrote
+	if _, err := b.InterruptCurrent(ctx, tB.ThreadID); err != nil {
+		t.Fatal(err)
+	}
+	if ev := next(events); ev.threadID != tB.ThreadID || !strings.Contains(ev.detail, "mcode/auto-") {
+		t.Fatalf("中断后应提醒未合入的改动，实得 %+v", ev)
+	}
+	waitThreadIdle(t, b, ctx, tB.ThreadID)
+	if _, err := os.Stat(filepath.Join(repoDir, "left.txt")); !os.IsNotExist(err) {
+		t.Fatalf("中断回合的改动不应合回: %v", err)
+	}
+
+	// 重启：没有已知提醒时补发，原会话与主分支都不变。
+	restart := func() (*MemoryBackend, chan landEvent) {
+		t.Helper()
+		hub := NewStreamHub(StreamHubOptions{Interval: time.Hour})
+		t.Cleanup(hub.Close)
+		b2 := NewMemoryBackend(hub)
+		t.Cleanup(b2.Close)
+		if err := b2.AttachStore(ctx, b.store); err != nil {
+			t.Fatal(err)
+		}
+		return b2, watch(b2)
+	}
+	b2, events2 := restart()
+	b2.CheckUnlandedWorktrees(nil)
+	if ev := next(events2); ev.threadID != tB.ThreadID || ev.detail == "" {
+		t.Fatalf("重启后应提醒未合入的改动，实得 %+v", ev)
+	}
+
+	// 用户在 worktree 里手动提交并合进主分支后，下次启动撤下提醒。
+	runAutoGit(t, wtB, "add", ".")
+	runAutoGit(t, wtB, "commit", "-qm", "manual")
+	runAutoGit(t, repoDir, "merge", "-q", runAutoGit(t, wtB, "rev-parse", "HEAD"))
+	b3, events3 := restart()
+	b3.CheckUnlandedWorktrees([]string{tB.ThreadID})
+	if ev := next(events3); ev != (landEvent{tB.ThreadID, ""}) {
+		t.Fatalf("手动合入后应撤下提醒，实得 %+v", ev)
 	}
 }
 

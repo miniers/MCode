@@ -116,6 +116,31 @@ func (w *attentionWiring) reconcileThreadApprovals(ctx context.Context) {
 	}
 }
 
+// restoreLandReminders 恢复上次进程留下的「合入受阻」提醒的进入时刻，让启动核对沿用原提醒而不是再记一条；
+// 返回这些提醒所属的会话。
+func (w *attentionWiring) restoreLandReminders(ctx context.Context) []string {
+	const kind = attention.KindThreadLandConflict
+	ctx, cancel := context.WithTimeout(ctx, attentionBootTimeout)
+	defer cancel()
+	events, err := w.svc.List(ctx, store.AttentionEventFilter{
+		UnresolvedOnly: true,
+		Kinds:          []string{string(kind)},
+		Limit:          attentionBootListLimit,
+	})
+	if err != nil {
+		log.Printf("attention: 启动对账读取合入受阻提醒失败: %v", err)
+		return nil
+	}
+	threadIDs := make([]string, 0, len(events))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, ev := range events {
+		w.threadStateLocked(ev.SubjectID, ev.Title, ev.ProjectID).entered[kind] = ev.EnteredAt
+		threadIDs = append(threadIDs, ev.SubjectID)
+	}
+	return threadIDs
+}
+
 // isThreadNotFound 判断后端错误是否为「会话不存在」。
 func isThreadNotFound(err error) bool {
 	var rpcErr *wire.RPCError

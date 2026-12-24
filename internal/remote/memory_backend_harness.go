@@ -134,6 +134,10 @@ func (b *MemoryBackend) finishTurnEarly(td *memoryThread, threadID, turnID strin
 		b.hub.BeginRun(threadID)
 		b.hub.Publish(threadID, []wire.ThreadMessage{nextStarted.userMsg}, nil, nextStarted.currentSummary)
 		b.launchTurnRun(threadID, nextStarted, nextText)
+	} else {
+		b.spawnAutoCommitTask(func(taskCtx context.Context) {
+			b.refreshUnlandedReminder(taskCtx, threadID, !isNormal)
+		})
 	}
 	if retryUnsolicited {
 		go b.retryUnsolicitedTurn(threadID)
@@ -2035,6 +2039,9 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 		if cleanupRoot != "" {
 			b.spawnAutoCommitTask(func(taskCtx context.Context) {
+				if autoWTMainRoot != "" {
+					b.refreshUnlandedReminder(taskCtx, threadID, !hookCompleted)
+				}
 				b.tryCleanupAutoWorktrees(taskCtx, cleanupRoot)
 			})
 		}
