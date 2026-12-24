@@ -602,7 +602,7 @@ const (
 // --- 终止会话中正在运行的命令 ---
 
 // KillRunningCommandParams 对应 threads.killRunningCommand 请求参数。
-// MessageID 用来定位该次工具调用的开始时间，为空时退回到本轮开始时间。
+// MessageID 是要终止的工具消息；为空时仅在只有一条命令运行时终止它。
 type KillRunningCommandParams struct {
 	ThreadID  string `json:"threadID"`
 	MessageID string `json:"messageID,omitempty"`

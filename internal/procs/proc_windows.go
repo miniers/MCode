@@ -83,10 +83,11 @@ func KillTreesStartedBetween(rootPID int, since, before time.Time, grace time.Du
 	fillStartTimes(table, collectDescendants(rootPID, table))
 	descendants := collectDescendants(rootPID, table)
 	roots := filterRootsBefore(selectSubtreeRoots(table, descendants, since), since, before)
-	if len(roots) == 0 {
-		return 0, nil
-	}
+	return killSubtrees(roots, descendants, grace)
+}
 
+// killSubtrees 终止以 roots 为根的子树，子进程从 descendants 中查找。
+func killSubtrees(roots, descendants []Proc, grace time.Duration) (int, error) {
 	// 汇总所有待终止的进程，按叶到根排列，并去重（多棵子树不会重叠，这里只是兜底）。
 	var planned []Proc
 	seen := make(map[int]bool)

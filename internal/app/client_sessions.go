@@ -321,7 +321,7 @@ func (c *Client) Interrupt(ctx context.Context, threadID string) (alreadyStopped
 }
 
 // KillRunningCommand 终止指定会话里正在运行的那条命令的子进程树，不中断本轮对话；
-// messageID 用于定位该次工具调用的开始时间，为空时退回本轮开始时间。返回被杀掉的进程数。
+// 无法确定命令对应的进程时返回错误，不终止任何进程。返回被杀掉的进程数。
 func (c *Client) KillRunningCommand(ctx context.Context, threadID, messageID string) (killed int, err error) {
 	if c.backend == nil {
 		return 0, errors.New(locale.T("appBackendUnavailable"))

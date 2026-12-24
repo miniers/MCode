@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -15,12 +18,27 @@ import (
 	"mcode/internal/remote/wire"
 )
 
+// activityRooter 模拟内置引擎：根就是命令进程，并自行终止进程组。
 type activityRooter struct {
+	mockHarness
+	roots   []int
+	killed  []int
+	killErr error
+}
+
+func (h *activityRooter) ProcessRootPIDs(string) []int { return h.roots }
+func (h *activityRooter) KillRunningCommands(_ string, pids []int, _ time.Duration) (int, error) {
+	h.killed = pids
+	return len(pids), h.killErr
+}
+
+// agentRooter 模拟外部 CLI：根是 agent 进程，命令是它的后代。
+type agentRooter struct {
 	mockHarness
 	roots []int
 }
 
-func (h *activityRooter) ProcessRootPIDs(string) []int { return h.roots }
+func (h *agentRooter) ProcessRootPIDs(string) []int { return h.roots }
 
 func activityMessage(id, tool, status string, started time.Time) wire.ThreadMessage {
 	turn := "active"
@@ -88,6 +106,153 @@ func TestRunningCommandActivityConcurrentCommands(t *testing.T) {
 	want := map[string][]procs.Proc{"first": {table[2], table[3]}, "second": {table[4], table[5], table[7], table[8], table[9]}, "background": nil}
 	if err != nil || !reflect.DeepEqual(got, want) || calls != 1 {
 		t.Fatalf("activity=%+v, err=%v, snapshots=%d; want %+v", got, err, calls, want)
+	}
+}
+
+// TestRunningCommandActivityMatchesCommandText 验证间隔不足两秒的命令按原文归属进程，不会都算给后一条。
+func TestRunningCommandActivityMatchesCommandText(t *testing.T) {
+	started := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC)
+	message := func(id, key, command string, at time.Time) wire.ThreadMessage {
+		msg := activityMessage(id, "Bash", "running", at)
+		input, err := json.Marshal(map[string]string{key: command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg.ToolInput = new(string(input))
+		return msg
+	}
+	messages := []wire.ThreadMessage{
+		message("check", "command", "cd /repo && echo '检查'\nbash scripts/check.sh > /tmp/a.log 2>&1; tail -15 /tmp/a.log", started),
+		message("codex", "command", `/bin/zsh -lc 'cd /repo && go test ./internal/ui'`, started.Add(300*time.Millisecond)),
+		message("agy", "CommandLine", "sleep 50", started.Add(600*time.Millisecond)),
+		message("sed", "command", "sleep 5", started.Add(time.Second)),
+	}
+	table := []procs.Proc{
+		{PID: 100, StartTime: started.Add(-time.Hour)},
+		// Claude 的外壳用 eval 包住命令，引号重新嵌套，ps 又把换行转义成 \012。
+		{PID: 200, PPID: 100, StartTime: started, Command: `/bin/zsh -c source /s.sh && eval 'cd /repo && echo '"'"'检查'"'"'\012bash scripts/check.sh > /tmp/a.log 2>&1; tail -15 /tmp/a.log' < /dev/null && pwd -P`},
+		{PID: 201, PPID: 200, StartTime: started.Add(time.Second), Command: "bash scripts/check.sh"},
+		// codex 的 zsh 用 exec 换成了末尾那条命令。
+		{PID: 300, PPID: 100, StartTime: started, Command: "go test ./internal/ui"},
+		{PID: 400, PPID: 100, StartTime: started.Add(time.Second), Command: "/bin/bash -c sleep 50"},
+		{PID: 500, PPID: 100, StartTime: started.Add(time.Second), Command: "/bin/bash -c sleep 5"},
+	}
+	b := activityBackend(t, []int{100}, messages)
+	replaceActivitySnapshot(t, func() ([]procs.Proc, error) { return table, nil })
+	got, err := b.RunningCommandActivity(context.Background(), "activity")
+	want := map[string][]procs.Proc{"check": {table[1], table[2]}, "codex": {table[3]}, "agy": {table[4]}, "sed": {table[5]}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("activity=%+v, err=%v; want %+v", got, err, want)
+	}
+}
+
+func activityCommandMessage(t *testing.T, id, command, status string, started time.Time) wire.ThreadMessage {
+	t.Helper()
+	msg := activityMessage(id, "Bash", status, started)
+	input, err := json.Marshal(map[string]string{"command": command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg.ToolInput = new(string(input))
+	return msg
+}
+
+func TestKillRunningCommandTargets(t *testing.T) {
+	started := time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC)
+	table := []procs.Proc{
+		{PID: 200, StartTime: started, Command: "/bin/bash -c make build"},
+		{PID: 201, PPID: 200, StartTime: started, Command: "cc main.c"},
+		{PID: 300, StartTime: started.Add(time.Second), Command: "/bin/bash -c go test ./..."},
+		{PID: 400, StartTime: started.Add(time.Second), Command: "node server.js"},
+	}
+	message := func(id, command string) wire.ThreadMessage {
+		return activityCommandMessage(t, id, command, "running", started)
+	}
+	build, test := message("build", "make build"), message("test", "go test ./...")
+	for _, tc := range []struct {
+		name     string
+		messages []wire.ThreadMessage
+		target   string
+		want     []int
+		wantErr  bool
+	}{
+		{"并行时只终止选中的命令及其后代", []wire.ThreadMessage{build, test}, "build", []int{200, 201}, false},
+		{"按时间推测的进程不终止", []wire.ThreadMessage{build, message("last", "./serve")}, "last", nil, true},
+		{"相同命令并行时无法区分", []wire.ThreadMessage{build, message("again", "make build")}, "again", nil, true},
+		{"有命令缺少原文时不确定", []wire.ThreadMessage{build, activityMessage("plain", "Bash", "running", started)}, "build", nil, true},
+		{"只有一条命令时按时间归属", []wire.ThreadMessage{message("only", "./serve")}, "only", []int{200, 201, 300, 400}, false},
+		{"只有一条命令时可以不传消息", []wire.ThreadMessage{build}, "", []int{200, 201}, false},
+		{"多条命令时必须指定消息", []wire.ThreadMessage{build, test}, "", nil, true},
+		{"命令已结束", []wire.ThreadMessage{build}, "gone", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := activityBackend(t, nil, tc.messages)
+			h := &activityRooter{roots: []int{200, 300, 400}}
+			b.SetHarness(h, t.TempDir(), harness.ModeAgent)
+			replaceActivitySnapshot(t, func() ([]procs.Proc, error) { return table, nil })
+			n, err := b.KillRunningCommand(context.Background(), "activity", tc.target)
+			if (err != nil) != tc.wantErr || n != len(tc.want) || !reflect.DeepEqual(h.killed, tc.want) {
+				t.Fatalf("n=%d err=%v killed=%v，期望 %v", n, err, h.killed, tc.want)
+			}
+		})
+	}
+	t.Run("平台不支持", func(t *testing.T) {
+		b := activityBackend(t, nil, []wire.ThreadMessage{build})
+		b.SetHarness(&activityRooter{roots: []int{200}, killErr: procs.ErrNotSupported}, t.TempDir(), harness.ModeAgent)
+		replaceActivitySnapshot(t, func() ([]procs.Proc, error) { return table, nil })
+		if n, err := b.KillRunningCommand(context.Background(), "activity", "build"); n != 0 || err != nil {
+			t.Fatalf("n=%d err=%v", n, err)
+		}
+	})
+}
+
+// TestKillRunningCommandKeepsParallelCommand 用真实进程验证终止一条并行命令时，另一条和 agent 自身都继续运行。
+func TestKillRunningCommandKeepsParallelCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 进程表没有完整命令行")
+	}
+	started := time.Now()
+	agent := exec.Command("/bin/sh", "-c", "sleep 61 & sleep 62 & wait")
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	running := func() map[string]int {
+		table, err := procs.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := make(map[string]int)
+		for _, p := range table {
+			if p.PID == agent.Process.Pid {
+				found["agent"] = p.PID
+			} else if p.PPID == agent.Process.Pid {
+				found[p.Command] = p.PID
+			}
+		}
+		return found
+	}
+	t.Cleanup(func() {
+		for _, pid := range running() {
+			if p, err := os.FindProcess(pid); err == nil {
+				_ = p.Kill()
+			}
+		}
+		_ = agent.Wait()
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for len(running()) < 3 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	b := activityBackend(t, nil, []wire.ThreadMessage{
+		activityCommandMessage(t, "first", "sleep 61", "running", started),
+		activityCommandMessage(t, "second", "sleep 62", "running", started),
+	})
+	b.SetHarness(&agentRooter{roots: []int{agent.Process.Pid}}, t.TempDir(), harness.ModeAgent)
+	if n, err := b.KillRunningCommand(context.Background(), "activity", "first"); n != 1 || err != nil {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if got := running(); got["sleep 61"] != 0 || got["sleep 62"] == 0 || got["agent"] == 0 {
+		t.Fatalf("终止后的进程不符: %v", got)
 	}
 }
 

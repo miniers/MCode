@@ -447,9 +447,6 @@ func (h *ProtocolHandler) handleItemStarted(params json.RawMessage, emit func(ha
 	switch it.Type {
 	case "commandExecution":
 		toolName := "Bash"
-		if it.Command != "" {
-			toolName = it.Command
-		}
 		h.mu.Lock()
 		h.startedTools[it.ID] = toolName
 		h.mu.Unlock()

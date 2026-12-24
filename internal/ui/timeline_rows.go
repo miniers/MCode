@@ -416,7 +416,7 @@ var todoTextKeys = []string{"content", "step", "text", "task", "title"}
 // toolRunStallAfter 是「输出多久没变化算空闲」的阈值。
 const toolRunStallAfter = 30 * time.Second
 
-// toolRunStallMinRun 是提示「无输出」所需的最短运行时长：短命命令很快就结束，不必惊扰用户。
+// toolRunStallMinRun 是提示「空闲」所需的最短运行时长：短命命令很快就结束，不必惊扰用户。
 const toolRunStallMinRun = 60 * time.Second
 
 // toolRunIdleState 是运行中命令工具的输出观测值：输出长度与最后一次变化的时刻。

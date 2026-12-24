@@ -323,7 +323,6 @@
   "tlToolCall": "Tool Call",
   "tlToolExecFailed": "Tool execution failed",
   "tlToolIdleSuffix": "{duration} · Idle",
-  "tlToolNoOutputSuffix": "{duration} · No Output",
   "tlToolOutputTruncated": "Output too long; truncated",
   "tlToolShimmer": "Running tool shimmer",
   "tlToolVerbCreate": "Create",

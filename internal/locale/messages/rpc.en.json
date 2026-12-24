@@ -39,6 +39,7 @@
   "rpcBootDeliveryNotice": "The previous queued message may not have been delivered and was not resent.",
   "rpcBulkUndoExpired": "Bulk action undo has timed out",
   "rpcBulkUndoNotFound": "Bulk action undo record not found or project mismatch",
+  "rpcCommandProcessUnknown": "Could not identify the processes of this command; nothing was stopped",
   "rpcCommandsLoadFailed": "Failed to load commands; showing built-in commands",
   "rpcContextCompacted": "Context compacted",
   "rpcContextCompactedBefore": "Context compacted · Before {before}",

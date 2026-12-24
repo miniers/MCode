@@ -5,17 +5,21 @@ package mcode
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"syscall"
 	"time"
 
 	"mcode/internal/locale"
 )
 
-// KillRunningCommands 终止该线程登记的命令进程组。
-func (h *Harness) KillRunningCommands(threadID string, grace time.Duration) (int, error) {
+// KillRunningCommands 终止 pids 中由该线程登记的命令进程组。
+func (h *Harness) KillRunningCommands(threadID string, pids []int, grace time.Duration) (int, error) {
 	var groups []int
 	var firstErr error
 	for _, pid := range h.ProcessRootPIDs(threadID) {
+		if !slices.Contains(pids, pid) {
+			continue
+		}
 		if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 			if !errors.Is(err, syscall.ESRCH) && firstErr == nil {
 				firstErr = fmt.Errorf("%s: %w", locale.T("provMcodeKillGroupFailed", "pid", pid), err)

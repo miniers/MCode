@@ -39,6 +39,7 @@
   "rpcBootDeliveryNotice": "上一条排队消息可能没有送达，本次没有重发。",
   "rpcBulkUndoExpired": "批量操作撤销已超时",
   "rpcBulkUndoNotFound": "批量操作撤销记录不存在或项目不匹配",
+  "rpcCommandProcessUnknown": "无法确定这条命令对应的进程，未终止任何命令",
   "rpcCommandsLoadFailed": "命令列表加载失败，已显示内置命令",
   "rpcContextCompacted": "已压缩上下文",
   "rpcContextCompactedBefore": "已压缩上下文 · 压缩前 {before}",

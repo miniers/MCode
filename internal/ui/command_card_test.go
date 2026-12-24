@@ -23,7 +23,7 @@ func commandCardTestMessage(id, command, status string, age time.Duration) Messa
 
 // commandCardTestActivity 造一份已有进程采样的活动状态：CPU 99%，内存 8 GB，一个 compile 进程。
 func commandCardTestActivity(command string, sampled bool) *commandActivityState {
-	st := &commandActivityState{command: command, steps: commandSteps(command), previous: make(map[int]CommandProc)}
+	st := &commandActivityState{command: command, previous: make(map[int]CommandProc)}
 	if sampled {
 		st.hasProcess = true
 		st.sampleCount = 2
@@ -263,7 +263,7 @@ func TestCommandCardStalled(t *testing.T) {
 		want    string
 	}{
 		{"空闲", true, "空闲"},
-		{"无输出", false, "无输出"},
+		{"没有进程数据", false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -279,10 +279,48 @@ func TestCommandCardStalled(t *testing.T) {
 			for i := 0; i < 3; i++ {
 				tt.Frame()
 			}
-			if !hasText(tt, tc.want) {
-				t.Fatalf("长时间无输出时应显示 %q: %q", tc.want, tt.Texts())
+			if got := hasText(tt, "空闲"); got != (tc.want != "") {
+				t.Fatalf("长时间无输出时空闲提示 = %v，期望 %q: %q", got, tc.want, tt.Texts())
 			}
 		})
+	}
+}
+
+// TestCommandCardProcessLine 验证收起且没有输出时露出当前进程，有输出时仍露最新输出。
+func TestCommandCardProcessLine(t *testing.T) {
+	setAppReduceMotion(t, true)
+	for _, tc := range []struct{ name, output, want, banned string }{
+		{"没有输出", "", "compile ui", "输出一行"},
+		{"有输出", "\n输出一行", "输出一行", "compile ui"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := commandCardTestMessage("card-process-"+tc.name, "go test ./...", "running", 10*time.Second)
+			m.Text = "Bash " + m.ToolInput + tc.output
+			s := commandCardTestState(m, commandCardTestActivity("go test ./...", true))
+			s.expandedTool[m.ID] = false
+			tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+			for range 3 {
+				tt.Frame()
+			}
+			if !hasText(tt, tc.want) || hasText(tt, tc.banned) {
+				t.Fatalf("应显示 %q 且不显示 %q: %q", tc.want, tc.banned, tt.Texts())
+			}
+			assertReactiveClean(t, tt, "command_activity")
+		})
+	}
+}
+
+func TestCommandCardIntentIgnoresCommandText(t *testing.T) {
+	for _, tc := range []struct{ title, want string }{
+		{"git status", ""},
+		{"bash: git status", ""},
+		{"Check git status", "Check git status"},
+	} {
+		m := commandCardTestMessage("", "git status", "running", time.Second)
+		m.ToolTitle = tc.title
+		if got := commandCardIntent(m); got != tc.want {
+			t.Errorf("commandCardIntent(%q) = %q, want %q", tc.title, got, tc.want)
+		}
 	}
 }
 

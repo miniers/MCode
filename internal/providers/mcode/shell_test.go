@@ -297,7 +297,7 @@ func TestKillRunningCommandsStopsMultilineScript(t *testing.T) {
 	turn := harness.Turn{ThreadID: threadID, Prompt: "go", Mode: harness.ModeFullAccess, WorkDir: t.TempDir()}
 	done := make(chan error, 1)
 	go func() { done <- h.Run(ctx, turn, nil) }()
-	defer func() { _, _ = h.KillRunningCommands(threadID, 0) }()
+	defer func() { _, _ = h.KillRunningCommands(threadID, h.ProcessRootPIDs(threadID), 0) }()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for len(h.ProcessRootPIDs(threadID)) == 0 && time.Now().Before(deadline) {
@@ -306,7 +306,10 @@ func TestKillRunningCommandsStopsMultilineScript(t *testing.T) {
 	if len(h.ProcessRootPIDs(threadID)) == 0 {
 		t.Fatal("命令运行期间没有登记 PID")
 	}
-	killed, err := h.KillRunningCommands(threadID, time.Second)
+	if killed, err := h.KillRunningCommands(threadID, nil, time.Second); killed != 0 || err != nil {
+		t.Fatalf("未选中的命令不应终止：%d, %v", killed, err)
+	}
+	killed, err := h.KillRunningCommands(threadID, h.ProcessRootPIDs(threadID), time.Second)
 	if err != nil || killed < 1 {
 		t.Fatalf("KillRunningCommands() = %d, %v", killed, err)
 	}

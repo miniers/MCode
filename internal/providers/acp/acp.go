@@ -1361,6 +1361,10 @@ func (h *Harness) runRound(ctx context.Context, turn harness.Turn, emit func(har
 			}
 			if toolName == "" {
 				toolName = u.Title
+				// vibe 等 agent 不报工具名，标题里是整条命令；换成命令工具名，界面与进程采样才认得出。
+				if u.Kind == "execute" && toolName != "shell_command" && toolName != "run_command" {
+					toolName = "bash"
+				}
 			}
 			input := u.Input
 			if len(input) == 0 {

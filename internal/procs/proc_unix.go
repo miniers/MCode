@@ -13,12 +13,12 @@ import (
 	"mcode/internal/procattr"
 )
 
-// Snapshot 执行 ps 读取整机进程表。LC_ALL=C 保证 lstart 用英文星期与月份，便于按固定格式解析。
+// Snapshot 执行 ps 读取整机进程表。LC_ALL=C.UTF-8 保证 lstart 用英文星期与月份，且命令行里的非 ASCII 字符不被转义。
 func Snapshot() ([]Proc, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := procattr.HideWindow(exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=,pgid=,time=,rss=,lstart=,command="))
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("procs: 读取进程表失败: %w", err)
@@ -47,10 +47,11 @@ func KillTreesStartedBetween(rootPID int, since, before time.Time, grace time.Du
 	}
 	descendants := collectDescendants(rootPID, table)
 	roots := filterRootsBefore(selectSubtreeRoots(table, descendants, since), since, before)
-	if len(roots) == 0 {
-		return 0, nil
-	}
+	return killSubtrees(roots, descendants, grace)
+}
 
+// killSubtrees 终止以 roots 为根的子树，子进程从 descendants 中查找。
+func killSubtrees(roots, descendants []Proc, grace time.Duration) (int, error) {
 	// 汇总所有待终止的进程，按叶到根排列，并去重（多棵子树不会重叠，这里只是兜底）。
 	var planned []Proc
 	seen := make(map[int]bool)

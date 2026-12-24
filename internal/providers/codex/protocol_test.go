@@ -217,7 +217,7 @@ func TestCommandExecution(t *testing.T) {
 	if events[0].Type != harness.EventToolStart {
 		t.Errorf("event 0: expected tool_start, got %s", events[0].Type)
 	}
-	if events[0].ToolID != "cmd_1" || events[0].ToolName != "go test ./..." {
+	if events[0].ToolID != "cmd_1" || events[0].ToolName != "Bash" {
 		t.Errorf("event 0 mismatch: ToolID=%s, ToolName=%s", events[0].ToolID, events[0].ToolName)
 	}
 

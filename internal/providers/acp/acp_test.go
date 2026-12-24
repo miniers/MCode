@@ -4774,11 +4774,17 @@ func TestVibeWorkspaceTrustSkippedSendsNothing(t *testing.T) {
 
 func TestACPPermissionKindFromToolCall(t *testing.T) {
 	approver := &recordingApprover{}
-	if _, _, err := runACPFeature(t, "feature_kind_from_tool_call", AgentVibe, harness.Turn{
+	_, events, err := runACPFeature(t, "feature_kind_from_tool_call", AgentVibe, harness.Turn{
 		Mode:     harness.ModeSupervised,
 		Approver: approver,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Type == harness.EventToolStart && e.ToolID == "vibe-exec" && (e.ToolName != "bash" || e.Title != "Run tests") {
+			t.Fatalf("只有标题的执行类调用应报为命令工具: %+v", e)
+		}
 	}
 
 	approver.mu.Lock()

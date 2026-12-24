@@ -609,7 +609,7 @@ type chatState struct {
 	flashSeq       uint64
 
 	// 运行中命令的观测量：toolRunIdle 按消息 ID 记录输出长度与最后一次变化时刻，用于判定
-	// 「长时间无输出」，消息结束后删除对应项避免泄漏；killingTools 记录正在请求终止的消息 ID。
+	// 「空闲」，消息结束后删除对应项避免泄漏；killingTools 记录正在请求终止的消息 ID。
 	// 两者都由 s.mu 保护。
 	toolRunIdle               map[string]toolRunIdleState
 	commandActivity           map[string]*commandActivityState

@@ -243,6 +243,21 @@ func filterRootsBefore(roots []Proc, since, before time.Time) []Proc {
 	return out
 }
 
+// KillProcesses 终止给定的进程，返回被发送过信号的进程数。
+func KillProcesses(processes []Proc, grace time.Duration) (int, error) {
+	pids := make(map[int]bool, len(processes))
+	for _, p := range processes {
+		pids[p.PID] = true
+	}
+	var roots []Proc
+	for _, p := range processes {
+		if !pids[p.PPID] {
+			roots = append(roots, p)
+		}
+	}
+	return killSubtrees(roots, processes, grace)
+}
+
 // subtreeLeafFirst 返回以 root 为根的子树，按「子先于父」的顺序排列，用于从叶到根发信号。
 func subtreeLeafFirst(root Proc, descendants []Proc) []Proc {
 	children := make(map[int][]Proc, len(descendants))

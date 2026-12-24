@@ -120,7 +120,7 @@ func TestCommandCardTail(t *testing.T) {
 
 func TestCommandActivityProcessObjects(t *testing.T) {
 	base := time.Unix(100, 0)
-	st := &commandActivityState{steps: []string{"go build"}, previous: make(map[int]CommandProc)}
+	st := &commandActivityState{previous: make(map[int]CommandProc)}
 	updateCommandActivity(st, []CommandProc{
 		{PID: 1, StartTime: base, Command: "/go/compile -p example.com/app"},
 		{PID: 2, StartTime: base, Command: "/tmp/example.test -test.run Test"},
@@ -157,32 +157,6 @@ func TestCommandActivityEstimate(t *testing.T) {
 	}}
 	if got := commandActivityEstimateLocked(s, "go   test ./..."); got != 20*time.Second {
 		t.Fatalf("estimate = %v, want 20s", got)
-	}
-}
-
-func TestCommandActivityNoOutputExpected(t *testing.T) {
-	tests := []struct {
-		command string
-		want    bool
-	}{
-		{"go test ./... | tail -20", true},
-		{"go test ./... 2>&1", false},
-		{"make 2>/dev/null", false},
-		{"echo hi >&2", false},
-		{"go build ./... 2>&1 | tail -20", true},
-		{"make > build.log", true},
-		{"make >> build.log 2>&1", true},
-		{"make &> out.txt", true},
-		{`echo "a > b"`, false},
-		{"go test ./...", false},
-		{"python3 - <<'E'\nif a > b: pass\nE", false},
-		{"go test # a > b", false},
-		{"go test ./... |\n  tail -5", true},
-	}
-	for _, tt := range tests {
-		if got := commandActivityNoOutputExpected(tt.command); got != tt.want {
-			t.Errorf("commandActivityNoOutputExpected(%q) = %v, want %v", tt.command, got, tt.want)
-		}
 	}
 }
 

@@ -198,7 +198,7 @@ func parseCommandToolInfoUncached(m Message) CommandToolInfo {
 			}
 		}
 		if info.Command == "" {
-			for _, key := range []string{"args", "argv"} {
+			for _, key := range []string{"commands", "args", "argv"} {
 				if val, ok := fields[key]; ok {
 					switch arr := val.(type) {
 					case []any:

@@ -281,9 +281,10 @@ type ProcessRooter interface {
 	ProcessRootPIDs(threadID string) []int
 }
 
-// CommandKiller 由自行登记命令进程组的 Harness 实现，直接终止整组，优先于 ProcessRooter。
+// CommandKiller 由自行登记命令进程组的 Harness 实现：ProcessRootPIDs 返回的就是命令进程，终止时按整组处理。
+// 只终止 pids 中已登记的命令。
 type CommandKiller interface {
-	KillRunningCommands(threadID string, grace time.Duration) (int, error)
+	KillRunningCommands(threadID string, pids []int, grace time.Duration) (int, error)
 }
 
 // ThreadEvictor 是 Harness 的可选扩展接口：释放指定 thread 持有的空闲常驻进程，

@@ -149,8 +149,6 @@ type memoryThread struct {
 	runCancel  context.CancelFunc
 	// stewardBusy 在前台处理主会话消息期间为真，不是执行轮次。
 	stewardBusy bool
-	// runStartedAt 是本轮开始运行的时刻，「终止运行中的命令」在缺少工具消息时间时用它兜底。
-	runStartedAt time.Time
 	// deliveryTurnID/deliveryMessageID/deliveryFollowUpID 标记当前这轮由排队项出队开始：
 	// 出队写正文后由 bindDeliveryLocked 赋值，accepted/failed 按 turnID 匹配；普通发送保持为空。
 	deliveryTurnID     string

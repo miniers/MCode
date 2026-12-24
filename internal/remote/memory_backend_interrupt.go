@@ -16,6 +16,7 @@ import (
 	"mcode/internal/swarm"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -299,8 +300,8 @@ func (b *MemoryBackend) InterruptCurrent(ctx context.Context, threadID string) (
 	return res, err
 }
 
-// KillRunningCommand 终止指定会话当前正在运行的命令，不中断本轮对话。
-// 没有运行中的轮次或 Provider 不支持时返回 killed=0，不返回错误。
+// KillRunningCommand 只终止 messageID 对应的命令，不中断本轮对话；messageID 为空时仅在只有一条命令运行时终止它。
+// 没有运行中的轮次、命令已结束或平台不支持时返回 killed=0；命令仍在运行但无法确定它的进程时返回错误，不终止任何进程。
 func (b *MemoryBackend) KillRunningCommand(ctx context.Context, threadID, messageID string) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -319,54 +320,45 @@ func (b *MemoryBackend) KillRunningCommand(ctx context.Context, threadID, messag
 		b.mu.Unlock()
 		return 0, nil
 	}
-	b.ensureMessagesLoadedLocked(td)
-	// 首选用工具消息的创建时间：它就是这条命令开始跑的时刻。拿不到时退回本轮开始时间。
-	since := td.runStartedAt
-	if messageID != "" {
-		for _, msg := range td.messages {
-			if msg.ID != messageID {
-				continue
-			}
-			if t, err := time.Parse(time.RFC3339Nano, msg.CreatedAt); err == nil {
-				since = t
-			}
-			break
-		}
-	}
-	h := b.threadHarnessLocked(td.summary.Provider)
-	killer, _ := h.(harness.CommandKiller)
-	rooter, _ := h.(harness.ProcessRooter)
+	killer, _ := b.threadHarnessLocked(td.summary.Provider).(harness.CommandKiller)
 	b.mu.Unlock()
 
-	if killer != nil {
-		killed, err := killer.KillRunningCommands(threadID, killRunningCommandGrace)
-		if errors.Is(err, procs.ErrNotSupported) {
-			return 0, nil
-		}
-		return killed, err
+	activity, certain, err := b.commandProcesses(ctx, threadID)
+	if err != nil {
+		return 0, err
 	}
-	if rooter == nil || since.IsZero() {
+	if messageID == "" && len(activity) == 1 {
+		for id := range activity {
+			messageID = id
+		}
+	}
+	processes, running := activity[messageID]
+	if !running && (messageID != "" || len(activity) == 0) {
 		return 0, nil
 	}
-	var (
-		killed   int
-		firstErr error
-	)
-	for _, root := range rooter.ProcessRootPIDs(threadID) {
-		n, err := procs.KillTreesStartedAfter(root, since, killRunningCommandGrace)
-		if err != nil {
-			// 平台不支持时不报错，其余错误先记下，成功杀掉进程时不再上抛。
-			if !errors.Is(err, procs.ErrNotSupported) && firstErr == nil {
-				firstErr = err
-			}
-			continue
+	targets := slices.DeleteFunc(slices.Clone(processes), func(p procs.Proc) bool { return !certain[p.PID] })
+	if len(targets) == 0 && len(activity) == 1 {
+		// 只有一条命令在运行，按时间推测的进程不会属于别的命令。
+		targets = processes
+	}
+	if len(targets) == 0 {
+		return 0, &wire.RPCError{Code: wire.ErrCodeOperationRejected, Message: locale.T("rpcCommandProcessUnknown")}
+	}
+
+	var killed int
+	if killer != nil {
+		pids := make([]int, len(targets))
+		for i, p := range targets {
+			pids[i] = p.PID
 		}
-		killed += n
+		killed, err = killer.KillRunningCommands(threadID, pids, killRunningCommandGrace)
+	} else {
+		killed, err = procs.KillProcesses(targets, killRunningCommandGrace)
 	}
-	if killed == 0 && firstErr != nil {
-		return 0, firstErr
+	if errors.Is(err, procs.ErrNotSupported) {
+		return 0, nil
 	}
-	return killed, nil
+	return killed, err
 }
 
 // backgroundTaskMessageLocked 查找后台任务消息，调用方持有 b.mu。

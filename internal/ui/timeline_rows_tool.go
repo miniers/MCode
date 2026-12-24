@@ -149,7 +149,7 @@ func (s *chatState) observeToolRun(m Message, now time.Time) (elapsed, idleFor t
 	return elapsed, idleFor, true
 }
 
-// runningCommandBadge 返回运行中命令卡片上的时长文本与「长时间无输出」标记；
+// runningCommandBadge 返回运行中命令卡片上的时长文本与「空闲」标记；
 // 后台任务的文本以「后台 · 」开头且不判停滞。不是运行中的命令或后台任务，或时间戳解析不了时返回空文本。
 // 当前会话确实还在运行时才按秒取下一帧（与 renderBeeWindow 同一套机制），让时长每秒刷新；
 // 历史/中断会话里状态未知的工具不再触发每秒整窗重建。
@@ -190,18 +190,9 @@ func (s *chatState) runningCommandBadge(c *ui.Context, m Message) (text string, 
 	if background {
 		return locale.T("tlBackgroundDuration", "duration", text), false
 	}
-	if activity.hasProcess {
-		if activity.sampleCount >= 2 && elapsed >= toolRunStallMinRun && idleFor >= toolRunStallAfter && now.Sub(activity.lastBusyAt) >= toolRunStallAfter {
-			return locale.T("tlToolIdleSuffix", "duration", text), true
-		}
-		return text, false
-	}
-	lastStep := ""
-	if len(activity.steps) > 0 {
-		lastStep = activity.steps[len(activity.steps)-1]
-	}
-	if elapsed >= toolRunStallMinRun && idleFor >= toolRunStallAfter && !commandActivityNoOutputExpected(lastStep) {
-		return locale.T("tlToolNoOutputSuffix", "duration", text), true
+	// 没有进程数据时不判断：没有输出不等于没在工作。
+	if activity.hasProcess && activity.sampleCount >= 2 && elapsed >= toolRunStallMinRun && idleFor >= toolRunStallAfter && now.Sub(activity.lastBusyAt) >= toolRunStallAfter {
+		return locale.T("tlToolIdleSuffix", "duration", text), true
 	}
 	return text, false
 }

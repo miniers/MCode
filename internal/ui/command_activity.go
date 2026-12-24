@@ -24,7 +24,6 @@ type commandProcessView struct {
 
 type commandActivityState struct {
 	command     string
-	steps       []string
 	estimate    time.Duration
 	estimateSet bool
 	previous    map[int]CommandProc
@@ -117,7 +116,7 @@ func commandActivityCommand(m Message) string {
 				return value
 			}
 		}
-		for _, key := range []string{"args", "argv"} {
+		for _, key := range []string{"commands", "args", "argv"} {
 			if values, ok := fields[key].([]any); ok && len(values) > 0 {
 				parts := make([]string, 0, len(values))
 				for _, value := range values {
@@ -292,53 +291,12 @@ func updateCommandActivity(st *commandActivityState, procs []CommandProc, now ti
 	st.previousAt = now
 }
 
-func commandActivityNoOutputExpected(step string) bool {
-	found := false
-	scanShell(step, func(i, _ int) {
-		found = found || commandActivityHidesOutput(step, i)
-	}, nil)
-	return found
-}
-
-// commandActivityHidesOutput 判断 step[i] 处的重定向或管道是否会让命令运行中没有输出。
-func commandActivityHidesOutput(step string, i int) bool {
-	switch step[i] {
-	case '>':
-		redirectEnd := i + 1
-		if redirectEnd < len(step) && step[redirectEnd] == '>' {
-			redirectEnd++
-		}
-		if redirectEnd < len(step) && step[redirectEnd] == '&' {
-			return false
-		}
-		if i > 0 && step[i-1] == '2' {
-			target := strings.TrimLeft(step[redirectEnd:], " \t")
-			if rest, ok := strings.CutPrefix(target, "/dev/null"); ok && (rest == "" || strings.IndexByte(" \t\r\n|;&)", rest[0]) >= 0) {
-				return false
-			}
-		}
-		return true
-	case '|':
-		if i+1 < len(step) && step[i+1] == '|' {
-			return false
-		}
-		next := strings.TrimLeft(step[i+1:], " \t\r\n")
-		if end := strings.IndexAny(next, " \t\r\n|;)"); end >= 0 {
-			next = next[:end]
-		}
-		next = strings.ToLower(commandActivityBasename(next))
-		return next == "tail" || next == "head"
-	}
-	return false
-}
-
 func commandActivitySnapshot(s *chatState, id string) commandActivityState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if st := s.commandActivity[id]; st != nil {
 		copy := *st
 		copy.history = append([]float64(nil), st.history...)
-		copy.steps = append([]string(nil), st.steps...)
 		copy.processes = append([]commandProcessView(nil), st.processes...)
 		return copy
 	}
@@ -374,7 +332,7 @@ func ensureCommandActivityLocked(s *chatState, m Message) *commandActivityState 
 	command := commandActivityCommand(m)
 	st := s.commandActivity[m.ID]
 	if st == nil {
-		st = &commandActivityState{command: command, steps: commandSteps(command), previous: make(map[int]CommandProc)}
+		st = &commandActivityState{command: command, previous: make(map[int]CommandProc)}
 		st.estimate = commandActivityEstimateLocked(s, command)
 		st.estimateSet = true
 		s.commandActivity[m.ID] = st

@@ -1158,7 +1158,7 @@ type Client interface {
 	// （例如「这一轮还在进行，等它结束再分割」「会话还没有内容，不需要分割」）。
 	SplitSession(ctx context.Context, threadID string) error
 	// KillRunningCommand 只终止该工具消息对应的正在运行的命令子进程，不中断本轮；
-	// killed 为 0 表示没找到进程。
+	// killed 为 0 表示命令已结束，无法确定它的进程时返回错误。
 	KillRunningCommand(ctx context.Context, threadID, messageID string) (killed int, err error)
 	// RunningCommandActivity 按工具消息 ID 返回运行中命令的进程快照。
 	RunningCommandActivity(ctx context.Context, threadID string) (map[string][]CommandProc, error)

@@ -216,7 +216,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	b.ensureMessagesLoadedLocked(td)
 	b.touchThreadLocked(td)
 	// 记录本轮开始时刻，供「终止运行中的命令」排除本轮之前就已启动的常驻子进程。
-	td.runStartedAt = b.nowLocked()
 	var priorHistory []wire.ThreadMessage
 	var mentions []mentionedThread
 	for _, msg := range td.messages {

@@ -100,6 +100,14 @@ func commandCardTail(m Message) []string {
 	return nil
 }
 
+// commandCardProcessLine 返回占用 CPU 最高的进程及其对象，如「compile internal/ui」；没有进程时返回空串。
+func commandCardProcessLine(st commandActivityState) string {
+	if len(st.processes) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(st.processes[0].name + " " + st.processes[0].object)
+}
+
 // commandRawText 返回完整的命令原文；没有结构化入参时退回从正文解析的命令。
 func commandRawText(m Message) string {
 	if command := commandActivityCommand(m); command != "" {
@@ -108,13 +116,13 @@ func commandRawText(m Message) string {
 	return parseCommandToolInfo(m).Command
 }
 
-// commandCardIntent 返回命令的自然语言说明；provider 把命令原文当说明上报时返回空串。
+// commandCardIntent 返回命令的自然语言说明；provider 把命令原文（可带「工具名: 」前缀）当说明上报时返回空串。
 func commandCardIntent(m Message) string {
 	intent := toolChipDescription(m)
 	if intent == "" {
 		intent = toolChipProviderTitle(m, toolCategoryCommand)
 	}
-	if intent == strings.Join(strings.Fields(commandRawText(m)), " ") {
+	if raw := strings.Join(strings.Fields(commandRawText(m)), " "); intent == raw || strings.HasSuffix(intent, ": "+raw) {
 		return ""
 	}
 	return intent
@@ -341,7 +349,7 @@ func (s *chatState) commandCardBadge(c *ui.Context, m Message) commandBadgeState
 	return badge
 }
 
-// renderCommandCard 渲染一行命令胶囊，外观与普通工具胶囊一致、宽度随内容：状态图标、意图、主命令和耗时。收起时运行中的命令露最新一行输出，
+// renderCommandCard 渲染一行命令胶囊，外观与普通工具胶囊一致、宽度随内容：状态图标、意图、主命令和耗时。收起时运行中的命令露最新一行输出，没有输出时露当前进程，
 // 失败的命令留最后几行；点标题行展开完整命令与输出，展开状态与普通工具胶囊共用。
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	renderCommandCardReactive(s, func() Message { return m }, func() []Message { return beatTools })
@@ -397,7 +405,16 @@ func renderCommandCardReactive(s *chatState, msgFn func() Message, beatToolsFn f
 		return toolCallRowLabel(verb, target, detail)
 	})
 	output := ui.NewMemo(func() string { return commandOutputText(msgFn()) })
-	tail := ui.NewMemoFunc(func() []string { return commandCardTail(msgFn()) }, slices.Equal[[]string])
+	tail := ui.NewMemoFunc(func() []string {
+		lines := commandCardTail(msgFn())
+		if len(lines) == 0 && live.Get() && !background.Get() {
+			_ = s.commandActivitySignal().Get()
+			if line := commandCardProcessLine(commandActivitySnapshot(s, msgID)); line != "" {
+				lines = []string{line}
+			}
+		}
+		return lines
+	}, slices.Equal[[]string])
 	killing := func() bool {
 		_ = s.commandActivitySignal().Get()
 		s.mu.Lock()
