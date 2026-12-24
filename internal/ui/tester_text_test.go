@@ -47,7 +47,7 @@ func visibleTexts(tt *ui.Tester) []string {
 	return out
 }
 
-// shortcut: 反射读取首个带 label 的可见元素的 gen 与 id（找不到为 0），用于断言更新后没有重挂；AccessInfo 不含元素标识，mygo 提供公开 API 时改用公开 API
+// shortcut: 反射读取首个带 label 的可见元素的 gen 与 id（找不到为 0），用于断言更新后没有重挂；AccessInfo.ID 不含 gen，重挂后可能复用同一值，mygo 提供带代次的公开标识时改用公开 API
 func elementID(tt *ui.Tester, label string) uint64 {
 	var out uint64
 	walkShown(tt, func(e reflect.Value, id uint64, n reflect.Value) {

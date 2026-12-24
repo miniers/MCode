@@ -315,8 +315,7 @@ func TestUIReview29NarrowLayoutBounds(t *testing.T) {
 			assertRectInside(t, "刷新按钮", refreshBtn, quotaPanel)
 
 			// 关闭额度浮层再打开上下文用量浮层。
-			s.composerView.quotaOpen = false
-			s.composerView.quotaPopoverKey = ""
+			s.composerView.setQuotaOpen(false, "")
 			tt.Frame()
 
 			if err := tt.Click("上下文用量"); err != nil {

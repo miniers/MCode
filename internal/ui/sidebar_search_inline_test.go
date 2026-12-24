@@ -130,6 +130,9 @@ func TestSidebarSearchInlineControls(t *testing.T) {
 		t.Fatalf("选择过滤项失败: %v", err)
 	}
 	tt.Frame()
+	// 选中当前项时下拉保持打开，先关闭，否则下一次点击只会关闭下拉。
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	if err := tt.Click(bellLabel); err != nil {
 		t.Fatalf("点击动态视图按钮失败: %v", err)
 	}

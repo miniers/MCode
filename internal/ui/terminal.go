@@ -609,6 +609,9 @@ func openDirInExternalTerminal(dir, configured string) error {
 // startTerminalProcess 根据指定目录启动底层终端实例，缓冲行数、字体字号与终端 Shell 读取当前配置。
 func startTerminalProcess(s *chatState, dir string) (*terminal.Terminal, error) {
 	var termRef atomic.Pointer[terminal.Terminal]
+	// LinkAt 在终端持锁时回调，不能调用 terminalDir，工作目录由 OnDirChange 记在这里。
+	var liveDir atomic.Pointer[string]
+	liveDir.Store(&dir)
 	opts := terminal.Options{
 		Dir:        dir,
 		Scrollback: getTerminalScrollbackLines(s),
@@ -626,6 +629,9 @@ func startTerminalProcess(s *chatState, dir string) (*terminal.Terminal, error) 
 			}
 		},
 		OnDirChange: func(newDir string) {
+			if d := strings.TrimSpace(newDir); d != "" {
+				liveDir.Store(&d)
+			}
 			updateTerminalTabDir(s, termRef.Load(), newDir)
 		},
 		OnSearch: func(status terminal.SearchStatus) { handleTerminalSearchStatus(s, status) },
@@ -639,6 +645,9 @@ func startTerminalProcess(s *chatState, dir string) (*terminal.Terminal, error) 
 				}
 			}
 			return handleTerminalOpenLink(s, cwd, link)
+		},
+		LinkAt: func(screen terminal.LinkScreen, col, row int) (terminal.Link, bool) {
+			return wrappedTerminalPathAt(screen, *liveDir.Load(), col, row)
 		},
 		// 列数变化时先按旧宽度清掉 zsh 提示符，避免右提示符重排后留下错位残行。
 		ShellIntegration: true,

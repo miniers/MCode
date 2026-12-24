@@ -87,7 +87,7 @@ func swarmModelCapsuleProps(st *SettingsState, key, scopeKey string, sel ModelSe
 					Fast:     sel.Fast,
 				})
 			}
-			state.MenuOpen = false
+			state.setMenuOpen(false)
 			state.setListOpen(scopeKey, ModelPickerSideLead, false)
 			clearModelCapsuleSnapshot(scopeKey)
 		},

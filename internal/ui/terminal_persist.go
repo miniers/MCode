@@ -25,12 +25,12 @@ import (
 //     终端模式但不包含调色板；这里只恢复灰显纯文本，不用它。
 //   - Terminal.Feed([]byte) 把数据「当作程序写出的内容」显示：只进显示区，不发给 shell，
 //     用来写入灰显历史；Terminal.Send([]byte) 才是发给 shell 的输入，不能拿来恢复。
-//   - terminal.Options.OpenLink func(link string) bool 是唯一的链接点击钩子：Command+click
+//   - terminal.Options.OpenLink func(link string) bool 是链接点击钩子：Command+click
 //     命中 OSC 8 超链接、文本里的 URL，或文本里的文件路径（设置了 OpenLink 才会识别路径）时
 //     在主线程回调，link 保留原样的 :line:col 后缀。回调返回 false 时 URL/超链接交给系统浏览器
 //     （Context.OpenURL），路径则不处理；返回 true 表示钩子已经打开。
-//   - 没有「给指定行加装饰/链接角标」之类的接口：HoveredLink() 只能读到鼠标当前命中的链接，
-//     因此 terminal_links.go 里的折行拼接识别不参与渲染，只作为纯函数与单测交付。
+//   - terminal.Options.LinkAt 先于内置识别被询问，terminal_links.go 用它补上被程序硬换行的文件路径；
+//     它在终端持锁时回调，里面不能调用终端自己的方法。
 
 const (
 	// terminalSnapshotsDirName 是数据目录下存放终端快照的子目录名。

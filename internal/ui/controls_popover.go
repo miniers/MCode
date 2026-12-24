@@ -60,6 +60,7 @@ func popoverPlacement(align PopoverAlign) ui.Placement {
 // anchoredPopover 在 open 为 true 时把 content 挂在 anchor 旁的面板里，面板只带尺寸约束与升起动效，
 // 外观由 content 里的卡片承担。必须在组件挂载时调用一次（不是每次状态变化时）。
 // OnDismiss 在 open 由开变关时调用：点外部、Esc 与调用方自己关闭都算，调用方的回调需要幂等。
+// 点外部的那一次按下只关闭浮层，不会触发下面的控件。
 func anchoredPopover(anchor ui.Element, p anchoredPopoverProps, content func(ui.Element)) {
 	if p.Open == nil {
 		return
@@ -71,6 +72,8 @@ func anchoredPopover(anchor ui.Element, p anchoredPopoverProps, content func(ui.
 			}
 		})
 	}
+	placement := popoverPlacement(p.Align)
+	placement.SwallowOutside = true
 	ui.PopoverBase(anchor, p.Open, func(panel ui.Element) {
 		if p.Key != nil {
 			panel.Key(p.Key)
@@ -84,7 +87,7 @@ func anchoredPopover(anchor ui.Element, p anchoredPopoverProps, content func(ui.
 		if content != nil {
 			content(panel)
 		}
-	}, popoverPlacement(p.Align))
+	}, placement)
 }
 
 // lengthOrZero 把大于 0 的 DIP 值换成 Length，否则返回「未设置」。

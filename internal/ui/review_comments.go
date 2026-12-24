@@ -184,7 +184,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 	handleReviewLineDragFrame(dp, key, d.DraggingLines(), d.SelectedLines, begin)
 	d.OnGutterButton = begin
 	d.OnLineSelection = reviewLineSelectionHandler(d.DraggingLines, d.SelectedLines, begin)
-	d.Annotations = nil
+	d.Annotations, d.ScrollMarks = nil, nil
 	diffPanelMu.Lock()
 	comments := make(map[uint64]reviewComment)
 	for _, comment := range dp.comments {
@@ -193,6 +193,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 			// 原行仍在时保留原坐标；行已消失的过期评论在文件下方单独显示。
 			if _, ok := reviewSelectedText(content, comment.lines); ok {
 				d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: comment.lines.Side, Line: comment.lines.End, Height: reviewCommentHeight(*comment), Key: comment.id})
+				d.ScrollMarks = append(d.ScrollMarks, editor.DiffScrollMark{Side: comment.lines.Side, Start: comment.lines.Start, End: comment.lines.End + 1, Color: style.Palette.Accent})
 			}
 		}
 	}

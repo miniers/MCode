@@ -150,3 +150,25 @@ func TestAnchoredPopoverDismiss(t *testing.T) {
 		})
 	}
 }
+
+// 点浮层外的按钮：第一次只关闭浮层，第二次才触发按钮。
+func TestAnchoredPopoverSwallowsOutsideClick(t *testing.T) {
+	open, clicked := ui.NewSignal(true), 0
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			anchor := ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
+			appPopover(anchor, open, nil, func() { ui.Text("浮层内容") })
+			ui.ButtonBase().Label("外部按钮").Style(s.Position(s.Absolute), s.Left(300), s.Top(200), s.Width(80), s.Height(24)).OnClick(func() { clicked++ })
+		})
+	}, 400, 300)
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: 340, Y: 212})
+	tt.Frame()
+	if open.Peek() || clicked != 0 {
+		t.Fatalf("第一次点击应只关闭浮层：open=%v，按钮触发=%d", open.Peek(), clicked)
+	}
+	tt.ClickAt(ui.Point{X: 340, Y: 212})
+	if clicked != 1 {
+		t.Fatalf("浮层关闭后按钮应可点击，触发=%d", clicked)
+	}
+}

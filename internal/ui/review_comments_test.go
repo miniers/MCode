@@ -454,6 +454,9 @@ func TestReviewCommentPopoverAndReadButton(t *testing.T) {
 		t.Error("浮层评论丢失旧侧坐标")
 	}
 	diffPanelMu.Unlock()
+	if marks := view.state.ScrollMarks; len(marks) != 1 || marks[0].Side != editor.DiffOld || marks[0].Start != 1 || marks[0].End != 2 {
+		t.Fatalf("滚动条没有标出评论行: %+v", marks)
+	}
 	clickText(t, tt, "展开评论")
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if len(view.state.Annotations) != 1 || view.state.Annotations[0].Height != ControlLG*4 {
@@ -469,6 +472,9 @@ func TestReviewCommentPopoverAndReadButton(t *testing.T) {
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if hasText(tt, "添加到对话 1") {
 		t.Fatal("删除后批量入口应消失")
+	}
+	if len(view.state.ScrollMarks) != 0 {
+		t.Fatal("删除评论后滚动条标记应消失")
 	}
 	assertReviewReactivityClean(t, tt)
 }

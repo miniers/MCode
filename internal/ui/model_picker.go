@@ -1413,7 +1413,7 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 				})
 
 				renderModelPickerMenuBodyWithProps(p, state, propsMemo)
-			}, ui.Placement{Side: ui.SideTop, Align: style.Center, Offset: Space3})
+			}, ui.Placement{Side: ui.SideTop, Align: style.Center, Offset: Space3, SwallowOutside: true})
 		})
 	}
 
