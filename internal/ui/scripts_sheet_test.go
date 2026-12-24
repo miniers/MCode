@@ -487,6 +487,29 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	tt.Type("echo ok")
 	tt.Frame()
 
+	// 环境变量格式错误时提示且不能保存，补全后随脚本一起保存。
+	if err := tt.Click("脚本环境变量"); err != nil {
+		t.Fatalf("点击环境变量输入框失败: %v", err)
+	}
+	tt.Type("TOKEN")
+	tt.Frame()
+	if !hasText(tt, "环境变量格式应为 KEY=VALUE") {
+		t.Fatalf("环境变量格式错误时应提示: %v", tt.Texts())
+	}
+	_ = tt.Click("保存脚本")
+	tt.Frame()
+	if calls := client.projectScriptSetCalls(); len(calls) != 0 {
+		t.Fatalf("环境变量格式错误时不应保存: %v", calls)
+	}
+	if err := tt.Click("脚本环境变量"); err != nil {
+		t.Fatalf("点击环境变量输入框失败: %v", err)
+	}
+	st.mu.Lock()
+	st.rows[2].env = "TOKEN=abc"
+	st.mu.Unlock()
+	invalidateScriptsSheet(s, true)
+	tt.Frame()
+
 	if err := tt.Click("保存脚本"); err != nil {
 		t.Fatalf("点击保存脚本失败: %v", err)
 	}
@@ -500,7 +523,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(saved) != 3 || saved[0].Name != "test" || saved[1].Name != "lint" || saved[2].Name != "新建脚本" || saved[2].Command != "echo ok" {
+	if len(saved) != 3 || saved[0].Name != "test" || saved[1].Name != "lint" || saved[2].Name != "新建脚本" || saved[2].Command != "echo ok" || saved[2].Env != "TOKEN=abc" {
 		t.Fatalf("拖动并添加后保存的脚本顺序或内容异常: %+v", saved)
 	}
 }

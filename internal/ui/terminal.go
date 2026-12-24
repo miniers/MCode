@@ -1979,9 +1979,10 @@ func (s *chatState) runScriptInTerminal(sc Script) {
 	var command string
 	if isProject {
 		// 命令原样写入终端，不当作脚本名转义。
-		command = "cd -- " + quoteTerminalArg(workDir) + " && " + sc.Command
+		scriptCommand := withTerminalScriptEnv(sc.Command, sc.Env)
+		command = "cd -- " + quoteTerminalArg(workDir) + " && " + scriptCommand
 		if runtime.GOOS == "windows" {
-			command = "Set-Location -LiteralPath " + quoteTerminalArg(workDir) + "; if ($?) { " + sc.Command + " }"
+			command = "Set-Location -LiteralPath " + quoteTerminalArg(workDir) + "; if ($?) { " + scriptCommand + " }"
 		}
 	} else {
 		command = sc.Runner + " run " + quoteTerminalArg(sc.Name)
@@ -1993,6 +1994,32 @@ func (s *chatState) runScriptInTerminal(sc Script) {
 	}
 	sendTerminal(term, []byte(command+"\r"))
 	s.invalidate()
+}
+
+// withTerminalScriptEnv 让环境变量只对本次脚本生效，不留在交互终端里。
+func withTerminalScriptEnv(command, envText string) string {
+	env, _ := procattr.ParseEnv(envText) // 保存时已校验
+	if len(env) == 0 {
+		return command
+	}
+	if runtime.GOOS == "windows" {
+		// PowerShell 的 $env: 作用于整个进程，运行后须还原。
+		var save, set, restore strings.Builder
+		for i, kv := range env {
+			name, value, _ := strings.Cut(kv, "=")
+			fmt.Fprintf(&save, "$mcodeEnv%d = $env:%s; ", i, name)
+			fmt.Fprintf(&set, "$env:%s = %s; ", name, quoteTerminalArg(value))
+			fmt.Fprintf(&restore, "$env:%s = $mcodeEnv%d; ", name, i)
+		}
+		return save.String() + "try { " + set.String() + command + " } finally { " + restore.String() + "}"
+	}
+	// 用 env 启动 /bin/sh：zsh、bash、fish 都支持，复合命令也整体生效，与后台运行使用同一 shell。
+	var b strings.Builder
+	b.WriteString("env ")
+	for _, kv := range env {
+		b.WriteString(quoteTerminalArg(kv) + " ")
+	}
+	return b.String() + "/bin/sh -c " + quoteTerminalArg(command)
 }
 
 func quoteTerminalArg(arg string) string {

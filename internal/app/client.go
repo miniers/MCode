@@ -701,6 +701,7 @@ func (c *Client) Scripts(ctx context.Context, threadID string) ([]mcodeui.Script
 			ID:                  s.ID,
 			Symbol:              s.Symbol,
 			RunOnWorktreeCreate: s.RunOnWorktreeCreate,
+			Env:                 s.Env,
 		})
 	}
 	for _, s := range res.PackageScripts {
@@ -732,6 +733,7 @@ func (c *Client) ProjectScripts(ctx context.Context, threadID string) ([]mcodeui
 			Command:             s.Command,
 			Symbol:              s.Symbol,
 			RunOnWorktreeCreate: s.RunOnWorktreeCreate,
+			Env:                 s.Env,
 		}
 	}
 	return scripts, nil
@@ -750,6 +752,7 @@ func (c *Client) SetProjectScripts(ctx context.Context, threadID string, scripts
 			Command:             s.Command,
 			Symbol:              s.Symbol,
 			RunOnWorktreeCreate: s.RunOnWorktreeCreate,
+			Env:                 s.Env,
 		}
 	}
 	return c.backend.SetProjectScripts(threadID, stored)

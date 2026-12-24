@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -113,7 +114,8 @@ func runWorktreeSetupScripts(ctx context.Context, projectRoot, worktreePath stri
 		runCtx, cancel := context.WithTimeout(ctx, worktreeSetupTimeout)
 		cmd := procattr.ShellCommand(runCtx, sc.Command)
 		cmd.Dir = worktreePath
-		cmd.Env = env
+		scriptEnv, _ := procattr.ParseEnv(sc.Env) // 保存时已校验
+		cmd.Env = slices.Concat(env, scriptEnv)
 		out, err := cmd.CombinedOutput()
 		timedOut := runCtx.Err() == context.DeadlineExceeded
 		cancel()

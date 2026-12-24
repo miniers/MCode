@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
+	"mcode/internal/procattr"
 )
 
 func TestTerminalDockTransition(t *testing.T) {
@@ -378,6 +380,33 @@ func TestTerminal_RunScriptQuotesArgs(t *testing.T) {
 	}
 	if command != expected {
 		t.Fatalf("command = %q, want %q", command, expected)
+	}
+}
+
+// 脚本环境变量对整条复合命令生效，且不残留在交互 shell 中。
+func TestTerminal_RunScriptEnvIsScoped(t *testing.T) {
+	stubTerminals(t)
+	dir := t.TempDir()
+	s := newChatState(NewFakeClient())
+	s.projects = []Project{{ID: "p1", Path: dir}}
+	s.threads = []Thread{{ID: "t1", ProjectID: "p1"}}
+	s.selectedThreadID = "t1"
+	t.Cleanup(func() { closeTerminals(s) })
+	var command string
+	sendTerminal = func(_ *terminal.Terminal, data []byte) { command = string(data) }
+	script := Script{Kind: "project", Command: `true && echo "[$MCODE_TEST_A]"`, Env: "MCODE_TEST_A=it's $HOME"}
+	after := `echo "[$MCODE_TEST_A]"`
+	if runtime.GOOS == "windows" {
+		script.Command = `Write-Output "[$env:MCODE_TEST_A]"`
+		after = script.Command
+	}
+	s.runScriptInTerminal(script)
+	out, err := procattr.ShellCommand(context.Background(), strings.TrimSuffix(command, "\r")+"\n"+after).CombinedOutput()
+	if err != nil {
+		t.Fatalf("执行 %q 失败: %v\n%s", command, err, out)
+	}
+	if got := strings.Fields(strings.ReplaceAll(string(out), "it's $HOME", "VALUE")); !slices.Equal(got, []string{"[VALUE]", "[]"}) {
+		t.Fatalf("输出 = %q，命令 = %q", out, command)
 	}
 }
 

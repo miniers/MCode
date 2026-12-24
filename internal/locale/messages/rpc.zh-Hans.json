@@ -209,6 +209,7 @@
   "rpcRotationNoticeWithParts": "已换新会话：{parts}",
   "rpcRotationTokensLarge": "{wan, number, ::group-off} 万",
   "rpcScriptCommandRequired": "脚本「{name}」缺少命令",
+  "rpcScriptEnvInvalid": "脚本「{name}」的环境变量格式应为 KEY=VALUE",
   "rpcScriptNameDuplicate": "脚本名称「{name}」重复",
   "rpcScriptNameRequired": "脚本名称不能为空",
   "rpcSearchQueryRequired": "query 不能为空",

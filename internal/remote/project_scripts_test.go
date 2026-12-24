@@ -64,6 +64,7 @@ func TestProjectScriptsSaveNormalizeAndList(t *testing.T) {
 	}{
 		{"名称为空", []ProjectScript{{Name: "   ", Command: "make lint"}}},
 		{"命令为空", []ProjectScript{{Name: "lint", Command: "   "}}},
+		{"环境变量格式错误", []ProjectScript{{Name: "lint", Command: "make lint", Env: "A=1\nbad"}}},
 		{"名称重复", []ProjectScript{
 			{Name: "lint", Command: "make lint"},
 			{Name: " lint ", Command: "make lint2"},

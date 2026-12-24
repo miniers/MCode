@@ -236,7 +236,7 @@ func TestScriptsRun_ValidationAndExecution(t *testing.T) {
 
 	// 4. 项目脚本的退出码与输出存内存，可通过 scripts.runStatus 查询；
 	// 不再往会话时间线追加任何消息。
-	if err := b.SetProjectScripts(threadID, []ProjectScript{{Name: "echo-hello", Command: "echo hello-from-script"}}); err != nil {
+	if err := b.SetProjectScripts(threadID, []ProjectScript{{Name: "echo-hello", Command: "echo hello-from-script $MCODE_TEST_VALUE", Env: "MCODE_TEST_VALUE=a=b c"}}); err != nil {
 		t.Fatalf("save project scripts: %v", err)
 	}
 	stored, err := b.ProjectScripts(threadID)
@@ -272,7 +272,7 @@ func TestScriptsRun_ValidationAndExecution(t *testing.T) {
 	if status.ExitCode == nil || *status.ExitCode != 0 {
 		t.Errorf("expected exitCode 0, got %+v", status.ExitCode)
 	}
-	if !strings.Contains(status.Output, "hello-from-script") {
+	if !strings.Contains(status.Output, "hello-from-script a=b c") {
 		t.Errorf("expected output to contain script stdout, got %q", status.Output)
 	}
 

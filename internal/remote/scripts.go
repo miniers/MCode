@@ -479,6 +479,15 @@ func projectScriptsToWire(scripts []ProjectScript) []wire.ScriptsProjectScript {
 // 返回保存后的项目脚本列表与新的 revision；Directory/Runner/PackageScripts 留空，
 // 因为保存只以 projectID 为键，不依赖某个会话的工作区。
 func (b *MemoryBackend) ScriptsSave(ctx context.Context, p wire.ScriptsSaveParams) (wire.ScriptsSaveResult, error) {
+	// 协议不下发环境变量，整表替换时按 ID 保留已存的值，避免远程编辑把它清空。
+	current, err := b.projectScriptsByProjectID(strings.TrimSpace(p.ProjectID))
+	if err != nil {
+		return wire.ScriptsSaveResult{}, err
+	}
+	envByID := make(map[string]string, len(current))
+	for _, sc := range current {
+		envByID[sc.ID] = sc.Env
+	}
 	scripts := make([]ProjectScript, 0, len(p.Scripts))
 	for _, sc := range p.Scripts {
 		item := ProjectScript{
@@ -486,6 +495,7 @@ func (b *MemoryBackend) ScriptsSave(ctx context.Context, p wire.ScriptsSaveParam
 			Name:                sc.Name,
 			Command:             sc.Command,
 			RunOnWorktreeCreate: sc.RunOnWorktreeCreate,
+			Env:                 envByID[strings.TrimSpace(sc.ID)],
 		}
 		if sc.Symbol != nil {
 			item.Symbol = *sc.Symbol
@@ -710,8 +720,11 @@ func (b *MemoryBackend) ScriptsRun(ctx context.Context, p wire.ScriptsRunParams)
 
 		// 项目脚本直接在工作区根目录用 shell 执行用户填写的命令。
 		command := target.Command
+		env, _ := procattr.ParseEnv(target.Env) // 保存时已校验
 		runID := b.runScriptAsync(p.ThreadID, root, target.Name, func(runCtx context.Context) *exec.Cmd {
-			return procattr.ShellCommand(runCtx, command)
+			cmd := procattr.ShellCommand(runCtx, command)
+			cmd.Env = append(loginenv.Environ(), env...)
+			return cmd
 		})
 
 		return wire.ScriptsRunResult{OK: true, RunID: runID}, nil

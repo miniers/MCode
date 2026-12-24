@@ -941,6 +941,7 @@ func (f *FakeClient) Scripts(ctx context.Context, threadID string) ([]Script, er
 			ID:                  s.ID,
 			Symbol:              s.Symbol,
 			RunOnWorktreeCreate: s.RunOnWorktreeCreate,
+			Env:                 s.Env,
 		})
 	}
 	res = append(res, f.scripts...)

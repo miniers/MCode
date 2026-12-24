@@ -15,6 +15,7 @@ import (
 
 	"mcode/internal/fsutil"
 	"mcode/internal/locale"
+	"mcode/internal/procattr"
 	"mcode/internal/remote/wire"
 )
 
@@ -34,6 +35,8 @@ type ProjectScript struct {
 	Command             string `json:"command"`
 	Symbol              string `json:"symbol,omitempty"`
 	RunOnWorktreeCreate bool   `json:"runOnWorktreeCreate"`
+	// Env 每行一个 KEY=VALUE；内容可能含密钥，不随 scripts.list 下发。
+	Env string `json:"env,omitempty"`
 }
 
 // threadProjectID 获取指定会话所属的项目 ID，用于定位项目级脚本。
@@ -210,7 +213,7 @@ func writeFileAtomic(_ string, path string, data []byte) error {
 	return fsutil.WriteFileAtomic(path, data, 0o600)
 }
 
-// normalizeProjectScripts 去掉首尾空白、补全缺失的 ID，并校验名称与命令。
+// normalizeProjectScripts 去掉首尾空白、补全缺失的 ID，并校验名称、命令与环境变量。
 func normalizeProjectScripts(scripts []ProjectScript) ([]ProjectScript, error) {
 	out := make([]ProjectScript, 0, len(scripts))
 	seen := make(map[string]bool, len(scripts))
@@ -234,6 +237,11 @@ func normalizeProjectScripts(scripts []ProjectScript) ([]ProjectScript, error) {
 		if seen[item.Name] {
 			return nil, errors.New(locale.T("rpcScriptNameDuplicate", "name", item.Name))
 		}
+		env, ok := procattr.ParseEnv(sc.Env)
+		if !ok {
+			return nil, errors.New(locale.T("rpcScriptEnvInvalid", "name", item.Name))
+		}
+		item.Env = strings.Join(env, "\n")
 		seen[item.Name] = true
 		out = append(out, item)
 	}

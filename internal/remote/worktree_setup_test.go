@@ -20,7 +20,7 @@ func TestRunWorktreeSetupScripts(t *testing.T) {
 	scripts := []ProjectScript{
 		{ID: "1", Name: "记录环境变量", Command: `printf '%s' "$MCODE_WORKTREE_PATH" > wt_env.txt`, RunOnWorktreeCreate: true},
 		{ID: "2", Name: "必然失败", Command: "exit 3", RunOnWorktreeCreate: true},
-		{ID: "3", Name: "失败之后仍执行", Command: "echo done > after_failure.txt", RunOnWorktreeCreate: true},
+		{ID: "3", Name: "失败之后仍执行", Command: `echo "$SCRIPT_ENV" > after_failure.txt`, Env: "SCRIPT_ENV=done", RunOnWorktreeCreate: true},
 		{ID: "4", Name: "不该执行", Command: "echo nope > skipped.txt", RunOnWorktreeCreate: false},
 	}
 
@@ -41,8 +41,10 @@ func TestRunWorktreeSetupScripts(t *testing.T) {
 		t.Fatalf("MCODE_WORKTREE_PATH 期望 %q，实际 %q", wtPath, string(envData))
 	}
 
-	if _, err := os.Stat(filepath.Join(wtPath, "after_failure.txt")); err != nil {
+	if data, err := os.ReadFile(filepath.Join(wtPath, "after_failure.txt")); err != nil {
 		t.Fatalf("失败脚本之后的脚本未执行: %v", err)
+	} else if strings.TrimSpace(string(data)) != "done" {
+		t.Fatalf("脚本环境变量未生效: %q", data)
 	}
 	if _, err := os.Stat(filepath.Join(wtPath, "skipped.txt")); err == nil {
 		t.Fatal("未勾选「新建工作树时运行」的脚本不应执行")

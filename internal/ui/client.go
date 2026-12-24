@@ -663,6 +663,7 @@ type Script struct {
 	ID                    string
 	Symbol                string
 	RunOnWorktreeCreate   bool
+	Env                   string // 每行一个 KEY=VALUE，仅项目级脚本
 }
 
 // ProjectScript 表示 mcode 自己的项目级脚本，
@@ -673,6 +674,7 @@ type ProjectScript struct {
 	Command             string
 	Symbol              string
 	RunOnWorktreeCreate bool
+	Env                 string // 每行一个 KEY=VALUE
 }
 
 // NewThreadOptions 新建会话选项，空字段表示使用默认值。

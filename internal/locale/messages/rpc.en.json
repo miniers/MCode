@@ -209,6 +209,7 @@
   "rpcRotationNoticeWithParts": "Started new session: {parts}",
   "rpcRotationTokensLarge": "{k, number, ::group-off}k",
   "rpcScriptCommandRequired": "Script \"{name}\" is missing a command",
+  "rpcScriptEnvInvalid": "Environment variables of script \"{name}\" must use KEY=VALUE",
   "rpcScriptNameDuplicate": "Duplicate script name \"{name}\"",
   "rpcScriptNameRequired": "Script name cannot be empty",
   "rpcSearchQueryRequired": "query cannot be empty",

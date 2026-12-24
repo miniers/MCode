@@ -11,10 +11,11 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/procattr"
 )
 
 // 脚本编辑弹窗：一份可增删、可手风琴展开、可拖拽排序的脚本列表，
-// 逐行编辑名称、命令与「新建 worktree 时运行」开关，保存后刷新标题栏「执行命令」菜单及项目设置预览。
+// 逐行编辑名称、命令、环境变量与「新建 worktree 时运行」开关，保存后刷新标题栏「执行命令」菜单及项目设置预览。
 //
 // 这里编辑的是 mcode 自己的项目级存储（remote.ProjectScript，按项目 ID 保存在数据目录），
 // 不再读写工作区 package.json；package.json 的 scripts 仍在执行命令菜单里只读展示。
@@ -48,11 +49,13 @@ type scriptsSheetRow struct {
 	command     string
 	symbol      string
 	runOnCreate bool
+	env         string
 }
 
 type scriptsSheetRowErr struct {
 	name    string
 	command string
+	env     string
 }
 
 type projectScriptsPreview struct {
@@ -542,6 +545,7 @@ func openScriptsSheetTarget(s *chatState, threadID, projectID string, inSettings
 				command:     p.Command,
 				symbol:      p.Symbol,
 				runOnCreate: p.RunOnWorktreeCreate,
+				env:         p.Env,
 			}
 		}
 		st.rows = rows
@@ -571,7 +575,8 @@ func scriptsSheetRowEquals(a, b scriptsSheetRow) bool {
 		a.name == b.name &&
 		a.command == b.command &&
 		a.symbol == b.symbol &&
-		a.runOnCreate == b.runOnCreate
+		a.runOnCreate == b.runOnCreate &&
+		a.env == b.env
 }
 
 func scriptsSheetDirtyLocked(st *scriptsSheetState) bool {
@@ -759,11 +764,17 @@ func scriptsSheetRowValidation(rows []*scriptsSheetRow) ([]scriptsSheetRowErr, s
 				summary = locale.T("sideScriptsCommandRequired")
 			}
 		}
+		if _, ok := procattr.ParseEnv(r.env); !ok {
+			errs[i].env = locale.T("sideScriptsEnvInvalid")
+			if summary == "" {
+				summary = locale.T("sideScriptsEnvInvalid")
+			}
+		}
 	}
 	return errs, summary
 }
 
-// scriptsSheetValidation 返回不能保存的原因：名称与命令都不能为空、名称不能重复。
+// scriptsSheetValidation 返回不能保存的原因：名称与命令都不能为空、名称不能重复、环境变量格式须正确。
 func scriptsSheetValidation(rows []*scriptsSheetRow) string {
 	_, summary := scriptsSheetRowValidation(rows)
 	return summary
@@ -793,6 +804,7 @@ func saveScriptsSheet(s *chatState) {
 			Command:             strings.TrimSpace(r.command),
 			Symbol:              r.symbol,
 			RunOnWorktreeCreate: r.runOnCreate,
+			Env:                 r.env,
 		}
 	}
 	threadID := st.threadID
@@ -1257,6 +1269,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 
 	nameSig := ui.NewSignal(initRow.name)
 	cmdSig := ui.NewSignal(initRow.command)
+	envSig := ui.NewSignal(initRow.env)
 	runSig := ui.NewSignal(initRow.runOnCreate)
 
 	watchChange(nameSig.Get, func(v, _ string) {
@@ -1276,6 +1289,18 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 		changed := false
 		if idx := scriptsSheetRowIndexByLocalIDLocked(st, localID); idx >= 0 && st.rows[idx].command != v {
 			st.rows[idx].command = v
+			changed = true
+		}
+		st.mu.Unlock()
+		if changed {
+			st.publish(s)
+		}
+	})
+	watchChange(envSig.Get, func(v, _ string) {
+		st.mu.Lock()
+		changed := false
+		if idx := scriptsSheetRowIndexByLocalIDLocked(st, localID); idx >= 0 && st.rows[idx].env != v {
+			st.rows[idx].env = v
 			changed = true
 		}
 		st.mu.Unlock()
@@ -1307,6 +1332,9 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 		}
 		if cmdSig.Peek() != r.command {
 			cmdSig.Set(r.command)
+		}
+		if envSig.Peek() != r.env {
+			envSig.Set(r.env)
 		}
 		if runSig.Peek() != r.runOnCreate {
 			runSig.Set(r.runOnCreate)
@@ -1445,7 +1473,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 							})
 							ui.Show(func() bool {
 								err := rowSnapMemo.Get().err
-								return err.name != "" || err.command != ""
+								return err.name != "" || err.command != "" || err.env != ""
 							}, func() {
 								Badge("scripts-sheet-err-badge-"+localID, locale.T("sideScriptsIncompleteBadge"), ToneDanger)
 							})
@@ -1569,6 +1597,23 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 						cmdIn.LabelledBy(cmdLabel)
 						ui.Show(func() bool { return rowSnapMemo.Get().err.command != "" }, func() {
 							ui.Text(func() string { return rowSnapMemo.Get().err.command }).
+								Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
+						})
+					})
+					ui.Column().Key("scripts-sheet-env-group-"+localID).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+						envLabel := ui.Text(locale.T("sideScriptsEnvLabel")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+						TextField(TextFieldProps{
+							Key:         "scripts-sheet-env-" + localID,
+							Value:       envSig,
+							Label:       locale.T("sideScriptsEnvA11y"),
+							Placeholder: "KEY=VALUE",
+							Multiline:   true,
+							MinLines:    2,
+							MaxLines:    6,
+							FillWidth:   true,
+						}).Style(style.Font(monoFont), style.FontSize(uiFontBind(TypeCode))).LabelledBy(envLabel)
+						ui.Show(func() bool { return rowSnapMemo.Get().err.env != "" }, func() {
+							ui.Text(func() string { return rowSnapMemo.Get().err.env }).
 								Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.Danger))
 						})
 					})

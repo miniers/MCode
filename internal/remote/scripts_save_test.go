@@ -172,6 +172,38 @@ func TestScriptsSaveReplacesAndDetectsConflict(t *testing.T) {
 	}
 }
 
+// 环境变量不随协议下发；远程整表保存（含改名）后仍按 ID 保留。
+func TestScriptsSaveKeepsEnv(t *testing.T) {
+	backend, d, conn := scriptsSaveTestDispatcher(t)
+	if err := backend.SetProjectScripts(scriptsSaveTestThreadID, []ProjectScript{{Name: "lint", Command: "make lint", Env: "TOKEN=secret"}}); err != nil {
+		t.Fatalf("save project scripts: %v", err)
+	}
+	stored, err := backend.ProjectScripts(scriptsSaveTestThreadID)
+	if err != nil {
+		t.Fatalf("read project scripts: %v", err)
+	}
+	resp, raw := projectExtTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
+		ProjectID: scriptsSaveTestProjectID,
+		Scripts: []wire.ScriptsSaveScript{
+			{Name: "new", Command: "make new"},
+			{ID: stored[0].ID, Name: "renamed", Command: "make lint"},
+		},
+	})
+	if resp.Error != nil {
+		t.Fatalf("unexpected error: %+v", resp.Error)
+	}
+	if strings.Contains(string(raw), "secret") {
+		t.Fatalf("env must not be sent to remote clients: %s", raw)
+	}
+	stored, err = backend.ProjectScripts(scriptsSaveTestThreadID)
+	if err != nil {
+		t.Fatalf("read project scripts: %v", err)
+	}
+	if len(stored) != 2 || stored[0].Env != "" || stored[1].Env != "TOKEN=secret" {
+		t.Fatalf("env not preserved by ID: %+v", stored)
+	}
+}
+
 // capabilities 带桌面端版本号；未注入时不输出该字段。
 func TestCapabilitiesIncludesAppVersion(t *testing.T) {
 	backend := newProjectExtTestBackend(t)
