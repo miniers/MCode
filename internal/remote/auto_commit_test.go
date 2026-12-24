@@ -1194,9 +1194,23 @@ func TestAutoCommit_InterruptedWorktreeReminder(t *testing.T) {
 		return b2, watch(b2)
 	}
 	b2, events2 := restart()
-	b2.CheckUnlandedWorktrees(nil)
+	b2.CheckUnlandedWorktrees(nil, nil)
 	if ev := next(events2); ev.threadID != tB.ThreadID || ev.detail == "" {
 		t.Fatalf("重启后应提醒未合入的改动，实得 %+v", ev)
+	}
+
+	// 用户已手动解决且之后没有新活动时不再提醒；解决之后又有活动则照常提醒。
+	bDismissed, eventsDismissed := restart()
+	bDismissed.CheckUnlandedWorktrees(nil, map[string]time.Time{tB.ThreadID: time.Now()})
+	bDismissed.wg.Wait()
+	select {
+	case ev := <-eventsDismissed:
+		t.Fatalf("已手动解决的提醒重启后不应再出现，实得 %+v", ev)
+	default:
+	}
+	bDismissed.CheckUnlandedWorktrees(nil, map[string]time.Time{tB.ThreadID: time.Now().Add(-time.Hour)})
+	if ev := next(eventsDismissed); ev.threadID != tB.ThreadID || ev.detail == "" {
+		t.Fatalf("解决之后又有活动时应提醒，实得 %+v", ev)
 	}
 
 	// 相同内容直接提交到主分支、worktree 里仍是未提交副本时，下次启动撤下提醒。
@@ -1204,7 +1218,7 @@ func TestAutoCommit_InterruptedWorktreeReminder(t *testing.T) {
 	runAutoGit(t, repoDir, "add", "left.txt")
 	runAutoGit(t, repoDir, "commit", "-qm", "copied")
 	bCopied, eventsCopied := restart()
-	bCopied.CheckUnlandedWorktrees([]string{tB.ThreadID})
+	bCopied.CheckUnlandedWorktrees([]string{tB.ThreadID}, nil)
 	if ev := next(eventsCopied); ev != (landEvent{tB.ThreadID, ""}) {
 		t.Fatalf("内容已在主分支时应撤下提醒，实得 %+v", ev)
 	}
@@ -1217,7 +1231,7 @@ func TestAutoCommit_InterruptedWorktreeReminder(t *testing.T) {
 	runAutoGit(t, wtB, "commit", "-qm", "manual")
 	runAutoGit(t, repoDir, "merge", "-q", runAutoGit(t, wtB, "rev-parse", "HEAD"))
 	b3, events3 := restart()
-	b3.CheckUnlandedWorktrees([]string{tB.ThreadID})
+	b3.CheckUnlandedWorktrees([]string{tB.ThreadID}, nil)
 	if ev := next(events3); ev != (landEvent{tB.ThreadID, ""}) {
 		t.Fatalf("手动合入后应撤下提醒，实得 %+v", ev)
 	}

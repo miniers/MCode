@@ -117,28 +117,38 @@ func (w *attentionWiring) reconcileThreadApprovals(ctx context.Context) {
 }
 
 // restoreLandReminders 恢复上次进程留下的「合入受阻」提醒的进入时刻，让启动核对沿用原提醒而不是再记一条；
-// 返回这些提醒所属的会话。
-func (w *attentionWiring) restoreLandReminders(ctx context.Context) []string {
+// reported 是这些提醒所属的会话，dismissed 是最近一条提醒已被手动解决的会话及解决时刻。
+func (w *attentionWiring) restoreLandReminders(ctx context.Context) (reported []string, dismissed map[string]time.Time) {
 	const kind = attention.KindThreadLandConflict
 	ctx, cancel := context.WithTimeout(ctx, attentionBootTimeout)
 	defer cancel()
 	events, err := w.svc.List(ctx, store.AttentionEventFilter{
-		UnresolvedOnly: true,
-		Kinds:          []string{string(kind)},
-		Limit:          attentionBootListLimit,
+		Kinds: []string{string(kind)},
+		Limit: attentionBootListLimit,
 	})
 	if err != nil {
 		log.Printf("attention: 启动对账读取合入受阻提醒失败: %v", err)
-		return nil
+		return nil, nil
 	}
-	threadIDs := make([]string, 0, len(events))
+	dismissed = make(map[string]time.Time)
+	seen := make(map[string]bool, len(events))
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// 事件按创建时间倒序，每个会话只看最近一条。
 	for _, ev := range events {
-		w.threadStateLocked(ev.SubjectID, ev.Title, ev.ProjectID).entered[kind] = ev.EnteredAt
-		threadIDs = append(threadIDs, ev.SubjectID)
+		if seen[ev.SubjectID] {
+			continue
+		}
+		seen[ev.SubjectID] = true
+		switch {
+		case ev.ResolvedAt == nil:
+			w.threadStateLocked(ev.SubjectID, ev.Title, ev.ProjectID).entered[kind] = ev.EnteredAt
+			reported = append(reported, ev.SubjectID)
+		case ev.ResolvedBy != attention.ResolvedByAuto:
+			dismissed[ev.SubjectID] = *ev.ResolvedAt
+		}
 	}
-	return threadIDs
+	return reported, dismissed
 }
 
 // isThreadNotFound 判断后端错误是否为「会话不存在」。

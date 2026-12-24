@@ -204,8 +204,8 @@ func TestAttentionWiringRestoresLandReminders(t *testing.T) {
 	waitAttentionEvent(t, rig.svc, attention.KindThreadLandConflict, old.ID)
 
 	restarted := newAttentionWiring(attentionWiringOptions{Service: rig.svc, Now: time.Now})
-	if ids := restarted.restoreLandReminders(context.Background()); !slices.Equal(ids, []string{old.ID}) {
-		t.Fatalf("应返回已有提醒的会话，实得 %v", ids)
+	if ids, dismissed := restarted.restoreLandReminders(context.Background()); !slices.Equal(ids, []string{old.ID}) || len(dismissed) != 0 {
+		t.Fatalf("应返回已有提醒的会话，实得 %v %v", ids, dismissed)
 	}
 	restarted.Start()
 	t.Cleanup(restarted.Stop)
@@ -221,6 +221,38 @@ func TestAttentionWiringRestoresLandReminders(t *testing.T) {
 	}
 	restarted.onAutoLand(old, "")
 	waitAttentionResolved(t, rig.svc, attention.KindThreadLandConflict, old.ID)
+}
+
+// 手动解决后重启能认出已解决的会话；同一次运行内再次受阻要重新提醒，自动消解的不算手动解决。
+func TestAttentionWiringLandReminderDismissed(t *testing.T) {
+	rig := newAttentionTestRig(t)
+	const kind = attention.KindThreadLandConflict
+	thread := wire.ThreadSummary{ID: "thread-dismissed", ProjectID: "project-1", Title: "会话"}
+	restore := func() ([]string, map[string]time.Time) {
+		return newAttentionWiring(attentionWiringOptions{Service: rig.svc, Now: time.Now}).restoreLandReminders(context.Background())
+	}
+	rig.wiring.onAutoLand(thread, "有未合入的改动")
+	first := waitAttentionEvent(t, rig.svc, kind, thread.ID)
+	if err := rig.svc.Resolve(context.Background(), first.ID, attention.ResolvedByUser); err != nil {
+		t.Fatal(err)
+	}
+	if reported, dismissed := restore(); len(reported) != 0 || dismissed[thread.ID].IsZero() {
+		t.Fatalf("应识别为已手动解决，实得 %v %v", reported, dismissed)
+	}
+
+	rig.wiring.onAutoLand(thread, "又有未合入的改动")
+	if second := waitAttentionEvent(t, rig.svc, kind, thread.ID); second.ID == first.ID {
+		t.Fatal("手动解决后再次受阻应新记一条")
+	}
+	if reported, dismissed := restore(); !slices.Equal(reported, []string{thread.ID}) || len(dismissed) != 0 {
+		t.Fatalf("应以最近一条提醒为准，实得 %v %v", reported, dismissed)
+	}
+
+	rig.wiring.onAutoLand(thread, "")
+	waitAttentionResolved(t, rig.svc, kind, thread.ID)
+	if reported, dismissed := restore(); len(reported) != 0 || len(dismissed) != 0 {
+		t.Fatalf("自动消解不算手动解决，实得 %v %v", reported, dismissed)
+	}
 }
 
 // 会话事件源：出错记录、重新运行消解、审批记录与消解。

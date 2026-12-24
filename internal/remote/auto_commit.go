@@ -226,7 +226,8 @@ func (b *MemoryBackend) refreshUnlandedReminder(ctx context.Context, threadID st
 
 // CheckUnlandedWorktrees 在启动时核对全部自动 worktree，补上重启或崩溃时没能发出的提醒。
 // reported 是已有提醒的会话，它们的 worktree 不再重复提醒；共用 worktree 的会话只提醒最近使用的一个。
-func (b *MemoryBackend) CheckUnlandedWorktrees(reported []string) {
+// dismissed 是用户已手动解决提醒的会话及解决时刻，之后没有新活动的 worktree 不再提醒。
+func (b *MemoryBackend) CheckUnlandedWorktrees(reported []string, dismissed map[string]time.Time) {
 	ids := slices.Clone(reported)
 	covered := make(map[string]bool)
 	latest := make(map[string]*memoryThread)
@@ -244,7 +245,18 @@ func (b *MemoryBackend) CheckUnlandedWorktrees(reported []string) {
 			latest[td.workDir] = td
 		}
 	}
-	for _, td := range latest {
+	dismissedAt := make(map[string]time.Time)
+	for id, at := range dismissed {
+		if td := b.threads[id]; td != nil && at.After(dismissedAt[td.workDir]) {
+			dismissedAt[td.workDir] = at
+		}
+	}
+	for workDir, td := range latest {
+		if at, ok := dismissedAt[workDir]; ok {
+			if updated, err := time.Parse(time.RFC3339Nano, td.summary.UpdatedAt); err == nil && !updated.After(at) {
+				continue
+			}
+		}
 		ids = append(ids, td.summary.ID)
 	}
 	b.mu.Unlock()

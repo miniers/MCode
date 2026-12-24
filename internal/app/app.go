@@ -1485,9 +1485,9 @@ func Open(opts Options) (*App, error) {
 		},
 	})
 	attentionSrc.Start()
-	landReported := attentionSrc.restoreLandReminders(context.Background())
+	landReported, landDismissed := attentionSrc.restoreLandReminders(context.Background())
 	backend.SetAutoLandHook(attentionSrc.onAutoLand)
-	backend.CheckUnlandedWorktrees(landReported)
+	backend.CheckUnlandedWorktrees(landReported, landDismissed)
 	rs := NewRemoteService(opts.DataDir, backend)
 	client.SetRemoteService(rs)
 	if swarmMgr != nil {

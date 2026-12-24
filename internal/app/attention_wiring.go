@@ -119,6 +119,7 @@ type attentionWiring struct {
 	removeHub    func()
 	removeKanban func()
 	removeSwarm  func()
+	removeEvents func()
 
 	queue     chan func()
 	done      chan struct{}
@@ -182,6 +183,7 @@ func (w *attentionWiring) Start() {
 		go w.stalledLoop()
 		w.wg.Add(1)
 		go w.noProgressLoop()
+		w.removeEvents = w.svc.Watch(w.onLandReminderResolved)
 		w.observeThreads()
 		w.observeKanban()
 		w.observeSwarm()
@@ -210,6 +212,9 @@ func (w *attentionWiring) Stop() {
 		removeHub, removeKanban, removeSwarm := w.removeHub, w.removeKanban, w.removeSwarm
 		w.removeHub, w.removeKanban, w.removeSwarm = nil, nil, nil
 		w.mu.Unlock()
+		if w.removeEvents != nil {
+			w.removeEvents()
+		}
 		if removeHub != nil {
 			removeHub()
 		}
@@ -476,6 +481,20 @@ func (w *attentionWiring) onAutoLand(thread wire.ThreadSummary, detail string) {
 	w.mu.Unlock()
 	for _, job := range jobs {
 		w.push(job)
+	}
+}
+
+// onLandReminderResolved 在「合入受阻」提醒解决后清掉它的进入时刻，之后再次受阻才会重新提醒。
+func (w *attentionWiring) onLandReminderResolved(ev attention.Event) {
+	const kind = attention.KindThreadLandConflict
+	if ev.Kind != string(kind) || ev.ResolvedAt == nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	// 进入时刻不同说明会话已再次受阻，不能清掉新的一条。
+	if state := w.threads[ev.SubjectID]; state != nil && state.entered[kind].Equal(ev.EnteredAt) {
+		delete(state.entered, kind)
 	}
 }
 
