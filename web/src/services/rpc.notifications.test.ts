@@ -29,7 +29,6 @@ const client = new McodeRpcClient({
   onThreadEvent: () => { calls.event = (calls.event ?? 0) + 1; },
   onSwarmChanged: () => { calls.swarm = (calls.swarm ?? 0) + 1; }
 }, null);
-client.addCompactSuggestionListener(() => { calls.compact = (calls.compact ?? 0) + 1; });
 const socket = { readyState: 1 };
 const internal = client as any;
 internal.ws = socket;
@@ -43,8 +42,7 @@ const methods = [
   ['requests.changed', { threadID: 'thread-1', requests: [request] }, 'requests'],
   ['threads.queue.changed', { threadID: 'thread-1', revision: 1, followUps: [] }, 'queue'],
   ['threads.event', { kind: 'resync', threadID: 'thread-1', runID: 'run-1', sequence: 1, payload: { thread: summary } }, 'event'],
-  ['threads.swarm.changed', { threadID: 'thread-1', swarmAvailable: true, swarmEnabled: true, isBee: false, bees: [] }, 'swarm'],
-  ['threads.compactSuggestion', { threadID: 'thread-1', usedTokens: 10, idleSince: '2024-01-01T00:00:00Z' }, 'compact']
+  ['threads.swarm.changed', { threadID: 'thread-1', swarmAvailable: true, swarmEnabled: true, isBee: false, bees: [] }, 'swarm']
 ] as const;
 
 for (const [method, params, key] of methods) {

@@ -39,12 +39,6 @@ var advancedConversation = settingsSection{
 	Collapsed: true,
 	Rows: []setting{
 		{
-			ID:       "row-ask-compact-before-resume",
-			TitleKey: "setPageConvAskCompactResume",
-			Aliases:  []string{"压缩", "上下文", "恢复", "compact"},
-			Control:  toggle(ptr(func(c *config.Config) **bool { return &c.Session.AskCompactBeforeResume }, true)),
-		},
-		{
 			ID:       "row-compact-suggest-percent",
 			TitleKey: "setPageConvCompactPercent",
 			Aliases:  []string{"压缩", "上下文", "阈值", "比例", "上限", "tokens", "compact"},

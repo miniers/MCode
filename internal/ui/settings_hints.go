@@ -46,7 +46,6 @@ var settingHints = map[string]string{
 	"row-auto-continue-after-limit": "setCoreHintAutoContinueAfterLimit",
 	"row-auto-dormant-days":         "setCoreHintAutoDormantDays",
 	"row-confirm-delete":            "setCoreHintConfirmDelete",
-	"row-ask-compact-before-resume": "setCoreHintAskCompactBeforeResume",
 	"row-compact-suggest-percent":   "setCoreHintCompactSuggestPercent",
 	"row-compact-suggest-max":       "setCoreHintCompactSuggestMax",
 	"row-bee-message-retention":     "setCoreHintBeeMessageRetention",

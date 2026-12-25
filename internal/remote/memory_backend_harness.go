@@ -175,7 +175,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	speedTier := derefString(td.summary.SpeedTier)
 	account := td.summary.Account
 	transient := isHelperThread(td.summary)
-	unattended := transient || td.unattended
 	h := b.threadHarnessLocked(td.summary.Provider)
 	workDir := b.harnessWorkDir
 	turnMode := harness.PermissionMode(td.summary.RuntimeMode)
@@ -667,7 +666,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			FastMode:           fastMode,
 			SpeedTier:          speedTier,
 			Transient:          transient,
-			Unattended:         unattended,
 			// 让 CLI 派生的命令在非交互环境下失败而不是等待 stdin、编辑器或分页器。
 			// 同时按项目目录注入 Nowledge Mem 的 NMEM_SPACE（仅当同名空间已存在，本地记忆后端跳过），
 			// 避免各项目记忆混在 Default。
@@ -1482,7 +1480,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 
 				b.persistTurnUsage(threadID, turnIndex, u)
 				b.hub.Publish(threadID, nil, nil, currentSummary)
-				b.publishCompactSuggestion(threadID)
 				return
 
 			case harness.EventFileChange:

@@ -51,9 +51,9 @@ type Options struct {
 	// ContextWindow 返回模型的上下文窗口（tokens）；
 	// 可以为 nil，返回 0 表示未知。
 	ContextWindow func(model string) int
-	// CompactAt 返回本轮自动压缩的触发点（tokens），参数是完整模型串与上下文窗口；
+	// CompactAt 返回自动压缩的触发点（tokens），参数是完整模型串与上下文窗口；
 	// 为 nil 或返回 0 时只在接近窗口上限时压缩。
-	CompactAt func(turn harness.Turn, model string, window int) int
+	CompactAt func(model string, window int) int
 	// MaxTokens 返回每个模型请求的输出上限（tokens）；
 	// 可以为 nil，返回 0 表示交给 llm 层按模型取默认值。
 	MaxTokens func(model string) int
@@ -68,9 +68,11 @@ type Options struct {
 
 // Harness 驱动内置 coding agent。
 type Harness struct {
-	opts          Options
-	mu            *sync.Mutex
-	gates         map[string]*gate.Session
+	opts  Options
+	mu    *sync.Mutex
+	gates map[string]*gate.Session
+	// compactors 按会话保存预写的摘要，让下一轮能直接使用。
+	compactors    map[string]*agent.Compactor
 	runs          map[string]*activeRun
 	pendingSteers map[string][]string
 	// pids 记录各线程当前正在运行的命令进程，供 ProcessRootPIDs 定位命令子进程树。
@@ -372,8 +374,11 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 		CompactOnly: compactOnly,
 		Emit:        runEmit,
 	}
+	if !turn.Transient {
+		agentOpts.Compactor = h.compactorFor(turn.SessionID)
+	}
 	if h.opts.CompactAt != nil {
-		agentOpts.CompactAt = func() int { return h.opts.CompactAt(turn, metaModel, contextWindow) }
+		agentOpts.CompactAt = func() int { return h.opts.CompactAt(metaModel, contextWindow) }
 	}
 	if h.opts.MaxTokens != nil {
 		agentOpts.MaxTokens = func(string) int { return h.opts.MaxTokens(metaModel) }
@@ -507,6 +512,18 @@ func (h *Harness) gateFor(threadID string) *gate.Session {
 		h.gates[threadID] = &gate.Session{}
 	}
 	return h.gates[threadID]
+}
+
+func (h *Harness) compactorFor(sessionID string) *agent.Compactor {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.compactors == nil {
+		h.compactors = make(map[string]*agent.Compactor)
+	}
+	if h.compactors[sessionID] == nil {
+		h.compactors[sessionID] = &agent.Compactor{}
+	}
+	return h.compactors[sessionID]
 }
 
 func modelError(emit func(harness.Event), err error) error {

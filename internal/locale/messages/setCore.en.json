@@ -346,9 +346,8 @@
   "setCoreHintAutoContinueAfterLimit": "Automatically resume AI after a usage limit resets when interrupted by a limit.",
   "setCoreHintAutoDormantDays": "Automatically mark a chat dormant after this many days with no new messages.",
   "setCoreHintConfirmDelete": "When on, asks for confirmation before deleting a chat.",
-  "setCoreHintAskCompactBeforeResume": "Ask you first when context reaches the compaction point. When off, the built-in engine compacts automatically.",
-  "setCoreHintCompactSuggestPercent": "Trigger compaction when context usage reaches this percentage of the model window.",
-  "setCoreHintCompactSuggestMax": "Trigger compaction at this size, also used when the model window size is unknown.",
+  "setCoreHintCompactSuggestPercent": "The built-in engine compacts when context reaches this percentage of the model window.",
+  "setCoreHintCompactSuggestMax": "The built-in engine compacts at this size, also used when the model window size is unknown.",
   "setCoreHintBeeMessageRetention": "Compresses tool and reasoning logs in finished chats in the background without losing content. Bee reasoning older than 30 days is deleted.",
   "setCoreHintArchivedBeeCleanup": "Automatically cleans up archived bee chats inactive for over 30 days in the background while keeping task summaries.",
 

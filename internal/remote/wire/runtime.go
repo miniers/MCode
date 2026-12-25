@@ -23,9 +23,3 @@ type LimitTextResult struct {
 	ThreadID string `json:"threadID"`
 	Text     string `json:"text"`
 }
-
-type CompactSuggestion struct {
-	ThreadID   string `json:"threadID"`
-	UsedTokens int64  `json:"usedTokens"`
-	IdleSince  string `json:"idleSince"`
-}

@@ -3124,18 +3124,6 @@ export type RuntimeCompactResponse = {
   id: JSONRPCId;
 };
 
-export type RuntimeCompactSuggestionParams = {
-  threadID: UUID;
-  usedTokens: number;
-  idleSince: string;
-};
-
-export type RuntimeCompactSuggestionNotification = {
-  jsonrpc: "2.0";
-  method: "threads.compactSuggestion";
-  params: RuntimeCompactSuggestionParams;
-};
-
 export type RemoteMessageSearchHit = {
   threadID: UUID;
   threadTitle: string;

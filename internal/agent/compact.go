@@ -20,11 +20,32 @@ const (
 // summaryPrefix 是压缩后摘要消息的固定前缀，界面和后续压缩靠它识别旧摘要。
 const summaryPrefix = "The earlier conversation was compacted to save context. Summary of that conversation:"
 
-// summaryInstruction 是压缩请求使用的系统提示。
-const summaryInstruction = `You are compacting a coding agent conversation so it can continue in a smaller context window. Write a concise summary of the conversation so far. Include the user's goals, decisions, files changed and why, open work, and key facts.
-KEEP VERBATIM: file paths, function signatures and identifiers, errors, commands, exact numbers, the user's original requests, decisions and reasons, constraints, and unfinished work.
-DROP: verbose logs, repeatedly read file contents, and completed exploration; retain only a one-line lesson for dead ends.
-PRIORITY when space is limited: user goals > decisions and reasons > exact artifacts > conclusions > lessons.
+// summaryHeading 是摘要必有的标题，用来识别模型是否按要求返回了摘要。
+const summaryHeading = "## Goal"
+
+// inBandPrefix 放在沿用原前缀的总结指令之前，阻止模型继续做任务。
+const inBandPrefix = "Pause the task here. Do not continue it and do not call any tools.\n\n"
+
+// summaryInstruction 是总结指令：独立请求把它作为系统提示，沿用原前缀的请求把它追加在末尾。
+const summaryInstruction = `You are compacting a coding agent conversation so it can continue in a smaller context window. Write one summary that lets another agent resume the work without asking the user again.
+Use these Markdown headings in English and in this order. Always include Goal; omit any other section that would be empty. Use terse single-line bullets.
+` + summaryHeading + `
+What the user is ultimately trying to achieve.
+## Requirements
+Constraints, preferences and scope stated by the user, and requests that are still unanswered.
+## Decisions
+Decisions already made and why, plus a one-line lesson for each dead end.
+## Progress
+What is done, what is in progress, what is blocked, and whether changes are committed.
+## Next steps
+Ordered remaining actions.
+## Relevant files
+At most 15 paths needed to continue, each with a brief reason.
+## Key facts
+Facts the next agent needs and cannot easily find again.
+If the conversation starts with an earlier summary, update it into one summary: newer messages win, finished work moves out of the open items, resolved questions are dropped, and everything still relevant is kept.
+KEEP VERBATIM: file paths, function signatures and identifiers, errors, commands, exact numbers, unanswered user requests, and constraints.
+DROP: verbose logs, file contents that can be read again, and completed exploration.
 Output only the summary, with no preamble and no markdown fence.`
 
 // compactionEntry 是写入会话 JSONL 的压缩边界。
@@ -364,18 +385,25 @@ func compactMessages(ctx context.Context, client llm.Client, model string, messa
 	if cut <= 0 {
 		return nil, nil
 	}
-	before := tokensForMessages(messages) + overhead
 	summary, usage, err := summarizeTruncated(ctx, client, model, messages[:cut], window)
 	result := &compactionResult{Usage: usage}
 	if err != nil {
 		return result, err
 	}
-	compacted := append([]llm.Message{summaryMessage(summary)}, messages[cut:]...)
-	result.Messages = compacted
-	result.Entry = compactionEntry{Type: compactionEntryType, Summary: summary, KeepFrom: cut}
-	result.Before = before
-	result.After = tokensForMessages(compacted) + overhead
+	result = applySummary(messages, cut, summary, overhead)
+	result.Usage = usage
 	return result, nil
+}
+
+// applySummary 用摘要替换 cut 之前的消息。
+func applySummary(messages []llm.Message, cut int, summary string, overhead int) *compactionResult {
+	compacted := append([]llm.Message{summaryMessage(summary)}, messages[cut:]...)
+	return &compactionResult{
+		Messages: compacted,
+		Entry:    compactionEntry{Type: compactionEntryType, Summary: summary, KeepFrom: cut},
+		Before:   tokensForMessages(messages) + overhead,
+		After:    tokensForMessages(compacted) + overhead,
+	}
 }
 
 func summarizeTruncated(ctx context.Context, client llm.Client, model string, messages []llm.Message, window int) (string, llm.Usage, error) {
@@ -443,6 +471,11 @@ func summarizeTruncated(ctx context.Context, client llm.Client, model string, me
 	}
 	request := llm.Request{Model: model, System: summaryInstruction, Messages: prefix}
 	response, err := client.Stream(ctx, request, func(llm.Delta) {})
+	return summaryText(response, err)
+}
+
+// summaryText 从总结请求的响应中取出摘要；出错时仍返回已产生的用量。
+func summaryText(response *llm.Response, err error) (string, llm.Usage, error) {
 	if err != nil {
 		if response != nil {
 			return "", response.Usage, err

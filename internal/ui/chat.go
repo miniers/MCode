@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"bytes"
-	"context"
 	"image"
 	"math"
 	"slices"
@@ -1423,7 +1422,7 @@ func renderChatActive(s *chatState) {
 	})
 
 	type suggestionCardKey struct {
-		kind       int
+		offer      bool
 		threadID   string
 		projectID  string
 		forwardPct int
@@ -1440,7 +1439,6 @@ func renderChatActive(s *chatState) {
 		cat := catSig.Get()
 		comp := compSig.Get()
 		_ = suggestDismissedSig.Get()
-		_ = s.composerAuxSignal().Get() // 设置改动经它通知，询问开关和触发点变了要重新判定
 		_ = tl.rev
 		_ = cat.rev
 		var currentThread Thread
@@ -1455,13 +1453,11 @@ func renderChatActive(s *chatState) {
 			return suggestionCardKey{}
 		}
 		used, limit, ok := currentThreadContextTokens(s, &currentThread)
-		if s.shouldOfferThreadCompact(&currentThread, comp.draft) {
-			return suggestionCardKey{kind: 1, threadID: sid, projectID: currentThread.ProjectID}
-		}
 		running := currentThread.IsRunning || currentThread.SwarmBusy
-		if ok && shouldOfferForward(forwardSuggestionDismissed(s, sid), running, used, limit, comp.draft) {
+		// 内置引擎会自动压缩，不需要提示换会话。
+		if ok && !usesBuiltinEngine(currentThread.Provider) && shouldOfferForward(forwardSuggestionDismissed(s, sid), running, used, limit, comp.draft) {
 			return suggestionCardKey{
-				kind:       2,
+				offer:      true,
 				threadID:   sid,
 				projectID:  currentThread.ProjectID,
 				forwardPct: int(math.Round(contextUsagePercent(used, limit))),
@@ -1830,12 +1826,10 @@ func renderChatActive(s *chatState) {
 							renderSwarmQuestionBanner(s)
 							renderApproval(s)
 
-							// 压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
+							// 转发建议卡片：输入框上方
 							ui.DynamicOn(suggestionCardMemo.Get, func(k suggestionCardKey) {
 								ui.Untrack(func() struct{} {
-									if k.kind == 1 {
-										renderCompactSuggestionCard(s, k.threadID)
-									} else if k.kind == 2 {
+									if k.offer {
 										renderForwardSuggestionCard(s, k.threadID, false)
 									}
 									return struct{}{}
@@ -1976,93 +1970,6 @@ func shouldOfferForward(dismissed, running bool, used, limit int64, draft string
 		return false
 	}
 	return contextUsageFraction(used, limit) >= forwardSuggestionRatio
-}
-
-// shouldOfferCompact 判定是否显示压缩建议卡片，会话运行中也可以显示。
-// ask 是「压缩前先询问」开关，used 只用当前上下文占用，threshold 是该模型的压缩触发点；
-// 草稿以“/”开头（命令）时不打扰。
-func shouldOfferCompact(ask, dismissed bool, used, threshold int64, draft string) bool {
-	return ask && !dismissed && used >= threshold && !strings.HasPrefix(strings.TrimSpace(draft), "/")
-}
-
-// shouldOfferThreadCompact 按会话当前用量与设置判定是否显示压缩建议；子代理自动压缩，不提示。
-func (s *chatState) shouldOfferThreadCompact(th *Thread, draft string) bool {
-	if th.IsHelper || th.ParentThreadID != "" {
-		return false
-	}
-	used, limit, _ := currentThreadContextTokens(s, th)
-	ask, threshold := s.compactSuggestSettings(th.Provider, th.Model, limit)
-	return shouldOfferCompact(ask, compactSuggestionDismissed(s, th.ID, used, threshold), used, threshold, draft)
-}
-
-// compactThread 发送 /compact 命令压缩指定会话的上下文，并先收起建议卡片。
-func (s *chatState) compactThread(threadID string) {
-	if s == nil || threadID == "" {
-		return
-	}
-	dismissCompactSuggestion(s, threadID)
-	s.evictThreadSnapshot(threadID) // 压缩会改写历史，旧快照作废
-	s.setToast(locale.T("cmpChatCompacting"))
-	go func() {
-		if _, err := s.client.Send(context.Background(), threadID, "/compact"); err != nil {
-			s.setToast(locale.T("cmpChatCompactFailed", "err", err.Error()))
-		}
-	}()
-}
-
-// renderCompactSuggestionCard 渲染压缩建议卡片：上下文到达触发点时出现在输入框上方，不影响会话继续运行。
-// 返回是否真的渲染了卡片：调用方据此决定要不要再展示“转发到新会话”建议（两张卡片不叠加）。
-func renderCompactSuggestionCard(s *chatState, threadID string) bool {
-	if s == nil || threadID == "" {
-		return false
-	}
-	s.mu.Lock()
-	draft := s.draft
-	var currentThread Thread
-	var found bool
-	for i := range s.threads {
-		if s.threads[i].ID == threadID {
-			// 复制一份再解锁使用：s.threads 可能被并发追加扩容，直接持有切片元素地址不安全。
-			currentThread, found = s.threads[i], true
-			break
-		}
-	}
-	s.mu.Unlock()
-	// 判定内部会加锁，必须在上面解锁之后调用。
-	if !found || !s.shouldOfferThreadCompact(&currentThread, draft) {
-		return false
-	}
-
-	renderSuggestionBar("chat-compact-offer", IconFoldVertical(), func() string {
-		_ = s.timelineSignal().Get()
-		used, _, _ := currentThreadContextTokens(s, &currentThread)
-		return locale.T("cmpChatCompactPrompt", "used", formatTokenCount(used))
-	}, func() {
-		Button(ButtonOpts{
-			Text:    locale.T("cmpChatCompactAuto"),
-			Variant: ButtonGhost,
-			Size:    ControlSM,
-			Muted:   true,
-			OnClick: func() {
-				if st := getChatSettings(s); st != nil {
-					commitSettingsControl(st, func(cfg *config.Config) {
-						ask := false
-						cfg.Session.AskCompactBeforeResume = &ask
-					})
-				}
-			},
-		})
-		Button(ButtonOpts{
-			Text:    locale.T("cmpChatCompact"),
-			Variant: ButtonSecondary,
-			Size:    ControlSM,
-			OnClick: func() { s.compactThread(threadID) },
-		})
-	}, locale.T("cmpChatCompactLater"), func() {
-		dismissCompactSuggestion(s, threadID)
-		s.invalidate()
-	})
-	return true
 }
 
 // renderSuggestionBar 渲染输入框上方的单行建议条：图标、一句话、操作按钮与尾随关闭按钮。

@@ -1089,9 +1089,6 @@
       "$ref": "#/$defs/RemoteMCPServersListResponse"
     },
     {
-      "$ref": "#/$defs/RuntimeCompactSuggestionNotification"
-    },
-    {
       "$ref": "#/$defs/RemoteMemoryProposalsChangedNotification"
     },
     {
@@ -12938,48 +12935,6 @@
         "jsonrpc",
         "result",
         "id"
-      ],
-      "additionalProperties": false
-    },
-    "RuntimeCompactSuggestionParams": {
-      "type": "object",
-      "properties": {
-        "threadID": {
-          "$ref": "#/$defs/UUID"
-        },
-        "usedTokens": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "idleSince": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": [
-        "threadID",
-        "usedTokens",
-        "idleSince"
-      ],
-      "additionalProperties": false
-    },
-    "RuntimeCompactSuggestionNotification": {
-      "type": "object",
-      "properties": {
-        "jsonrpc": {
-          "const": "2.0"
-        },
-        "method": {
-          "const": "threads.compactSuggestion"
-        },
-        "params": {
-          "$ref": "#/$defs/RuntimeCompactSuggestionParams"
-        }
-      },
-      "required": [
-        "jsonrpc",
-        "method",
-        "params"
       ],
       "additionalProperties": false
     },

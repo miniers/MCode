@@ -982,7 +982,9 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 							},
 							Invalidate: st.invalidate,
 						})
-						renderModelCompactAt(st, ps, client, pin)
+						if usesBuiltinEngine(pin.Provider) {
+							renderModelCompactAt(st, ps, client, pin)
+						}
 					})
 			})
 

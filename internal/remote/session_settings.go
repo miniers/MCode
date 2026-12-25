@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"mcode/internal/config"
-	"mcode/internal/harness"
 	"mcode/internal/locale"
 	"mcode/internal/remote/wire"
 )
@@ -350,7 +349,7 @@ func (b *MemoryBackend) scheduleAutoContinueLocked(threadID, errText string) {
 		b.mu.Unlock()
 
 		// 触发自动续跑发送
-		_, _ = b.dispatchMessage(context.Background(), wire.SendMessageParams{
+		_, _ = b.SendMessage(context.Background(), wire.SendMessageParams{
 			ThreadID: tID,
 			Text:     AutoContinueMessage,
 		})
@@ -360,53 +359,4 @@ func (b *MemoryBackend) scheduleAutoContinueLocked(threadID, errText string) {
 // isHelperThread 判断给定会话是否为辅助会话（如子会话或 Swarm bee）。
 func isHelperThread(s wire.ThreadSummary) bool {
 	return s.IsHelper || (s.ParentThreadID != nil && *s.ParentThreadID != "")
-}
-
-// latestContextUsageLocked 返回最新一轮（turnIndex 最大）的上下文占用和窗口上限。
-// 优先取该轮 ContextTokens（>0 时），否则回退为该轮 InputTokens+OutputTokens；没有轮次时返回 0, 0。
-// 调用方需已持有 b.mu。
-func latestContextUsageLocked(turns map[int]harness.Usage) (used, window int64) {
-	if len(turns) == 0 {
-		return 0, 0
-	}
-	latestTurn := 0
-	first := true
-	var latest harness.Usage
-	for idx, u := range turns {
-		if first || idx > latestTurn {
-			latestTurn = idx
-			latest = u
-			first = false
-		}
-	}
-	used = latest.ContextTokens
-	if used <= 0 {
-		used = latest.InputTokens + latest.OutputTokens
-	}
-	if used < 0 {
-		used = 0
-	}
-	return used, latest.ContextWindow
-}
-
-// ShouldOfferCompact 判断是否应建议用户压缩上下文，会话运行中也可以提示。
-// 需同时满足以下条件：
-//  1. 设置项 AskBeforeCompact 开启；
-//  2. 有人看着该会话（不是子代理、自动化或看板任务），且已有 provider 会话；
-//  3. 最新一轮上下文占用（ContextTokens，为 0 时取该轮 Input+Output）达到该模型的压缩触发点。
-func (b *MemoryBackend) ShouldOfferCompact(threadID string) bool {
-	general := b.generalSettings()
-	if !general.Session.AskBeforeCompact() {
-		return false
-	}
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	td, ok := b.threads[threadID]
-	if !ok || isHelperThread(td.summary) || td.unattended || td.sessionID == "" {
-		return false
-	}
-	used, window := latestContextUsageLocked(b.usage[threadID])
-	return used >= general.CompactThreshold(td.summary.Provider, derefString(td.summary.Model), window)
 }

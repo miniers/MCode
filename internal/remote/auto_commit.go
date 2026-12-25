@@ -371,7 +371,7 @@ func (b *MemoryBackend) ResolveAutoLandConflict(ctx context.Context, threadID st
 	if err != nil {
 		return err
 	}
-	_, err = b.dispatchMessage(ctx, wire.SendMessageParams{
+	_, err = b.SendMessage(ctx, wire.SendMessageParams{
 		ThreadID: threadID,
 		ActionID: newUUID(),
 		Text:     locale.T("rpcPromptResolveAutoLandConflict", "target", target, "branch", branch),

@@ -145,7 +145,6 @@ export type RemoteActionsContextType = Pick<
   | 'recallTurn'
   | 'compactThread'
   | 'forwardSwarmQuestion'
-  | 'subscribeCompactSuggestion'
   | 'uploadAttachment'
   | 'listProviders'
   | 'rememberProviderSelection'
@@ -1322,7 +1321,6 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     recallTurn,
     compactThread,
     forwardSwarmQuestion,
-    subscribeCompactSuggestion,
     uploadAttachment
   } = useRemoteQueueApi({
     clientRef: rpcClientRef,
@@ -1546,7 +1544,6 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     recallTurn,
     compactThread,
     forwardSwarmQuestion,
-    subscribeCompactSuggestion,
     uploadAttachment,
     listProviders,
     rememberProviderSelection,
@@ -1579,7 +1576,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     previewWorktreeMove,
     executeWorktreeMove,
   }), [
-    setRememberDevice, renameDevice, forgetDevice, setSelectedProjectID, setTheme, setInspectedTask, setCurrentThreadFromContext, callRemote, supportsMethod, onRemoteNotification, reconnect, pairWithToken, newPairingCode, clearAuth, refreshBoard, moveTask, startTask, reviewTask, getDiff, getThreadDiff, getThreadGitStatus, getThreadGitBranches, listThreadFiles, readThreadFile, searchThreadFiles, readThreadMedia, listThreadScripts, runThreadScript, getThreadScriptRunStatus, setThreadScriptFavorite, saveScripts, previewBulkThreads, archiveBulkThreads, markDormantBulkThreads, markBulkThreadsRead, undoBulkThreads, createTask, createGoal, startGoal, pauseGoal, cancelGoal, replanGoal, retryGoalTask, skipGoalTask, loadProjects, loadThreads, loadMoreThreads, resyncThreads, listArchivedThreads, updateThread, moveThread, createThread, sendThreadMessage, checkThreadActionUnified, dismissThreadAction, refreshThread, subscribeThread, retryThreadSubscription, unsubscribeThread, openThread, openThreadByID, closeThread, getThreadHistory, listRequests, respondToRequest, interruptThread, killRunningCommand, listThreadQueue, updateThreadQueue, removeThreadQueue, moveThreadQueue, sendThreadQueueNow, interruptAndSendThread, editThreadQueueDraft, recallTurn, compactThread, forwardSwarmQuestion, subscribeCompactSuggestion, uploadAttachment, listProviders, rememberProviderSelection, getComposerQuota, getPushPublicKey, subscribePush, unsubscribePush, branchThread, forwardThread, loadThreadCommands, getThreadSwarm, setThreadSwarm, stopSwarmBee, stopAllSwarmBees, clearFinishedSwarmBees, getSwarmTiers, setSwarmTiers, forwardQuestion, openThreadPreview, finalizeDesign, getMergeDiff, approveMerge, discardMerge, addSwarmListener, setThreadSwarmMode, setThreadSwarmPlansOnly, setThreadSwarmBeeTiers, regenerateThreadTitle, limitProviderText, previewWorktreeMove, executeWorktreeMove
+    setRememberDevice, renameDevice, forgetDevice, setSelectedProjectID, setTheme, setInspectedTask, setCurrentThreadFromContext, callRemote, supportsMethod, onRemoteNotification, reconnect, pairWithToken, newPairingCode, clearAuth, refreshBoard, moveTask, startTask, reviewTask, getDiff, getThreadDiff, getThreadGitStatus, getThreadGitBranches, listThreadFiles, readThreadFile, searchThreadFiles, readThreadMedia, listThreadScripts, runThreadScript, getThreadScriptRunStatus, setThreadScriptFavorite, saveScripts, previewBulkThreads, archiveBulkThreads, markDormantBulkThreads, markBulkThreadsRead, undoBulkThreads, createTask, createGoal, startGoal, pauseGoal, cancelGoal, replanGoal, retryGoalTask, skipGoalTask, loadProjects, loadThreads, loadMoreThreads, resyncThreads, listArchivedThreads, updateThread, moveThread, createThread, sendThreadMessage, checkThreadActionUnified, dismissThreadAction, refreshThread, subscribeThread, retryThreadSubscription, unsubscribeThread, openThread, openThreadByID, closeThread, getThreadHistory, listRequests, respondToRequest, interruptThread, killRunningCommand, listThreadQueue, updateThreadQueue, removeThreadQueue, moveThreadQueue, sendThreadQueueNow, interruptAndSendThread, editThreadQueueDraft, recallTurn, compactThread, forwardSwarmQuestion, uploadAttachment, listProviders, rememberProviderSelection, getComposerQuota, getPushPublicKey, subscribePush, unsubscribePush, branchThread, forwardThread, loadThreadCommands, getThreadSwarm, setThreadSwarm, stopSwarmBee, stopAllSwarmBees, clearFinishedSwarmBees, getSwarmTiers, setSwarmTiers, forwardQuestion, openThreadPreview, finalizeDesign, getMergeDiff, approveMerge, discardMerge, addSwarmListener, setThreadSwarmMode, setThreadSwarmPlansOnly, setThreadSwarmBeeTiers, regenerateThreadTitle, limitProviderText, previewWorktreeMove, executeWorktreeMove
   ]);
 
   const metaValue = useMemo<RemoteMetaContextType>(() => ({

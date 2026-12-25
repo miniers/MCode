@@ -1871,6 +1871,16 @@ func renderCLIProviderSheetSections(st *SettingsState, id string, lib *modelsLib
 	})
 }
 
+// usesBuiltinEngine 判断该 Provider 是否由内置引擎运行；其余是外部 CLI，由它们自己决定何时压缩上下文。
+func usesBuiltinEngine(id string) bool {
+	switch id {
+	case "mcode", "anthropic", "openai":
+		return true
+	}
+	_, preset := apisource.PresetByID(id)
+	return preset || strings.HasPrefix(id, "custom-")
+}
+
 // ACP 类 Provider 只在启动时注册，配置改动需要重启生效。
 // API 预设与自定义端点走热更新，不需要重启；其余不在名单里的 id 是自定义 ACP，需要重启。
 func providerNeedsRestart(id string) bool {

@@ -190,21 +190,6 @@ func (b *MemoryBackend) AppendAssistantMessage(threadID, text string) error {
 
 // SendMessage 接收用户消息并启动后台模拟回复。
 func (b *MemoryBackend) SendMessage(ctx context.Context, params wire.SendMessageParams) (wire.SendMessageResult, error) {
-	b.setUnattended(params.ThreadID, false)
-	return b.dispatchMessage(ctx, params)
-}
-
-// setUnattended 记录会话最近一次发起方是不是程序（自动化、看板），用户发言后恢复为有人看着。
-func (b *MemoryBackend) setUnattended(threadID string, unattended bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if td := b.threads[threadID]; td != nil {
-		td.unattended = unattended
-	}
-}
-
-// dispatchMessage 是 SendMessage 的实现，程序代发的消息直接调用它，不改变会话是否有人看着。
-func (b *MemoryBackend) dispatchMessage(ctx context.Context, params wire.SendMessageParams) (wire.SendMessageResult, error) {
 	b.mu.Lock()
 	desk := b.stewardDesk
 	b.mu.Unlock()

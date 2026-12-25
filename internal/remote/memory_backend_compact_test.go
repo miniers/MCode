@@ -296,29 +296,3 @@ func TestMemoryBackend_CompactWhileRunning(t *testing.T) {
 		})
 	}
 }
-
-// 自动化与看板发起的一轮标记为没有用户看着，用户发言后恢复。
-func TestMemoryBackend_UnattendedTurn(t *testing.T) {
-	turns := make(chan bool, 2)
-	h := &customRunHarness{runFn: func(_ context.Context, turn harness.Turn, _ func(harness.Event)) error {
-		turns <- turn.Unattended
-		return nil
-	}}
-	b := runtimeBackend(t, h)
-	id := runtimeThread(b)
-	ctx := context.Background()
-	if err := b.SendFollowUp(ctx, id, "定时任务"); err != nil {
-		t.Fatal(err)
-	}
-	if !<-turns {
-		t.Fatal("程序发起的一轮应标记为没有用户看着")
-	}
-	waitThreadIdle(t, b, ctx, id)
-	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: id, Text: "继续"}); err != nil {
-		t.Fatal(err)
-	}
-	if <-turns {
-		t.Fatal("用户发言后应恢复为有人看着")
-	}
-	waitThreadIdle(t, b, ctx, id)
-}

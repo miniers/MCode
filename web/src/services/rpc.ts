@@ -101,7 +101,6 @@ import type {
   RemoteThreadsQueueMoveParams,
   RemoteThreadsTurnRecallParams,
   RemoteThreadsTurnRecallResult,
-  RuntimeCompactSuggestionParams,
   RuntimeWorktreeExecuteParams,
   RuntimeWorktreeExecuteResult,
   RuntimeWorktreePreviewParams,
@@ -371,14 +370,6 @@ export function parseThreadEvent(value: unknown): ThreadsEventParams | null {
   return null;
 }
 
-function parseCompactSuggestion(value: unknown): RuntimeCompactSuggestionParams | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.threadID !== 'string') return null;
-  if (typeof value.usedTokens !== 'number') return null;
-  if (typeof value.idleSince !== 'string') return null;
-  return value as unknown as RuntimeCompactSuggestionParams;
-}
-
 function parseSwarmState(value: unknown): RemoteSwarmState | null {
   if (!isRecord(value)) return null;
   if (typeof value.threadID !== 'string') return null;
@@ -392,7 +383,6 @@ function parseSwarmState(value: unknown): RemoteSwarmState | null {
 export class McodeRpcClient {
   private ws: WebSocket | null = null;
   private swarmListeners = new Set<(state: RemoteSwarmState) => void>();
-  private compactSuggestionListeners = new Set<(offer: RuntimeCompactSuggestionParams) => void>();
   /** 通用通知监听器：按方法名精确匹配，服务端新增方法时无需改动此处。 */
   private notificationListeners = new Set<{ method: string; handler: (params: unknown) => void }>();
   private readonly builtInNotificationHandlers = new Map<string, (params: unknown) => void>([
@@ -427,17 +417,6 @@ export class McodeRpcClient {
         }
       }
     }],
-    ['threads.compactSuggestion', (params) => {
-      const offer = parseCompactSuggestion(params);
-      if (!offer) return;
-      for (const listener of this.compactSuggestionListeners) {
-        try {
-          listener(offer);
-        } catch {
-          // 忽略单个监听器内部异常
-        }
-      }
-    }]
   ]);
   private nextId = 1;
   private pendingRequests = new Map<
@@ -1708,16 +1687,6 @@ export class McodeRpcClient {
     this.swarmListeners.add(listener);
     return () => {
       this.swarmListeners.delete(listener);
-    };
-  }
-
-  /**
-   * 注册单个连接实例的压缩建议（threads.compactSuggestion）监听器
-   */
-  public addCompactSuggestionListener(listener: (offer: RuntimeCompactSuggestionParams) => void): () => void {
-    this.compactSuggestionListeners.add(listener);
-    return () => {
-      this.compactSuggestionListeners.delete(listener);
     };
   }
 

@@ -51,8 +51,8 @@ func TestSessionConfigCompactSuggest(t *testing.T) {
 		want    int64
 	}{
 		{"零值配置窗口未知取默认上限 240k", SessionConfig{}, 0, 240_000},
-		{"零值配置 32k 窗口取 70%", SessionConfig{}, 32_000, 22_400},
-		{"零值配置 200k 窗口取 140k", SessionConfig{}, 200_000, 140_000},
+		{"零值配置 32k 窗口取 80%", SessionConfig{}, 32_000, 25_600},
+		{"零值配置 200k 窗口取 160k", SessionConfig{}, 200_000, 160_000},
 		{"零值配置 1M 窗口受默认上限 240k 封顶", SessionConfig{}, 1_000_000, 240_000},
 		{"自定义 50%/1000k 时 1M 窗口取 500k", SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, 1_000_000, 500_000},
 		{"自定义 50%/1000k 时窗口未知取 1000k", SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, 0, 1_000_000},
@@ -1455,9 +1455,6 @@ func TestLoadOldConfigWithoutNewSectionsGetsDefaults(t *testing.T) {
 	}
 	if !cfg.Notifications.PlayDormantSound() {
 		t.Errorf("expected General.PlayDormantSound() true, got false")
-	}
-	if !cfg.Session.AskBeforeCompact() {
-		t.Errorf("expected Session.AskBeforeCompact() true, got false")
 	}
 	if cfg.Session.AutoContinueAfterLimit {
 		t.Errorf("expected General.AutoContinueAfterLimit false, got true")

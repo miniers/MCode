@@ -413,7 +413,7 @@ func TestSettingsLegacyPageAndRowLinks(t *testing.T) {
 		}
 	}
 	rows := []struct{ id, page, sheet string }{
-		{"row-ask-compact-before-resume", "conversation", ""},
+		{"row-compact-suggest-percent", "conversation", ""},
 		{"row-bee-message-retention", "data", ""},
 		{"row-swarm-max-bees", "swarm", ""},
 		{"row-swarm-max-rounds", "swarm", ""},
@@ -806,14 +806,4 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "压缩触发比例") && hasText(tt, "压缩触发上限")
 	})
-
-	disabled := false
-	st.cfgMu.Lock()
-	st.cfg.Session.AskCompactBeforeResume = &disabled
-	st.cfgMu.Unlock()
-	st.publish(settingsDomainCfg)
-	tt.Frame()
-	if !hasText(tt, "压缩触发比例") || !hasText(tt, "压缩触发上限") {
-		t.Fatalf("关闭「压缩前先询问」后触发点仍决定自动压缩，应继续显示: %v", tt.Texts())
-	}
 }

@@ -210,7 +210,7 @@ const (
 	MaxComposerAttachmentLimit     = 20
 
 	// DefaultCompactSuggestPercent、MinCompactSuggestPercent、MaxCompactSuggestPercent 分别是压缩触发点占上下文窗口百分比的默认值、最小值和最大值。
-	DefaultCompactSuggestPercent = 70
+	DefaultCompactSuggestPercent = 80
 	MinCompactSuggestPercent     = 10
 	MaxCompactSuggestPercent     = 95
 
@@ -680,8 +680,7 @@ type SessionConfig struct {
 	QueueWhileRunning       bool    `json:"queue_while_running"`                 // 运行中插入消息，默认 true
 	InsertIntoRunningTurn   bool    `json:"insert_into_running_turn"`            // 运行中的消息插入当前回合（Provider 支持中途注入时），不支持则排队；默认 true
 	AutoContinueAfterLimit  bool    `json:"auto_continue_after_limit"`           // 额度用尽后自动等待续跑，默认 false
-	AskCompactBeforeResume  *bool   `json:"ask_compact_before_resume,omitempty"` // 到达压缩触发点时先询问用户，nil 视为开启；关闭后内置引擎自动压缩
-	CompactSuggestPercent   int     `json:"compact_suggest_percent,omitempty"`   // 压缩触发点占上下文窗口的百分比，0 视为默认 70，范围 10..95
+	CompactSuggestPercent   int     `json:"compact_suggest_percent,omitempty"`   // 压缩触发点占上下文窗口的百分比，0 视为默认 80，范围 10..95
 	CompactSuggestMaxK      int     `json:"compact_suggest_max_k,omitempty"`     // 压缩触发点上限（千 tokens），窗口未知时也用它；0 视为默认 240，范围 10..1000
 	ComposerAttachmentLimit int     `json:"composer_attachment_limit,omitempty"` // 单条消息附件数量上限，0 或负数视为默认 10，范围 1..20
 	ComposerSendKey         string  `json:"composer_send_key,omitempty"`         // 发送消息快捷键：enter | shift_enter，默认 enter（Enter 发送，Shift+Enter 换行）
@@ -848,17 +847,9 @@ func (a ArchiveConfig) AutoDormantDays() int {
 	return *a.SidebarAutoDormantDays
 }
 
-// AskBeforeCompact 返回到达压缩触发点时是否先询问用户，nil 时默认开启。
-func (s SessionConfig) AskBeforeCompact() bool {
-	if s.AskCompactBeforeResume == nil {
-		return true
-	}
-	return *s.AskCompactBeforeResume
-}
-
 // CompactSuggestThreshold 按模型上下文窗口上限计算默认的压缩触发点（tokens）。
 // 窗口 > 0 时取 min(window*percent/100, maxK*1000)；窗口未知（<= 0）时取 maxK*1000。
-// CompactSuggestPercent / CompactSuggestMaxK 为 0 时分别取默认值 70 和 240，越界时 clamp 到各自允许范围。
+// CompactSuggestPercent / CompactSuggestMaxK 为 0 时分别取默认值 80 和 240，越界时 clamp 到各自允许范围。
 func (s SessionConfig) CompactSuggestThreshold(window int64) int64 {
 	percent := s.CompactSuggestPercent
 	if percent == 0 {
@@ -2543,7 +2534,6 @@ func Defaults() Config {
 			QueueWhileRunning:       true,
 			InsertIntoRunningTurn:   true,
 			AutoContinueAfterLimit:  false,
-			AskCompactBeforeResume:  boolPtr(true),
 			ComposerSendKey:         ComposerSendKeyEnter,
 			ComposerAttachmentLimit: DefaultComposerAttachmentLimit,
 		},

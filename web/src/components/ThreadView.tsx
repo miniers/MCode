@@ -76,8 +76,6 @@ import { useRemoteRevertApi } from '../context/remoteRevertApi';
 import { RevertTurnSheet } from './thread/RevertTurnSheet';
 import { EditMessageSheet } from './thread/EditMessageSheet';
 import { ForwardedContextSection } from './thread/ForwardedContextSection';
-import type { RuntimeCompactSuggestionParams } from '../types/generated';
-import { lastCompactionAt, showCompactSuggestion } from './compactSuggestion';
 import { clearThreadDraft, loadThreadDraft, saveThreadDraft } from '../services/draftStorage';
 import { changedComposerOptions, rememberParamsForChange, runningThreadUpdateChanges, summaryComposerOptions } from '../utils/composerOptions';
 import type { ComposerSelectionMemoryParams } from '../utils/composerOptions';
@@ -245,7 +243,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     recallTurn,
     compactThread,
     forwardSwarmQuestion,
-    subscribeCompactSuggestion,
     uploadAttachment,
     projects,
     providers,
@@ -305,14 +302,10 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   const [locallyInterrupted, setLocallyInterrupted] = useState(false);
   const [interruptAndSendState, setInterruptAndSendState] = useState<'idle' | 'sending'>('idle');
   const pendingInterruptSendRef = useRef<{ actionID: string; text: string; attachmentIDs: string } | null>(null);
-  // 撤回本轮 / 转交提问 / 压缩这类内联动作的错误，统一显示在输入框上方的错误条
+  // 撤回本轮 / 转交提问这类内联动作的错误，统一显示在输入框上方的错误条
   const [threadActionError, setThreadActionError] = useState<string | null>(null);
   const [recallConfirmOpen, setRecallConfirmOpen] = useState(false);
   const [isRecalling, setIsTakingBack] = useState(false);
-  // 宿主的上下文压缩建议（threads.compactSuggestion）
-  const [compactSuggestion, setCompactSuggestion] = useState<RuntimeCompactSuggestionParams | null>(null);
-  const [ignoredCompactSuggestion, setIgnoredCompactSuggestion] = useState<RuntimeCompactSuggestionParams | null>(null);
-  const [compactState, setCompactState] = useState<'idle' | 'compacting'>('idle');
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   // 跨过滚动区底边的展开工作记录：非空时右下角胶囊多出「收起」段。
   const [activeExpandedTurnID, setActiveExpandedTurnID] = useState<string | null>(null);
@@ -1319,28 +1312,11 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     setSaveTaskError(null);
   }, [thread.id]);
 
-  // 队列编辑租借、撤回确认与压缩建议都只属于当前会话
+  // 队列编辑租借与撤回确认都只属于当前会话
   useEffect(() => {
     setThreadActionError(null);
     setRecallConfirmOpen(false);
-    setCompactSuggestion(null);
-    setIgnoredCompactSuggestion(null);
-    setCompactState('idle');
   }, [thread.id]);
-
-  const compactSuggestionVisible = useMemo(
-    () => showCompactSuggestion(compactSuggestion, ignoredCompactSuggestion, lastCompactionAt(messages)),
-    [compactSuggestion, ignoredCompactSuggestion, messages]
-  );
-
-  // 宿主压缩建议：只处理当前会话，连接重建后重新订阅（监听器挂在连接实例上）
-  useEffect(() => {
-    if (!compactSupported || !isConnected) return;
-    return subscribeCompactSuggestion((offer) => {
-      if (offer.threadID !== thread.id) return;
-      setCompactSuggestion(offer);
-    });
-  }, [compactSupported, isConnected, subscribeCompactSuggestion, thread.id]);
 
   // 页面恢复、网络恢复和重新连接只触发一次串行读取，前台运行中的会话随后继续轮询。
   useEffect(() => {
@@ -1478,25 +1454,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   }, [isConnected, isRecalling, loadPage, refreshThread, recallSupported, recallTurn, t, thread.id, updateDraft]);
 
   const openRecallConfirm = useCallback(() => setRecallConfirmOpen(true), []);
-
-  const handleCompactNow = useCallback(async () => {
-    if (!compactSupported || !isConnected || compactState === 'compacting') return;
-    setCompactState('compacting');
-    setThreadActionError(null);
-    try {
-      await compactThread(thread.id);
-      if (!mountedRef.current) return;
-      setIgnoredCompactSuggestion(compactSuggestion);
-      setCommandNotice({ kind: 'local', text: t.localCommandCompactExecuted });
-      void refreshThread(thread.id);
-    } catch (err) {
-      if (mountedRef.current) {
-        setThreadActionError(err instanceof Error ? err.message : t.compactContextFailed);
-      }
-    } finally {
-      if (mountedRef.current) setCompactState('idle');
-    }
-  }, [compactState, compactSuggestion, compactSupported, compactThread, isConnected, refreshThread, t, thread.id]);
 
   const handleInterruptAndSend = useCallback(async (overrideText?: string): Promise<boolean> => {
     const draftText = draftRef.current;
@@ -3098,35 +3055,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
               onOpenDesign={pushThreadDesignHash}
             />
           </LazyBoundary>
-        )}
-
-        {/* 上下文压缩建议（threads.compactSuggestion） */}
-        {!swarmState?.isBee && compactSupported && compactSuggestion && compactSuggestionVisible && (
-          <div
-            role="status"
-            className="shrink-0 px-4 py-1.5 text-xs flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"
-          >
-            <span className="min-w-0 break-words">
-              {t.compactSuggestionText(compactSuggestion.usedTokens.toLocaleString())}
-            </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleCompactNow()}
-                disabled={compactState === 'compacting'}
-                className="min-h-[28px] rounded-lg bg-[var(--primary)] px-3 font-medium text-white disabled:opacity-45 active:scale-95 transition"
-              >
-                {compactState === 'compacting' ? t.compacting : t.compact}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIgnoredCompactSuggestion(compactSuggestion)}
-                className="min-h-[28px] rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-medium text-[var(--foreground)] active:scale-95 transition"
-              >
-                {t.ignore}
-              </button>
-            </div>
-          </div>
         )}
 
         {/* 发送/动作错误提示：位于输入框正上方 */}

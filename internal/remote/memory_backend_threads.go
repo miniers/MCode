@@ -379,12 +379,8 @@ func (b *MemoryBackend) SessionUsage(ctx context.Context, threadID string) (toke
 // ThreadHistory 返回指定会话的历史消息页面（支持反向翻页语义）。
 func (b *MemoryBackend) ThreadHistory(ctx context.Context, params wire.HistoryParams) (wire.HistoryPage, error) {
 	b.mu.Lock()
-	page, err := b.threadHistoryLocked(params)
-	b.mu.Unlock()
-	if err == nil {
-		b.publishCompactSuggestion(params.ThreadID)
-	}
-	return page, err
+	defer b.mu.Unlock()
+	return b.threadHistoryLocked(params)
 }
 
 func (b *MemoryBackend) threadHistoryLocked(params wire.HistoryParams) (wire.HistoryPage, error) {

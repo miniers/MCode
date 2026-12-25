@@ -28,7 +28,6 @@ func cloneConfig(c Config) Config {
 	c.Session.ConciseRepliesEnabled = copyBoolPtr(c.Session.ConciseRepliesEnabled)
 	c.Session.ReadablePlanEnabled = copyBoolPtr(c.Session.ReadablePlanEnabled)
 	c.Session.ReplyLanguage = copyStringPtr(c.Session.ReplyLanguage)
-	c.Session.AskCompactBeforeResume = copyBoolPtr(c.Session.AskCompactBeforeResume)
 	c.Session.SkillsInjectsPrompt = copyBoolPtr(c.Session.SkillsInjectsPrompt)
 
 	c.Models.Pins = slices.Clone(c.Models.Pins)

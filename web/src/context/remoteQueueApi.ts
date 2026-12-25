@@ -20,7 +20,6 @@ import type {
   RemoteThreadsKillRunningCommandResult,
   RemoteThreadsQueueMoveParams,
   RemoteThreadsTurnRecallResult,
-  RuntimeCompactSuggestionParams,
   RuntimeQueueEditParams,
   RuntimeQueueEditResult
 } from '../types/generated';
@@ -260,16 +259,6 @@ export function useRemoteQueueApi({
     return result;
   }, [capabilities, clientRef]);
 
-  /** 订阅压缩建议通知；连接实例重建后需重新订阅。 */
-  const subscribeCompactSuggestion = useCallback(
-    (listener: (offer: RuntimeCompactSuggestionParams) => void): (() => void) => {
-      const client = clientRef.current;
-      if (!client) return () => {};
-      return client.addCompactSuggestionListener(listener);
-    },
-    [clientRef]
-  );
-
   const uploadAttachment = useCallback(async (file: File) => {
     const client = clientRef.current;
     if (!client) throw new Error(msg(logicContextMessages).notConnectedUploadAttachment);
@@ -308,7 +297,6 @@ export function useRemoteQueueApi({
     recallTurn,
     compactThread,
     forwardSwarmQuestion,
-    subscribeCompactSuggestion,
     uploadAttachment
   };
 }

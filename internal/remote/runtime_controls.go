@@ -102,19 +102,3 @@ func (b *MemoryBackend) Compact(ctx context.Context, threadID string) (wire.Send
 	b.syncNowledgeThread(threadID, nowledgeSyncCompactTimeout)
 	return b.SendMessage(ctx, wire.SendMessageParams{ThreadID: threadID, Text: "/compact", ActionID: newUUID()})
 }
-
-func (b *MemoryBackend) publishCompactSuggestion(threadID string) {
-	if !b.ShouldOfferCompact(threadID) {
-		return
-	}
-	b.mu.Lock()
-	td, ok := b.threads[threadID]
-	if !ok {
-		b.mu.Unlock()
-		return
-	}
-	offer := wire.CompactSuggestion{ThreadID: threadID, IdleSince: td.summary.UpdatedAt}
-	offer.UsedTokens, _ = latestContextUsageLocked(b.usage[threadID])
-	b.mu.Unlock()
-	b.hub.Notify(threadID, "threads.compactSuggestion", offer)
-}

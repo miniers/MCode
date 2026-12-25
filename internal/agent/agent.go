@@ -50,6 +50,8 @@ type Options struct {
 	CompactAt func() int
 	// CompactRequested 取出并清空用户的手动压缩请求；可以为 nil。
 	CompactRequested func() bool
+	// Compactor 跨回合保存预写的摘要与缓存情况；为 nil 时只在本轮内预写，适合跑完就不再继续的会话。
+	Compactor *Compactor
 	// CompactOnly 只压缩已有会话，不追加用户消息，也不调用模型继续任务。
 	CompactOnly bool
 	// MaxTokens 返回每个模型请求的输出上限；为 nil 或返回 0 时由 llm 层按模型取默认值。
@@ -214,13 +216,26 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		opts.Tools = append(opts.Tools, tool)
 		request.Tools = append(request.Tools, llm.ToolSpec{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters})
 	}
-	addCompactionUsage := func(result *compactionResult) {
-		if result == nil {
-			return
+	addUsage := func(used llm.Usage) {
+		usage.InputTokens += int64(used.Input + used.CacheRead + used.CacheWrite)
+		usage.OutputTokens += int64(used.Output)
+		usage.CachedTokens += int64(used.CacheRead)
+	}
+	compactor := opts.Compactor
+	if compactor == nil {
+		compactor = &Compactor{}
+		defer compactor.cancelDraft()
+	}
+	// compactLimit 返回自动压缩的触发点。
+	compactLimit := func() int {
+		limit := compactThreshold(window)
+		if opts.CompactAt != nil {
+			if at := opts.CompactAt(); at > 0 {
+				// 触发点低于压缩后的保留量时，每轮都会重复压缩。
+				limit = min(limit, max(at, overhead+2*keepRecentTokens(window)))
+			}
 		}
-		usage.InputTokens += int64(result.Usage.Input + result.Usage.CacheRead + result.Usage.CacheWrite)
-		usage.OutputTokens += int64(result.Usage.Output)
-		usage.CachedTokens += int64(result.Usage.CacheRead)
+		return limit
 	}
 	finishCompaction := func(result *compactionResult) {
 		messages = result.Messages
@@ -229,7 +244,58 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		contextMeasured = len(messages)
 		emit(harness.Event{Type: harness.EventContextCompacted, CompactTokensBefore: int64(result.Before), CompactTokensAfter: int64(result.After)})
 	}
-	compactNow := func() (*compactionResult, error) {
+	setRequestMessages := func() {
+		request.Messages = append([]llm.Message(nil), messages...)
+		request.CacheBreakpoints = nil
+		for i, message := range request.Messages {
+			if isSummaryMessage(message) {
+				request.CacheBreakpoints = append(request.CacheBreakpoints, i)
+			}
+		}
+	}
+	// summarize 依次尝试预写的摘要、沿用原前缀的请求和截断后的独立请求。
+	// overflowed 表示原请求已经超出窗口，不能再原样发送。
+	summarize := func(input []llm.Message, overflowed bool) (*compactionResult, error) {
+		// 只记用量，便于从日志核对缓存是否命中。
+		logUsage := func(path string, used llm.Usage) {
+			log.Printf("agent: compaction summary via %s: input=%d cached=%d output=%d", path, used.Input+used.CacheRead+used.CacheWrite, used.CacheRead, used.Output)
+		}
+		draft, err := compactor.takeDraft(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if draft != nil {
+			addUsage(draft.usage)
+			logUsage("draft", draft.usage)
+			if result := draft.apply(input, window, overhead, compactLimit()); result != nil {
+				return result, nil
+			}
+		}
+		cut := findCut(input, window)
+		if cut <= 0 {
+			return nil, nil
+		}
+		if !overflowed && compactor.warm(opts.Model) && estimateContextTokens(messages, contextTokens, contextMeasured) <= compactThreshold(window) {
+			setRequestMessages()
+			summary, used, err := summarizeInBand(ctx, opts.Client, request)
+			addUsage(used)
+			logUsage("in-band", used)
+			if err == nil {
+				return applySummary(input, cut, summary, overhead), nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			log.Printf("agent: in-band compaction failed, retrying standalone: %v", err)
+		}
+		result, err := compactMessages(ctx, opts.Client, opts.Model, input, window, overhead)
+		if result != nil {
+			addUsage(result.Usage)
+			logUsage("standalone", result.Usage)
+		}
+		return result, err
+	}
+	compactNow := func(overflowed bool) (*compactionResult, error) {
 		input := messages
 		if opts.Store != nil {
 			entries, err := opts.Store.Load(id)
@@ -238,8 +304,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 			input = historyFromEntries(entries)
 		}
-		result, err := compactMessages(ctx, opts.Client, opts.Model, input, window, overhead)
-		addCompactionUsage(result)
+		result, err := summarize(input, overflowed)
 		if err != nil || result == nil {
 			return nil, err
 		}
@@ -251,15 +316,6 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		}
 		finishCompaction(result)
 		return result, nil
-	}
-	setRequestMessages := func() {
-		request.Messages = append([]llm.Message(nil), messages...)
-		request.CacheBreakpoints = nil
-		for i, message := range request.Messages {
-			if isSummaryMessage(message) {
-				request.CacheBreakpoints = append(request.CacheBreakpoints, i)
-			}
-		}
 	}
 	if opts.MaxTokens != nil {
 		request.MaxTokens = opts.MaxTokens(opts.Model)
@@ -284,6 +340,14 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		chars += len(tool.Name) + len(tool.Description) + len(tool.Parameters)
 	}
 	overhead = (chars + 3) / 4
+	// draftSummary 在上下文接近触发点时后台预写摘要，到触发点直接替换，不用停下来等。
+	draftSummary := func() {
+		limit := compactLimit()
+		used := estimateContextTokens(messages, contextTokens, contextMeasured)
+		if used > limit-draftLead(limit) && used <= compactThreshold(window) {
+			compactor.startDraft(ctx, opts.Client, request)
+		}
+	}
 	// autoCompact 在本轮自动压缩失败后关闭，避免每次进入循环都重复请求摘要模型；
 	// 上下文溢出触发的压缩重试不受它影响。
 	autoCompact := true
@@ -292,7 +356,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		var result *compactionResult
 		if len(messages) > 0 {
 			var err error
-			if result, err = compactNow(); err != nil {
+			if result, err = compactNow(false); err != nil {
 				return fail(err)
 			}
 		}
@@ -308,18 +372,11 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		requested := opts.CompactRequested != nil && opts.CompactRequested()
 		compact := requested
 		if !compact && autoCompact {
-			limit := compactThreshold(window)
-			if opts.CompactAt != nil {
-				if at := opts.CompactAt(); at > 0 {
-					// 触发点低于压缩后的保留量时，每轮都会重复压缩。
-					limit = min(limit, max(at, overhead+2*keepRecentTokens(window)))
-				}
-			}
-			compact = estimateContextTokens(messages, contextTokens, contextMeasured) > limit
+			compact = estimateContextTokens(messages, contextTokens, contextMeasured) > compactLimit()
 		}
 		if compact {
 			// 压缩是为后续调用腾出空间；失败时保留原上下文继续，让模型调用自己给出结论。
-			if _, err := compactNow(); err != nil {
+			if _, err := compactNow(false); err != nil {
 				autoCompact = autoCompact && requested
 				log.Printf("agent: context compaction failed: %v", err)
 			}
@@ -328,6 +385,9 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			return fail(err)
 		}
 		setRequestMessages()
+		if autoCompact {
+			draftSummary()
+		}
 		var response *llm.Response
 		var err error
 		// 本轮内最多因上下文溢出压缩重试一次，再溢出就返回原始错误。
@@ -354,7 +414,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 				if streamed.Len() > 0 {
 					emit(harness.Event{Type: harness.EventTextRetract, Text: streamed.String()})
 				}
-				result, compactErr := compactNow()
+				result, compactErr := compactNow(true)
 				if compactErr != nil || result == nil {
 					break
 				}
@@ -397,9 +457,8 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			return fail(errors.New("agent: empty llm response"))
 		}
 		stopReason = response.StopReason
-		usage.InputTokens += int64(response.Usage.Input + response.Usage.CacheRead + response.Usage.CacheWrite)
-		usage.OutputTokens += int64(response.Usage.Output)
-		usage.CachedTokens += int64(response.Usage.CacheRead)
+		addUsage(response.Usage)
+		compactor.observe(opts.Model, response.Usage)
 		usage.ContextTokens = int64(response.Usage.Input + response.Usage.CacheRead + response.Usage.CacheWrite + response.Usage.Output)
 		invalid := make(map[int]bool)
 		for i := range response.Message.ToolCalls {
@@ -434,6 +493,11 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 				emit(harness.Event{Type: harness.EventError, Err: fmt.Sprintf("模型拒绝回答或内容被过滤（%s）", stopReason), ErrKind: harness.ErrKindAPIError})
 			case "length":
 				emit(harness.Event{Type: harness.EventError, Err: "回复达到输出上限被截断", ErrKind: harness.ErrKindAPIError})
+			}
+			// 用户阅读回复的时间正好用来预写；会话不会再继续时不写。
+			if autoCompact && opts.Compactor != nil {
+				setRequestMessages()
+				draftSummary()
 			}
 			return nil
 		}

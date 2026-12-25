@@ -85,7 +85,6 @@
   "setPageConvAutoDormantDays": "无消息多少天后自动休眠",
   "setPageConvArchivedChats": "已归档会话",
   "setPageConvConfirmDelete": "删除会话前确认",
-  "setPageConvAskCompactResume": "压缩前先询问",
   "setPageConvCompactPercent": "压缩触发比例",
   "setPageConvCompactMax": "压缩触发上限",
   "setPageConvBeeRetention": "自动压缩历史消息",

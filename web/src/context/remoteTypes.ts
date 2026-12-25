@@ -46,7 +46,6 @@ import type { DeviceIdentity } from '../services/storage';
 import type {
   RemoteSwarmMergeDiffResult,
   RemoteThreadsTurnRecallResult,
-  RuntimeCompactSuggestionParams,
   RuntimeQueueEditParams,
   RuntimeQueueEditResult,
   SessionNewPairingCodeResult,
@@ -292,8 +291,6 @@ export interface RemoteContextType {
     requestID: string;
     actionID: string;
   }) => Promise<RemoteSwarmState>;
-  /** 订阅压缩建议通知（threads.compactSuggestion），连接重建后需重新订阅。 */
-  subscribeCompactSuggestion: (listener: (offer: RuntimeCompactSuggestionParams) => void) => () => void;
   uploadAttachment: (file: File) => Promise<RemoteAttachmentUploadResult>;
   /** 传 projectID 时结果带 draft（该项目新建会话的默认值）。 */
   listProviders: (projectID?: string) => Promise<RemoteProvidersListResult>;

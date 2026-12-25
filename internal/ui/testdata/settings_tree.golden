@@ -36,7 +36,6 @@ section conversation.retention 保留与归档
 row row-auto-dormant-days 无消息多少天后自动休眠
 row row-archive 已归档会话
 section advanced.conversation 高级
-row row-ask-compact-before-resume 压缩前先询问
 row row-compact-suggest-percent 压缩触发比例
 row row-compact-suggest-max 压缩触发上限
 row row-context-inject-budget 注入字符上限

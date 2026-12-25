@@ -85,7 +85,6 @@
   "setPageConvAutoDormantDays": "Auto-Sleep After Inactive Days",
   "setPageConvArchivedChats": "Archived Chats",
   "setPageConvConfirmDelete": "Confirm Before Deleting Chat",
-  "setPageConvAskCompactResume": "Ask Before Compacting",
   "setPageConvCompactPercent": "Compaction Threshold",
   "setPageConvCompactMax": "Compaction Cap",
   "setPageConvBeeRetention": "Auto-Compact Old Messages",

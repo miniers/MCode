@@ -18,7 +18,6 @@ export const threadViewMessages = defineMessages({
     killCommandFailed: '终止命令失败，请稍后重试',
     forwardQuestionFailed: '转交子代理提问失败',
     recallTurnFailed: '撤回本轮失败',
-    compactContextFailed: '压缩上下文失败',
     interruptAndSendFailed: '中断并发送失败，草稿已保留',
     interruptAndSendUnresolved:
       '中断并发送结果待确认：草稿已保留，再次点击将沿用同一动作确认，不会重复发送。',
@@ -112,9 +111,6 @@ export const threadViewMessages = defineMessages({
     retrying: '重试中...',
     loadingQuestions: '正在加载提问…',
     loadingDesignBanner: '正在加载设计稿入口…',
-    compactSuggestionText: (tokens: string) => `上下文已用 ${tokens} tokens，建议压缩`,
-    compacting: '压缩中…',
-    compact: '压缩',
     ignore: '忽略',
     readRequestsFailed: (reason: string) => `无法读取待处理请求：${reason}`,
     beeStopSubmitting: '正在向 Mac 端停止子代理…',
@@ -156,7 +152,6 @@ export const threadViewMessages = defineMessages({
     killCommandFailed: 'Failed to stop command. Try again shortly.',
     forwardQuestionFailed: 'Failed to forward Bee question',
     recallTurnFailed: 'Failed to recall turn',
-    compactContextFailed: 'Failed to compact context',
     interruptAndSendFailed: 'Interrupt & send failed. Draft kept.',
     interruptAndSendUnresolved:
       'Interrupt & send result unconfirmed: draft kept. Click again to confirm the same action without duplicating.',
@@ -256,10 +251,6 @@ export const threadViewMessages = defineMessages({
     retrying: 'Retrying...',
     loadingQuestions: 'Loading questions…',
     loadingDesignBanner: 'Loading design preview…',
-    compactSuggestionText: (tokens: string) =>
-      `Context used ${tokens} tokens. Compaction recommended`,
-    compacting: 'Compacting…',
-    compact: 'Compact',
     ignore: 'Ignore',
     readRequestsFailed: (reason: string) => `Unable to load pending requests: ${reason}`,
     beeStopSubmitting: 'Stopping Bee on Mac…',

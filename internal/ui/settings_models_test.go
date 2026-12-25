@@ -1183,6 +1183,36 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 		t.Fatalf("重置未持久化: %+v", pref)
 	}
 
+	// 外部 CLI 自己决定何时压缩，不显示触发点。
+	if hasText(tt, "压缩触发点") {
+		t.Fatal("外部 CLI 的模型不应显示压缩触发点")
+	}
+}
+
+func TestSettings_ModelsPage_CompactAt(t *testing.T) {
+	testenv.TempHome(t)
+	fake := NewFakeClient()
+	pin := ModelPin{Provider: "deepseek", ModelID: "sonnet"}
+	providers := []ProviderInfo{{ID: "deepseek", Name: "DeepSeek", Models: []ModelInfo{{
+		ID: "sonnet", Name: "Sonnet", Efforts: []string{"low", "medium", "high"}, DefaultEffort: "medium", SupportsFast: true,
+	}}}}
+	tt, st := modelsPageWithProvidersTester(t, fake, providers)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("添加收藏")
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
+	click("Sonnet")
+	waitFor(t, tt, func() bool {
+		return !modelsPageStateOf(st).pinBusy(pin) && modelPinPresent(modelsPageStateOf(st).pins, pin)
+	})
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	click("DeepSeek Sonnet")
+
 	// 压缩触发点：超出范围不保存；关闭弹层也要保存；重置强度不清掉它。
 	compactAt := func() int {
 		pref, _ := fake.ModelPreferences(context.Background(), pin)
@@ -1198,7 +1228,7 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 	tt.Type("500")
 	tt.Key(0, ui.KeyEscape)
 	waitFor(t, tt, func() bool { return compactAt() == 500 && hasText(tt, "500k 时压缩") })
-	click("Claude Sonnet")
+	click("DeepSeek Sonnet")
 	clickEffortSlider(t, tt, 1)
 	waitFor(t, tt, func() bool {
 		pref, _ := fake.ModelPreferences(context.Background(), pin)

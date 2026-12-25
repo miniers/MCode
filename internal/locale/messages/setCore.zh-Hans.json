@@ -346,9 +346,8 @@
   "setCoreHintAutoContinueAfterLimit": "额度用完而中断时，到恢复时间自动让 AI 继续。",
   "setCoreHintAutoDormantDays": "会话超过这个天数没有新消息时，自动进入休眠。",
   "setCoreHintConfirmDelete": "打开后，删除会话前先弹出确认框。",
-  "setCoreHintAskCompactBeforeResume": "上下文到达触发点时先问你。关闭后，内置引擎会自动压缩。",
-  "setCoreHintCompactSuggestPercent": "上下文占用达到模型窗口的这个比例时触发压缩。",
-  "setCoreHintCompactSuggestMax": "占用达到这个大小就触发压缩，窗口未知时也按它判断。",
+  "setCoreHintCompactSuggestPercent": "内置引擎的上下文占用达到模型窗口的这个比例时自动压缩。",
+  "setCoreHintCompactSuggestMax": "内置引擎的占用达到这个大小就自动压缩，窗口未知时也按它判断。",
   "setCoreHintBeeMessageRetention": "后台压缩已结束会话里的工具和思考记录，内容不丢。满 30 天的子代理思考内容将被删除。",
   "setCoreHintArchivedBeeCleanup": "后台自动清理已归档且超过 30 天未活动的子代理会话，保留任务结论。",
 

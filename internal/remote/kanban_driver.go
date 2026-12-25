@@ -154,9 +154,8 @@ func (b *MemoryBackend) StartSession(ctx context.Context, req kanban.SessionRequ
 		return threadID, nil
 	}
 
-	b.setUnattended(threadID, true)
 	sendActionID := newUUID()
-	_, err = b.dispatchMessage(ctx, wire.SendMessageParams{
+	_, err = b.SendMessage(ctx, wire.SendMessageParams{
 		ThreadID:    threadID,
 		Text:        req.Prompt,
 		ActionID:    sendActionID,
@@ -410,7 +409,6 @@ func interruptedTurnStatus(status string) bool {
 // 它按 host_event 落库，界面上显示为事件卡而不是用户气泡，且运行中排队、空闲时直接发送。
 // 早先改用 SendSwarmReport 只是为了绕过运行中的拒绝，代价是消息冒充了用户发言。
 func (b *MemoryBackend) SendFollowUp(ctx context.Context, threadID, text string) error {
-	b.setUnattended(threadID, true)
 	return b.SendHostEvent(ctx, threadID, text)
 }
 
