@@ -2033,52 +2033,53 @@ func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 		return false
 	}
 
-	ui.Column().Key("chat-compact-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center), motionCollapse()).PassThrough(true).Children(func() {
-		ui.Column().Key("chat-compact-offer-card").
-			Style(style.Align(style.End), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
-			Children(func() {
-				ui.Text(func() string {
-					_ = s.timelineSignal().Get()
-					used, _, _ := currentThreadContextTokens(s, &currentThread)
-					return locale.T("cmpChatCompactPrompt", "used", formatTokenCount(used))
-				}).
-					Style(style.FontSize(TypeBody), style.TextColor(style.Palette.TextMuted))
+	renderSuggestionBar("chat-compact-offer", IconFoldVertical(), func() string {
+		_ = s.timelineSignal().Get()
+		used, _, _ := currentThreadContextTokens(s, &currentThread)
+		return locale.T("cmpChatCompactPrompt", "used", formatTokenCount(used))
+	}, func() {
+		Button(ButtonOpts{
+			Text:    locale.T("cmpChatCompactAuto"),
+			Variant: ButtonGhost,
+			Size:    ControlSM,
+			Muted:   true,
+			OnClick: func() {
+				if st := getChatSettings(s); st != nil {
+					commitSettingsControl(st, func(cfg *config.Config) {
+						ask := false
+						cfg.Session.AskCompactBeforeResume = &ask
+					})
+				}
+			},
+		})
+		Button(ButtonOpts{
+			Text:    locale.T("cmpChatCompact"),
+			Variant: ButtonSecondary,
+			Size:    ControlSM,
+			OnClick: func() { s.compactThread(threadID) },
+		})
+	}, locale.T("cmpChatCompactLater"), func() {
+		dismissCompactSuggestion(s, threadID)
+		s.invalidate()
+	})
+	return true
+}
 
-				ui.Row().Key("chat-compact-offer-actions").Style(style.Gap(Space3)).Children(func() {
-					Button(ButtonOpts{
-						Text:    locale.T("cmpChatCompactAuto"),
-						Variant: ButtonSecondary,
-						Size:    ControlMD,
-						OnClick: func() {
-							if st := getChatSettings(s); st != nil {
-								commitSettingsControl(st, func(cfg *config.Config) {
-									ask := false
-									cfg.Session.AskCompactBeforeResume = &ask
-								})
-							}
-						},
-					})
-					Button(ButtonOpts{
-						Text:    locale.T("cmpChatCompactLater"),
-						Variant: ButtonSecondary,
-						Size:    ControlMD,
-						OnClick: func() {
-							dismissCompactSuggestion(s, threadID)
-							s.invalidate()
-						},
-					})
-					Button(ButtonOpts{
-						Text:    locale.T("cmpChatCompact"),
-						Variant: ButtonPrimary,
-						Size:    ControlMD,
-						OnClick: func() {
-							s.compactThread(threadID)
-						},
-					})
+// renderSuggestionBar 渲染输入框上方的单行建议条：图标、一句话、操作按钮与尾随关闭按钮。
+func renderSuggestionBar(key string, icon *ui.SVG, text func() string, actions func(), dismissLabel string, onDismiss func()) {
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center), motionCollapse()).PassThrough(true).Children(func() {
+		// 外圆角 12 = 内边距 6 + 小按钮圆角 6，内外同心。
+		ui.Row().Key(key+"-bar").
+			Style(style.MaxWidth(style.Fill), style.Align(style.Center), style.Gap(Space1), style.Padding(Space2, Space2, Space2, Space4), style.Radius(RadiusLG), style.Background(style.Palette.Surface), style.BorderWidth(Hairline), style.BorderColor(style.Palette.Border)).
+			Children(func() {
+				ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+				ui.Text(text).Style(style.FontSize(uiFontBind(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(style.Palette.Text), style.SingleLine(true), style.MinWidth(0), style.Margin(0, Space3, 0, Space0))
+				ui.Row().Key(key+"-actions").Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).Children(func() {
+					actions()
+					IconButton(IconButtonProps{Icon: IconX(), Label: dismissLabel, Tooltip: dismissLabel, Variant: ButtonGhost, Size: ControlSM, Muted: true, OnClick: onDismiss})
 				})
 			})
 	})
-	return true
 }
 
 // renderForwardSuggestionCard 渲染“转发到新会话”建议卡片：上下文占用达到模型窗口的 80% 时
@@ -2113,37 +2114,22 @@ func renderForwardSuggestionCard(s *chatState, threadID string, running bool) {
 		return
 	}
 
-	ui.Column().Key("chat-forward-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center)).PassThrough(true).Children(func() {
-		ui.Column().Key("chat-forward-offer-card").
-			Style(style.Align(style.End), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
-			Children(func() {
-				ui.Text(locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))).
-					Style(style.FontSize(TypeBody), style.TextColor(style.Palette.TextMuted))
-
-				ui.Row().Key("chat-forward-offer-actions").Style(style.Gap(Space3)).Children(func() {
-					Button(ButtonOpts{
-						Key:     "chat-forward-offer-dismiss-btn",
-						Text:    locale.T("cmpChatNoThanks"),
-						Variant: ButtonSecondary,
-						Size:    ControlMD,
-						OnClick: func() {
-							dismissForwardSuggestion(s, threadID)
-							s.invalidate()
-						},
-					})
-					Button(ButtonOpts{
-						Key:     "chat-forward-offer-accept-btn",
-						Text:    locale.T("cmpChatForwardToNew"),
-						Variant: ButtonPrimary,
-						Size:    ControlMD,
-						OnClick: func() {
-							// 先记下忽略：转发后新会话被选中，切回原会话时不该再弹这张卡片。
-							dismissForwardSuggestion(s, threadID)
-							s.forwardThread(currentThread.ProjectID, threadID)
-						},
-					})
-				})
-			})
+	text := locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))
+	renderSuggestionBar("chat-forward-offer", IconForward(), func() string { return text }, func() {
+		Button(ButtonOpts{
+			Key:     "chat-forward-offer-accept-btn",
+			Text:    locale.T("cmpChatForwardToNew"),
+			Variant: ButtonSecondary,
+			Size:    ControlSM,
+			OnClick: func() {
+				// 先记下忽略：转发后新会话被选中，切回原会话时不该再弹这张卡片。
+				dismissForwardSuggestion(s, threadID)
+				s.forwardThread(currentThread.ProjectID, threadID)
+			},
+		})
+	}, locale.T("cmpChatNoThanks"), func() {
+		dismissForwardSuggestion(s, threadID)
+		s.invalidate()
 	})
 }
 

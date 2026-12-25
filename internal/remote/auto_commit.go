@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	"mcode/internal/harness"
 	"mcode/internal/locale"
 	"mcode/internal/remote/wire"
+	"mcode/internal/store"
 )
 
 const (
@@ -567,6 +569,12 @@ func firstLineText(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// autoCommitPrompt 附在会自动提交的回合末尾：提交发生在模型汇报之后，模型自己查 git status 会误报「未提交」。
+const (
+	autoCommitPrompt   = "[自动提交] 本轮正常结束后，mcode 会把本轮改动和此前中断回合留下的改动自动提交到本地分支，不会推送。汇报时不要把这些改动说成「未提交」或「已提交」，结果以会话里的提交提示为准。除非用户或项目规范要求，不要自行 git commit。"
+	autoCommitPromptEn = "[Auto-commit] After this turn finishes normally, mcode commits this turn's changes, plus any left by earlier interrupted turns, to the local branch; it does not push. In your report, do not describe these changes as uncommitted or committed; the commit notice in the chat shows the result. Do not run git commit yourself unless the user or project rules ask for it."
+)
+
 // isSingleAgentAutoCommitEligible 判断会话当前是否满足单代理自动提交条件。
 // 不得在持有 b.mu 时调用。
 func (b *MemoryBackend) isSingleAgentAutoCommitEligible(ctx context.Context, threadID, interactionMode string, turnMode harness.PermissionMode, compactOnly bool) bool {
@@ -1014,8 +1022,61 @@ func syncAutoWorktreeIgnoredFiles(ctx context.Context, runner *git.Runner, wtPat
 	return synced, nil
 }
 
+// interruptedTurnBases 从 turnID 往前找连续中断或失败的回合，返回它们留在工作区、至今没提交的文件及各自的差异起点。
+// 之后又被改动或丢弃的文件不算，避免把用户自己的编辑或已放弃的内容带进提交。
+func (b *MemoryBackend) interruptedTurnBases(ctx context.Context, runner *git.Runner, repoRoot, threadID, turnID, startSHA, head string) map[string]string {
+	b.mu.Lock()
+	st := b.store
+	b.mu.Unlock()
+	if st == nil {
+		return nil
+	}
+	turns, err := st.ListTurns(ctx, threadID)
+	if err != nil {
+		log.Printf("auto-commit list turns error (thread %s): %v", threadID, err)
+		return nil
+	}
+	bases, stale := make(map[string]string), make(map[string]bool)
+	next := startSHA
+	i := slices.IndexFunc(turns, func(t store.Turn) bool { return t.ID == turnID })
+	for i--; i >= 0 && (turns[i].Status == "interrupted" || turns[i].Status == "failed"); i-- {
+		ref := git.CheckpointRef(threadID, turns[i].ID)
+		// 没有完整检查点（例如运行中崩溃）时无法分清改动来源，到此为止。
+		start, startErr := runner.RevParse(ctx, repoRoot, ref+"/start")
+		end, endErr := runner.RevParse(ctx, repoRoot, ref+"/end")
+		if startErr != nil || endErr != nil {
+			break
+		}
+		later, laterErr := runner.DiffNames(ctx, repoRoot, end, next, nil)
+		names, namesErr := runner.DiffNames(ctx, repoRoot, start, end, nil)
+		if laterErr != nil || namesErr != nil {
+			break
+		}
+		for _, p := range later {
+			stale[p] = true
+		}
+		if len(names) > 0 {
+			uncommitted, err := runner.DiffNames(ctx, repoRoot, head, end, names)
+			if err != nil {
+				break
+			}
+			for _, p := range names {
+				if !slices.Contains(uncommitted, p) {
+					stale[p] = true
+				}
+				if !stale[p] {
+					bases[p] = start
+				}
+			}
+		}
+		next = start
+	}
+	return bases
+}
+
 // autoCommitSingleAgentTurn 在单代理正常完成回合后，将本轮改动自动提交到本地分支（并在需要时折叠活提交或合回主分支）。
-func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID, repoRoot, startRef, endRef, userPrompt string, touchedPaths []string) bool {
+// 主工作区里还会一并提交此前中断回合留下的改动；turnID 为空时只提交本轮。
+func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID, turnID, repoRoot, startRef, endRef, userPrompt string, touchedPaths []string) bool {
 	if repoRoot == "" {
 		return false
 	}
@@ -1050,30 +1111,44 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 	if op, err := gitRunner.OpState(gitCtx, repoRoot); err == nil && op.Kind != "" {
 		if isAutoWT {
 			b.reportAutoLandBlocked(threadID, wtBranch, []string{string(op.Kind)}, true)
+		} else if names, err := gitRunner.DiffNames(gitCtx, repoRoot, startRef, endRef, nil); err == nil && len(names) > 0 {
+			// 代理可能已自己提交，仍有未提交的本轮改动才提示。
+			if remaining, err := gitRunner.DiffNames(gitCtx, repoRoot, "HEAD", endRef, names); err == nil && len(remaining) > 0 {
+				_ = b.AppendNotice(threadID, locale.T("rpcNoticeAutoCommitGitBusy", "op", string(op.Kind)))
+			}
+		}
+		return false
+	}
+
+	// 本轮确有改动时才提示失败，纯问答回合只写日志。
+	changed := len(touchedPaths) > 0
+	fail := func(step string, err error) bool {
+		log.Printf("auto-commit %s error (thread %s): %v", step, threadID, err)
+		if changed {
+			_ = b.AppendNotice(threadID, locale.T("rpcNoticeAutoCommitFailed", "err", firstLineText(fmt.Sprint(err))))
 		}
 		return false
 	}
 
 	startSHA, err := gitRunner.RevParse(gitCtx, repoRoot, startRef)
 	if err != nil || startSHA == "" {
-		return false
+		return fail("start checkpoint", err)
 	}
 	endSHA, err := gitRunner.RevParse(gitCtx, repoRoot, endRef)
 	if err != nil || endSHA == "" {
-		return false
+		return fail("end checkpoint", err)
 	}
 	// 中断或失败的回合不提交，改动会留在 worktree 里：改从 HEAD 算起，把它们一并提交。
 	// 有别的会话正在同一 worktree 里运行时只提交本回合的改动，避免带走对方写到一半的内容。
 	if isAutoWT && !b.autoWorktreeSharedRunning(threadID) {
 		head, err := gitRunner.RevParse(gitCtx, repoRoot, "HEAD")
 		if err != nil || head == "" {
-			return false
+			return fail("worktree HEAD", err)
 		}
 		snapRef := fmt.Sprintf("refs/mcode/single-turn/%s", worktreeMoveShortID(threadID))
 		snap, err := gitRunner.CheckpointNormalized(gitCtx, repoRoot, snapRef, "mcode single-agent turn checkpoint")
 		if err != nil {
-			log.Printf("auto-commit worktree checkpoint error (thread %s): %v", threadID, err)
-			return false
+			return fail("worktree checkpoint", err)
 		}
 		defer func() {
 			delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -1093,22 +1168,40 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 		landedWT     bool
 	)
 
-	if startSHA != endSHA {
-		changedPaths, err := gitRunner.DiffNames(gitCtx, repoRoot, startSHA, endSHA, nil)
+	curHead, headErr := gitRunner.RevParse(gitCtx, repoRoot, "HEAD")
+	hasHead := headErr == nil && curHead != ""
+	var bases map[string]string
+	if !isAutoWT && hasHead && turnID != "" {
+		bases = b.interruptedTurnBases(gitCtx, gitRunner, repoRoot, threadID, turnID, startSHA, curHead)
+	}
+
+	if startSHA != endSHA || len(bases) > 0 {
+		turnPaths, err := gitRunner.DiffNames(gitCtx, repoRoot, startSHA, endSHA, nil)
 		if err != nil {
-			log.Printf("auto-commit diff names error (thread %s): %v", threadID, err)
-			return false
+			return fail("diff names", err)
+		}
+		changedPaths := slices.Clone(turnPaths)
+		for p := range bases {
+			if !slices.Contains(turnPaths, p) {
+				changedPaths = append(changedPaths, p)
+			}
+		}
+		slices.Sort(changedPaths)
+		// 挡住提交的全是旧改动时，退回只提交本轮，不让它们连累本轮。
+		onlyOldBlocked := func(files []string) bool {
+			return len(bases) > 0 && !slices.ContainsFunc(files, func(p string) bool { return slices.Contains(turnPaths, p) })
+		}
+		commitTurnOnly := func() bool {
+			return b.autoCommitSingleAgentTurn(ctx, threadID, "", repoRoot, startRef, endRef, userPrompt, touchedPaths)
 		}
 		if len(changedPaths) > 0 {
-			curHead, headErr := gitRunner.RevParse(gitCtx, repoRoot, "HEAD")
-			hasHead := headErr == nil && curHead != ""
+			changed = true
 
 			targetPaths := changedPaths
 			if hasHead {
 				remaining, remErr := gitRunner.DiffNames(gitCtx, repoRoot, curHead, endSHA, changedPaths)
 				if remErr != nil {
-					log.Printf("auto-commit remaining diff error (thread %s): %v", threadID, remErr)
-					return false
+					return fail("remaining diff", remErr)
 				}
 				targetPaths = remaining
 			}
@@ -1126,11 +1219,13 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 			} else {
 				conflicts, scanErr := git.ScanConflictMarkers(repoRoot, targetPaths)
 				if scanErr != nil {
-					log.Printf("auto-commit conflict scan error (thread %s): %v", threadID, scanErr)
-					return false
+					return fail("conflict scan", scanErr)
 				}
 				if len(conflicts) > 0 {
 					_ = b.AppendNotice(threadID, locale.T("rpcNoticeAutoCommitConflictMarkers", "files", strings.Join(conflicts, "、")))
+					if onlyOldBlocked(conflicts) {
+						return commitTurnOnly()
+					}
 					return false
 				}
 
@@ -1143,22 +1238,31 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 					sha, cerr := gitRunner.CommitPaths(gitCtx, repoRoot, targetPaths, fallbackMsg)
 					unlock()
 					if cerr != nil {
-						log.Printf("auto-commit initial CommitPaths error (thread %s): %v", threadID, cerr)
-						return false
+						return fail("initial CommitPaths", cerr)
 					}
 					commitSHA = sha
 				} else {
-					patch, perr := gitRunner.DiffBinary(gitCtx, repoRoot, startSHA, endSHA, targetPaths)
-					if perr != nil {
-						log.Printf("auto-commit DiffBinary error (thread %s): %v", threadID, perr)
-						return false
+					pathsByBase := make(map[string][]string)
+					for _, p := range targetPaths {
+						base := cmp.Or(bases[p], startSHA)
+						pathsByBase[base] = append(pathsByBase[base], p)
 					}
-					if len(bytes.TrimSpace(patch)) > 0 {
+					var patches [][]byte
+					for base, paths := range pathsByBase {
+						patch, perr := gitRunner.DiffBinary(gitCtx, repoRoot, base, endSHA, paths)
+						if perr != nil {
+							return fail("DiffBinary", perr)
+						}
+						if len(bytes.TrimSpace(patch)) > 0 {
+							patches = append(patches, patch)
+						}
+					}
+					if len(patches) > 0 {
 						unlock := git.LockHead(repoRoot)
 						oldHead, rerr := gitRunner.RevParse(gitCtx, repoRoot, "HEAD")
 						if rerr != nil {
 							unlock()
-							return false
+							return fail("HEAD", rerr)
 						}
 						foldParent := ""
 						if !isAutoWT && liveSHA != "" && oldHead == liveSHA {
@@ -1166,17 +1270,19 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 								foldParent = fp
 							}
 						}
-						res, cerr := gitRunner.CommitPatchesOnHeadWithOptions(gitCtx, repoRoot, [][]byte{patch}, fallbackMsg, git.CommitPatchOptions{FoldParent: foldParent})
+						res, cerr := gitRunner.CommitPatchesOnHeadWithOptions(gitCtx, repoRoot, patches, fallbackMsg, git.CommitPatchOptions{FoldParent: foldParent})
 						unlock()
 						if cerr != nil {
-							log.Printf("auto-commit CommitPatchesOnHead error (thread %s): %v", threadID, cerr)
-							return false
+							return fail("CommitPatchesOnHead", cerr)
 						}
 						if len(res.Conflicts) > 0 {
 							if !isAutoWT {
 								b.clearLiveCommitPointer(threadID)
 							}
 							_ = b.AppendNotice(threadID, locale.T("rpcNoticeAutoCommitConflict", "files", strings.Join(res.Conflicts, "、")))
+							if onlyOldBlocked(res.Conflicts) {
+								return commitTurnOnly()
+							}
 							return false
 						}
 						if res.FoldedReverted {
@@ -1229,7 +1335,10 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 		}
 
 		wtHead, err := gitRunner.RevParse(gitCtx, repoRoot, "HEAD")
-		if err != nil || wtHead == "" || wtHead == wtBaseSHA {
+		if err != nil || wtHead == "" {
+			return fail("worktree HEAD", err)
+		}
+		if wtHead == wtBaseSHA {
 			return false
 		}
 		if commitMsg == "" {
@@ -1254,6 +1363,7 @@ func (b *MemoryBackend) autoCommitSingleAgentTurn(ctx context.Context, threadID,
 		landed, landErr := b.landAutoWorktreeToMain(gitCtx, gitRunner, threadID, targetMainRoot, wtBaseSHA, wtHead, liveSHA, commitMsg)
 		if landErr != nil {
 			log.Printf("auto-worktree land error (thread %s): %v", threadID, landErr)
+			_ = b.AppendNotice(threadID, locale.T("rpcNoticeAutoWorktreeUnlanded", "branch", wtBranch))
 			return false
 		}
 		if len(landed.conflicts) > 0 {

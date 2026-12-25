@@ -343,7 +343,13 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			b.releaseCheckoutClaim(threadID, claimedMainRoot)
 		}
 	}()
-	if b.isSingleAgentAutoCommitEligible(runCtx, threadID, interactionMode, turnMode, compactOnly) && workDir != "" {
+	// 计划获批后同一轮会切到用户选的档位改文件，所以 Plan 回合也按那个档位占位和附说明；没获批的在收尾时跳过提交。
+	commitMode := turnMode
+	if planExitMode != "" {
+		commitMode = planExitMode
+	}
+	autoCommit := workDir != "" && b.isSingleAgentAutoCommitEligible(runCtx, threadID, "build", commitMode, compactOnly)
+	if autoCommit {
 		var upgradedReinject bool
 		workDir, recordedEpoch, sessionID, needsHandoff, upgradedReinject, claimedMainRoot, _ = b.prepareSingleAgentWorkspace(
 			runCtx, threadID, turnID, recordedEpoch, workDir, len(priorHistory), userText,
@@ -539,6 +545,13 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 	}
 	if !compactOnly && !attachTurn {
+		if autoCommit && repoRoot != "" {
+			note := autoCommitPrompt
+			if en {
+				note = autoCommitPromptEn
+			}
+			harnessPrompt += "\n\n" + note
+		}
 		if langPrompt := ReplyLanguagePrompt(sessionCfg.ReplyLanguageValue()); langPrompt != "" {
 			harnessPrompt = harnessPrompt + "\n\n" + langPrompt
 		}
@@ -1912,8 +1925,8 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		}
 		b.mu.Unlock()
 		if turnValid && isNormalTurn && !waitingQuestion && repoRoot != "" && startRef != "" && endRef != "" && !b.hasWorkingSwarmBees(threadID) {
-			if b.isSingleAgentAutoCommitEligible(context.WithoutCancel(b.ctx), threadID, b.TurnInteractionMode(threadID), turnMode, compactOnly) {
-				b.autoCommitSingleAgentTurn(context.WithoutCancel(b.ctx), threadID, repoRoot, startRef, endRef, userText, touchedCopy)
+			if b.isSingleAgentAutoCommitEligible(context.WithoutCancel(b.ctx), threadID, b.TurnInteractionMode(threadID), commitMode, compactOnly) {
+				b.autoCommitSingleAgentTurn(context.WithoutCancel(b.ctx), threadID, turnID, repoRoot, startRef, endRef, userText, touchedCopy)
 			}
 		}
 	}

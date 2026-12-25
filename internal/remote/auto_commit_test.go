@@ -285,8 +285,11 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 
 	// 1. 开关关闭、Plan、编排开启、代理自提交、冲突标记均跳过自动提交。
 	mode := "none"
+	lastPrompt := ""
 	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		lastPrompt = turn.Prompt
 		switch mode {
+		case "chat":
 		case "self-commit":
 			writeRepoFile(t, turn.WorkDir, "self.txt", "self\n")
 			runAutoGit(t, turn.WorkDir, "add", "self.txt")
@@ -311,6 +314,26 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	})
 	created, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
 	tid := created.ThreadID
+	// 自动提交说明只出现在会自动提交的回合。
+	assertNote := func(want bool) {
+		t.Helper()
+		if got := strings.Contains(lastPrompt, autoCommitPrompt); got != want {
+			t.Fatalf("%s 回合附带自动提交说明 = %v, want %v", mode, got, want)
+		}
+	}
+	countNotice := func(text string) (n int) {
+		t.Helper()
+		hist, err := b.ThreadHistory(ctx, wire.HistoryParams{ThreadID: tid})
+		if err != nil {
+			t.Fatalf("ThreadHistory: %v", err)
+		}
+		for _, m := range hist.Messages {
+			if strings.Contains(m.Text, text) {
+				n++
+			}
+		}
+		return n
+	}
 
 	mode = "disabled"
 	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "disabled"})
@@ -318,6 +341,7 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	if commitCount(t, repoDir) != 1 {
 		t.Fatalf("开关关闭不应提交")
 	}
+	assertNote(false)
 	_ = os.Remove(filepath.Join(repoDir, "edit.txt"))
 
 	autoEnabled.set(true)
@@ -327,9 +351,9 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	if commitCount(t, repoDir) != 1 {
 		t.Fatalf("Plan 模式不应提交")
 	}
+	// 计划可能在同一轮获批并实施，所以 Plan 回合也附说明。
+	assertNote(true)
 	_ = os.Remove(filepath.Join(repoDir, "edit.txt"))
-	// 切回 build 模式继续后续测试。
-	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "/plan"})
 
 	swarmOn := false
 	b.SetSwarm(true, func(string) bool { return swarmOn })
@@ -340,6 +364,7 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	if commitCount(t, repoDir) != 1 {
 		t.Fatalf("开启编排不应走单代理提交")
 	}
+	assertNote(false)
 	_ = os.Remove(filepath.Join(repoDir, "edit.txt"))
 	swarmOn = false
 
@@ -352,6 +377,7 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	if msg := runAutoGit(t, repoDir, "log", "-1", "--format=%s"); msg != "agent commit" {
 		t.Fatalf("不应改写代理自己的提交: %q", msg)
 	}
+	assertNote(true)
 
 	mode = "conflict-marker"
 	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "markers"})
@@ -372,10 +398,34 @@ func TestAutoCommit_SkipsAndEmptyRepo(t *testing.T) {
 	mode = "during-rebase"
 	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "rebase"})
 	waitThreadIdle(t, b, ctx, tid)
+	// 同样在 rebase 中，没有改动的回合不提示。
+	mode = "chat"
+	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "chat"})
+	waitThreadIdle(t, b, ctx, tid)
+	if got := countNotice("仓库正在进行 rebase"); got != 1 {
+		t.Fatalf("rebase 跳过提示条数 = %d, want 1", got)
+	}
 	_ = os.RemoveAll(rebaseDir)
 	_ = os.Remove(filepath.Join(repoDir, "edit.txt"))
 	if got := commitCount(t, repoDir); got != 2 {
 		t.Fatalf("rebase 期间不应自动提交，提交数=%d", got)
+	}
+
+	// 1b2. git 命令失败时提示改动没有提交。
+	headLock := filepath.Join(gitDirPath, "HEAD.lock")
+	if err := os.WriteFile(headLock, nil, 0o644); err != nil {
+		t.Fatalf("write HEAD.lock: %v", err)
+	}
+	mode = "git-error"
+	_, _ = b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "git error"})
+	waitThreadIdle(t, b, ctx, tid)
+	_ = os.Remove(headLock)
+	_ = os.Remove(filepath.Join(repoDir, "edit.txt"))
+	if got := commitCount(t, repoDir); got != 2 {
+		t.Fatalf("git 出错时不应产生提交，提交数=%d", got)
+	}
+	if got := countNotice("自动提交失败"); got != 1 {
+		t.Fatalf("失败提示条数 = %d, want 1", got)
 	}
 
 	// 1c. 回合被中断应跳过自动提交。
@@ -1344,5 +1394,125 @@ func TestAutoCommit_KeepsWorktreeWithUnsyncedIgnoredFiles(t *testing.T) {
 	b.tryCleanupAutoWorktrees(ctx, repoDir)
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Fatalf("没有未同步文件后应清理 worktree: %v", err)
+	}
+}
+
+// 计划在同一轮获批后写的改动要自动提交。
+func TestAutoCommit_PlanApprovedInSameTurn(t *testing.T) {
+	ctx := context.Background()
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		resp, err := turn.Approver.(harness.Interactor).Interact(ctx, harness.ApprovalRequest{ToolName: "ExitPlanMode", Kind: harness.RequestKindPlan, Plan: "# 计划"})
+		if err != nil || resp.Decision != harness.DecisionAllow {
+			return errors.New("计划未获批")
+		}
+		writeRepoFile(t, turn.WorkDir, "plan.txt", "done\n")
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	created, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tid := created.ThreadID
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "先计划", Options: &wire.ComposerOptions{InteractionMode: optionalString("plan")}}); err != nil {
+		t.Fatal(err)
+	}
+	req := waitPendingRequest(t, b, tid)
+	if _, err := b.RespondRequest(ctx, wire.RequestsRespondParams{ThreadID: tid, RunID: req.RunID, RequestID: req.RequestID, OptionID: optionalString("allow")}); err != nil {
+		t.Fatal(err)
+	}
+	waitThreadIdle(t, b, ctx, tid)
+	if got := runAutoGit(t, repoDir, "show", "HEAD:plan.txt"); got != "done" {
+		t.Fatalf("获批后的改动没有提交: %q", got)
+	}
+}
+
+// 中断回合留下的改动随下一轮正常结束一起提交；之后被用户改动、丢弃或自行提交的文件不带入。
+func TestAutoCommit_InterruptedLeftoversCommittedNextTurn(t *testing.T) {
+	ctx := context.Background()
+	wrote := make(chan struct{}, 1)
+	step := 0
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		step++
+		switch step {
+		case 1:
+			writeRepoFile(t, turn.WorkDir, "a.txt", "line 1: first\nline 2: base\nline 3: base\n")
+			for _, name := range []string{"keep.txt", "edited.txt", "dropped.txt", "committed.txt"} {
+				writeRepoFile(t, turn.WorkDir, name, "agent\n")
+			}
+		case 2:
+			writeRepoFile(t, turn.WorkDir, "a.txt", "line 1: first\nline 2: second\nline 3: base\n")
+		case 3:
+			writeRepoFile(t, turn.WorkDir, "a.txt", "line 1: first\nline 2: second\nline 3: third\n")
+			emit(harness.Event{Type: harness.EventText, Text: "done"})
+			return nil
+		}
+		wrote <- struct{}{}
+		<-ctx.Done()
+		return ctx.Err()
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	created, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	tid := created.ThreadID
+	interrupt := func(text string) {
+		t.Helper()
+		if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+		<-wrote
+		if _, err := b.InterruptCurrent(ctx, tid); err != nil {
+			t.Fatal(err)
+		}
+		waitThreadIdle(t, b, ctx, tid)
+	}
+
+	interrupt("第 1 轮")
+	writeRepoFile(t, repoDir, "edited.txt", "agent\nuser\n")
+	if err := os.Remove(filepath.Join(repoDir, "dropped.txt")); err != nil {
+		t.Fatal(err)
+	}
+	runAutoGit(t, repoDir, "add", "committed.txt")
+	runAutoGit(t, repoDir, "commit", "-qm", "manual")
+	interrupt("第 2 轮")
+	if got := commitCount(t, repoDir); got != 2 {
+		t.Fatalf("中断回合不应提交，提交数=%d", got)
+	}
+
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: tid, Text: "第 3 轮"}); err != nil {
+		t.Fatal(err)
+	}
+	waitThreadIdle(t, b, ctx, tid)
+	if got := runAutoGit(t, repoDir, "show", "--format=", "--name-only", "HEAD"); got != "a.txt\nkeep.txt" {
+		t.Fatalf("提交的文件 = %q, want a.txt 与 keep.txt", got)
+	}
+	if got := runAutoGit(t, repoDir, "show", "HEAD:a.txt"); got != "line 1: first\nline 2: second\nline 3: third" {
+		t.Fatalf("三轮改动应合在一起提交: %q", got)
+	}
+	if got := runAutoGit(t, repoDir, "status", "--porcelain"); got != "?? edited.txt" {
+		t.Fatalf("用户改过的文件应留在工作区: %q", got)
+	}
+}
+
+// 旧改动带冲突标记时只提示并跳过它，本轮改动照常提交。
+func TestAutoCommit_BlockedLeftoverKeepsTurnCommit(t *testing.T) {
+	ctx := context.Background()
+	step := 0
+	h := &customRunHarness{runFn: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+		if step++; step == 1 {
+			writeRepoFile(t, turn.WorkDir, "a.txt", "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n")
+			return errors.New("boom")
+		}
+		writeRepoFile(t, turn.WorkDir, "new.txt", "new\n")
+		emit(harness.Event{Type: harness.EventText, Text: "done"})
+		return nil
+	}}
+	b, repoDir := newAutoCommitEnv(t, h, true)
+	created, _ := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: "p1"})
+	for _, text := range []string{"第 1 轮", "第 2 轮"} {
+		if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: created.ThreadID, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+		waitThreadIdle(t, b, ctx, created.ThreadID)
+	}
+	if got := runAutoGit(t, repoDir, "show", "--format=", "--name-only", "HEAD"); got != "new.txt" {
+		t.Fatalf("提交的文件 = %q, want new.txt", got)
 	}
 }
