@@ -465,7 +465,7 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 		backend.usage = make(map[string]map[int]harness.Usage)
 	}
 	backend.usage[thID] = map[int]harness.Usage{
-		0: {InputTokens: 90000, OutputTokens: 50000}, // 140,000 tokens >= 140,000
+		0: {InputTokens: 190000, OutputTokens: 50000}, // 240,000 tokens >= 240,000
 	}
 	backend.mu.Unlock()
 
@@ -484,7 +484,7 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 		t.Errorf("expected ShouldOfferCompact to return false when AskCompactBeforeResume is false")
 	}
 
-	// 3. 恢复开启，但 tokens 不足 140,000：应返回 false
+	// 3. 恢复开启，但 tokens 不足 240,000：应返回 false
 	backend.SetGeneralSettingsFunc(func() config.Config {
 		return config.Config{Session: config.SessionConfig{
 			AskCompactBeforeResume: testBoolPtr(true),
@@ -492,15 +492,15 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 	})
 	backend.mu.Lock()
 	backend.usage[thID] = map[int]harness.Usage{
-		0: {InputTokens: 20000, OutputTokens: 10000}, // 30,000 tokens < 140,000
+		0: {InputTokens: 20000, OutputTokens: 10000}, // 30,000 tokens < 240,000
 	}
 	backend.mu.Unlock()
 
 	if backend.ShouldOfferCompact(thID) {
-		t.Errorf("expected ShouldOfferCompact to return false when tokens < 140,000")
+		t.Errorf("expected ShouldOfferCompact to return false when tokens < 240,000")
 	}
 
-	// 4. 最新一轮带上下文窗口信息：上下文 25k / 窗口 32k，达到 70%（22.4k）阈值，空闲 2 小时：应返回 true
+	// 4. 最新一轮带上下文窗口信息：上下文 25k / 窗口 32k，达到 70%（22.4k）阈值：应返回 true
 	backend.mu.Lock()
 	backend.usage[thID] = map[int]harness.Usage{
 		0: {InputTokens: 20000, OutputTokens: 10000},
@@ -524,7 +524,7 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 		t.Errorf("expected ShouldOfferCompact to return false for context 20k / window 200k")
 	}
 
-	// 6. 同一份上下文用量、但缺少窗口字段：按默认上限 140k 阈值判定（20,000 < 140,000）：应返回 false
+	// 6. 同一份上下文用量、但缺少窗口字段：按默认上限 240k 阈值判定（20,000 < 240,000）：应返回 false
 	backend.mu.Lock()
 	backend.usage[thID] = map[int]harness.Usage{
 		0: {InputTokens: 20000, OutputTokens: 10000},
@@ -536,28 +536,28 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 		t.Errorf("expected ShouldOfferCompact to return false when context window is missing")
 	}
 
-	// 7. 多轮累计 Input+Output 超过 140k，但最新一轮 ContextTokens=20k、ContextWindow=0：不提示
+	// 7. 多轮累计 Input+Output 超过 240k，但最新一轮 ContextTokens=20k、ContextWindow=0：不提示
 	backend.mu.Lock()
 	backend.usage[thID] = map[int]harness.Usage{
-		0: {InputTokens: 100000, OutputTokens: 50000},
+		0: {InputTokens: 200000, OutputTokens: 50000},
 		1: {InputTokens: 15000, OutputTokens: 5000, ContextTokens: 20000, ContextWindow: 0},
 	}
 	backend.mu.Unlock()
 
 	if backend.ShouldOfferCompact(thID) {
-		t.Errorf("expected ShouldOfferCompact to return false when cumulative > 140k but latest ContextTokens=20k and ContextWindow=0")
+		t.Errorf("expected ShouldOfferCompact to return false when cumulative > 240k but latest ContextTokens=20k and ContextWindow=0")
 	}
 
-	// 8. 最新一轮 ContextTokens=0、Input+Output=140k、ContextWindow=0：提示
+	// 8. 最新一轮 ContextTokens=0、Input+Output=240k、ContextWindow=0：提示
 	backend.mu.Lock()
 	backend.usage[thID] = map[int]harness.Usage{
 		0: {InputTokens: 10000, OutputTokens: 5000},
-		1: {InputTokens: 100000, OutputTokens: 40000, ContextTokens: 0, ContextWindow: 0},
+		1: {InputTokens: 200000, OutputTokens: 40000, ContextTokens: 0, ContextWindow: 0},
 	}
 	backend.mu.Unlock()
 
 	if !backend.ShouldOfferCompact(thID) {
-		t.Errorf("expected ShouldOfferCompact to return true when latest ContextTokens=0, Input+Output=140k, ContextWindow=0")
+		t.Errorf("expected ShouldOfferCompact to return true when latest ContextTokens=0, Input+Output=240k, ContextWindow=0")
 	}
 
 	// 9. 设置 CompactSuggestMaxK=20 后，25k / 1M 窗口应达到 20k 上限并返回 true
@@ -576,6 +576,30 @@ func TestSessionSettings_ShouldOfferCompact(t *testing.T) {
 	if !backend.ShouldOfferCompact(thID) {
 		t.Errorf("expected ShouldOfferCompact to return true when CompactSuggestMaxK=20 and context=25k / window=1M")
 	}
+
+	// 10. 运行中且刚刚活动过也要提示；自动化发起的一轮没有用户看着，不提示，用户发言后恢复。
+	backend.mu.Lock()
+	backend.threads[thID].summary.IsRunning = true
+	backend.threads[thID].summary.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	backend.mu.Unlock()
+	if !backend.ShouldOfferCompact(thID) {
+		t.Error("运行中的会话应提示压缩")
+	}
+	backend.setUnattended(thID, true)
+	if backend.ShouldOfferCompact(thID) {
+		t.Error("没有用户看着的会话不应提示压缩")
+	}
+	backend.setUnattended(thID, false)
+
+	// 11. 模型单独设置的触发点优先。
+	backend.SetGeneralSettingsFunc(func() config.Config {
+		cfg := config.Config{Session: config.SessionConfig{CompactSuggestMaxK: 20}}
+		cfg.Models.SetModelPreference(config.ModelPin{Provider: "claude", ModelID: "default"}, config.ModelPreference{CompactAtK: 30})
+		return cfg
+	})
+	if backend.ShouldOfferCompact(thID) {
+		t.Error("未到模型单独设置的触发点时不应提示压缩")
+	}
 }
 
 // TestCompactSuggestionThreshold 测试后端侧压缩建议阈值的窗口换算。
@@ -585,10 +609,10 @@ func TestCompactSuggestionThreshold(t *testing.T) {
 		window int64
 		want   int64
 	}{
-		{"窗口未知时用默认上限 140k", 0, 140000},
+		{"窗口未知时用默认上限 240k", 0, 240000},
 		{"32k 窗口取 70%", 32000, 22400},
 		{"200k 窗口取 70%（140k）", 200000, 140000},
-		{"1M 窗口受默认上限 140k 封顶", 1000000, 140000},
+		{"1M 窗口受默认上限 240k 封顶", 1000000, 240000},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -350,7 +350,7 @@ func (b *MemoryBackend) scheduleAutoContinueLocked(threadID, errText string) {
 		b.mu.Unlock()
 
 		// 触发自动续跑发送
-		_, _ = b.SendMessage(context.Background(), wire.SendMessageParams{
+		_, _ = b.dispatchMessage(context.Background(), wire.SendMessageParams{
 			ThreadID: tID,
 			Text:     AutoContinueMessage,
 		})
@@ -389,17 +389,14 @@ func latestContextUsageLocked(turns map[int]harness.Usage) (used, window int64) 
 	return used, latest.ContextWindow
 }
 
-// ShouldOfferCompact 判断会话在恢复时是否应向用户提示压缩上下文。
+// ShouldOfferCompact 判断是否应建议用户压缩上下文，会话运行中也可以提示。
 // 需同时满足以下条件：
-//  1. 设置项 AskCompactOnResume 开启；
-//  2. 该会话非 helper 且有历史 sessionID（属于需要恢复的旧会话）；
-//  3. 当前未在运行；
-//  4. 上下文用量达到阈值：用最新一轮上下文占用（ContextTokens，为 0 时取该轮 Input+Output），
-//     对比 Session.CompactSuggestThreshold(window)（窗口 > 0 时取窗口比例与上限的较小值，窗口未知时取上限）；不再用会话累计消耗；
-//  5. 距上次活动时间超过 1 小时 (3600 秒)。
+//  1. 设置项 AskBeforeCompact 开启；
+//  2. 有人看着该会话（不是子代理、自动化或看板任务），且已有 provider 会话；
+//  3. 最新一轮上下文占用（ContextTokens，为 0 时取该轮 Input+Output）达到该模型的压缩触发点。
 func (b *MemoryBackend) ShouldOfferCompact(threadID string) bool {
-	session := b.generalSettings().Session
-	if !session.AskCompactOnResume() {
+	general := b.generalSettings()
+	if !general.Session.AskBeforeCompact() {
 		return false
 	}
 
@@ -407,34 +404,9 @@ func (b *MemoryBackend) ShouldOfferCompact(threadID string) bool {
 	defer b.mu.Unlock()
 
 	td, ok := b.threads[threadID]
-	if !ok {
+	if !ok || isHelperThread(td.summary) || td.unattended || td.sessionID == "" {
 		return false
 	}
-	// helper 辅助会话或运行中会话跳过
-	if isHelperThread(td.summary) || td.summary.IsRunning {
-		return false
-	}
-	if td.sessionID == "" {
-		return false
-	}
-
 	used, window := latestContextUsageLocked(b.usage[threadID])
-	if used < session.CompactSuggestThreshold(window) {
-		return false
-	}
-
-	// 检查闲置时间是否超过 1 小时
-	updatedAtStr := td.summary.UpdatedAt
-	if updatedAtStr == "" {
-		return false
-	}
-	updatedAt, err := time.Parse(time.RFC3339Nano, updatedAtStr)
-	if err != nil {
-		updatedAt, err = time.Parse(time.RFC3339, updatedAtStr)
-		if err != nil {
-			return false
-		}
-	}
-
-	return b.nowLocked().Sub(updatedAt) > 3600*time.Second
+	return used >= general.CompactThreshold(td.summary.Provider, derefString(td.summary.Model), window)
 }

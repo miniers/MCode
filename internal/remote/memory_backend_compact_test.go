@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -223,4 +224,101 @@ func TestCompactedEventUpdatesContextTokens(t *testing.T) {
 		t.Fatalf("后续 EventUsage 应覆盖为 20500/200000，实际 used=%d window=%d",
 			afterSummary.ContextUsedTokens, afterSummary.ContextWindow)
 	}
+}
+
+// compactRunHarness 的一轮会一直运行到放行；err 非空表示不接受运行中压缩。
+type compactRunHarness struct {
+	customRunHarness
+	compacts atomic.Int32
+	steers   atomic.Int32
+	err      error
+}
+
+func (h *compactRunHarness) Steer(context.Context, string, string) error {
+	h.steers.Add(1)
+	return nil
+}
+
+func (h *compactRunHarness) CompactRunning(string) error {
+	if h.err != nil {
+		return h.err
+	}
+	h.compacts.Add(1)
+	return nil
+}
+
+// 运行中的 /compact：引擎接受时立即登记，不接受时排队到本轮结束，任何情况都不当插话注入。
+func TestMemoryBackend_CompactWhileRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		queued bool
+	}{
+		{"引擎支持", nil, false},
+		{"引擎不接受", harness.ErrNotRunning, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			started, release := make(chan struct{}), make(chan struct{})
+			var turns atomic.Int32
+			h := &compactRunHarness{err: tc.err}
+			h.runFn = func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+				if turns.Add(1) > 1 {
+					return nil
+				}
+				emit(harness.Event{Type: harness.EventSession, SessionID: "sess"})
+				emit(harness.Event{Type: harness.EventText, Text: "处理中"})
+				close(started)
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+				return nil
+			}
+			b := runtimeBackend(t, h)
+			b.SetGeneralSettingsFunc(func() config.Config {
+				return config.Config{Session: config.SessionConfig{InsertIntoRunningTurn: true}}
+			})
+			id := runtimeThread(b)
+			ctx := context.Background()
+			if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: id, Text: "开始"}); err != nil {
+				t.Fatal(err)
+			}
+			<-started
+			result, err := b.Compact(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if queued := result.Queued != nil && *result.Queued; queued != tc.queued || (h.compacts.Load() == 1) == tc.queued || h.steers.Load() != 0 {
+				t.Fatalf("queued=%v compacts=%d steers=%d", queued, h.compacts.Load(), h.steers.Load())
+			}
+			close(release)
+			waitThreadIdle(t, b, ctx, id)
+		})
+	}
+}
+
+// 自动化与看板发起的一轮标记为没有用户看着，用户发言后恢复。
+func TestMemoryBackend_UnattendedTurn(t *testing.T) {
+	turns := make(chan bool, 2)
+	h := &customRunHarness{runFn: func(_ context.Context, turn harness.Turn, _ func(harness.Event)) error {
+		turns <- turn.Unattended
+		return nil
+	}}
+	b := runtimeBackend(t, h)
+	id := runtimeThread(b)
+	ctx := context.Background()
+	if err := b.SendFollowUp(ctx, id, "定时任务"); err != nil {
+		t.Fatal(err)
+	}
+	if !<-turns {
+		t.Fatal("程序发起的一轮应标记为没有用户看着")
+	}
+	waitThreadIdle(t, b, ctx, id)
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: id, Text: "继续"}); err != nil {
+		t.Fatal(err)
+	}
+	if <-turns {
+		t.Fatal("用户发言后应恢复为有人看着")
+	}
+	waitThreadIdle(t, b, ctx, id)
 }

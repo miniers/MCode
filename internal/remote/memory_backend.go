@@ -204,8 +204,10 @@ type memoryThread struct {
 
 	parentThreadID string
 	isHelper       bool
-	dormantAt      *time.Time
-	deleting       bool
+	// unattended 表示最近一轮由自动化或看板发起，没有用户看着；只存内存，重启后按有人看着处理。
+	unattended bool
+	dormantAt  *time.Time
+	deleting   bool
 
 	// messagesEvicted 为真表示消息已从内存淘汰（仅发生在已归档的空闲会话上），
 	// 下次访问时由 ensureMessagesLocked 从 store 回载；lastAccess 供冷会话淘汰排序使用。

@@ -209,13 +209,13 @@ const (
 	DefaultComposerAttachmentLimit = 10
 	MaxComposerAttachmentLimit     = 20
 
-	// DefaultCompactSuggestPercent、MinCompactSuggestPercent、MaxCompactSuggestPercent 分别是压缩建议阈值占上下文窗口百分比的默认值、最小值和最大值。
+	// DefaultCompactSuggestPercent、MinCompactSuggestPercent、MaxCompactSuggestPercent 分别是压缩触发点占上下文窗口百分比的默认值、最小值和最大值。
 	DefaultCompactSuggestPercent = 70
 	MinCompactSuggestPercent     = 10
 	MaxCompactSuggestPercent     = 95
 
-	// DefaultCompactSuggestMaxK、MinCompactSuggestMaxK、MaxCompactSuggestMaxK 分别是压缩建议阈值上限（千 tokens）的默认值、最小值和最大值。
-	DefaultCompactSuggestMaxK = 140
+	// DefaultCompactSuggestMaxK、MinCompactSuggestMaxK、MaxCompactSuggestMaxK 分别是压缩触发点上限（千 tokens）的默认值、最小值和最大值。
+	DefaultCompactSuggestMaxK = 240
 	MinCompactSuggestMaxK     = 10
 	MaxCompactSuggestMaxK     = 1000
 
@@ -318,6 +318,8 @@ func (p ModelPin) Key() string {
 type ModelPreference struct {
 	Effort   *string `json:"effort,omitempty"`
 	FastMode bool    `json:"fast_mode,omitempty"`
+	// CompactAtK 是该模型的压缩触发点（千 tokens），0 表示按会话设置的比例与上限计算。
+	CompactAtK int `json:"compact_at_k,omitempty"`
 }
 
 // ModelSelectionConfig 记录一次完整的模型选择（provider + model + 推理强度 + 快速模式）。
@@ -678,9 +680,9 @@ type SessionConfig struct {
 	QueueWhileRunning       bool    `json:"queue_while_running"`                 // 运行中插入消息，默认 true
 	InsertIntoRunningTurn   bool    `json:"insert_into_running_turn"`            // 运行中的消息插入当前回合（Provider 支持中途注入时），不支持则排队；默认 true
 	AutoContinueAfterLimit  bool    `json:"auto_continue_after_limit"`           // 额度用尽后自动等待续跑，默认 false
-	AskCompactBeforeResume  *bool   `json:"ask_compact_before_resume,omitempty"` // 恢复旧会话前询问压缩上下文，nil 视为开启
-	CompactSuggestPercent   int     `json:"compact_suggest_percent,omitempty"`   // 压缩建议阈值占上下文窗口的百分比，0 视为默认 70，范围 10..95
-	CompactSuggestMaxK      int     `json:"compact_suggest_max_k,omitempty"`     // 压缩建议阈值上限（千 tokens），窗口未知时也用它；0 视为默认 140，范围 10..1000
+	AskCompactBeforeResume  *bool   `json:"ask_compact_before_resume,omitempty"` // 到达压缩触发点时先询问用户，nil 视为开启；关闭后内置引擎自动压缩
+	CompactSuggestPercent   int     `json:"compact_suggest_percent,omitempty"`   // 压缩触发点占上下文窗口的百分比，0 视为默认 70，范围 10..95
+	CompactSuggestMaxK      int     `json:"compact_suggest_max_k,omitempty"`     // 压缩触发点上限（千 tokens），窗口未知时也用它；0 视为默认 240，范围 10..1000
 	ComposerAttachmentLimit int     `json:"composer_attachment_limit,omitempty"` // 单条消息附件数量上限，0 或负数视为默认 10，范围 1..20
 	ComposerSendKey         string  `json:"composer_send_key,omitempty"`         // 发送消息快捷键：enter | shift_enter，默认 enter（Enter 发送，Shift+Enter 换行）
 	SkillsInjectsPrompt     *bool   `json:"skills_injects_prompt,omitempty"`     // 技能规则注入提示词，nil 视为开启
@@ -846,17 +848,17 @@ func (a ArchiveConfig) AutoDormantDays() int {
 	return *a.SidebarAutoDormantDays
 }
 
-// AskCompactOnResume 返回恢复旧会话前是否询问压缩上下文，nil 时默认开启。
-func (s SessionConfig) AskCompactOnResume() bool {
+// AskBeforeCompact 返回到达压缩触发点时是否先询问用户，nil 时默认开启。
+func (s SessionConfig) AskBeforeCompact() bool {
 	if s.AskCompactBeforeResume == nil {
 		return true
 	}
 	return *s.AskCompactBeforeResume
 }
 
-// CompactSuggestThreshold 按模型上下文窗口上限计算压缩建议的上下文占用阈值（tokens）。
+// CompactSuggestThreshold 按模型上下文窗口上限计算默认的压缩触发点（tokens）。
 // 窗口 > 0 时取 min(window*percent/100, maxK*1000)；窗口未知（<= 0）时取 maxK*1000。
-// CompactSuggestPercent / CompactSuggestMaxK 为 0 时分别取默认值 70 和 140，越界时 clamp 到各自允许范围。
+// CompactSuggestPercent / CompactSuggestMaxK 为 0 时分别取默认值 70 和 240，越界时 clamp 到各自允许范围。
 func (s SessionConfig) CompactSuggestThreshold(window int64) int64 {
 	percent := s.CompactSuggestPercent
 	if percent == 0 {
@@ -2241,8 +2243,6 @@ type ProviderConfig struct {
 	PiCacheLong bool `json:"piCacheLong,omitempty"`
 	// AgyPrintModeConfirmed 仅 agy 使用：用户在桌面端确认过单次输出的封号风险，CLI 不支持 ACP 时才生效。
 	AgyPrintModeConfirmed bool `json:"agyPrintModeConfirmed,omitempty"`
-	// McodeBlockCompaction 仅 mcode 内置 agent 使用；开启后使用分块压缩（150k 触发、判定窗口封顶 200k、摘要复用主对话缓存），关闭时只在接近窗口上限时整段压缩。默认关闭。
-	McodeBlockCompaction bool `json:"mcodeBlockCompaction,omitempty"`
 	// PiVisionModel 仅 pi 使用：格式为 provider/model。填了以后 pi 会提供 vision 工具，
 	// 当前模型看不了图片时用这个模型描述图片；留空则不提供。
 	PiVisionModel string `json:"piVisionModel,omitempty"`
@@ -2389,14 +2389,14 @@ func (m ModelsConfig) ModelPreferenceFor(pin ModelPin) ModelPreference {
 }
 
 // SetModelPreference 设置指定固定模型的偏好；若 Provider 或 ModelID 为空则忽略；
-// 若 pref 为零值（Effort==nil 且 !FastMode）则删除该键；
+// 若 pref 为零值则删除该键；
 // Effort 存储时复制一份字符串指针，避免外部别名。
 func (m *ModelsConfig) SetModelPreference(pin ModelPin, pref ModelPreference) {
 	if pin.Provider == "" || pin.ModelID == "" {
 		return
 	}
 	key := pin.Key()
-	if pref.Effort == nil && !pref.FastMode {
+	if pref.Effort == nil && !pref.FastMode && pref.CompactAtK <= 0 {
 		if m.Preferences != nil {
 			delete(m.Preferences, key)
 			if len(m.Preferences) == 0 {
@@ -2409,9 +2409,21 @@ func (m *ModelsConfig) SetModelPreference(pin ModelPin, pref ModelPreference) {
 		m.Preferences = make(map[string]ModelPreference)
 	}
 	m.Preferences[key] = ModelPreference{
-		Effort:   copyStringPtr(pref.Effort),
-		FastMode: pref.FastMode,
+		Effort:     copyStringPtr(pref.Effort),
+		FastMode:   pref.FastMode,
+		CompactAtK: max(pref.CompactAtK, 0),
 	}
+}
+
+// CompactThreshold 返回模型的压缩触发点（tokens）：模型单独设置优先，否则按会话设置的比例与上限计算。
+func (c Config) CompactThreshold(provider, model string, window int64) int64 {
+	if model == "" {
+		model = "default"
+	}
+	if atK := c.Models.Preferences[(ModelPin{Provider: provider, ModelID: model}).Key()].CompactAtK; atK > 0 {
+		return int64(atK) * 1000
+	}
+	return c.Session.CompactSuggestThreshold(window)
 }
 
 // EffectiveModelListLimit 返回有效的模型列表上限，不在 [1,30] 范围内时返回默认值 30。

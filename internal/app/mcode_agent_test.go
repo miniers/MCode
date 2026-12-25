@@ -573,3 +573,22 @@ func TestMcodeContextWindow(t *testing.T) {
 		t.Fatalf("空模型的窗口 = %d", got)
 	}
 }
+
+// 询问开启时由用户决定，引擎不提前压缩；没有用户看着或关闭询问时按触发点压缩。
+func TestMcodeEngineCompactAt(t *testing.T) {
+	ask := true
+	cfg := config.Defaults()
+	cfg.Session.AskCompactBeforeResume = &ask
+	cfg.Models.SetModelPreference(config.ModelPin{Provider: "custom-1", ModelID: "auto/big"}, config.ModelPreference{CompactAtK: 500})
+	opts := mcodeEngineOptions("custom-1", cfg, nil, "", providerMCP{})
+	if got := opts.CompactAt(harness.Turn{}, "auto/big", 1_000_000); got != 0 {
+		t.Fatalf("询问开启时触发点 = %d, want 0", got)
+	}
+	if got := opts.CompactAt(harness.Turn{Unattended: true}, "auto/big", 1_000_000); got != 500_000 {
+		t.Fatalf("没有用户看着时触发点 = %d", got)
+	}
+	ask = false
+	if got := opts.CompactAt(harness.Turn{}, "auto/other", 1_000_000); got != 240_000 {
+		t.Fatalf("关闭询问时触发点 = %d", got)
+	}
+}

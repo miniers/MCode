@@ -804,7 +804,7 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	setSettingsSectionExpandedFor(st, "advanced.conversation", true)
 	tt := ui.NewTester(func() { renderPageConversation(st) }, 1200, 3000)
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "建议压缩比例") && hasText(tt, "建议压缩上限")
+		return hasText(tt, "压缩触发比例") && hasText(tt, "压缩触发上限")
 	})
 
 	disabled := false
@@ -813,7 +813,7 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	st.cfgMu.Unlock()
 	st.publish(settingsDomainCfg)
 	tt.Frame()
-	if hasText(tt, "建议压缩比例") || hasText(tt, "建议压缩上限") {
-		t.Fatalf("关闭「恢复旧会话前询问压缩」后不应显示阈值设置行: %v", tt.Texts())
+	if !hasText(tt, "压缩触发比例") || !hasText(tt, "压缩触发上限") {
+		t.Fatalf("关闭「压缩前先询问」后触发点仍决定自动压缩，应继续显示: %v", tt.Texts())
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -132,7 +133,7 @@ func TestTextAndToolConversation(t *testing.T) {
 			want := []harness.EventType{harness.EventSession, harness.EventTurnAccepted, harness.EventText, harness.EventUsage, harness.EventDone}
 			if withTool {
 				client.steps = []scriptStep{{response: reply("tool_use", call("1", "read", `{}`))}, {response: reply("stop"), delta: llm.Delta{Type: "text", Text: "answer"}}}
-				want = []harness.EventType{harness.EventSession, harness.EventTurnAccepted, harness.EventToolStart, harness.EventToolEnd, harness.EventText, harness.EventUsage, harness.EventDone}
+				want = []harness.EventType{harness.EventSession, harness.EventTurnAccepted, harness.EventUsage, harness.EventToolStart, harness.EventToolEnd, harness.EventText, harness.EventUsage, harness.EventDone}
 			}
 			var events []harness.EventType
 			err := Run(context.Background(), Options{Client: client, Store: store, SessionID: "test", Tools: []tools.Tool{testTool("read")}, Emit: func(event harness.Event) {
@@ -372,17 +373,15 @@ func TestRetryAfterCancellation(t *testing.T) {
 	}
 }
 
-func TestMaxRounds(t *testing.T) {
-	client := &scriptClient{steps: []scriptStep{{response: reply("tool_use", call("1", "read", `{}`))}}}
-	var events []harness.Event
-	err := Run(context.Background(), Options{Client: client, MaxRounds: 1, Tools: []tools.Tool{testTool("read")}, Emit: func(event harness.Event) {
-		events = append(events, event)
-	}}, "hello", nil)
-	if err == nil || !strings.Contains(err.Error(), "maximum rounds") {
-		t.Fatalf("error = %v", err)
+// 单轮不限制模型调用次数。
+func TestRunHasNoRoundLimit(t *testing.T) {
+	var steps []scriptStep
+	for i := 0; i < 250; i++ {
+		steps = append(steps, scriptStep{response: reply("tool_use", call(strconv.Itoa(i), "read", `{}`))})
 	}
-	if events[len(events)-2].Type != harness.EventUsage || events[len(events)-1].Type != harness.EventDone {
-		t.Fatalf("events = %+v", events)
+	client := &scriptClient{steps: append(steps, scriptStep{response: reply("stop")})}
+	if err := Run(context.Background(), Options{Client: client, Tools: []tools.Tool{testTool("read")}}, "hello", nil); err != nil || len(client.requests) != 251 {
+		t.Fatalf("error = %v, requests = %d", err, len(client.requests))
 	}
 }
 

@@ -1182,6 +1182,33 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 	if pref.Effort != nil || pref.FastMode {
 		t.Fatalf("重置未持久化: %+v", pref)
 	}
+
+	// 压缩触发点：超出范围不保存；关闭弹层也要保存；重置强度不清掉它。
+	compactAt := func() int {
+		pref, _ := fake.ModelPreferences(context.Background(), pin)
+		return pref.CompactAtK
+	}
+	click("压缩触发点")
+	tt.Type("5")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if compactAt() != 0 {
+		t.Fatalf("超出范围的触发点不应保存: %d", compactAt())
+	}
+	tt.Type("500")
+	tt.Key(0, ui.KeyEscape)
+	waitFor(t, tt, func() bool { return compactAt() == 500 && hasText(tt, "500k 时压缩") })
+	click("Claude Sonnet")
+	clickEffortSlider(t, tt, 1)
+	waitFor(t, tt, func() bool {
+		pref, _ := fake.ModelPreferences(context.Background(), pin)
+		return pref.Effort != nil && pref.CompactAtK == 500
+	})
+	click("重置强度与快速模式")
+	waitFor(t, tt, func() bool {
+		pref, _ := fake.ModelPreferences(context.Background(), pin)
+		return pref.Effort == nil && pref.CompactAtK == 500
+	})
 }
 
 func TestSettings_ModelsPage_WriteFailures(t *testing.T) {

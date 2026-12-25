@@ -8,11 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
 
-	"mcode/internal/agent/gate"
 	"mcode/internal/agent/llm"
 	"mcode/internal/agent/session"
 	"mcode/internal/agent/tools"
@@ -33,193 +33,7 @@ func summaryResponse(text string) *llm.Response {
 }
 
 func isSummaryRequest(req llm.Request) bool {
-	return req.System == summaryInstruction || len(req.Messages) > 0 && strings.HasPrefix(messageText(req.Messages[len(req.Messages)-1]), "You are generating a compaction summary for the current session.")
-}
-
-func TestSummarizeSharesMainRequestPrefix(t *testing.T) {
-	base := llm.Request{Model: "model", System: "system", Effort: "high", MaxTokens: 1234, Tools: []llm.ToolSpec{{Name: "read", Description: "read file", Parameters: json.RawMessage(`{"type":"object"}`)}}, Messages: []llm.Message{
-		{Role: "user", Content: []llm.Part{{Type: "text", Text: "start"}, {Type: "image", MimeType: "image/png", Data: "YQ=="}}},
-		summaryMessage("old"),
-		{Role: "assistant", Reasoning: "thinking", ReasoningSignature: "sig", ThinkingBlocks: []llm.ThinkingBlock{{Type: "thinking", Thinking: "thinking", Signature: "sig"}}, ToolCalls: []llm.ToolCall{call("1", "read", `{"path":"a"}`)}},
-		toolMessage("1", strings.Repeat("result", 2000), false), textMessage("user", "tail"),
-	}, CacheBreakpoints: []int{1, 4}}
-	original, _ := json.Marshal(base)
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-	_, _, err := summarize(context.Background(), client, base, 2, 4, 100000, 0)
-	if err != nil || len(client.requests) != 1 {
-		t.Fatalf("err=%v requests=%d", err, len(client.requests))
-	}
-	got := client.requests[0]
-	if got.Model != base.Model || got.System != base.System || got.Effort != base.Effort || got.MaxTokens != base.MaxTokens || !reflect.DeepEqual(got.Tools, base.Tools) || !reflect.DeepEqual(got.Messages[:4], base.Messages[:4]) || !reflect.DeepEqual(got.CacheBreakpoints, []int{1}) {
-		t.Fatal("共享请求没有保留主请求前缀")
-	}
-	after, _ := json.Marshal(base)
-	if string(original) != string(after) || !reflect.DeepEqual(base.CacheBreakpoints, []int{1, 4}) {
-		t.Fatal("摘要修改了主请求")
-	}
-}
-
-func TestSummarizeAppendsSeparateUserInstruction(t *testing.T) {
-	base := llm.Request{Messages: []llm.Message{textMessage("user", "first"), summaryMessage("old"), textMessage("user", "target"), textMessage("assistant", "tail")}}
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-	_, _, err := summarize(context.Background(), client, base, 2, 3, 12000, 0)
-	if err != nil || len(client.requests) != 1 {
-		t.Fatalf("err=%v", err)
-	}
-	got := client.requests[0].Messages
-	if len(got) != 4 || !reflect.DeepEqual(got[:3], base.Messages[:3]) || got[3].Role != "user" {
-		t.Fatal("指令未作为独立消息追加")
-	}
-	for _, text := range []string{"0-based indices [2,3)", "messages 3 through 3", "Earlier messages are for context only", "do not call any tools", "KEEP VERBATIM", "DROP:", "PRIORITY", "Output only the summary"} {
-		if !strings.Contains(messageText(got[3]), text) {
-			t.Fatalf("指令缺少 %q", text)
-		}
-	}
-}
-
-func TestSummarizeBudgetFallback(t *testing.T) {
-	base := llm.Request{System: strings.Repeat("s", 5000), Tools: []llm.ToolSpec{{Name: "read"}}, Messages: []llm.Message{textMessage("user", "target")}}
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-	_, _, err := summarize(context.Background(), client, base, 0, 1, 1200, 0)
-	if err != nil || len(client.requests) != 1 || client.requests[0].System != summaryInstruction || len(client.requests[0].Tools) != 0 {
-		t.Fatalf("err=%v requests=%+v", err, client.requests)
-	}
-}
-
-func TestSummarizeBudgetBoundary(t *testing.T) {
-	base := llm.Request{System: "system", Messages: []llm.Message{textMessage("user", "target")}}
-	probe := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-	if _, _, err := summarize(context.Background(), probe, base, 0, 1, 12000, 0); err != nil {
-		t.Fatal(err)
-	}
-	const window = 12000
-	overhead := compactThreshold(window) - tokensForMessages(probe.requests[0].Messages)
-	for _, extra := range []int{0, 1} {
-		client := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-		_, _, err := summarize(context.Background(), client, base, 0, 1, window, overhead+extra)
-		if err != nil || len(client.requests) != 1 || (client.requests[0].System == summaryInstruction) != (extra == 1) {
-			t.Fatalf("extra=%d err=%v", extra, err)
-		}
-	}
-}
-
-func TestSummarizeRangeExcludesFrozenSummaryAndTail(t *testing.T) {
-	entries := replayTestEntries(messageEntry{Type: "message", Message: textMessage("user", "first")}, messageEntry{Type: "message", Message: textMessage("assistant", strings.Repeat("a", 20000))}, messageEntry{Type: "message", Message: textMessage("user", "middle")}, messageEntry{Type: "message", Message: textMessage("assistant", strings.Repeat("b", 20000))}, messageEntry{Type: "message", Message: textMessage("user", strings.Repeat("tail", 5000))}, compactionEntry{Type: compactionEntryType, Summary: "frozen", FromSeq: 2, ToSeq: 2})
-	base := llm.Request{Messages: historyFromEntries(entries)}
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("new")}}}
-	result, err := compactBlock(context.Background(), client, base, entries, 20000, 0)
-	if err != nil || result == nil || len(client.requests) != 1 {
-		t.Fatalf("err=%v result=%+v", err, result)
-	}
-	request := client.requests[0]
-	if !isSummaryMessage(request.Messages[1]) || !strings.Contains(messageText(request.Messages[len(request.Messages)-1]), "0-based indices [2,4)") || len(request.Messages) != 5 || result.Entry.FromSeq != 3 || result.Entry.ToSeq != 4 {
-		t.Fatalf("entry=%+v", result.Entry)
-	}
-}
-
-func TestSummarizeOverflowFallback(t *testing.T) {
-	for _, firstErr := range []error{errors.New("context length exceeded"), &llm.APIError{Status: 413}} {
-		for _, secondErr := range []error{nil, errors.New("fallback failed")} {
-			first, second := summaryResponse("ignored"), summaryResponse("ok")
-			first.Usage, second.Usage = llm.Usage{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4}, llm.Usage{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8}
-			client := &scriptClient{steps: []scriptStep{{response: first, err: firstErr}, {response: second, err: secondErr}}}
-			_, usage, err := summarize(context.Background(), client, llm.Request{Messages: []llm.Message{textMessage("user", "target")}}, 0, 1, 12000, 0)
-			if (err != nil) != (secondErr != nil) || len(client.requests) != 2 || client.requests[1].System != summaryInstruction || usage != (llm.Usage{Input: 6, Output: 8, CacheRead: 10, CacheWrite: 12}) {
-				t.Fatalf("err=%v usage=%+v requests=%d", err, usage, len(client.requests))
-			}
-		}
-	}
-}
-
-func TestSummarizeDoesNotFallbackOnUnrelatedError(t *testing.T) {
-	for _, step := range []scriptStep{{err: &llm.APIError{Status: 401}}, {err: &llm.APIError{Status: 429}}, {err: &llm.APIError{Status: 529}}, {err: &llm.APIError{Status: 400}}, {err: context.Canceled}, {}, {response: summaryResponse(" ")}} {
-		client := &scriptClient{steps: []scriptStep{step}}
-		_, _, err := summarize(context.Background(), client, llm.Request{Messages: []llm.Message{textMessage("user", "target")}}, 0, 1, 12000, 0)
-		if err == nil || len(client.requests) != 1 {
-			t.Fatalf("err=%v requests=%d", err, len(client.requests))
-		}
-	}
-}
-
-func TestSummarizeFallbackUsageAccumulates(t *testing.T) {
-	for _, rejected := range []bool{false, true} {
-		first := reply("tool_use", call("1", "read", `{}`))
-		first.Usage = llm.Usage{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4}
-		second := summaryResponse("fallback")
-		second.Usage = llm.Usage{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8}
-		if rejected {
-			second.Message.ToolCalls = []llm.ToolCall{call("2", "read", `{}`)}
-		}
-		client := &scriptClient{steps: []scriptStep{{response: first}, {response: second}}}
-		_, usage, err := summarize(context.Background(), client, llm.Request{Messages: []llm.Message{textMessage("user", "target")}}, 0, 1, 12000, 0)
-		if (err != nil) != rejected || len(client.requests) != 2 || usage != (llm.Usage{Input: 6, Output: 8, CacheRead: 10, CacheWrite: 12}) {
-			t.Fatalf("err=%v usage=%+v", err, usage)
-		}
-	}
-}
-
-func TestSummarizeToolCallsNeverExecute(t *testing.T) {
-	for _, rejected := range []bool{false, true} {
-		store := session.NewStore(t.TempDir())
-		appendHistory(t, store, "tool-call", textMessage("user", "old"), textMessage("assistant", "answer"))
-		first := reply("tool_use", call("1", "read", `{}`))
-		second := summaryResponse("fallback")
-		if rejected {
-			second.Message.ToolCalls = []llm.ToolCall{call("2", "read", `{}`)}
-		}
-		client := &scriptClient{steps: []scriptStep{{err: errors.New("context length exceeded")}, {response: first}, {response: second}, {response: reply("stop")}}}
-		executed, events := 0, 0
-		tool := testTool("read")
-		tool.Run = func(context.Context, tools.Env, json.RawMessage) (tools.Result, error) {
-			executed++
-			return tools.Result{}, nil
-		}
-		err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: "tool-call", Tools: []tools.Tool{tool}, Emit: func(e harness.Event) {
-			if e.Type == harness.EventContextCompacted {
-				events++
-			}
-		}}, "next", nil)
-		want := 1
-		if rejected {
-			want = 0
-		}
-		if executed != 0 || len(compactionEntries(t, store, "tool-call")) != want || events != want || (err != nil) != rejected {
-			t.Fatalf("err=%v executed=%d events=%d", err, executed, events)
-		}
-	}
-}
-
-func TestCompactionRequestSnapshotIncludesPlanAndRecall(t *testing.T) {
-	store := session.NewStore(t.TempDir())
-	appendHistory(t, store, "snapshot", textMessage("user", "old"), textMessage("assistant", "old answer"), textMessage("user", "recent"))
-	if err := store.Append("snapshot", compactionEntry{Type: compactionEntryType, Summary: "old summary", KeepFrom: 2}); err != nil {
-		t.Fatal(err)
-	}
-	client := &scriptClient{steps: []scriptStep{{err: errors.New("context length exceeded")}, {response: summaryResponse("new summary")}, {response: reply("stop")}}}
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: "snapshot", Model: "test", System: "system", Plan: true, Effort: "high", MaxTokens: func(string) int { return 1234 }, Tools: []tools.Tool{testTool("read")}}, "new", nil)
-	if err != nil || len(client.requests) != 3 {
-		t.Fatalf("err=%v requests=%d", err, len(client.requests))
-	}
-	main, summary := client.requests[0], client.requests[1]
-	if !strings.Contains(summary.System, gate.PlanModePrompt()) || len(summary.Tools) != 2 || summary.Tools[0].Name != "read" || summary.Tools[1].Name != "recall" || summary.Effort != "high" || summary.MaxTokens != 1234 || !reflect.DeepEqual(summary.Messages[:len(summary.Messages)-1], main.Messages[:len(summary.Messages)-1]) {
-		t.Fatal("摘要快照缺少动态请求配置")
-	}
-}
-
-func TestCompactionRequestSnapshotDoesNotMutateMainRequest(t *testing.T) {
-	base := llm.Request{System: "system", Tools: []llm.ToolSpec{{Name: "read", Parameters: json.RawMessage(`{"type":"object"}`)}}, Messages: []llm.Message{summaryMessage("previous"), textMessage("user", "target")}, CacheBreakpoints: []int{0}}
-	before, err := json.Marshal(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("new")}}}
-	if _, _, err := summarize(context.Background(), client, base, 0, 2, 12000, 0); err != nil {
-		t.Fatal(err)
-	}
-	after, err := json.Marshal(base)
-	if err != nil || string(before) != string(after) || !reflect.DeepEqual(base.CacheBreakpoints, []int{0}) {
-		t.Fatal("摘要请求修改了主请求")
-	}
+	return req.System == summaryInstruction
 }
 
 func textMessage(role, text string) llm.Message {
@@ -255,96 +69,7 @@ func TestCompactThreshold(t *testing.T) {
 	}
 }
 
-func TestCompactionPressure(t *testing.T) {
-	for _, tc := range []struct {
-		window, total     int
-		normal, emergency bool
-	}{
-		{128000, 95999, false, false},
-		{128000, 96000, true, false},
-		{128000, 111616, true, true},
-		{200000, 100000, false, false},
-		{200000, 149999, false, false},
-		{200000, 150000, true, false},
-		{200000, 183616, true, true},
-		{1000000, 400000, false, false},
-		{8192, 6143, false, false},
-		{8192, 6144, true, true},
-	} {
-		normal, emergency := compactionPressure(tc.window, tc.total)
-		if normal != tc.normal || emergency != tc.emergency {
-			t.Errorf("compactionPressure(%d, %d) = %v, %v; want %v, %v", tc.window, tc.total, normal, emergency, tc.normal, tc.emergency)
-		}
-	}
-}
-
-func TestPlanBlock(t *testing.T) {
-	large := textMessage("assistant", strings.Repeat("x", 20000))
-	items := []replayItem{{message: textMessage("user", "first"), seq: 1}, {message: summaryMessage("old")}, {message: large, seq: 3}, {message: large, seq: 4}, {message: textMessage("user", strings.Repeat("r", 20000)), seq: 5}}
-	start, end, ok := planBlock(items, 20000)
-	if !ok || start != 2 || end != 4 {
-		t.Fatalf("plan = %d %d %v", start, end, ok)
-	}
-	short := append([]replayItem(nil), items...)
-	short[2].message, short[3].message = textMessage("assistant", "a"), textMessage("assistant", "b")
-	if _, _, ok := planBlock(short, 20000); ok {
-		t.Fatal("短区间不应压缩")
-	}
-	synthetic := append([]replayItem(nil), items...)
-	synthetic[2].seq = 0
-	if _, _, ok := planBlock(synthetic, 20000); ok {
-		t.Fatal("合成消息不应压缩")
-	}
-	split := []replayItem{{message: textMessage("user", "first"), seq: 1}, {message: llm.Message{Role: "assistant", Content: large.Content, ToolCalls: []llm.ToolCall{call("id", "read", `{}`)}}, seq: 2}, {message: textMessage("user", strings.Repeat("r", 20000)), seq: 3}, {message: toolMessage("id", "result", false), seq: 4}}
-	if _, _, ok := planBlock(split, 20000); ok {
-		t.Fatal("不能拆分工具调用")
-	}
-}
-
-func TestRunCompactionBudget(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		chars   int
-		compact bool
-		block   bool
-	}{
-		{"100k", 50000, false, false},
-		{"160k", 80000, true, true},
-		{"190k", 95000, true, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := session.NewStore(t.TempDir())
-			const id = "budget"
-			appendHistory(t, store, id, textMessage("user", "first"))
-			for i := 0; i < 8; i++ {
-				appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", tc.chars)))
-			}
-			steps := []scriptStep{{response: reply("stop")}}
-			if tc.compact {
-				steps = append([]scriptStep{{response: summaryResponse("summary")}}, steps...)
-			}
-			client := &scriptClient{steps: steps}
-			var usage *harness.Usage
-			err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: id, ContextWindow: 1000000, Emit: func(event harness.Event) {
-				if event.Type == harness.EventUsage {
-					usage = event.Usage
-				}
-			}}, "continue", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			entries := compactionEntries(t, store, id)
-			if (len(entries) == 1) != tc.compact || len(entries) > 1 || tc.compact && (entries[0].FromSeq > 0) != tc.block {
-				t.Fatalf("compaction entries = %+v, want block = %v", entries, tc.block)
-			}
-			if usage == nil || usage.ContextWindow != 1000000 {
-				t.Fatalf("usage = %+v", usage)
-			}
-		})
-	}
-}
-
-func TestRunLegacyCompactionWhenBlockDisabled(t *testing.T) {
+func TestRunCompactsOnlyNearWindowByDefault(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		window  int
@@ -403,79 +128,6 @@ func TestRunLegacyCompactionWhenBlockDisabled(t *testing.T) {
 	}
 }
 
-func TestRunTwoBlockCompactions(t *testing.T) {
-	store := session.NewStore(t.TempDir())
-	id := "two-blocks"
-	appendHistory(t, store, id, textMessage("user", "first"))
-	for i := 0; i < 15; i++ {
-		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 16000)))
-	}
-	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("first summary")}, {response: reply("stop")}, {response: summaryResponse("second summary")}, {response: reply("stop")}}}
-	opts := Options{Client: client, BlockCompaction: true, Store: store, SessionID: id, ContextWindow: 80000}
-	if err := Run(context.Background(), opts, "continue one", nil); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 10; i++ {
-		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("b", 16000)))
-	}
-	if err := Run(context.Background(), opts, "continue two", nil); err != nil {
-		t.Fatal(err)
-	}
-	if len(client.requests) != 4 {
-		t.Fatalf("requests = %d", len(client.requests))
-	}
-	first, second := client.requests[1], client.requests[3]
-	secondSummary := client.requests[2]
-	if !isSummaryMessage(secondSummary.Messages[1]) || !strings.Contains(messageText(secondSummary.Messages[len(secondSummary.Messages)-1]), "0-based indices [2,") {
-		t.Fatal("旧摘要应位于目标范围之前")
-	}
-	if !reflect.DeepEqual(second.CacheBreakpoints, []int{1, 2}) || !reflect.DeepEqual(first.CacheBreakpoints, []int{1}) {
-		t.Fatalf("breakpoints = %v, %v", first.CacheBreakpoints, second.CacheBreakpoints)
-	}
-	if !reflect.DeepEqual(first.Messages[:2], second.Messages[:2]) {
-		t.Fatal("第二块之前的前缀发生变化")
-	}
-	entries, err := store.Load(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	history := historyFromEntries(entries)
-	if !reflect.DeepEqual(history[:len(second.Messages)], second.Messages) {
-		t.Fatal("重载消息与请求不一致")
-	}
-	blocks := compactionEntries(t, store, id)
-	if len(blocks) != 2 || blocks[0].FromSeq <= 0 || blocks[1].FromSeq <= blocks[0].ToSeq {
-		t.Fatalf("blocks = %+v", blocks)
-	}
-	for _, block := range blocks {
-		result, err := recallTool(store, id).Run(context.Background(), tools.Env{}, json.RawMessage(fmt.Sprintf(`{"index":%d}`, block.FromSeq)))
-		if err != nil || strings.Contains(result.Text, "No message") {
-			t.Fatalf("recall = %+v, %v", result, err)
-		}
-	}
-}
-
-func TestBlockWithoutSavingsCountsUsage(t *testing.T) {
-	store := session.NewStore(t.TempDir())
-	id := "no-savings"
-	appendHistory(t, store, id, textMessage("user", "first"))
-	for i := 0; i < 15; i++ {
-		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 16000)))
-	}
-	summary := summaryResponse(strings.Repeat("s", 100000))
-	summary.Usage = llm.Usage{Input: 123, Output: 45}
-	client := &scriptClient{steps: []scriptStep{{response: summary}, {response: reply("stop")}}}
-	var usage harness.Usage
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: id, ContextWindow: 80000, Emit: func(event harness.Event) {
-		if event.Type == harness.EventUsage {
-			usage = *event.Usage
-		}
-	}}, "continue", nil)
-	if err != nil || len(client.requests) != 2 || !isSummaryRequest(client.requests[0]) || len(compactionEntries(t, store, id)) != 0 || usage.InputTokens != 123 || usage.OutputTokens != 45 {
-		t.Fatalf("err=%v usage=%+v", err, usage)
-	}
-}
-
 type noSavingsClient struct {
 	requests []llm.Request
 	steps    int
@@ -491,34 +143,6 @@ func (c *noSavingsClient) Stream(_ context.Context, req llm.Request, _ func(llm.
 		return reply("tool_use", call(fmt.Sprint(c.steps), "read", `{}`)), nil
 	}
 	return reply("stop"), nil
-}
-
-func TestBlockWithoutSavingsStopsRetrying(t *testing.T) {
-	store := session.NewStore(t.TempDir())
-	id := "no-savings-retry"
-	appendHistory(t, store, id, textMessage("user", "first"))
-	for i := 0; i < 15; i++ {
-		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 16000)))
-	}
-	client := &noSavingsClient{}
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: id, ContextWindow: 80000, Tools: []tools.Tool{testTool("read")}}, "continue", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var summaries int
-	for _, request := range client.requests {
-		if isSummaryRequest(request) {
-			summaries++
-		}
-	}
-	if summaries != 1 || client.steps != 3 {
-		t.Fatalf("summary requests = %d, model steps = %d", summaries, client.steps)
-	}
-	for _, entry := range compactionEntries(t, store, id) {
-		if entry.FromSeq > 0 {
-			t.Fatalf("unexpected block entry = %+v", entry)
-		}
-	}
 }
 
 type permissionClient struct {
@@ -540,44 +164,6 @@ func (c *permissionClient) Stream(_ context.Context, req llm.Request, _ func(llm
 	return reply("stop"), nil
 }
 
-func TestBlockAppendFailureDoesNotChangeMessages(t *testing.T) {
-	dir := t.TempDir()
-	store := session.NewStore(dir)
-	id := "append-failure"
-	appendHistory(t, store, id, textMessage("user", "first"))
-	for i := 0; i < 15; i++ {
-		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 16000)))
-	}
-	client := &permissionClient{path: filepath.Join(dir, id+".jsonl")}
-	var compacted bool
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: id, ContextWindow: 80000, Emit: func(event harness.Event) {
-		compacted = compacted || event.Type == harness.EventContextCompacted
-	}}, "continue", nil)
-	if err != nil || compacted || len(client.requests) != 2 || len(compactionEntries(t, store, id)) != 0 {
-		t.Fatalf("err=%v compacted=%v requests=%d", err, compacted, len(client.requests))
-	}
-	for _, message := range client.requests[1].Messages {
-		if isSummaryMessage(message) {
-			t.Fatal("写入失败后内存消息被压缩")
-		}
-	}
-}
-
-func TestNoStoreSkipsBlockCompaction(t *testing.T) {
-	client := &scriptClient{steps: []scriptStep{{response: reply("stop")}, {response: reply("stop")}}}
-	calls := 0
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, ContextWindow: 80000, Steer: func() []string {
-		calls++
-		if calls == 2 {
-			return []string{strings.Repeat("x", 244000)}
-		}
-		return nil
-	}}, "first", nil)
-	if err != nil || len(client.requests) != 2 || isSummaryRequest(client.requests[1]) {
-		t.Fatalf("err=%v requests=%d", err, len(client.requests))
-	}
-}
-
 func TestFindCutCanStartAfterInitialUser(t *testing.T) {
 	messages := []llm.Message{textMessage("user", "start")}
 	for i := 0; i < 40; i++ {
@@ -595,7 +181,7 @@ func TestFindCutCanStartAfterInitialUser(t *testing.T) {
 func TestCompactionTruncatesLargeToolResult(t *testing.T) {
 	messages := []llm.Message{textMessage("user", strings.Repeat("u", 50000)), {Role: "assistant", ToolCalls: []llm.ToolCall{call("id", "read", `{}`)}}, toolMessage("id", strings.Repeat("x", 10000), false), textMessage("user", "next"), textMessage("assistant", strings.Repeat("recent", 2000)), textMessage("user", "current")}
 	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}}}
-	if _, err := compactMessages(context.Background(), client, llm.Request{Model: "test", Messages: messages}, 12000, 0, true); err != nil {
+	if _, err := compactMessages(context.Background(), client, "test", messages, 12000, 0); err != nil {
 		t.Fatal(err)
 	}
 	if client.requests[0].System != summaryInstruction {
@@ -625,7 +211,7 @@ func TestCompactionPreservesSummaryWhenDroppingOldMessages(t *testing.T) {
 	}
 	messages = append(messages, textMessage("assistant", strings.Repeat("recent", 4000)), textMessage("user", "continue"))
 	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}}}
-	if _, err := compactMessages(context.Background(), client, llm.Request{Model: "test", Messages: messages}, 12000, 0, true); err != nil {
+	if _, err := compactMessages(context.Background(), client, "test", messages, 12000, 0); err != nil {
 		t.Fatal(err)
 	}
 	if client.requests[0].System != summaryInstruction {
@@ -651,7 +237,7 @@ func TestCompactionPreservesSummaryWhenDroppingOldMessages(t *testing.T) {
 func TestCompactionPrependsUserBeforeAssistant(t *testing.T) {
 	messages := []llm.Message{textMessage("assistant", "earlier"), textMessage("user", "continue")}
 	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}}}
-	if _, err := compactMessages(context.Background(), client, llm.Request{Model: "test", Messages: messages}, 12000, 0, true); err != nil {
+	if _, err := compactMessages(context.Background(), client, "test", messages, 12000, 0); err != nil {
 		t.Fatal(err)
 	}
 	if client.requests[0].System != summaryInstruction {
@@ -666,11 +252,11 @@ func TestCompactionPrependsUserBeforeAssistant(t *testing.T) {
 func TestCompactionAppendsInstructionToUser(t *testing.T) {
 	messages := []llm.Message{textMessage("user", "old"), textMessage("assistant", "recent")}
 	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}}}
-	if _, err := compactMessages(context.Background(), client, llm.Request{Model: "test", Messages: messages}, 12000, 0, true); err != nil {
+	if _, err := compactMessages(context.Background(), client, "test", messages, 12000, 0); err != nil {
 		t.Fatal(err)
 	}
 	got := client.requests[0].Messages
-	if len(got) != 2 || !reflect.DeepEqual(got[0], messages[0]) || got[1].Role != "user" || !isSummaryRequest(client.requests[0]) {
+	if len(got) != 1 || len(got[0].Content) != 2 || !reflect.DeepEqual(got[0].Content[0], messages[0].Content[0]) || !isSummaryRequest(client.requests[0]) {
 		t.Fatalf("summary request = %+v", got)
 	}
 	if len(messages[0].Content) != 1 {
@@ -814,48 +400,6 @@ func TestReplayCompactionCacheSharingCompatibility(t *testing.T) {
 	want := []llm.Message{a, {Role: "assistant", ToolCalls: []llm.ToolCall{call("1", "read", `{}`)}}, toolMessage("1", "Tool call was interrupted.", true)}
 	if got := historyFromEntries(missing); !reflect.DeepEqual(got, want) {
 		t.Fatalf("repair = %+v", got)
-	}
-}
-
-func TestReplaySharedAndFallbackEntries(t *testing.T) {
-	var histories [][]llm.Message
-	for _, fallback := range []bool{false, true} {
-		dir := t.TempDir()
-		store := session.NewStore(dir)
-		appendHistory(t, store, "history", textMessage("user", "old"), textMessage("assistant", "answer"), textMessage("user", "recent"))
-		path := filepath.Join(dir, "history.jsonl")
-		before, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries, err := store.Load("history")
-		if err != nil {
-			t.Fatal(err)
-		}
-		client := &scriptClient{steps: []scriptStep{{response: summaryResponse("new")}}}
-		overhead := 0
-		if fallback {
-			overhead = 12000
-		}
-		result, err := compactMessages(context.Background(), client, llm.Request{Messages: historyFromEntries(entries)}, 12000, overhead, true)
-		if err != nil || result == nil || (client.requests[0].System == summaryInstruction) != fallback {
-			t.Fatalf("fallback=%v err=%v", fallback, err)
-		}
-		if err := store.Append("history", result.Entry); err != nil {
-			t.Fatal(err)
-		}
-		after, err := os.ReadFile(path)
-		if err != nil || !strings.HasPrefix(string(after), string(before)) || strings.Contains(string(after), "You are generating a compaction summary for the current session.") {
-			t.Fatal("压缩修改了原始记录或写入了临时指令")
-		}
-		entries, err = store.Load("history")
-		if err != nil {
-			t.Fatal(err)
-		}
-		histories = append(histories, historyFromEntries(entries))
-	}
-	if !reflect.DeepEqual(histories[0], histories[1]) || !reflect.DeepEqual(histories[0], []llm.Message{summaryMessage("new"), textMessage("user", "recent")}) {
-		t.Fatalf("histories=%+v", histories)
 	}
 }
 
@@ -1113,25 +657,6 @@ func TestCompactionUsageCountsTowardTurn(t *testing.T) {
 	}
 }
 
-func TestCompactionFallbackUsageCountsTowardTurn(t *testing.T) {
-	store := session.NewStore(t.TempDir())
-	appendHistory(t, store, "fallback-usage", textMessage("user", "old"), textMessage("assistant", "answer"))
-	first := summaryResponse("ignored")
-	first.Usage = llm.Usage{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4}
-	second := summaryResponse("new")
-	second.Usage = llm.Usage{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8}
-	client := &scriptClient{steps: []scriptStep{{err: errors.New("context length exceeded")}, {response: first, err: errors.New("context length exceeded")}, {response: second}, {response: reply("stop")}}}
-	var usage *harness.Usage
-	err := Run(context.Background(), Options{Client: client, BlockCompaction: true, Store: store, SessionID: "fallback-usage", Emit: func(event harness.Event) {
-		if event.Type == harness.EventUsage {
-			usage = event.Usage
-		}
-	}}, "next", nil)
-	if err != nil || usage == nil || usage.InputTokens != 28 || usage.OutputTokens != 8 || usage.CachedTokens != 10 {
-		t.Fatalf("err=%v usage=%+v", err, usage)
-	}
-}
-
 func TestReloadUsesSummary(t *testing.T) {
 	dir := t.TempDir()
 	store := session.NewStore(dir)
@@ -1212,19 +737,7 @@ func TestModelFacingTextIsEnglish(t *testing.T) {
 	assertNoHan("summaryPrefix", summaryPrefix)
 	assertNoHan("summaryInstruction", summaryInstruction)
 
-	// Normal summarize path.
-	normalClient := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
-	if _, _, err := summarize(context.Background(), normalClient, llm.Request{
-		Model:    "model",
-		Messages: []llm.Message{textMessage("user", "u1"), textMessage("assistant", "a1")},
-	}, 0, 2, 100000, 0); err != nil {
-		t.Fatal(err)
-	}
-	for _, msg := range normalClient.requests[0].Messages {
-		assertNoHan("normal summarize message", messageText(msg))
-	}
-
-	// Fallback summarizeTruncated path (leading assistant + >4000 rune tool output).
+	// leading assistant + >4000 rune tool output.
 	fallbackClient := &scriptClient{steps: []scriptStep{{response: summaryResponse("ok")}}}
 	_, _, err := summarizeTruncated(context.Background(), fallbackClient, "model", []llm.Message{
 		textMessage("assistant", "earlier"),
@@ -1236,5 +749,115 @@ func TestModelFacingTextIsEnglish(t *testing.T) {
 	assertNoHan("fallback system", fallbackClient.requests[0].System)
 	for _, msg := range fallbackClient.requests[0].Messages {
 		assertNoHan("fallback summarize message", messageText(msg))
+	}
+}
+
+// 触发点决定何时自动压缩；没有触发点时大窗口模型不压缩。
+func TestRunCompactsAtTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		at      int
+		compact bool
+	}{
+		{"未设置", 0, false},
+		{"未到触发点", 240000, false},
+		{"超过触发点", 100000, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := session.NewStore(t.TempDir())
+			const id = "trigger"
+			appendHistory(t, store, id, textMessage("user", "first"))
+			for i := 0; i < 8; i++ {
+				appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 80000)))
+			}
+			client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}, {response: reply("stop")}}}
+			if err := Run(context.Background(), Options{Client: client, Store: store, SessionID: id, ContextWindow: 1000000, CompactAt: func() int { return tc.at }}, "continue", nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(compactionEntries(t, store, id)); (got == 1) != tc.compact {
+				t.Fatalf("compactions = %d, want compact = %v", got, tc.compact)
+			}
+		})
+	}
+}
+
+// 触发点低于压缩后的保留量时不能每轮重复压缩。
+func TestLowTriggerDoesNotCompactEveryRound(t *testing.T) {
+	store := session.NewStore(t.TempDir())
+	const id = "low"
+	appendHistory(t, store, id, textMessage("user", "first"))
+	for i := 0; i < 8; i++ {
+		appendHistory(t, store, id, textMessage("assistant", strings.Repeat("a", 40000)))
+	}
+	client := &scriptClient{steps: []scriptStep{
+		{response: summaryResponse("summary")},
+		{response: reply("tool_use", call("1", "read", `{}`))},
+		{response: reply("tool_use", call("2", "read", `{}`))},
+		{response: reply("stop")},
+	}}
+	if err := Run(context.Background(), Options{Client: client, Store: store, SessionID: id, ContextWindow: 1000000, CompactAt: func() int { return 10000 }, Tools: []tools.Tool{testTool("read")}}, "continue", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(compactionEntries(t, store, id)); got != 1 {
+		t.Fatalf("compactions = %d, want 1", got)
+	}
+}
+
+// 运行中的手动请求在下一次模型调用前压缩，本轮继续完成。
+func TestCompactRequestedDuringRun(t *testing.T) {
+	store := session.NewStore(t.TempDir())
+	const id = "requested"
+	appendHistory(t, store, id, textMessage("user", "old"), textMessage("assistant", "answer"))
+	client := &scriptClient{steps: []scriptStep{
+		{response: reply("tool_use", call("1", "read", `{}`))},
+		{response: summaryResponse("summary")},
+		{response: reply("stop")},
+	}}
+	checks, usageDuringRun := 0, false
+	err := Run(context.Background(), Options{Client: client, Store: store, SessionID: id, Tools: []tools.Tool{testTool("read")},
+		CompactRequested: func() bool { checks++; return checks == 2 },
+		Emit: func(event harness.Event) {
+			if event.Type == harness.EventUsage && len(client.requests) == 1 {
+				usageDuringRun = true
+			}
+		}}, "continue", nil)
+	if err != nil || len(client.requests) != 3 || !isSummaryRequest(client.requests[1]) {
+		t.Fatalf("err=%v requests=%d", err, len(client.requests))
+	}
+	if !usageDuringRun {
+		t.Fatal("运行中应上报用量")
+	}
+}
+
+func TestCompactOnly(t *testing.T) {
+	store := session.NewStore(t.TempDir())
+	const id = "only"
+	appendHistory(t, store, id, textMessage("user", "old"), textMessage("assistant", "answer"))
+	client := &scriptClient{steps: []scriptStep{{response: summaryResponse("summary")}}}
+	var events []harness.Event
+	opts := Options{Client: client, Store: store, SessionID: id, CompactOnly: true, Emit: func(event harness.Event) { events = append(events, event) }}
+	if err := Run(context.Background(), opts, "/compact", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(client.requests) != 1 || len(compactionEntries(t, store, id)) != 1 {
+		t.Fatalf("requests=%d", len(client.requests))
+	}
+	entries, err := store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range historyFromEntries(entries) {
+		if messageText(message) == "/compact" {
+			t.Fatal("命令不应写入会话")
+		}
+	}
+
+	// 没有可压缩内容时给出说明，也不请求模型。
+	events, opts.SessionID = nil, "empty"
+	if err := Run(context.Background(), opts, "/compact", nil); err != nil || len(client.requests) != 1 {
+		t.Fatalf("err=%v requests=%d", err, len(client.requests))
+	}
+	if !slices.ContainsFunc(events, func(e harness.Event) bool { return e.Type == harness.EventText }) {
+		t.Fatal("缺少说明文字")
 	}
 }

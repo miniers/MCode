@@ -59,10 +59,10 @@ func TestCompactSuggestionThreshold(t *testing.T) {
 		limit int64
 		want  int64
 	}{
-		{"窗口未知时用默认上限 140k", 0, 140_000},
+		{"窗口未知时用默认上限 240k", 0, 240_000},
 		{"32k 窗口取 70%", 32_000, 22_400},
 		{"200k 窗口取 70%（140k）", 200_000, 140_000},
-		{"1M 窗口受默认上限 140k 封顶", 1_000_000, 140_000},
+		{"1M 窗口受默认上限 240k 封顶", 1_000_000, 240_000},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,44 +75,43 @@ func TestCompactSuggestionThreshold(t *testing.T) {
 
 // TestShouldOfferCompact 验证压缩建议卡片的判定条件。
 func TestShouldOfferCompact(t *testing.T) {
-	boolPtr := func(v bool) *bool { return &v }
 	tests := []struct {
-		name          string
-		session       config.SessionConfig
-		dismissed     bool
-		contextTokens int64
-		limit         int64
-		idle          time.Duration
-		draft         string
-		want          bool
+		name      string
+		ask       bool
+		dismissed bool
+		used      int64
+		draft     string
+		want      bool
 	}{
-		{"会话较旧且用量达标时提示", config.SessionConfig{}, false, 150_000, 0, 2 * time.Hour, "", true},
-		{"总量刚好达标且空闲刚好达标时提示", config.SessionConfig{}, false, 140_000, 0, time.Hour, "继续", true},
-		{"设置关闭时不提示", config.SessionConfig{AskCompactBeforeResume: boolPtr(false)}, false, 150_000, 0, 2 * time.Hour, "", false},
-		{"本会话已忽略时不提示", config.SessionConfig{}, true, 150_000, 0, 2 * time.Hour, "", false},
-		{"用量不足时不提示", config.SessionConfig{}, false, 99_999, 0, 2 * time.Hour, "", false},
-		{"空闲不足时不提示", config.SessionConfig{}, false, 150_000, 0, 30 * time.Minute, "", false},
-		{"命令草稿时不提示", config.SessionConfig{}, false, 150_000, 0, 2 * time.Hour, "/compact", false},
-		{"带空白的命令草稿也不提示", config.SessionConfig{}, false, 150_000, 0, 2 * time.Hour, "  /help", false},
-		{"1M 窗口上下文 140k 时提示（受默认上限 140k 封顶）", config.SessionConfig{}, false, 140_000, 1_000_000, 2 * time.Hour, "", true},
-		{"1M 窗口上下文 139_999 时不提示（阈值 140k）", config.SessionConfig{}, false, 139_999, 1_000_000, 2 * time.Hour, "", false},
-		{"200k 窗口上下文 140k 时提示（阈值 140k）", config.SessionConfig{}, false, 140_000, 200_000, 2 * time.Hour, "", true},
-		{"200k 窗口上下文 139_999 时不提示（阈值 140k）", config.SessionConfig{}, false, 139_999, 200_000, 2 * time.Hour, "", false},
-		{"32k 窗口上下文 22.4k 时提示（阈值 22.4k）", config.SessionConfig{}, false, 22_400, 32_000, 2 * time.Hour, "", true},
-		{"32k 窗口上下文 22.3k 时不提示（阈值 22.4k）", config.SessionConfig{}, false, 22_399, 32_000, 2 * time.Hour, "", false},
-		{"窗口未知且真实占用 120k 时不提示（默认上限 140k）", config.SessionConfig{}, false, 120_000, 0, 2 * time.Hour, "", false},
-		{"窗口未知且真实占用 140k 时提示（默认上限 140k）", config.SessionConfig{}, false, 140_000, 0, 2 * time.Hour, "", true},
-		{"自定义 percent=50/maxK=1000 时 1M 窗口 500k 提示", config.SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, false, 500_000, 1_000_000, 2 * time.Hour, "", true},
-		{"自定义 percent=50/maxK=1000 时 1M 窗口 499_999 不提示", config.SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, false, 499_999, 1_000_000, 2 * time.Hour, "", false},
+		{"到达触发点时提示", true, false, 240_000, "继续", true},
+		{"未到触发点时不提示", true, false, 239_999, "", false},
+		{"关闭询问时不提示", false, false, 300_000, "", false},
+		{"已收起时不提示", true, true, 300_000, "", false},
+		{"命令草稿时不提示", true, false, 300_000, "  /help", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := shouldOfferCompact(tc.session, tc.dismissed, tc.contextTokens, tc.limit, tc.idle, tc.draft)
-			if got != tc.want {
-				t.Errorf("shouldOfferCompact(%+v, %v, %d, %d, %v, %q) = %v, want %v",
-					tc.session, tc.dismissed, tc.contextTokens, tc.limit, tc.idle, tc.draft, got, tc.want)
+			if got := shouldOfferCompact(tc.ask, tc.dismissed, tc.used, 240_000, tc.draft); got != tc.want {
+				t.Errorf("shouldOfferCompact() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCompactSuggestionDismissedUntilGrowth 验证收起后再涨四分之一才重新提示，压缩过则重新计算。
+func TestCompactSuggestionDismissedUntilGrowth(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	s.threads = []Thread{{ID: "t1"}}
+	s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{1: {ContextTokens: 240_000, ContextWindow: 1_000_000}}}
+	dismissCompactSuggestion(s, "t1")
+	for _, step := range []struct {
+		used int64
+		want bool
+	}{{240_000, true}, {299_999, true}, {300_000, false}, {30_000, false}, {240_000, false}} {
+		if got := compactSuggestionDismissed(s, "t1", step.used, 240_000); got != step.want {
+			t.Fatalf("占用 %d 时收起状态 = %v, want %v", step.used, got, step.want)
+		}
 	}
 }
 
@@ -396,14 +395,14 @@ func TestChatJumpToLatestUnreadLabel(t *testing.T) {
 	}
 }
 
-// TestCompactSuggestionCardDismissAndCompact 验证压缩建议卡片的出现、忽略与本会话不再提示。
+// TestCompactSuggestionCardDismissAndCompact 验证压缩建议卡片的出现与收起。
 func TestCompactSuggestionCardDismissAndCompact(t *testing.T) {
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(waitUIStateWrites)
 	fake := NewFakeClient()
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "mcode-test", Path: "/path/to/test"}},
 		map[string][]Thread{
-			"p1": {{ID: "t1", ProjectID: "p1", Title: "旧会话", UpdatedAt: time.Now().Add(-2 * time.Hour)}},
+			"p1": {{ID: "t1", ProjectID: "p1", Title: "长会话", IsRunning: true, UpdatedAt: time.Now()}},
 		})
 	fake.SetMessages("t1", []Message{{ID: "m1", Role: "assistant", Text: "历史回复", TurnIndex: 1, IsFinal: true}})
 	fake.SetThreadUsage("t1", ThreadUsage{Turns: map[int]TokenUsage{1: {Input: 150_000, ContextWindow: 200_000}}, Total: TokenUsage{Input: 150_000, Output: 5_000}})
@@ -413,19 +412,16 @@ func TestCompactSuggestionCardDismissAndCompact(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？")
+		return hasText(tt, "上下文已用 150k")
 	})
 
-	// 点击“不用了”后卡片消失，本会话不再提示
-	waitFor(t, tt, func() bool { return tt.Click("不用了") == nil })
+	// 点击“暂不”后卡片消失
+	waitFor(t, tt, func() bool { return tt.Click("暂不") == nil })
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？") {
+	if hasText(tt, "上下文已用 150k") {
 		t.Fatalf("忽略后卡片应消失")
-	}
-	if !compactSuggestionDismissed(state, "t1") {
-		t.Fatalf("忽略状态应记录在会话上")
 	}
 }
 
@@ -436,7 +432,7 @@ func TestCompactSuggestionCardAcceptsCompact(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "mcode-test", Path: "/path/to/test"}},
 		map[string][]Thread{
-			"p1": {{ID: "t1", ProjectID: "p1", Title: "旧会话", UpdatedAt: time.Now().Add(-2 * time.Hour)}},
+			"p1": {{ID: "t1", ProjectID: "p1", Title: "长会话", IsRunning: true, UpdatedAt: time.Now()}},
 		})
 	fake.SetMessages("t1", []Message{{ID: "m1", Role: "assistant", Text: "历史回复", TurnIndex: 1, IsFinal: true}})
 	fake.SetThreadUsage("t1", ThreadUsage{Turns: map[int]TokenUsage{1: {Input: 150_000, ContextWindow: 200_000}}, Total: TokenUsage{Input: 150_000}})
@@ -446,7 +442,7 @@ func TestCompactSuggestionCardAcceptsCompact(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？")
+		return hasText(tt, "上下文已用 150k")
 	})
 	finishUnfold(tt)
 
@@ -456,6 +452,30 @@ func TestCompactSuggestionCardAcceptsCompact(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return fake.SendCalls() > 0 && fake.LastSentText() == "/compact"
 	})
+}
+
+// TestCompactSuggestionCardAlwaysAuto 验证“以后自动压缩”关闭询问开关并收起卡片。
+func TestCompactSuggestionCardAlwaysAuto(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	st := NewSettingsState(settingsTestDir(t), nil, s)
+	setChatSettings(s, st)
+	t.Cleanup(func() { setChatSettings(s, nil) })
+	s.threads = []Thread{{ID: "t1"}}
+	s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{1: {Input: 180_000, ContextWindow: 200_000}}}
+	tt := ui.NewTester(func() { renderCompactSuggestionCard(s, "t1") }, 800, 600)
+	tt.Frame()
+	finishUnfold(tt)
+	if err := tt.Click("以后自动压缩"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(st.dataDir)
+	if err != nil || cfg.Session.AskBeforeCompact() {
+		t.Fatalf("询问开关应已关闭并落盘: %v", err)
+	}
+	if s.shouldOfferThreadCompact(&s.threads[0], "") {
+		t.Fatal("关闭询问后不应再提示")
+	}
 }
 
 // forwardCallsContain 在加锁的前提下读取假客户端的转发调用记录。
@@ -470,8 +490,8 @@ func forwardCallsContain(fake *FakeClient, threadID string) bool {
 	return false
 }
 
-// newForwardSuggestionFixture 构造一个上下文占用 85%（窗口 100k）、最近刚活动的会话，
-// 使压缩卡片因“会话不够久未活动”不显示，只剩转发建议卡片。
+// newForwardSuggestionFixture 构造一个上下文占用 85%（窗口 100k）的会话，
+// 并关闭压缩询问，只剩转发建议卡片。
 func newForwardSuggestionFixture(t *testing.T) (*FakeClient, *chatState, func()) {
 	t.Helper()
 	t.Setenv("MCODE_DATA", t.TempDir())
@@ -499,6 +519,11 @@ func newForwardSuggestionFixture(t *testing.T) (*FakeClient, *chatState, func())
 
 	state, view := buildRoot(fake, WithInitialThread("t1"))
 	t.Cleanup(state.close)
+	st := &SettingsState{cfg: config.Defaults()}
+	ask := false
+	st.cfg.Session.AskCompactBeforeResume = &ask
+	setChatSettings(state, st)
+	t.Cleanup(func() { setChatSettings(state, nil) })
 	return fake, state, view
 }
 
@@ -545,8 +570,8 @@ func TestForwardSuggestionCardAcceptsForward(t *testing.T) {
 	}
 }
 
-// TestCompactSuggestionCardForwards 验证压缩卡片也能直接转发，且不会同时出现转发建议卡片。
-func TestCompactSuggestionCardForwards(t *testing.T) {
+// TestCompactSuggestionCardTakesPriority 验证两张卡片的条件都满足时只出现压缩卡片。
+func TestCompactSuggestionCardTakesPriority(t *testing.T) {
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(waitUIStateWrites)
 	fake := NewFakeClient()
@@ -576,17 +601,9 @@ func TestCompactSuggestionCardForwards(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？")
+		return hasText(tt, "上下文已用 180k")
 	})
 	if hasText(tt, "上下文已用 90%，可以转发到新会话继续。") {
 		t.Fatalf("压缩卡片显示时不应再出现转发建议卡片")
-	}
-
-	waitFor(t, tt, func() bool { return tt.Click("转发到新会话") == nil })
-	waitFor(t, tt, func() bool {
-		return forwardCallsContain(fake, "t1")
-	})
-	if !compactSuggestionDismissed(state, "t1") {
-		t.Fatalf("转发后应记录压缩建议已忽略")
 	}
 }

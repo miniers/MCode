@@ -79,7 +79,7 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		tt.Frame()
 		show.Set(true)
 		tt.Frame()
-		if !hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？") || tt.FrameRequested() {
+		if !hasText(tt, "上下文已用 180k") || tt.FrameRequested() {
 			t.Fatal("减少动效时压缩建议应立即出现且不请求帧")
 		}
 	})

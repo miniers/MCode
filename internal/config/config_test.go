@@ -50,10 +50,10 @@ func TestSessionConfigCompactSuggest(t *testing.T) {
 		window  int64
 		want    int64
 	}{
-		{"零值配置窗口未知取默认上限 140k", SessionConfig{}, 0, 140_000},
+		{"零值配置窗口未知取默认上限 240k", SessionConfig{}, 0, 240_000},
 		{"零值配置 32k 窗口取 70%", SessionConfig{}, 32_000, 22_400},
 		{"零值配置 200k 窗口取 140k", SessionConfig{}, 200_000, 140_000},
-		{"零值配置 1M 窗口受默认上限 140k 封顶", SessionConfig{}, 1_000_000, 140_000},
+		{"零值配置 1M 窗口受默认上限 240k 封顶", SessionConfig{}, 1_000_000, 240_000},
 		{"自定义 50%/1000k 时 1M 窗口取 500k", SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, 1_000_000, 500_000},
 		{"自定义 50%/1000k 时窗口未知取 1000k", SessionConfig{CompactSuggestPercent: 50, CompactSuggestMaxK: 1000}, 0, 1_000_000},
 		{"越界值被 clamp：percent=200→95、maxK=5→10", SessionConfig{CompactSuggestPercent: 200, CompactSuggestMaxK: 5}, 10_000, 9_500},
@@ -67,6 +67,25 @@ func TestSessionConfigCompactSuggest(t *testing.T) {
 				t.Errorf("SessionConfig%+v.CompactSuggestThreshold(%d) = %d, want %d", tc.session, tc.window, got, tc.want)
 			}
 		})
+	}
+}
+
+// 模型单独设置的触发点优先于比例与上限；清空后恢复默认，不影响其他偏好。
+func TestCompactThresholdPerModel(t *testing.T) {
+	var cfg Config
+	pin := ModelPin{Provider: "custom-1", ModelID: "auto/big"}
+	cfg.Models.SetModelPreference(pin, ModelPreference{CompactAtK: 500})
+	if got := cfg.CompactThreshold("custom-1", "auto/big", 1_000_000); got != 500_000 {
+		t.Fatalf("单独设置的触发点 = %d", got)
+	}
+	for _, model := range []string{"auto/other", ""} {
+		if got := cfg.CompactThreshold("custom-1", model, 1_000_000); got != 240_000 {
+			t.Fatalf("模型 %q 的触发点 = %d", model, got)
+		}
+	}
+	cfg.Models.SetModelPreference(pin, ModelPreference{FastMode: true})
+	if got := cfg.CompactThreshold("custom-1", "auto/big", 1_000_000); got != 240_000 || !cfg.Models.ModelPreferenceFor(pin).FastMode {
+		t.Fatalf("清空后触发点 = %d", got)
 	}
 }
 
@@ -1437,8 +1456,8 @@ func TestLoadOldConfigWithoutNewSectionsGetsDefaults(t *testing.T) {
 	if !cfg.Notifications.PlayDormantSound() {
 		t.Errorf("expected General.PlayDormantSound() true, got false")
 	}
-	if !cfg.Session.AskCompactOnResume() {
-		t.Errorf("expected General.AskCompactOnResume() true, got false")
+	if !cfg.Session.AskBeforeCompact() {
+		t.Errorf("expected Session.AskBeforeCompact() true, got false")
 	}
 	if cfg.Session.AutoContinueAfterLimit {
 		t.Errorf("expected General.AutoContinueAfterLimit false, got true")

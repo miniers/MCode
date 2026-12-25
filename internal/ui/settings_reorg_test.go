@@ -196,18 +196,14 @@ func TestSettingsReorg_ProgressiveDisclosure(t *testing.T) {
 	// conversation
 	st.cfg.Session.ShowReasoning = bptr(false)
 	st.cfg.Workbench.ContextInjectsGuidance = bptr(false)
-	st.cfg.Session.AskCompactBeforeResume = bptr(false)
 	checkRow("conversation", "row-auto-collapse-reasoning", false)
 	checkRow("conversation", "row-context-doc-", false)
 	checkRow("conversation", "row-context-inject-budget", false)
-	checkRow("conversation", "row-compact-suggest-percent", false)
 	st.cfg.Session.ShowReasoning = bptr(true)
 	st.cfg.Workbench.ContextInjectsGuidance = bptr(true)
-	st.cfg.Session.AskCompactBeforeResume = bptr(true)
 	checkRow("conversation", "row-auto-collapse-reasoning", true)
 	checkRow("conversation", "row-context-doc-", true)
 	checkRow("conversation", "row-context-inject-budget", true)
-	checkRow("conversation", "row-compact-suggest-percent", true)
 
 	// swarm & steward
 	st.cfg.Orchestration.Enabled = bptr(false)

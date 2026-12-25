@@ -41,14 +41,17 @@ type Options struct {
 	Gate      *gate.Session
 	Store     *session.Store
 	SessionID string
-	MaxRounds int
 	// HardLocked 与 HardLockOverride 来自看板任务执行会话，直接传给 gate.Input。
 	HardLocked       bool
 	HardLockOverride string
 	// ContextWindow 是模型上下文窗口的 token 数，为 0 时使用默认值。
 	ContextWindow int
-	// BlockCompaction 开启分块压缩和共享前缀摘要。
-	BlockCompaction bool
+	// CompactAt 返回自动压缩的触发点（tokens），每次模型调用前读取；为 nil 或返回 0 时只在接近窗口上限时压缩。
+	CompactAt func() int
+	// CompactRequested 取出并清空用户的手动压缩请求；可以为 nil。
+	CompactRequested func() bool
+	// CompactOnly 只压缩已有会话，不追加用户消息，也不调用模型继续任务。
+	CompactOnly bool
 	// MaxTokens 返回每个模型请求的输出上限；为 nil 或返回 0 时由 llm 层按模型取默认值。
 	MaxTokens func(model string) int
 	// Steer 取出并清空待处理的插话文本，每条作为一条 user 消息追加；可以为 nil。
@@ -70,15 +73,9 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 	if opts.Gate == nil {
 		opts.Gate = &gate.Session{}
 	}
-	if opts.MaxRounds <= 0 {
-		opts.MaxRounds = 200
-	}
 	window := opts.ContextWindow
 	if window <= 0 {
 		window = defaultContextWindow
-	}
-	if opts.BlockCompaction {
-		window = min(window, compactionBudget)
 	}
 	var messages []llm.Message
 	hasFolded := false
@@ -193,7 +190,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 		}
 	}
-	if !duplicate {
+	if !duplicate && !opts.CompactOnly {
 		if err := appendMessage(llm.Message{Role: "user", Content: content}); err != nil {
 			return fail(err)
 		}
@@ -225,17 +222,6 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		usage.OutputTokens += int64(result.Usage.Output)
 		usage.CachedTokens += int64(result.Usage.CacheRead)
 	}
-	requestForMessages := func(input []llm.Message) llm.Request {
-		snapshot := request
-		snapshot.Messages = append([]llm.Message(nil), input...)
-		snapshot.CacheBreakpoints = nil
-		for i, message := range snapshot.Messages {
-			if isSummaryMessage(message) {
-				snapshot.CacheBreakpoints = append(snapshot.CacheBreakpoints, i)
-			}
-		}
-		return snapshot
-	}
 	finishCompaction := func(result *compactionResult) {
 		messages = result.Messages
 		contextTokens = result.After
@@ -252,7 +238,7 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 			input = historyFromEntries(entries)
 		}
-		result, err := compactMessages(ctx, opts.Client, requestForMessages(input), window, overhead, opts.BlockCompaction)
+		result, err := compactMessages(ctx, opts.Client, opts.Model, input, window, overhead)
 		addCompactionUsage(result)
 		if err != nil || result == nil {
 			return nil, err
@@ -266,38 +252,14 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 		finishCompaction(result)
 		return result, nil
 	}
-	blockCompact := true
-	compactBlockNow := func() error {
-		entries, err := opts.Store.Load(id)
-		if err != nil {
-			return err
-		}
-		result, err := compactBlock(ctx, opts.Client, requestForMessages(historyFromEntries(entries)), entries, window, overhead)
-		addCompactionUsage(result)
-		if err != nil || result == nil {
-			return err
-		}
-		if result.Entry.Type == "" {
-			// 无节省时重复请求只会付费，不会腾出空间；紧急压力由整段压缩兜底。
-			blockCompact = false
-			return nil
-		}
-		if err := opts.Store.Append(id, result.Entry); err != nil {
-			return err
-		}
-		entries, err = opts.Store.Load(id)
-		if err != nil {
-			return err
-		}
-		result.Messages = historyFromEntries(entries)
-		result.Before += overhead
-		result.After = tokensForMessages(result.Messages) + overhead
-		addRecall()
-		finishCompaction(result)
-		return nil
-	}
 	setRequestMessages := func() {
-		request = requestForMessages(messages)
+		request.Messages = append([]llm.Message(nil), messages...)
+		request.CacheBreakpoints = nil
+		for i, message := range request.Messages {
+			if isSummaryMessage(message) {
+				request.CacheBreakpoints = append(request.CacheBreakpoints, i)
+			}
+		}
 	}
 	if opts.MaxTokens != nil {
 		request.MaxTokens = opts.MaxTokens(opts.Model)
@@ -325,26 +287,40 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 	// autoCompact 在本轮自动压缩失败后关闭，避免每次进入循环都重复请求摘要模型；
 	// 上下文溢出触发的压缩重试不受它影响。
 	autoCompact := true
-	for round := 0; round < opts.MaxRounds; round++ {
+	if opts.CompactOnly {
+		usage.ContextTokens = int64(tokensForMessages(messages) + overhead)
+		var result *compactionResult
+		if len(messages) > 0 {
+			var err error
+			if result, err = compactNow(); err != nil {
+				return fail(err)
+			}
+		}
+		if result == nil {
+			emit(harness.Event{Type: harness.EventText, Text: "上下文还很短，不需要压缩。"})
+		}
+		return nil
+	}
+	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if autoCompact {
-			total := estimateContextTokens(messages, contextTokens, contextMeasured)
-			var normal, emergency bool
-			if opts.BlockCompaction {
-				normal, emergency = compactionPressure(window, total)
+		requested := opts.CompactRequested != nil && opts.CompactRequested()
+		compact := requested
+		if !compact && autoCompact {
+			limit := compactThreshold(window)
+			if opts.CompactAt != nil {
+				if at := opts.CompactAt(); at > 0 {
+					// 触发点低于压缩后的保留量时，每轮都会重复压缩。
+					limit = min(limit, max(at, overhead+2*keepRecentTokens(window)))
+				}
 			}
-			var err error
+			compact = estimateContextTokens(messages, contextTokens, contextMeasured) > limit
+		}
+		if compact {
 			// 压缩是为后续调用腾出空间；失败时保留原上下文继续，让模型调用自己给出结论。
-			if emergency || total > compactThreshold(window) {
-				_, err = compactNow()
-			} else if normal && blockCompact && opts.Store != nil {
-				err = compactBlockNow()
-			}
-			if err != nil {
-				autoCompact = false
-				// 压缩失败不是致命错误：记日志后继续，由模型调用自己给出结论。
+			if _, err := compactNow(); err != nil {
+				autoCompact = autoCompact && requested
 				log.Printf("agent: context compaction failed: %v", err)
 			}
 		}
@@ -461,6 +437,9 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			}
 			return nil
 		}
+		// 工具可能跑很久：先上报本次调用后的用量，界面才能在运行中提示压缩。
+		progress := usage
+		emit(harness.Event{Type: harness.EventUsage, Usage: &progress})
 		toolLoop, endTurn := false, false
 		for i := 0; i < len(response.Message.ToolCalls); {
 			if ctx.Err() != nil {
@@ -561,9 +540,6 @@ func Run(ctx context.Context, opts Options, prompt string, images []llm.Part) (r
 			return nil
 		}
 	}
-	err := fmt.Errorf("agent: maximum rounds reached (%d)", opts.MaxRounds)
-	emit(harness.Event{Type: harness.EventError, Err: err.Error(), ErrKind: harness.ErrKindMaxTurns})
-	return err
 }
 
 // emitChanges 为一组文件变更逐个发送 EventFileChange；没有逐文件变更时发送单条 Change。

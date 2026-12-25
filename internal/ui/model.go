@@ -5353,7 +5353,7 @@ func (s *chatState) resetThreadFastMode(threadID string) {
 	s.invalidate()
 }
 
-// resetModelPreference 重置指定模型的偏好为空，并通过 updateComposerPrefs 清空当前会话对应 tab 的 Effort。
+// resetModelPreference 清空指定模型的推理强度与快速模式（压缩触发点保留），并通过 updateComposerPrefs 清空当前会话对应 tab 的 Effort。
 func (s *chatState) resetModelPreference(threadID, tab string, pin ModelPin) {
 	if threadID != "" {
 		s.updateComposerPrefs(threadID, func(p *ComposerPrefs) {
@@ -5372,6 +5372,6 @@ func (s *chatState) resetModelPreference(threadID, tab string, pin ModelPin) {
 	}
 
 	s.updateModelPreference(pin, func(pref *ModelPreference) {
-		*pref = ModelPreference{}
+		*pref = ModelPreference{CompactAtK: pref.CompactAtK}
 	})
 }

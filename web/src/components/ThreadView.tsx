@@ -77,6 +77,7 @@ import { RevertTurnSheet } from './thread/RevertTurnSheet';
 import { EditMessageSheet } from './thread/EditMessageSheet';
 import { ForwardedContextSection } from './thread/ForwardedContextSection';
 import type { RuntimeCompactSuggestionParams } from '../types/generated';
+import { lastCompactionAt, showCompactSuggestion } from './compactSuggestion';
 import { clearThreadDraft, loadThreadDraft, saveThreadDraft } from '../services/draftStorage';
 import { changedComposerOptions, rememberParamsForChange, runningThreadUpdateChanges, summaryComposerOptions } from '../utils/composerOptions';
 import type { ComposerSelectionMemoryParams } from '../utils/composerOptions';
@@ -310,6 +311,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   const [isRecalling, setIsTakingBack] = useState(false);
   // 宿主的上下文压缩建议（threads.compactSuggestion）
   const [compactSuggestion, setCompactSuggestion] = useState<RuntimeCompactSuggestionParams | null>(null);
+  const [ignoredCompactSuggestion, setIgnoredCompactSuggestion] = useState<RuntimeCompactSuggestionParams | null>(null);
   const [compactState, setCompactState] = useState<'idle' | 'compacting'>('idle');
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   // 跨过滚动区底边的展开工作记录：非空时右下角胶囊多出「收起」段。
@@ -1322,8 +1324,14 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     setThreadActionError(null);
     setRecallConfirmOpen(false);
     setCompactSuggestion(null);
+    setIgnoredCompactSuggestion(null);
     setCompactState('idle');
   }, [thread.id]);
+
+  const compactSuggestionVisible = useMemo(
+    () => showCompactSuggestion(compactSuggestion, ignoredCompactSuggestion, lastCompactionAt(messages)),
+    [compactSuggestion, ignoredCompactSuggestion, messages]
+  );
 
   // 宿主压缩建议：只处理当前会话，连接重建后重新订阅（监听器挂在连接实例上）
   useEffect(() => {
@@ -1478,7 +1486,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     try {
       await compactThread(thread.id);
       if (!mountedRef.current) return;
-      setCompactSuggestion(null);
+      setIgnoredCompactSuggestion(compactSuggestion);
       setCommandNotice({ kind: 'local', text: t.localCommandCompactExecuted });
       void refreshThread(thread.id);
     } catch (err) {
@@ -1488,7 +1496,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     } finally {
       if (mountedRef.current) setCompactState('idle');
     }
-  }, [compactState, compactSupported, compactThread, isConnected, refreshThread, t, thread.id]);
+  }, [compactState, compactSuggestion, compactSupported, compactThread, isConnected, refreshThread, t, thread.id]);
 
   const handleInterruptAndSend = useCallback(async (overrideText?: string): Promise<boolean> => {
     const draftText = draftRef.current;
@@ -3093,7 +3101,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         )}
 
         {/* 上下文压缩建议（threads.compactSuggestion） */}
-        {!swarmState?.isBee && compactSupported && compactSuggestion && (
+        {!swarmState?.isBee && compactSupported && compactSuggestion && compactSuggestionVisible && (
           <div
             role="status"
             className="shrink-0 px-4 py-1.5 text-xs flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"
@@ -3112,7 +3120,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
               </button>
               <button
                 type="button"
-                onClick={() => setCompactSuggestion(null)}
+                onClick={() => setIgnoredCompactSuggestion(compactSuggestion)}
                 className="min-h-[28px] rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-medium text-[var(--foreground)] active:scale-95 transition"
               >
                 {t.ignore}

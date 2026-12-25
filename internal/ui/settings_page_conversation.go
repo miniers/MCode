@@ -11,16 +11,6 @@ import (
 	"mcode/internal/locale"
 )
 
-func askCompactOnResumeVisible(st *SettingsState) bool {
-	if st == nil {
-		return true
-	}
-	st.domainSignal(settingsDomainCfg).Get()
-	st.cfgMu.Lock()
-	defer st.cfgMu.Unlock()
-	return st.cfg.Session.AskCompactOnResume()
-}
-
 func showReasoningVisible(st *SettingsState) bool {
 	if st == nil {
 		return true
@@ -51,21 +41,19 @@ var advancedConversation = settingsSection{
 		{
 			ID:       "row-ask-compact-before-resume",
 			TitleKey: "setPageConvAskCompactResume",
-			Aliases:  []string{"压缩", "上下文", "旧会话", "继续", "恢复", "长时间未活动"},
+			Aliases:  []string{"压缩", "上下文", "恢复", "compact"},
 			Control:  toggle(ptr(func(c *config.Config) **bool { return &c.Session.AskCompactBeforeResume }, true)),
 		},
 		{
 			ID:       "row-compact-suggest-percent",
 			TitleKey: "setPageConvCompactPercent",
 			Aliases:  []string{"压缩", "上下文", "阈值", "比例", "上限", "tokens", "compact"},
-			Visible:  askCompactOnResumeVisible,
 			Control:  number(val(func(c *config.Config) *int { return &c.Session.CompactSuggestPercent }, config.DefaultCompactSuggestPercent), "%", config.MinCompactSuggestPercent, config.MaxCompactSuggestPercent),
 		},
 		{
 			ID:       "row-compact-suggest-max",
 			TitleKey: "setPageConvCompactMax",
 			Aliases:  []string{"压缩", "上下文", "阈值", "比例", "上限", "tokens", "compact"},
-			Visible:  askCompactOnResumeVisible,
 			Control:  number(val(func(c *config.Config) *int { return &c.Session.CompactSuggestMaxK }, config.DefaultCompactSuggestMaxK), "k tokens", config.MinCompactSuggestMaxK, config.MaxCompactSuggestMaxK),
 		},
 		{

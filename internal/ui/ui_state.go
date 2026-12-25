@@ -1693,8 +1693,8 @@ type chatUIState struct {
 	projectPopoverOpen bool
 	// projectPopoverList 保存新会话空态项目切换浮层的搜索与选择状态。
 	projectPopoverList searchListState
-	// compactDismissed 记录已忽略压缩建议的会话，本会话不再提示。
-	compactDismissed map[string]bool
+	// compactDismissed 记录会话收起压缩建议时的上下文占用，再涨四分之一才重新提示。
+	compactDismissed map[string]int64
 	// forwardSuggestDismissed 记录已忽略转发到新会话建议的会话，本会话不再提示。
 	forwardSuggestDismissed map[string]bool
 	// projectOrder 是侧边栏项目拖拽重排后的顺序（项目 ID 列表），随 ui-state.json 持久化。
@@ -1723,7 +1723,7 @@ func getChatUIState(s *chatState) *chatUIState {
 	st, ok := chatUIStates[s]
 	if !ok {
 		st = &chatUIState{
-			compactDismissed:        make(map[string]bool),
+			compactDismissed:        make(map[string]int64),
 			forwardSuggestDismissed: make(map[string]bool),
 			clone:                   githubCloneState{results: make(chan githubCloneResult, 4)},
 		}
@@ -1834,7 +1834,7 @@ func (s *chatState) bumpSuggestDismissedSignal() {
 	})
 }
 
-// dismissCompactSuggestion 记录指定会话已忽略压缩建议，本会话不再提示。
+// dismissCompactSuggestion 收起指定会话的压缩建议，并记下当时的上下文占用。
 func dismissCompactSuggestion(s *chatState, threadID string) {
 	if s == nil || threadID == "" {
 		return
@@ -1843,21 +1843,40 @@ func dismissCompactSuggestion(s *chatState, threadID string) {
 	if st == nil {
 		return
 	}
+	s.mu.Lock()
+	var current Thread
+	for i := range s.threads {
+		if s.threads[i].ID == threadID {
+			current = s.threads[i]
+			break
+		}
+	}
+	s.mu.Unlock()
+	used, _, _ := currentThreadContextTokens(s, &current)
 	chatUIMu.Lock()
-	st.compactDismissed[threadID] = true
+	st.compactDismissed[threadID] = used
 	chatUIMu.Unlock()
 	s.bumpSuggestDismissedSignal()
 }
 
-// compactSuggestionDismissed 返回指定会话是否已忽略压缩建议。
-func compactSuggestionDismissed(s *chatState, threadID string) bool {
+// compactSuggestionDismissed 返回压缩建议是否处于收起状态：占用比收起时再涨四分之一就重新提示，
+// 降到触发点以下（已经压缩过）则清掉记录，下次到达触发点照常提示。
+func compactSuggestionDismissed(s *chatState, threadID string, used, threshold int64) bool {
 	if s == nil || threadID == "" {
 		return false
 	}
 	chatUIMu.Lock()
 	defer chatUIMu.Unlock()
 	st := chatUIStates[s]
-	return st != nil && st.compactDismissed[threadID]
+	if st == nil {
+		return false
+	}
+	at, ok := st.compactDismissed[threadID]
+	if ok && used > 0 && used < threshold {
+		delete(st.compactDismissed, threadID)
+		return false
+	}
+	return ok && used < at+at/4
 }
 
 // dismissForwardSuggestion 记录指定会话已忽略转发建议，本会话不再提示。
@@ -1884,17 +1903,6 @@ func forwardSuggestionDismissed(s *chatState, threadID string) bool {
 	defer chatUIMu.Unlock()
 	st := chatUIStates[s]
 	return st != nil && st.forwardSuggestDismissed[threadID]
-}
-
-func compactSuggestDisabledSession() config.SessionConfig {
-	disabled := false
-	return config.SessionConfig{AskCompactBeforeResume: &disabled}
-}
-
-func copySessionConfigForCompact(s config.SessionConfig) config.SessionConfig {
-	enabled := s.AskCompactOnResume()
-	s.AskCompactBeforeResume = &enabled
-	return s
 }
 
 const fallbackConfigCacheTTL = 2 * time.Second
@@ -1951,23 +1959,23 @@ func startFallbackConfigLoad(s *chatState, dataDir string) {
 	}()
 }
 
-// compactSuggestSession 读取压缩建议所需的会话配置。
+// compactSuggestSettings 读取是否先询问压缩，以及该模型的压缩触发点（tokens）。
 // 与 composerSendKey 一致：优先读内存中的设置面板配置，
-// 缺失时通过后台缓存读取持久化配置，缓存未就绪时返回禁用默认配置。
-func (s *chatState) compactSuggestSession() config.SessionConfig {
+// 缺失时通过后台缓存读取持久化配置，缓存未就绪时视为不询问。
+func (s *chatState) compactSuggestSettings(provider, model string, window int64) (ask bool, threshold int64) {
 	if s == nil {
-		return compactSuggestDisabledSession()
+		return false, 0
 	}
 	if st := getChatSettings(s); st != nil {
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		return copySessionConfigForCompact(st.cfg.Session)
+		return st.cfg.Session.AskBeforeCompact(), st.cfg.CompactThreshold(provider, model, window)
 	}
 	_ = s.composerAuxSignal().Get()
 	if cfg, ok := cachedFallbackConfig(s); ok {
-		return copySessionConfigForCompact(cfg.Session)
+		return cfg.Session.AskBeforeCompact(), cfg.CompactThreshold(provider, model, window)
 	}
-	return compactSuggestDisabledSession()
+	return false, 0
 }
 
 // sidebarProjectOrder 返回当前窗口保存的项目顺序副本。

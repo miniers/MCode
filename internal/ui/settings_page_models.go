@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -456,6 +457,9 @@ func modelPinSummary(providers []ProviderInfo, pin ModelPin, pref ModelPreferenc
 	}
 	if pref.FastMode {
 		parts = append(parts, locale.T("setExtFastMode"))
+	}
+	if pref.CompactAtK > 0 {
+		parts = append(parts, locale.T("setExtModelCompactPrefix", "size", formatTokenCount(int64(pref.CompactAtK)*1000)))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -973,11 +977,12 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 								ps.savePreference(st, client, pin, newPref)
 							},
 							OnReset: func(ModelPickerSide) {
-								newPref := ModelPreference{Effort: nil, FastMode: false}
+								newPref := ModelPreference{CompactAtK: ps.preferences[pinKey].CompactAtK}
 								ps.savePreference(st, client, pin, newPref)
 							},
 							Invalidate: st.invalidate,
 						})
+						renderModelCompactAt(st, ps, client, pin)
 					})
 			})
 
@@ -1017,6 +1022,52 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 			})
 		})
 	_ = row
+}
+
+// renderModelCompactAt 渲染单个模型的压缩触发点输入框，留空表示按会话设置计算；超出范围的输入不保存。
+func renderModelCompactAt(st *SettingsState, ps *modelsPageState, client Client, pin ModelPin) {
+	pinKey := pin.Key()
+	saved := func() string {
+		if at := ps.preferences[pinKey].CompactAtK; at > 0 {
+			return strconv.Itoa(at)
+		}
+		return ""
+	}
+	value := ui.NewSignal(saved())
+	commit := func() {
+		at, ok := 0, true
+		if txt := strings.TrimSpace(value.Peek()); txt != "" {
+			at, ok = parseNumber(txt)
+			ok = ok && at >= config.MinCompactSuggestMaxK && at <= config.MaxCompactSuggestMaxK
+		}
+		if pref := ps.preferences[pinKey]; ok && pref.CompactAtK != at {
+			pref.CompactAtK = at
+			ps.savePreference(st, client, pin, pref)
+		}
+		value.Set(saved())
+	}
+	ui.Row().Key("model-compact-at-"+pinKey).
+		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space2, Space3)).
+		Children(func() {
+			ui.Text(locale.T("setExtModelCompactAt")).
+				Style(style.Grow(1), style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text))
+			TextField(TextFieldProps{
+				Key:         "model-compact-at-input-" + pinKey,
+				Value:       value,
+				Placeholder: locale.T("setExtModelCompactAtDefault"),
+				Width:       90,
+				Label:       locale.T("setExtModelCompactAt"),
+				Keyboard:    ui.KeyboardNumber,
+				Disabled:    func() bool { return client == nil },
+				OnSubmit:    func(string) { commit() },
+				OnFocusChange: func(focused bool) {
+					if !focused {
+						commit()
+					}
+				},
+			})
+			ui.Text("k tokens").Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.TextMuted))
+		})
 }
 
 // renderProviderModelSearchBox 渲染某个供应商模型列表顶部的局部搜索框：左侧放大镜图标，

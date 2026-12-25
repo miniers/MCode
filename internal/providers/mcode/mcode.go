@@ -48,12 +48,12 @@ type Options struct {
 	SystemPrompt             func(turn harness.Turn, toolNames []string) string
 	ExtraTools               func(ctx context.Context, turn harness.Turn) []tools.Tool
 	DefaultModel             string
-	MaxRounds                int
 	// ContextWindow 返回模型的上下文窗口（tokens）；
 	// 可以为 nil，返回 0 表示未知。
 	ContextWindow func(model string) int
-	// BlockCompaction 返回是否开启分块压缩；nil 时视为关闭。
-	BlockCompaction func() bool
+	// CompactAt 返回本轮自动压缩的触发点（tokens），参数是完整模型串与上下文窗口；
+	// 为 nil 或返回 0 时只在接近窗口上限时压缩。
+	CompactAt func(turn harness.Turn, model string, window int) int
 	// MaxTokens 返回每个模型请求的输出上限（tokens）；
 	// 可以为 nil，返回 0 表示交给 llm 层按模型取默认值。
 	MaxTokens func(model string) int
@@ -81,6 +81,8 @@ type Harness struct {
 type activeRun struct {
 	mu      sync.Mutex
 	pending []string
+	// compact 表示用户要求在下一次模型调用前压缩上下文。
+	compact bool
 	// closed 表示这一轮已经收尾，之后到达的插话要退回给调用方排队。
 	closed bool
 }
@@ -104,15 +106,34 @@ func (r *activeRun) drain() []string {
 	return texts
 }
 
-// closeAndTake 关闭队列，并在同一把锁下取出剩余文本。
+// requestCompact 登记一次压缩请求；本轮已收尾时返回 false。
+func (r *activeRun) requestCompact() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return false
+	}
+	r.compact = true
+	return true
+}
+
+func (r *activeRun) takeCompact() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	requested := r.compact
+	r.compact = false
+	return requested
+}
+
+// closeAndTake 关闭队列，并在同一把锁下取出剩余文本与未执行的压缩请求。
 // 关闭后 enqueue 返回 false，插话不会再落进一个没人处理的队列。
-func (r *activeRun) closeAndTake() []string {
+func (r *activeRun) closeAndTake() ([]string, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.closed = true
-	texts := r.pending
-	r.pending = nil
-	return texts
+	texts, compact := r.pending, r.compact
+	r.pending, r.compact = nil, false
+	return texts, compact
 }
 
 // New 创建内置 agent harness。
@@ -246,7 +267,8 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 	}
 
 	prompt := turn.Prompt
-	if hasSessionID {
+	compactOnly := strings.TrimSpace(prompt) == "/compact"
+	if hasSessionID && !compactOnly {
 		h.mu.Lock()
 		pending := h.pendingSteers[turn.SessionID]
 		delete(h.pendingSteers, turn.SessionID)
@@ -346,9 +368,12 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 		Client: client, Model: modelID, Effort: turn.Effort, System: system, Tools: toolset,
 		Env:  env,
 		Mode: turn.Mode, Plan: turn.InteractionMode == "plan", HardLocked: turn.HardLocked, HardLockOverride: turn.HardLockOverride, Approver: turn.Approver, Gate: h.gateFor(turn.ThreadID),
-		Store: store, SessionID: turn.SessionID, MaxRounds: h.opts.MaxRounds, ContextWindow: contextWindow,
-		BlockCompaction: h.opts.BlockCompaction != nil && h.opts.BlockCompaction(),
-		Emit:            runEmit,
+		Store: store, SessionID: turn.SessionID, ContextWindow: contextWindow,
+		CompactOnly: compactOnly,
+		Emit:        runEmit,
+	}
+	if h.opts.CompactAt != nil {
+		agentOpts.CompactAt = func() int { return h.opts.CompactAt(turn, metaModel, contextWindow) }
 	}
 	if h.opts.MaxTokens != nil {
 		agentOpts.MaxTokens = func(string) int { return h.opts.MaxTokens(metaModel) }
@@ -356,11 +381,11 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 	// 把线程的进程登记回调带进工具上下文，上层据此终止当前命令。
 	runCtx := h.withProcessTracker(ctx, turn.ThreadID)
 	for {
-		agentOpts.Steer = run.drain
+		agentOpts.Steer, agentOpts.CompactRequested = run.drain, run.takeCompact
 		runErr := agent.Run(runCtx, agentOpts, prompt, images)
 		completedUsage = lastUsage
 		if runErr != nil || ctx.Err() != nil {
-			leftovers := run.closeAndTake()
+			leftovers, _ := run.closeAndTake()
 			if hasSessionID && len(leftovers) > 0 {
 				h.mu.Lock()
 				if h.pendingSteers == nil {
@@ -374,7 +399,7 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 			}
 			return runErr
 		}
-		leftovers := run.closeAndTake()
+		leftovers, compact := run.closeAndTake()
 		if verdict.Approved {
 			// 计划获批：撤掉提交工具，换成用户选的档位，在同一会话里接着实施。
 			turn = turn.AfterPlan(sessionID, verdict.Note)
@@ -384,11 +409,12 @@ func (h *Harness) Run(ctx context.Context, turn harness.Turn, emit func(harness.
 			agentOpts.Env.Mode, agentOpts.Env.Sandbox = turn.Mode, bashSandbox(turn)
 			leftovers = append([]string{turn.Prompt}, leftovers...)
 		}
-		if len(leftovers) == 0 {
+		if len(leftovers) == 0 && !compact {
 			return nil
 		}
-		// 最后一次 drain 之后仍有插话落到收尾窗口：重新打开队列并续跑同一轮。
-		run = &activeRun{}
+		// 最后一次 drain 之后仍有插话或压缩请求落到收尾窗口：重新打开队列并续跑同一轮。
+		agentOpts.CompactOnly = len(leftovers) == 0
+		run = &activeRun{compact: compact && !agentOpts.CompactOnly}
 		if sessionID != "" {
 			agentOpts.SessionID = sessionID
 			h.registerRun(sessionID, run)
@@ -421,6 +447,17 @@ func (h *Harness) Steer(ctx context.Context, sessionID string, text string) erro
 		return harness.ErrNotRunning
 	}
 	if !run.enqueue(text) {
+		return harness.ErrNotRunning
+	}
+	return nil
+}
+
+// CompactRunning 让正在执行的会话在下一次模型调用前压缩上下文，不中断本轮。
+func (h *Harness) CompactRunning(sessionID string) error {
+	h.mu.Lock()
+	run := h.runs[sessionID]
+	h.mu.Unlock()
+	if sessionID == "" || run == nil || !run.requestCompact() {
 		return harness.ErrNotRunning
 	}
 	return nil

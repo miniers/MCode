@@ -117,6 +117,9 @@ type Turn struct {
 	// Transient 表示辅助会话（如 Swarm bee）：一般跑完就不再来回对话，驱动没必要为它保留常驻进程。
 	Transient bool
 
+	// Unattended 表示没有用户看着这一轮（子代理、自动化、看板任务），需要用户选择的提示改为自动处理。
+	Unattended bool
+
 	// Attach 表示这一轮不发新的用户帧，只接到该线程现有的常驻进程上，把它在没有轮次挂接时
 	// 自发跑出的一段输出（例如后台任务结束后的续跑）读完并入本轮。进程不存在、已失效或没有
 	// 待接的输出时，后端应直接返回 nil，不产生任何事件。
@@ -267,6 +270,11 @@ var ErrNotRunning = errors.New("harness: session is not running")
 // 调用方通过类型断言判断当前后端是否支持 steer。
 type Steerer interface {
 	Steer(ctx context.Context, sessionID string, text string) error
+}
+
+// RunningCompacter 是 Harness 的可选扩展接口：在轮次执行期间压缩上下文而不中断本轮。
+type RunningCompacter interface {
+	CompactRunning(sessionID string) error
 }
 
 // TurnStopper 仅强停指定轮次，不能影响同一 Provider 的其他会话。

@@ -13,8 +13,6 @@ import (
 const (
 	// defaultContextWindow 是 Options.ContextWindow 为 0 时采用的上下文窗口大小。
 	defaultContextWindow = 128000
-	// 压缩判定使用的窗口上限，超过 200k 的输入费用很高，大窗口模型也按此上限压缩。
-	compactionBudget = 200000
 	// reserveTokens 是留给下一轮输出和工具结果的余量。
 	reserveTokens = 16384
 )
@@ -51,90 +49,13 @@ type compactionResult struct {
 	Usage llm.Usage
 }
 
-// compactThreshold 返回触发自动压缩的上下文 token 数。
+// compactThreshold 返回必须压缩的上下文 token 数，再往上就可能溢出窗口。
 // 预留输出余量，但窗口较小时最多只留四分之一，避免阈值变成负数后每轮都压缩。
 func compactThreshold(window int) int {
 	return window - min(reserveTokens, window/4)
 }
 
 func keepRecentTokens(window int) int { return min(20000, window/4) }
-
-// compactionPressure 只按总量触发：摘要输出和尾部缓存重付有固定成本，一次多压才划算。
-func compactionPressure(window, total int) (normal, emergency bool) {
-	normalPressure := min(window*3/4, compactThreshold(window))
-	emergencyPressure := min(window*95/100, compactThreshold(window))
-	return total >= normalPressure, total >= emergencyPressure
-}
-
-func planBlock(items []replayItem, window int) (start, end int, ok bool) {
-	start = 1
-	for i := len(items) - 1; i >= 0; i-- {
-		if isSummaryMessage(items[i].message) {
-			start = max(1, i+1)
-			break
-		}
-	}
-	total := 0
-	for i := len(items) - 1; i >= start; i-- {
-		total += tokensForMessage(items[i].message)
-		if total >= keepRecentTokens(window) {
-			for j := i; j >= start; j-- {
-				if isUserTurn(items[j].message) || items[j].message.Role == "assistant" {
-					end = j
-					break
-				}
-			}
-			break
-		}
-	}
-	if end <= start {
-		return 0, 0, false
-	}
-	total = 0
-	maxSeq := 0
-	for _, item := range items {
-		maxSeq = max(maxSeq, item.seq)
-	}
-	entered := make([]bool, maxSeq+1)
-	for _, item := range items {
-		if item.seq > 0 {
-			entered[item.seq] = true
-		}
-	}
-	for _, item := range items[start:end] {
-		if item.seq == 0 {
-			return 0, 0, false
-		}
-		total += tokensForMessage(item.message)
-	}
-	if total < 4000 {
-		return 0, 0, false
-	}
-	a, b, valid := blockRange(items, entered, items[start].seq, items[end-1].seq)
-	return start, end, valid && a == start && b == end
-}
-
-func compactBlock(ctx context.Context, client llm.Client, base llm.Request, entries []json.RawMessage, window, overhead int) (*compactionResult, error) {
-	items, _ := replayEntries(entries)
-	start, end, ok := planBlock(items, window)
-	if !ok {
-		return nil, nil
-	}
-	messages := replayMessages(items)
-	summary, usage, err := summarize(ctx, client, base, start, end, window, overhead)
-	result := &compactionResult{Usage: usage}
-	if err != nil {
-		return result, err
-	}
-	if tokensForMessage(summaryMessage(summary))*2 >= tokensForMessages(messages[start:end]) {
-		return result, nil
-	}
-	result.Before = tokensForMessages(messages)
-	result.Messages = append(append(append([]llm.Message(nil), messages[:start]...), summaryMessage(summary)), messages[end:]...)
-	result.After = tokensForMessages(result.Messages)
-	result.Entry = compactionEntry{Type: compactionEntryType, Summary: summary, FromSeq: items[start].seq, ToSeq: items[end-1].seq}
-	return result, nil
-}
 
 // historyFromEntries 按文件顺序重建会话消息。
 // compaction entry 把此前的消息替换成摘要加其后的保留消息，后写的压缩边界自然覆盖早先的。
@@ -438,21 +359,13 @@ func hasSummarizablePrefix(messages []llm.Message, cut int) bool {
 
 // compactMessages 把切点之前的消息总结成一条摘要消息。
 // 返回 nil 表示没有合法切点，调用方应保持原消息不变。
-func compactMessages(ctx context.Context, client llm.Client, base llm.Request, window, overhead int, shared bool) (*compactionResult, error) {
-	messages := base.Messages
+func compactMessages(ctx context.Context, client llm.Client, model string, messages []llm.Message, window, overhead int) (*compactionResult, error) {
 	cut := findCut(messages, window)
 	if cut <= 0 {
 		return nil, nil
 	}
 	before := tokensForMessages(messages) + overhead
-	var summary string
-	var usage llm.Usage
-	var err error
-	if shared {
-		summary, usage, err = summarize(ctx, client, base, 0, cut, window, overhead)
-	} else {
-		summary, usage, err = summarizeTruncated(ctx, client, base.Model, messages[:cut], window)
-	}
+	summary, usage, err := summarizeTruncated(ctx, client, model, messages[:cut], window)
 	result := &compactionResult{Usage: usage}
 	if err != nil {
 		return result, err
@@ -463,57 +376,6 @@ func compactMessages(ctx context.Context, client llm.Client, base llm.Request, w
 	result.Before = before
 	result.After = tokensForMessages(compacted) + overhead
 	return result, nil
-}
-
-func summarize(ctx context.Context, client llm.Client, base llm.Request, start, end, window, overhead int) (string, llm.Usage, error) {
-	request := base
-	request.Messages = append([]llm.Message(nil), base.Messages[:end]...)
-	instruction := fmt.Sprintf("You are generating a compaction summary for the current session. Summarize only the messages at 0-based indices [%d,%d) (messages %d through %d) among the conversation messages before this instruction. The count excludes System, Tools, and this instruction. Earlier messages are for context only; do not summarize them again, and this instruction is not part of the summary. Recent messages after the target range were not sent with this request; do not extrapolate their content. Output only the summary text, do not call any tools, and do not continue the original task.\n\n%s", start, end, start+1, end, strings.Replace(summaryInstruction, "the conversation so far", "the specified message range", 1))
-	request.Messages = append(request.Messages, llm.Message{Role: "user", Content: []llm.Part{{Type: "text", Text: instruction}}})
-	request.CacheBreakpoints = nil
-	for _, index := range base.CacheBreakpoints {
-		if index < end {
-			request.CacheBreakpoints = append(request.CacheBreakpoints, index)
-		}
-	}
-	chars := len(base.System)
-	for _, tool := range base.Tools {
-		chars += len(tool.Name) + len(tool.Description) + len(tool.Parameters)
-	}
-	fallback := func(usage llm.Usage) (string, llm.Usage, error) {
-		summary, extra, err := summarizeTruncated(ctx, client, base.Model, base.Messages[start:end], window)
-		usage.Input += extra.Input
-		usage.Output += extra.Output
-		usage.CacheRead += extra.CacheRead
-		usage.CacheWrite += extra.CacheWrite
-		return summary, usage, err
-	}
-	if end == 0 || base.Messages[0].Role != "user" || tokensForMessages(request.Messages)+max(overhead, (chars+3)/4) > compactThreshold(window) {
-		return fallback(llm.Usage{})
-	}
-	response, err := client.Stream(ctx, request, func(llm.Delta) {})
-	var usage llm.Usage
-	if response != nil {
-		usage = response.Usage
-	}
-	if err != nil {
-		var apiErr *llm.APIError
-		if llm.IsContextOverflow(err) || (errors.As(err, &apiErr) && apiErr.Status == 413) {
-			return fallback(usage)
-		}
-		return "", usage, err
-	}
-	if response == nil {
-		return "", usage, errors.New("agent: empty compaction response")
-	}
-	if len(response.Message.ToolCalls) > 0 {
-		return fallback(usage)
-	}
-	summary := strings.TrimSpace(messageText(response.Message))
-	if summary == "" {
-		return "", usage, errors.New("agent: empty compaction summary")
-	}
-	return summary, usage, nil
 }
 
 func summarizeTruncated(ctx context.Context, client llm.Client, model string, messages []llm.Message, window int) (string, llm.Usage, error) {

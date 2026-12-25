@@ -190,6 +190,21 @@ func (b *MemoryBackend) AppendAssistantMessage(threadID, text string) error {
 
 // SendMessage 接收用户消息并启动后台模拟回复。
 func (b *MemoryBackend) SendMessage(ctx context.Context, params wire.SendMessageParams) (wire.SendMessageResult, error) {
+	b.setUnattended(params.ThreadID, false)
+	return b.dispatchMessage(ctx, params)
+}
+
+// setUnattended 记录会话最近一次发起方是不是程序（自动化、看板），用户发言后恢复为有人看着。
+func (b *MemoryBackend) setUnattended(threadID string, unattended bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if td := b.threads[threadID]; td != nil {
+		td.unattended = unattended
+	}
+}
+
+// dispatchMessage 是 SendMessage 的实现，程序代发的消息直接调用它，不改变会话是否有人看着。
+func (b *MemoryBackend) dispatchMessage(ctx context.Context, params wire.SendMessageParams) (wire.SendMessageResult, error) {
 	b.mu.Lock()
 	desk := b.stewardDesk
 	b.mu.Unlock()
@@ -508,6 +523,21 @@ func (b *MemoryBackend) sendMessage(ctx context.Context, params wire.SendMessage
 		return wire.SendMessageResult{}, &wire.RPCError{Code: wire.ErrCodeOperationRejected, Message: "turn is being taken back"}
 	}
 	isRunning := td.summary.IsRunning
+
+	// 运行中的 /compact：引擎支持时在下一次模型调用前压缩，不中断本轮；其余等本轮结束再发送，
+	// 不能当插话注入，否则模型会把它当成普通文本。
+	if isRunning && !priority && strings.TrimSpace(params.Text) == compactCommandText {
+		compacter, ok := b.threadHarnessLocked(td.summary.Provider).(harness.RunningCompacter)
+		if ok && td.phase == phaseRunning && compacter.CompactRunning(td.sessionID) == nil {
+			turnID := td.runTurnID
+			b.mu.Unlock()
+			if params.ActionID != "" {
+				b.actions.record(wire.ActionStatusResult{ActionID: params.ActionID, State: wire.ActionStateAccepted, ThreadID: &params.ThreadID, TurnID: &turnID})
+			}
+			return wire.SendMessageResult{ActionID: params.ActionID, ThreadID: params.ThreadID, TurnID: &turnID}, nil
+		}
+		params.WhenRunning = "queue"
+	}
 
 	// followUpIntent 记录用户本意是插入当前回合、但服务端无法注入而降级成排队的情况；
 	// 普通排队保持空串。

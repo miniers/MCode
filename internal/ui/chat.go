@@ -1440,6 +1440,7 @@ func renderChatActive(s *chatState) {
 		cat := catSig.Get()
 		comp := compSig.Get()
 		_ = suggestDismissedSig.Get()
+		_ = s.composerAuxSignal().Get() // 设置改动经它通知，询问开关和触发点变了要重新判定
 		_ = tl.rev
 		_ = cat.rev
 		var currentThread Thread
@@ -1454,8 +1455,7 @@ func renderChatActive(s *chatState) {
 			return suggestionCardKey{}
 		}
 		used, limit, ok := currentThreadContextTokens(s, &currentThread)
-		idle := time.Since(currentThread.UpdatedAt)
-		if shouldOfferCompact(s.compactSuggestSession(), compactSuggestionDismissed(s, sid), used, limit, idle, comp.draft) {
+		if s.shouldOfferThreadCompact(&currentThread, comp.draft) {
 			return suggestionCardKey{kind: 1, threadID: sid, projectID: currentThread.ProjectID}
 		}
 		running := currentThread.IsRunning || currentThread.SwarmBusy
@@ -1830,7 +1830,7 @@ func renderChatActive(s *chatState) {
 							renderSwarmQuestionBanner(s)
 							renderApproval(s)
 
-							// 长会话压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
+							// 压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
 							ui.DynamicOn(suggestionCardMemo.Get, func(k suggestionCardKey) {
 								ui.Untrack(func() struct{} {
 									if k.kind == 1 {
@@ -1958,9 +1958,6 @@ func renderChatActive(s *chatState) {
 	})
 }
 
-// compactSuggestionIdleInterval 是触发长会话压缩建议的最小空闲时长。
-const compactSuggestionIdleInterval = time.Hour
-
 // forwardSuggestionRatio 是“转发到新会话”建议的上下文占用阈值（窗口的 80%）。
 // 用浮点常量直接写比例，与 contextUsageFraction 的浮点结果比较。
 const forwardSuggestionRatio float64 = 0.8
@@ -1981,25 +1978,24 @@ func shouldOfferForward(dismissed, running bool, used, limit int64, draft string
 	return contextUsageFraction(used, limit) >= forwardSuggestionRatio
 }
 
-// shouldOfferCompact 判定是否显示长会话压缩建议卡片。
-// 条件：会话配置开启“恢复旧会话前询问压缩”、本会话未被忽略、
-// 当前上下文占用（used）达到 session.CompactSuggestThreshold(limit) 计算的阈值（limit 为窗口上限，<= 0 表示窗口未知）、
-// 会话空闲超过 compactSuggestionIdleInterval、当前草稿不是以“/”开头的命令。
-// used 只用当前上下文占用，不用累计计费量。
-func shouldOfferCompact(session config.SessionConfig, dismissed bool, used, limit int64, idle time.Duration, draft string) bool {
-	if !session.AskCompactOnResume() || dismissed {
-		return false
-	}
-	if strings.HasPrefix(strings.TrimSpace(draft), "/") {
-		return false
-	}
-	if used < session.CompactSuggestThreshold(limit) {
-		return false
-	}
-	return idle >= compactSuggestionIdleInterval
+// shouldOfferCompact 判定是否显示压缩建议卡片，会话运行中也可以显示。
+// ask 是「压缩前先询问」开关，used 只用当前上下文占用，threshold 是该模型的压缩触发点；
+// 草稿以“/”开头（命令）时不打扰。
+func shouldOfferCompact(ask, dismissed bool, used, threshold int64, draft string) bool {
+	return ask && !dismissed && used >= threshold && !strings.HasPrefix(strings.TrimSpace(draft), "/")
 }
 
-// compactThread 发送 /compact 命令压缩指定会话的上下文，并记录本会话不再提示。
+// shouldOfferThreadCompact 按会话当前用量与设置判定是否显示压缩建议；子代理自动压缩，不提示。
+func (s *chatState) shouldOfferThreadCompact(th *Thread, draft string) bool {
+	if th.IsHelper || th.ParentThreadID != "" {
+		return false
+	}
+	used, limit, _ := currentThreadContextTokens(s, th)
+	ask, threshold := s.compactSuggestSettings(th.Provider, th.Model, limit)
+	return shouldOfferCompact(ask, compactSuggestionDismissed(s, th.ID, used, threshold), used, threshold, draft)
+}
+
+// compactThread 发送 /compact 命令压缩指定会话的上下文，并先收起建议卡片。
 func (s *chatState) compactThread(threadID string) {
 	if s == nil || threadID == "" {
 		return
@@ -2014,35 +2010,26 @@ func (s *chatState) compactThread(threadID string) {
 	}()
 }
 
-// renderCompactSuggestionCard 渲染长会话压缩建议卡片：输入框上方、会话较长且久未活动时出现。
+// renderCompactSuggestionCard 渲染压缩建议卡片：上下文到达触发点时出现在输入框上方，不影响会话继续运行。
 // 返回是否真的渲染了卡片：调用方据此决定要不要再展示“转发到新会话”建议（两张卡片不叠加）。
-// 用量只看当前上下文占用，不用全会话累计计费量。
 func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 	if s == nil || threadID == "" {
 		return false
 	}
 	s.mu.Lock()
 	draft := s.draft
-	var idle time.Duration
 	var currentThread Thread
 	var found bool
 	for i := range s.threads {
 		if s.threads[i].ID == threadID {
-			idle = time.Since(s.threads[i].UpdatedAt)
 			// 复制一份再解锁使用：s.threads 可能被并发追加扩容，直接持有切片元素地址不安全。
 			currentThread, found = s.threads[i], true
 			break
 		}
 	}
 	s.mu.Unlock()
-	if !found {
-		return false
-	}
-
-	// 按“当前上下文占用 / 模型窗口”判定；currentThreadContextTokens 内部会加锁，
-	// 必须在上面解锁之后调用。
-	used, limit, _ := currentThreadContextTokens(s, &currentThread)
-	if !shouldOfferCompact(s.compactSuggestSession(), compactSuggestionDismissed(s, threadID), used, limit, idle, draft) {
+	// 判定内部会加锁，必须在上面解锁之后调用。
+	if !found || !s.shouldOfferThreadCompact(&currentThread, draft) {
 		return false
 	}
 
@@ -2050,27 +2037,34 @@ func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 		ui.Column().Key("chat-compact-offer-card").
 			Style(style.Align(style.End), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
 			Children(func() {
-				ui.Text(locale.T("cmpChatCompactPrompt")).
+				ui.Text(func() string {
+					_ = s.timelineSignal().Get()
+					used, _, _ := currentThreadContextTokens(s, &currentThread)
+					return locale.T("cmpChatCompactPrompt", "used", formatTokenCount(used))
+				}).
 					Style(style.FontSize(TypeBody), style.TextColor(style.Palette.TextMuted))
 
 				ui.Row().Key("chat-compact-offer-actions").Style(style.Gap(Space3)).Children(func() {
 					Button(ButtonOpts{
-						Text:    locale.T("cmpChatNoThanks"),
+						Text:    locale.T("cmpChatCompactAuto"),
+						Variant: ButtonSecondary,
+						Size:    ControlMD,
+						OnClick: func() {
+							if st := getChatSettings(s); st != nil {
+								commitSettingsControl(st, func(cfg *config.Config) {
+									ask := false
+									cfg.Session.AskCompactBeforeResume = &ask
+								})
+							}
+						},
+					})
+					Button(ButtonOpts{
+						Text:    locale.T("cmpChatCompactLater"),
 						Variant: ButtonSecondary,
 						Size:    ControlMD,
 						OnClick: func() {
 							dismissCompactSuggestion(s, threadID)
 							s.invalidate()
-						},
-					})
-					// 不压缩也可以直接转发到新会话（同样先记下忽略，切回本会话时不再弹压缩卡片）。
-					Button(ButtonOpts{
-						Text:    locale.T("cmpChatForwardToNew"),
-						Variant: ButtonSecondary,
-						Size:    ControlMD,
-						OnClick: func() {
-							dismissCompactSuggestion(s, threadID)
-							s.forwardThread(currentThread.ProjectID, threadID)
 						},
 					})
 					Button(ButtonOpts{

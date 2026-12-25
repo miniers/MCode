@@ -575,3 +575,66 @@ func TestSnapshotIndexRecordedForTurn(t *testing.T) {
 		t.Fatalf("threads 目录有 %d 项，want 1", len(entries))
 	}
 }
+
+// 运行中的压缩请求在下一次模型调用前执行，不中断本轮；会话结束后返回 ErrNotRunning。
+func TestCompactRunning(t *testing.T) {
+	client := &blockingClient{started: make(chan struct{}), release: make(chan struct{})}
+	h := harnessFor(client, Options{StoreDir: t.TempDir()})
+	if err := h.CompactRunning("live"); !errors.Is(err, harness.ErrNotRunning) {
+		t.Fatalf("未运行时 error = %v", err)
+	}
+	var sessionID string
+	compacted := false
+	done := make(chan error, 1)
+	go func() {
+		done <- h.Run(context.Background(), harness.Turn{Prompt: "start"}, func(event harness.Event) {
+			switch event.Type {
+			case harness.EventSession:
+				sessionID = event.SessionID
+			case harness.EventContextCompacted:
+				compacted = true
+			}
+		})
+	}()
+	<-client.started
+	if err := h.CompactRunning(sessionID); err != nil {
+		t.Fatal(err)
+	}
+	close(client.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !compacted || len(client.requests) != 3 {
+		t.Fatalf("compacted = %v, requests = %d", compacted, len(client.requests))
+	}
+}
+
+// /compact 轮次只压缩已有会话，不把命令发给模型。
+func TestCompactCommandTurn(t *testing.T) {
+	client := &fakeClient{responses: []*llm.Response{answer(), answer()}}
+	h := harnessFor(client, Options{StoreDir: t.TempDir()})
+	var sessionID string
+	compacted := false
+	emit := func(event harness.Event) {
+		if event.Type == harness.EventSession {
+			sessionID = event.SessionID
+		}
+		compacted = compacted || event.Type == harness.EventContextCompacted
+	}
+	if err := h.Run(context.Background(), harness.Turn{Prompt: "start"}, emit); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Run(context.Background(), harness.Turn{SessionID: sessionID, Prompt: "/compact"}, emit); err != nil {
+		t.Fatal(err)
+	}
+	if !compacted || len(client.requests) != 2 {
+		t.Fatalf("compacted = %v, requests = %d", compacted, len(client.requests))
+	}
+	for _, message := range client.requests[1].Messages {
+		for _, part := range message.Content {
+			if part.Text == "/compact" {
+				t.Fatal("命令被当作普通消息发给模型")
+			}
+		}
+	}
+}

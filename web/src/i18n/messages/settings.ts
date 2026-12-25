@@ -69,10 +69,10 @@ export const settingsMessages = defineMessages({
     webhookHttpsHint: '通过 HTTPS 配置 Webhook。',
 
     // 设置项标题（表单与索引共用）
-    compactSuggestPercentForm: '建议压缩比例（%）',
-    compactSuggestPercent: '建议压缩比例',
-    compactSuggestMaxForm: '建议压缩上限（k tokens）',
-    compactSuggestMax: '建议压缩上限',
+    compactSuggestPercentForm: '压缩触发比例（%）',
+    compactSuggestPercent: '压缩触发比例',
+    compactSuggestMaxForm: '压缩触发上限（k tokens）',
+    compactSuggestMax: '压缩触发上限',
     gitAutoFetch: '自动抓取',
     webhookUrl: 'Webhook',
     installedSkills: '已安装技能',

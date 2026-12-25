@@ -303,9 +303,12 @@ func mcodeEngineOptions(kind harness.Kind, cfg config.Config, secrets config.Sec
 	return providermcode.Options{
 		StoreDir:    storeDir,
 		SnapshotDir: snapshotDir,
-		MaxRounds:   0,
-		BlockCompaction: func() bool {
-			return mcodeCurrentConfig(cfg, secrets).Providers.Mcode.McodeBlockCompaction
+		CompactAt: func(turn harness.Turn, model string, window int) int {
+			current := mcodeCurrentConfig(cfg, secrets)
+			if current.Session.AskBeforeCompact() && !turn.Unattended {
+				return 0
+			}
+			return int(current.CompactThreshold(string(kind), model, int64(window)))
 		},
 		SystemPrompt: func(turn harness.Turn, toolNames []string) string {
 			home, _ := os.UserHomeDir()
