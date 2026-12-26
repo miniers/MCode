@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/testenv"
+	"mcode/internal/toolview"
 )
 
 // todoToolMsg 构造一条待办工具消息（TodoWrite 的正文格式与时间线里的真实消息一致）。
@@ -56,11 +57,11 @@ func TestCollapseTodoMessages(t *testing.T) {
 		if len(got) != 4 || got[1].ID != "t1" || got[3].ID != "t2" || !reflect.DeepEqual(msgs, original) {
 			t.Fatalf("过滤结果或入参不符: %+v", got)
 		}
-		for i, want := range [][]todoItem{
+		for i, want := range [][]toolview.Todo{
 			{{Text: "一", Status: "completed"}, {Text: "二", Status: "pending"}, {Text: "三", Status: "pending"}},
 			{{Text: "一", Status: "completed"}, {Text: "二", Status: "in_progress"}, {Text: "三", Status: "pending"}},
 		} {
-			items, ok := parseTodoItems(got[1+i*2].ToolInput)
+			items, ok := toolview.ParseTodos(got[1+i*2].ToolInput)
 			if !ok || !reflect.DeepEqual(items, want) {
 				t.Fatalf("第 %d 轮清单 = %+v", i+1, items)
 			}
@@ -565,7 +566,7 @@ func TestOverlayMergedBees(t *testing.T) {
 			todoToolMsg("p1", `{"todos":[{"content":"实现接口","status":"in_progress"},{"content":"补充测试","status":"in_progress"}]}`),
 		}
 		base := buildPlanPillView(msgs, true)
-		origItems := append([]todoItem(nil), base.Items...)
+		origItems := append([]toolview.Todo(nil), base.Items...)
 		bees := []SwarmBee{
 			{ThreadID: "b1", Task: "  实现接口  ", Merged: true},
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 // toolDiffMaxLines 为内嵌 diff 中单个文件最多显示的行数，超出部分提示已截断。
@@ -292,27 +293,6 @@ type toolDiffEntry struct {
 	bytes int
 }
 
-// fileEditToolNames 为算作文件修改的工具名（已转小写并去掉 _ 与 -）。
-var fileEditToolNames = map[string]bool{
-	"edit":                    true,
-	"multiedit":               true,
-	"write":                   true,
-	"writefile":               true,
-	"editfile":                true,
-	"createfile":              true,
-	"writetofile":             true,
-	"applypatch":              true,
-	"patch":                   true,
-	"strreplace":              true,
-	"strreplaceeditor":        true,
-	"strreplacebasededittool": true,
-	"filechange":              true,
-	"notebookedit":            true,
-	"editnotebook":            true,
-	"replacefilecontent":      true,
-	"multireplacefilecontent": true,
-}
-
 // toolPathKeyRe 从工具输入 JSON 中提取路径字段的值。
 var toolPathKeyRe = regexp.MustCompile(`"(?:file_path|filePath|filepath|path|target_file|targetFile|TargetFile|notebook_path|AbsolutePath)"\s*:\s*"((?:[^"\\]|\\.)*)"`)
 
@@ -323,26 +303,14 @@ var (
 )
 
 // toolMessageName 返回工具消息的工具名。优先使用 m.ToolName，为空时从工具文本“工具名 输入JSON\n输出”中提取。
-func toolMessageName(m Message) string {
-	if m.ToolName != "" {
-		return m.ToolName
-	}
-	line := strings.TrimSpace(m.Text)
-	if idx := strings.IndexByte(line, '\n'); idx != -1 {
-		line = line[:idx]
-	}
-	if idx := strings.IndexAny(line, " \t{"); idx != -1 {
-		line = line[:idx]
-	}
-	return line
-}
+func toolMessageName(m Message) string { return toolview.Name(m.ToolName, m.Text) }
 
 // isFileEditTool 判断工具消息是否为文件修改类工具（edit / write / apply_patch / str_replace 等）。
 func isFileEditTool(m Message) bool {
 	if m.Role != "tool" {
 		return false
 	}
-	return fileEditToolNames[toolNameKey(toolMessageName(m))]
+	return toolview.Classify(toolMessageName(m)) == toolview.Edit
 }
 
 // toolEditedPaths 从工具消息文本或结构化输入中提取被修改的文件路径（去重，保持出现顺序）。

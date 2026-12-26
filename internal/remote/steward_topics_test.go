@@ -25,7 +25,7 @@ func (f *fakeStewardExtService) Reset(ctx context.Context, projectID string) (st
 	f.resetProjectID = projectID
 	return f.resetThreadID, f.resetErr
 }
-func newStewardExtTestDispatcher(t *testing.T, svc stewardExtService) (*Dispatcher, *memoryExtRecordingConn) {
+func newStewardExtTestDispatcher(t *testing.T, svc stewardExtService) (*Dispatcher, *extRecordingConn) {
 	t.Helper()
 	hub := NewStreamHub(StreamHubOptions{Interval: time.Hour})
 	t.Cleanup(hub.Close)
@@ -34,7 +34,7 @@ func newStewardExtTestDispatcher(t *testing.T, svc stewardExtService) (*Dispatch
 	if svc != nil {
 		backend.SetService(stewardExtServiceName, svc)
 	}
-	return newMemoryExtTestDispatcher(t, backend)
+	return newExtTestDispatcher(t, backend)
 }
 func TestStewardOpenSuccess(t *testing.T) {
 	svc := &fakeStewardExtService{openThreadID: "steward-thread"}

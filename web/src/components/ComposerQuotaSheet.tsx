@@ -7,22 +7,8 @@ import { useSafeMessages } from './useSafeMessages';
 import { commonMessages } from '../i18n/messages/common';
 import { componentsMessages } from '../i18n/messages/components';
 import type { RemoteProvider } from '../types/generated';
-import type { RemoteQuotaBudget, RemoteQuotaWindow } from '../types/quota';
+import type { RemoteQuotaBudget, RemoteQuotaStatus, RemoteQuotaWindow } from '../types/quota';
 import { providerDisplayName } from '../utils/modelLabel';
-import {
-  formatCompactReset,
-  isAuxiliaryWindow,
-  quotaBarLayout,
-  quotaElapsedRatio,
-  quotaPaceKnown,
-  quotaWindowCompactStatus,
-  quotaWindowHasNoReading,
-  quotaWindowHoverDetail,
-  resolveWindowPeriod,
-  type QuotaBarLayout,
-  type QuotaStatusTone,
-  type QuotaWindowDetail
-} from '../utils/quotaPace';
 import { ProviderIcon } from './ProviderIcon';
 import { ArrowPathIcon, ChevronRightIcon, XMarkIcon } from './Icons';
 
@@ -59,8 +45,6 @@ export interface ComposerQuotaSheetProps {
   /** 刷新请求进行中 */
   refreshing?: boolean;
   onRefresh: () => void;
-  /** 测试注入时钟（默认 Date.now()） */
-  now?: number;
 }
 
 /** 已用百分比对应的配色，额度条与弹层共用。 */
@@ -92,42 +76,13 @@ export function formatQuotaPercent(value: number): string {
   return fixed.endsWith('.0') ? fixed.slice(0, -2) : fixed;
 }
 
-/** 与桌面端 formatTrayQuotaBalance 一致：四舍五入到两位小数，输出「剩余 12.3 credits」。 */
-export function formatQuotaBalance(
-  balance: number,
-  unit?: string | null,
-  t = msg(componentsMessages)
-): string {
-  if (!Number.isFinite(balance)) return '';
-  const value = String(Math.round(balance * 100) / 100);
-  const cleanUnit = (unit ?? '').trim();
-  return t.remainingWithUnit(value, cleanUnit);
+/** 按周期从短到长排序用；认不出周期的排最后。 */
+export function quotaWindowOrder(quotaWindow: RemoteQuotaWindow): number {
+  return quotaWindow.view.periodMinutes || Number.MAX_SAFE_INTEGER;
 }
 
-/** 一个额度窗口该显示什么：要么百分比，要么一段文字（不含进度条）。 */
-export type QuotaWindowContent =
-  | { kind: 'percent'; usedPercent: number }
-  | { kind: 'text' | 'balance' | 'unlimited'; text: string };
-
-/**
- * 照桌面端托盘规则（internal/ui/tray_quota_panel.go 的 trayQuotaWindowDrawsBar 与 buildTrayQuotaModel）：
- * text 为 true 只显示 display 文字；余额窗口（用量为 0）显示「剩余 x unit」；unlimited 显示「不限量」。
- * 这三类都不看 usedPercent、不画进度条，因此不能被当成「没有额度」丢掉。
- */
-export function quotaWindowContent(
-  quotaWindow: RemoteQuotaWindow,
-  t = msg(componentsMessages)
-): QuotaWindowContent {
-  if (quotaWindow.text === true) {
-    const display = (quotaWindow.display ?? '').trim();
-    return { kind: 'text', text: display || (quotaWindow.title ?? '').trim() || t.quotaDefaultLabel };
-  }
-  const usedPercent = clampPercent(quotaWindow.usedPercent);
-  if (typeof quotaWindow.balance === 'number' && usedPercent === 0) {
-    return { kind: 'balance', text: formatQuotaBalance(quotaWindow.balance, quotaWindow.unit, t) };
-  }
-  if (quotaWindow.unlimited === true) return { kind: 'unlimited', text: t.unlimitedQuota };
-  return { kind: 'percent', usedPercent };
+function isFull(quotaWindow: RemoteQuotaWindow): boolean {
+  return !quotaWindow.view.valueText && quotaWindow.usedPercent >= 100;
 }
 
 /** 账号组里第一个非空套餐名（照桌面 quotaGroupPlan）。 */
@@ -139,14 +94,6 @@ export function quotaGroupPlan(budgets: RemoteQuotaBudget[]): string {
     }
   }
   return '';
-}
-
-function is5hWindow(quotaWindow: RemoteQuotaWindow): boolean {
-  const period = (quotaWindow.period ?? '').trim().toLowerCase();
-  if (period === '5h') return true;
-  const id = (quotaWindow.id ?? '').trim().toLowerCase();
-  if (!id) return false;
-  return id === '5h' || /(?:^|[^0-9])5h(?:$|[^a-z0-9])/.test(id);
 }
 
 interface AgyAccountEntry {
@@ -193,11 +140,8 @@ function collectAgyAccounts(budgets: RemoteQuotaBudget[]): AgyAccountEntry[] {
       }
     }
     const allWindowsDisabled = !windows.some((quotaWindow) => quotaWindow.disabled !== true);
-    const fiveHourFull = windows.some((quotaWindow) => is5hWindow(quotaWindow) && quotaWindow.usedPercent >= 100);
-    const anyWindowFull = windows.some((quotaWindow) => {
-      const content = quotaWindowContent(quotaWindow);
-      return content.kind === 'percent' && content.usedPercent >= 100;
-    });
+    const fiveHourFull = windows.some((quotaWindow) => quotaWindow.view.periodMinutes === 300 && isFull(quotaWindow));
+    const anyWindowFull = windows.some(isFull);
     return {
       accountID,
       account: account || accountID,
@@ -244,33 +188,10 @@ export function agyLeadAccountLocked(opts: {
   return true;
 }
 
-interface SheetWindowModel {
-  shortLabel: string;
-  sortMinutes: number;
-  usedPercent: number;
-  noBar: boolean;
-  noBarText: string;
-  resetsAtMs: number | null;
-  compactText: string;
-  statusTone: QuotaStatusTone;
-  statusPriority: number;
-  detail: QuotaWindowDetail;
-  paceLayout: QuotaBarLayout | null;
-}
-
 interface SheetNoReadingItem {
   account: string;
   label: string;
   value: string;
-}
-
-interface SheetAccountDetail {
-  compact: string;
-  tone: QuotaStatusTone;
-  detailLeft: string;
-  detailRight: string;
-  detailFull: string;
-  detailTone: QuotaStatusTone;
 }
 
 interface SheetAccountModel {
@@ -280,17 +201,17 @@ interface SheetAccountModel {
   plan: string;
   isActive: boolean;
   allDisabled: boolean;
-  windows: SheetWindowModel[];
-  detail: SheetAccountDetail;
+  windows: RemoteQuotaWindow[];
+  status: RemoteQuotaStatus;
 }
 
 interface SheetColumn {
   shortLabel: string;
-  sortMinutes: number;
+  order: number;
 }
 
 interface AllocatedColumnCell {
-  win: SheetWindowModel | null;
+  win: RemoteQuotaWindow | null;
   inlineTag: boolean;
 }
 
@@ -310,171 +231,51 @@ function stripProviderPrefix(name: string, provider: string, providerName: strin
   return trimmed;
 }
 
-function toneRank(tone: QuotaStatusTone): number {
-  if (tone === 'danger') return 2;
-  if (tone === 'warn') return 1;
-  return 0;
-}
-
-function summarizeAccountCompactAndDetail(
-  windows: readonly SheetWindowModel[],
-  noReadings: readonly SheetNoReadingItem[],
-  now: number
-): SheetAccountDetail {
-  let bestPriority = -1;
-  let bestUsed = -1;
-  let bestResetMs: number | null = null;
-  let compact = '';
-  let tone: QuotaStatusTone = 'normal';
-
-  for (const win of windows) {
-    if (!win.compactText) continue;
-    const winFutureReset = win.resetsAtMs !== null && win.resetsAtMs > now;
-    const bestFutureReset = bestResetMs !== null && bestResetMs > now;
-    let better = false;
-    if (win.statusPriority > bestPriority) {
-      better = true;
-    } else if (win.statusPriority === bestPriority) {
-      if (win.statusPriority >= 3 && win.usedPercent !== bestUsed) {
-        better = win.usedPercent > bestUsed;
-      } else if (winFutureReset && (!bestFutureReset || (bestResetMs !== null && win.resetsAtMs! < bestResetMs))) {
-        better = true;
-      } else if (!bestFutureReset && bestResetMs === null && win.resetsAtMs !== null) {
-        better = true;
-      }
-    }
-    if (better) {
-      bestPriority = win.statusPriority;
-      bestUsed = win.usedPercent;
-      bestResetMs = win.resetsAtMs;
-      compact = win.compactText;
-      tone = win.statusTone;
-    }
-  }
-
-  const parts: string[] = [];
-  const rightParts: string[] = [];
-  let detailLeft = '';
-  let detailTone: QuotaStatusTone = 'normal';
-  for (let i = 0; i < windows.length; i += 1) {
-    const win = windows[i];
-    const part = win.detail.detail;
-    if (!part) continue;
-    parts.push(part);
-    if (detailLeft === '') {
-      detailLeft = part;
-    } else {
-      rightParts.push(part);
-    }
-    if (toneRank(win.detail.tone) > toneRank(detailTone)) {
-      detailTone = win.detail.tone;
-    }
-  }
-
-  for (const nr of noReadings) {
-    const note = nr.value ? (nr.label ? `${nr.label}: ${nr.value}` : nr.value) : nr.label;
-    if (!note) continue;
-    parts.push(note);
-    if (detailLeft === '') {
-      detailLeft = note;
-    } else {
-      rightParts.push(note);
-    }
-  }
-
-  let detailRight = '';
-  if (rightParts.length > 0) {
-    detailRight = rightParts.join(' · ');
-  } else if (windows.length === 1) {
-    detailLeft = windows[0].detail.left;
-    detailRight = windows[0].detail.right;
-  }
-
-  return {
-    compact,
-    tone,
-    detailLeft,
-    detailRight,
-    detailFull: parts.join(' · '),
-    detailTone
-  };
-}
-
 /** 提取表头列（最多 2 列，按出现频次降序、周期短优先排序，最终按周期从短到长排列）。 */
 function deriveQuotaColumns(accounts: readonly SheetAccountModel[]): SheetColumn[] {
-  const byLabel = new Map<string, { shortLabel: string; sortMinutes: number; count: number }>();
+  const byLabel = new Map<string, SheetColumn & { count: number }>();
   for (const acc of accounts) {
     const seen = new Set<string>();
     for (const win of acc.windows) {
-      if (win.noBar || !win.shortLabel) continue;
-      const existing = byLabel.get(win.shortLabel);
-      if (!existing) {
-        byLabel.set(win.shortLabel, {
-          shortLabel: win.shortLabel,
-          sortMinutes: win.sortMinutes,
-          count: 1
-        });
-        seen.add(win.shortLabel);
-      } else {
-        if (win.sortMinutes < existing.sortMinutes) {
-          existing.sortMinutes = win.sortMinutes;
-        }
-        if (!seen.has(win.shortLabel)) {
-          seen.add(win.shortLabel);
-          existing.count += 1;
-        }
-      }
+      const { shortLabel, valueText } = win.view;
+      if (valueText || !shortLabel) continue;
+      const stat = byLabel.get(shortLabel) ?? { shortLabel, order: quotaWindowOrder(win), count: 0 };
+      stat.order = Math.min(stat.order, quotaWindowOrder(win));
+      if (!seen.has(shortLabel)) stat.count += 1;
+      seen.add(shortLabel);
+      byLabel.set(shortLabel, stat);
     }
   }
-  if (byLabel.size === 0) return [];
-  const stats = Array.from(byLabel.values()).sort((a, b) => {
-    if (a.count !== b.count) return b.count - a.count;
-    return a.sortMinutes - b.sortMinutes;
-  });
-  return stats
+  return Array.from(byLabel.values())
+    .sort((a, b) => b.count - a.count || a.order - b.order)
     .slice(0, 2)
-    .sort((a, b) => a.sortMinutes - b.sortMinutes)
-    .map(({ shortLabel, sortMinutes }) => ({ shortLabel, sortMinutes }));
+    .sort((a, b) => a.order - b.order);
 }
 
 function allocateQuotaColumns(
-  windows: readonly SheetWindowModel[],
+  windows: readonly RemoteQuotaWindow[],
   cols: readonly SheetColumn[]
-): { cells: AllocatedColumnCell[]; extra: SheetWindowModel[] } {
-  const cells: AllocatedColumnCell[] = cols.map(() => ({ win: null, inlineTag: false }));
-  const used = new Array<boolean>(windows.length).fill(false);
-
-  for (let ci = 0; ci < cols.length; ci += 1) {
-    const col = cols[ci];
-    for (let wi = 0; wi < windows.length; wi += 1) {
-      if (used[wi] || windows[wi].noBar) continue;
-      if (windows[wi].shortLabel === col.shortLabel) {
-        used[wi] = true;
-        cells[ci] = { win: windows[wi], inlineTag: false };
-        break;
-      }
+): { cells: AllocatedColumnCell[]; extra: RemoteQuotaWindow[] } {
+  const cells: AllocatedColumnCell[] = cols.map((col) => ({
+    win: windows.find((win) => !win.view.valueText && win.view.shortLabel === col.shortLabel) ?? null,
+    inlineTag: false
+  }));
+  const used = new Set(cells.map((cell) => cell.win));
+  const extra: RemoteQuotaWindow[] = [];
+  for (const win of windows) {
+    if (used.has(win)) continue;
+    const empty = win.view.valueText ? undefined : cells.find((cell) => cell.win === null);
+    if (empty) {
+      empty.win = win;
+      empty.inlineTag = true;
+    } else {
+      extra.push(win);
     }
-  }
-
-  const extra: SheetWindowModel[] = [];
-  for (let wi = 0; wi < windows.length; wi += 1) {
-    if (used[wi]) continue;
-    if (windows[wi].noBar) {
-      extra.push(windows[wi]);
-      continue;
-    }
-    let placed = false;
-    for (let ci = 0; ci < cells.length; ci += 1) {
-      if (cells[ci].win === null) {
-        cells[ci] = { win: windows[wi], inlineTag: true };
-        placed = true;
-        break;
-      }
-    }
-    if (!placed) extra.push(windows[wi]);
   }
   return { cells, extra };
 }
+
+type QuotaStatusTone = RemoteQuotaStatus['tone'];
 
 function statusToneClass(tone: QuotaStatusTone): string {
   if (tone === 'danger') return 'text-[var(--mc-danger)] font-medium';
@@ -488,13 +289,8 @@ function detailRightToneClass(tone: QuotaStatusTone): string {
   return 'text-[var(--mc-text-secondary)]';
 }
 
-function renderQuotaBar(
-  usedPercent: number,
-  paceLayout: QuotaBarLayout | null,
-  t = msg(componentsMessages)
-) {
-  const color = usageColor(usedPercent);
-  const fillWidth = paceLayout ? paceLayout.normalPercent + paceLayout.overPercent : clampPercent(usedPercent);
+function renderQuotaBar(quotaWindow: RemoteQuotaWindow, t = msg(componentsMessages)) {
+  const elapsed = quotaWindow.view.elapsedPercent;
   return (
     <span
       aria-hidden="true"
@@ -502,15 +298,15 @@ function renderQuotaBar(
     >
       <span
         className="absolute left-0 top-0 bottom-0 rounded-full transition-[width,background-color] duration-mc-base motion-reduce:transition-none"
-        style={{ width: `${fillWidth}%`, backgroundColor: color }}
+        style={{ width: `${clampPercent(quotaWindow.usedPercent)}%`, backgroundColor: usageColor(quotaWindow.usedPercent) }}
       />
-      {paceLayout !== null && (
+      {elapsed !== undefined && (
         <span
           data-testid="quota-pace-marker"
-          title={t.timeElapsedTitle(Math.round(paceLayout.markerPercent))}
+          title={t.timeElapsedTitle(Math.round(elapsed))}
           className="absolute top-0 bottom-0 w-[1.5px] -translate-x-1/2 bg-[var(--mc-text-primary)] opacity-75"
           style={{
-            left: `calc(min(max(${paceLayout.markerPercent}%, 0.75px), 100% - 0.75px))`
+            left: `calc(min(max(${elapsed}%, 0.75px), 100% - 0.75px))`
           }}
         />
       )}
@@ -518,13 +314,8 @@ function renderQuotaBar(
   );
 }
 
-function renderInlineDetailBox(
-  expanded: boolean,
-  left: string,
-  right: string,
-  full: string,
-  tone: QuotaStatusTone
-) {
+function renderInlineDetailBox(expanded: boolean, status: RemoteQuotaStatus) {
+  const { detailLeft: left, detailRight: right, detail: full, detailTone: tone } = status;
   const hasPair = left !== '' && right !== '';
   const bodyText = full || left || right;
   if (!bodyText) return null;
@@ -572,7 +363,6 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
   onSelectAccount,
   refreshing = false,
   onRefresh,
-  now = Date.now(),
   expandedRowKey,
   onToggleRow,
   noReadingsOpen,
@@ -640,48 +430,18 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
     const plan = quotaGroupPlan(groupBudgets);
     const allDisabled = rawWindows.length === 0 || !rawWindows.some((w) => w.disabled !== true);
 
-    const accNoReadings: SheetNoReadingItem[] = [];
-    const windows: SheetWindowModel[] = [];
-    for (const quotaWindow of rawWindows) {
-      if (isAuxiliaryWindow(quotaWindow)) continue;
-      if (quotaWindowHasNoReading(quotaWindow)) {
-        const nr: SheetNoReadingItem = {
-          account: displayName,
-          label: (quotaWindow.label ?? '').trim() || (quotaWindow.title ?? '').trim(),
-          value: (quotaWindow.display ?? '').trim() || 'Unknown'
-        };
-        accNoReadings.push(nr);
-        groupNoReadings.push(nr);
-        continue;
-      }
-      const content = quotaWindowContent(quotaWindow, t);
-      const noBar = content.kind !== 'percent';
-      const usedPercent = content.kind === 'percent' ? content.usedPercent : 0;
-      const { shortLabel, sortMinutes, minutes } = resolveWindowPeriod(quotaWindow);
-      const compact = quotaWindowCompactStatus(quotaWindow, shortLabel, sortMinutes, now, minutes);
-      const detail = quotaWindowHoverDetail(quotaWindow, shortLabel, sortMinutes, now, minutes);
-      const paceElapsed = !noBar ? quotaElapsedRatio(quotaWindow.resetsAt, minutes, now) : null;
-      const paceLayout =
-        paceElapsed === null
-          ? null
-          : quotaBarLayout(usedPercent, paceElapsed, quotaPaceKnown(usedPercent, paceElapsed));
-      const resetsAtMs = quotaWindow.resetsAt ? new Date(quotaWindow.resetsAt).getTime() : NaN;
-      windows.push({
-        shortLabel,
-        sortMinutes,
-        usedPercent,
-        noBar,
-        noBarText: content.kind === 'percent' ? '' : content.text,
-        resetsAtMs: Number.isFinite(resetsAtMs) ? resetsAtMs : null,
-        compactText: compact.text,
-        statusTone: compact.tone,
-        statusPriority: compact.priority,
-        detail,
-        paceLayout
+    const listed = rawWindows.filter((w) => !w.view.auxiliary);
+    for (const w of listed) {
+      if (!w.view.noReading) continue;
+      groupNoReadings.push({
+        account: displayName,
+        label: (w.label ?? '').trim() || w.title.trim(),
+        value: (w.display ?? '').trim() || 'Unknown'
       });
     }
-
-    windows.sort((a, b) => a.sortMinutes - b.sortMinutes);
+    const windows = listed
+      .filter((w) => !w.view.noReading)
+      .sort((a, b) => quotaWindowOrder(a) - quotaWindowOrder(b));
     accounts.push({
       key: groupKey || `__acc_${idx}`,
       accountID: groupAccountID,
@@ -690,7 +450,7 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
       isActive,
       allDisabled,
       windows,
-      detail: summarizeAccountCompactAndDetail(windows, accNoReadings, now)
+      status: (groupBudgets.find((b) => b.status.compact) ?? groupBudgets[0]).status
     });
   }
 
@@ -709,8 +469,8 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
   const headerPlan = singleAccount ? singleAccount.plan || quotaGroupPlan(providerBudgets) : '';
 
   const cols = tableMode ? deriveQuotaColumns(accounts) : [];
-  const hasAnyStatus = tableMode && accounts.some((acc) => acc.detail.compact !== '');
-  const hasWarnOrDanger = tableMode && accounts.some((acc) => acc.detail.tone !== 'normal');
+  const hasAnyStatus = tableMode && accounts.some((acc) => acc.status.compact !== '');
+  const hasWarnOrDanger = tableMode && accounts.some((acc) => acc.status.tone !== 'normal');
   const statusColHead = hasWarnOrDanger ? t.statusHeader : t.resetHeader;
   const showStatusCol = hasAnyStatus || cols.length > 0;
 
@@ -725,7 +485,7 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
           : 'grid-cols-[minmax(0,1fr)_104px] gap-1.5 sm:grid-cols-[minmax(120px,1fr)_128px] sm:gap-2.5'
         : 'grid-cols-[minmax(0,1fr)_auto] gap-2';
 
-  const singleRowHasStatus = singleAccount ? singleAccount.windows.some((w) => w.compactText !== '') : false;
+  const singleRowHasStatus = singleAccount ? singleAccount.windows.some((w) => w.view.compact !== '') : false;
   const singleRowGridClass = singleRowHasStatus
     ? 'grid-cols-[44px_minmax(0,1fr)_38px_64px] gap-2 sm:grid-cols-[48px_minmax(0,1fr)_42px_72px] sm:gap-2.5'
     : 'grid-cols-[44px_minmax(0,1fr)_38px] gap-2 sm:grid-cols-[48px_minmax(0,1fr)_42px] sm:gap-2.5';
@@ -843,30 +603,27 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
               {singleAccount && (
                 <div className="flex flex-col gap-0.5">
                   {singleAccount.windows.map((win, winIdx) => {
-                    const rowKey = `single-${winIdx}-${win.shortLabel}`;
+                    const rowKey = `single-${winIdx}-${win.view.shortLabel}`;
                     const isExpanded = expandedRowKey === rowKey;
-                    const resetFallback = win.noBar && !win.compactText && win.resetsAtMs !== null
-                      ? formatCompactReset(new Date(win.resetsAtMs).toISOString(), now)
-                      : win.compactText;
                     return (
                       <div key={rowKey} className="flex flex-col">
                         <button
                           type="button"
                           aria-expanded={isExpanded}
-                          title={win.detail.detail || undefined}
+                          title={win.view.detail || undefined}
                           onClick={() => onToggleRow(rowKey)}
                           className={`grid w-full min-h-[32px] items-center rounded-mc-sm px-2 text-left transition-colors duration-mc-fast motion-reduce:transition-none hover:bg-[var(--mc-overlay-hover)] ${singleRowGridClass}`}
                         >
                           <span className="truncate text-mc-footnote text-[var(--mc-text-secondary)]">
-                            {win.shortLabel}
+                            {win.view.shortLabel}
                           </span>
-                          {win.noBar ? (
+                          {win.view.valueText ? (
                             <span className="col-span-2 truncate text-right text-mc-footnote font-medium text-[var(--mc-text-primary)]">
-                              {win.noBarText}
+                              {win.view.valueText}
                             </span>
                           ) : (
                             <>
-                              {renderQuotaBar(win.usedPercent, win.paceLayout)}
+                              {renderQuotaBar(win)}
                               <span
                                 className="text-right text-mc-footnote font-semibold tabular-nums"
                                 style={{ color: usagePercentColor(win.usedPercent) }}
@@ -878,20 +635,14 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                           {singleRowHasStatus && (
                             <span
                               className={`truncate text-right text-mc-caption tabular-nums ${statusToneClass(
-                                win.statusTone
+                                win.view.tone
                               )}`}
                             >
-                              {resetFallback}
+                              {win.view.compact}
                             </span>
                           )}
                         </button>
-                        {renderInlineDetailBox(
-                          isExpanded,
-                          win.detail.left,
-                          win.detail.right,
-                          win.detail.detail,
-                          win.detail.tone
-                        )}
+                        {renderInlineDetailBox(isExpanded, win.view)}
                       </div>
                     );
                   })}
@@ -932,7 +683,7 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
 
                     const dotColorClass = acc.isActive
                       ? 'bg-[var(--mc-accent)]'
-                      : acc.detail.tone === 'danger'
+                      : acc.status.tone === 'danger'
                         ? 'bg-[var(--mc-danger)]'
                         : 'bg-[var(--mc-overlay-pressed)]';
 
@@ -975,7 +726,7 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                           <button
                             type="button"
                             aria-expanded={isExpanded}
-                            title={acc.detail.detailFull || undefined}
+                            title={acc.status.detail || undefined}
                             onClick={() => onToggleRow(acc.key)}
                             className={`grid min-w-0 flex-1 items-center py-1 text-left ${tableGridClass}`}
                           >
@@ -1015,13 +766,13 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                                 );
                               }
                               return (
-                                <span key={`win-${ci}-${cellWin.shortLabel}`} className="flex min-w-0 items-center gap-1">
+                                <span key={`win-${ci}-${cellWin.view.shortLabel}`} className="flex min-w-0 items-center gap-1">
                                   {cell.inlineTag && (
                                     <span className="shrink-0 text-mc-caption text-[var(--mc-text-tertiary)]">
-                                      {cellWin.shortLabel}
+                                      {cellWin.view.shortLabel}
                                     </span>
                                   )}
-                                  {renderQuotaBar(cellWin.usedPercent, cellWin.paceLayout)}
+                                  {renderQuotaBar(cellWin)}
                                   <span
                                     className="w-[34px] shrink-0 text-right text-mc-footnote font-semibold tabular-nums"
                                     style={{ color: usagePercentColor(cellWin.usedPercent) }}
@@ -1035,10 +786,10 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                             {showStatusCol && (
                               <span
                                 className={`truncate text-right text-mc-caption tabular-nums ${statusToneClass(
-                                  acc.detail.tone
+                                  acc.status.tone
                                 )}`}
                               >
-                                {acc.detail.compact}
+                                {acc.status.compact}
                               </span>
                             )}
                           </button>
@@ -1049,16 +800,16 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                             key={`${acc.key}-ex-${exIdx}`}
                             className="flex min-h-[24px] items-center gap-2 pl-7 pr-2 text-mc-caption"
                           >
-                            {ex.shortLabel && (
-                              <span className="shrink-0 text-[var(--mc-text-tertiary)]">{ex.shortLabel}</span>
+                            {ex.view.shortLabel && (
+                              <span className="shrink-0 text-[var(--mc-text-tertiary)]">{ex.view.shortLabel}</span>
                             )}
-                            {ex.noBar ? (
+                            {ex.view.valueText ? (
                               <span className="ml-auto truncate font-medium text-[var(--mc-text-secondary)]">
-                                {ex.noBarText}
+                                {ex.view.valueText}
                               </span>
                             ) : (
                               <>
-                                {renderQuotaBar(ex.usedPercent, ex.paceLayout)}
+                                {renderQuotaBar(ex)}
                                 <span
                                   className="w-[34px] shrink-0 text-right font-semibold tabular-nums"
                                   style={{ color: usagePercentColor(ex.usedPercent) }}
@@ -1070,13 +821,7 @@ export const ComposerQuotaSheetContent: React.FC<ComposerQuotaSheetContentProps>
                           </div>
                         ))}
 
-                        {renderInlineDetailBox(
-                          isExpanded,
-                          acc.detail.detailLeft,
-                          acc.detail.detailRight,
-                          acc.detail.detailFull,
-                          acc.detail.detailTone
-                        )}
+                        {renderInlineDetailBox(isExpanded, acc.status)}
                       </div>
                     );
                   })}
@@ -1162,8 +907,7 @@ export const ComposerQuotaSheet: React.FC<ComposerQuotaSheetProps> = ({
   hasMessages = false,
   onSelectAccount,
   refreshing = false,
-  onRefresh,
-  now
+  onRefresh
 }) => {
   const t = useSafeMessages(componentsMessages);
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
@@ -1206,7 +950,6 @@ export const ComposerQuotaSheet: React.FC<ComposerQuotaSheetProps> = ({
         onSelectAccount={onSelectAccount}
         refreshing={refreshing}
         onRefresh={onRefresh}
-        now={now}
         expandedRowKey={expandedRowKey}
         onToggleRow={handleToggleRow}
         noReadingsOpen={noReadingsOpen}

@@ -3,6 +3,9 @@ package remote
 import (
 	"fmt"
 	"html"
+	"log"
+	"regexp"
+	"sort"
 	"strings"
 
 	"mcode/internal/remote/wire"
@@ -136,16 +139,59 @@ type mentionedThread struct {
 	Messages []wire.ThreadMessage
 }
 
+// ThreadMentionScheme 是会话引用链接的 URL scheme，链接格式为 [@标题](mcode://thread/<会话ID>)。
+// 客户端只写链接，被引用会话的资料块统一由宿主在交给 provider 前拼上。
+const ThreadMentionScheme = "mcode://thread/"
+
+// mentionStartMarker 是资料块的起始标记。
+const mentionStartMarker = "===== REFERENCED CHATS: START ====="
+
+var threadMentionLinkRe = regexp.MustCompile(`\[@[^\]]*\]\(` + regexp.QuoteMeta(ThreadMentionScheme) + `([^)\s]+)\)`)
+
+// mentionedThreadsLocked 找出正文引用的会话：引用链接按 ID 命中；手写的「@标题」「@会话ID」只认同项目会话。
+// 正文已带资料块（旧版客户端发送的历史消息被重发）时不再重复展开。调用方须持有 b.mu。
+func (b *MemoryBackend) mentionedThreadsLocked(td *memoryThread, threadID, text string) []mentionedThread {
+	if !strings.Contains(text, "@") || strings.Contains(text, mentionStartMarker) {
+		return nil
+	}
+	linked := make(map[string]bool)
+	for _, m := range threadMentionLinkRe.FindAllStringSubmatch(text, -1) {
+		linked[m[1]] = true
+	}
+	plain := threadMentionLinkRe.ReplaceAllString(text, " ")
+	var mentions []mentionedThread
+	for id, other := range b.threads {
+		if id == threadID {
+			continue
+		}
+		typed := other.summary.ProjectID == td.summary.ProjectID &&
+			(other.summary.Title != "" && strings.Contains(plain, "@"+other.summary.Title) || strings.Contains(plain, "@"+id))
+		if !linked[id] && !typed {
+			continue
+		}
+		if err := b.ensureMessagesLocked(other, id); err != nil {
+			log.Printf("ensure messages for mentioned thread %s error: %v", id, err)
+			continue
+		}
+		b.ensureMessagesLoadedLocked(other)
+		b.touchThreadLocked(other)
+		mentions = append(mentions, mentionedThread{ID: id, Title: other.summary.Title, Messages: append([]wire.ThreadMessage(nil), other.messages...)})
+	}
+	sort.Slice(mentions, func(i, j int) bool { return mentions[i].ID < mentions[j].ID })
+	return mentions
+}
+
 // mentionTrimmedNotice 在被引用或转发的历史有截断时追加到导言里。
 const mentionTrimmedNotice = "Parts of this history were trimmed or dropped to stay within the size budget, so it may be incomplete."
 
+// 被引用会话摘要的各段上限，桌面端的引用预览浮层也用同一组数。
 const (
 	mentionContextBudget      = 12000
 	mentionPerThreadMinimum   = 1200
-	mentionGoalLimit          = 1500
-	mentionConclusionLimit    = 2500
-	mentionRecentMessageLimit = 700
-	mentionRecentMessageCount = 6
+	MentionGoalLimit          = 1500
+	MentionConclusionLimit    = 2500
+	MentionRecentMessageLimit = 700
+	MentionRecentMessageCount = 6
 )
 
 // buildMentionContext 解析被提及会话的上下文，总预算 12000 字符，单个保底 1200 字符，
@@ -242,11 +288,11 @@ func buildMentionContext(threads []mentionedThread) string {
 		}
 
 		if goalIndex >= 0 {
-			goalStr = clipped(msgs[goalIndex].text, mentionGoalLimit)
+			goalStr = clipped(msgs[goalIndex].text, MentionGoalLimit)
 			hasGoal = true
 		}
 		if conclusionIndex >= 0 {
-			conclusionStr = clipped(msgs[conclusionIndex].text, mentionConclusionLimit)
+			conclusionStr = clipped(msgs[conclusionIndex].text, MentionConclusionLimit)
 			hasConclusion = true
 		}
 
@@ -257,16 +303,16 @@ func buildMentionContext(threads []mentionedThread) string {
 			}
 		}
 
-		if len(candidates) > mentionRecentMessageCount {
+		if len(candidates) > MentionRecentMessageCount {
 			threadTruncated = true
-			candidates = candidates[len(candidates)-mentionRecentMessageCount:]
+			candidates = candidates[len(candidates)-MentionRecentMessageCount:]
 		}
 
 		var recentMsgs []msgEntry
 		for _, idx := range candidates {
 			recentMsgs = append(recentMsgs, msgEntry{
 				role: msgs[idx].role,
-				text: clipped(msgs[idx].text, mentionRecentMessageLimit),
+				text: clipped(msgs[idx].text, MentionRecentMessageLimit),
 			})
 		}
 
@@ -340,7 +386,7 @@ func buildMentionContext(threads []mentionedThread) string {
 		preambleLines = append(preambleLines, mentionTrimmedNotice)
 	}
 	preambleLines = append(preambleLines, "")
-	preambleLines = append(preambleLines, "===== REFERENCED CHATS: START =====")
+	preambleLines = append(preambleLines, mentionStartMarker)
 	preambleLines = append(preambleLines, "")
 	preamble := strings.Join(preambleLines, "\n")
 

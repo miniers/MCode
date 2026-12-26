@@ -52,7 +52,7 @@ func settingsResultFromResponse(t *testing.T, resp wire.Response) wire.SettingsS
 // writableKeys 一律用本地白名单，服务给的顺序或内容都不能改变可写集合；
 // 服务多带的键（例如刚加的敏感字段）也不许透给客户端。
 func TestSettingsGetUsesLocalWritableKeys(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeSettingsExtService{snapshot: wire.SettingsSnapshot{
 		Values: map[string]json.RawMessage{
 			SettingsKeyPermissionsMode: json.RawMessage(`"supervised"`),
@@ -61,7 +61,7 @@ func TestSettingsGetUsesLocalWritableKeys(t *testing.T) {
 		WritableKeys: []string{"providers.claude.api_key"},
 	}}
 	backend.SetService(settingsExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"settings.get","params":{},"id":1}`)
@@ -96,10 +96,10 @@ func TestSettingsGetUsesLocalWritableKeys(t *testing.T) {
 
 // 非白名单键整体拒绝，服务连一次都调不到。
 func TestSettingsSetRejectsNonWritableKey(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeSettingsExtService{}
 	backend.SetService(settingsExtServiceName, svc)
-	d, rec := newMemoryExtTestDispatcher(t, backend)
+	d, rec := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn,
@@ -117,10 +117,10 @@ func TestSettingsSetRejectsNonWritableKey(t *testing.T) {
 
 // 参数里出现未知字段要拒绝，避免客户端把拼错的键当成已生效。
 func TestSettingsSetRejectsUnknownField(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeSettingsExtService{}
 	backend.SetService(settingsExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn,
@@ -134,10 +134,10 @@ func TestSettingsSetRejectsUnknownField(t *testing.T) {
 }
 
 func TestSettingsSetRejectsEmptyValues(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeSettingsExtService{}
 	backend.SetService(settingsExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn,
@@ -152,8 +152,8 @@ func TestSettingsSetRejectsEmptyValues(t *testing.T) {
 
 // 服务未注入时两个方法都返回 NotImplemented。
 func TestSettingsMethodsNotImplemented(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	backend, _ := newExtTestBackendWithProject(t)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"settings.get","params":{},"id":1}`)
@@ -170,12 +170,12 @@ func TestSettingsMethodsNotImplemented(t *testing.T) {
 
 // 写入成功后按统一形状广播 settings.changed，载荷就是回写后的完整值。
 func TestSettingsSetBroadcastsChanged(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeSettingsExtService{snapshot: wire.SettingsSnapshot{
 		Values: map[string]json.RawMessage{SettingsKeyOrchestrationMaxBees: json.RawMessage(`5`)},
 	}}
 	backend.SetService(settingsExtServiceName, svc)
-	d, rec := newMemoryExtTestDispatcher(t, backend)
+	d, rec := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn,

@@ -46,7 +46,7 @@ type completionItem struct {
 	Header bool
 }
 
-// ThreadMention 是一条被引用的会话：胶囊展示 Title，发送时按 ThreadID 展开上下文块。
+// ThreadMention 是一条被引用的会话：胶囊展示 Title，发送时写成会话链接。
 type ThreadMention struct {
 	ThreadID string
 	Title    string
@@ -928,10 +928,10 @@ func (s *chatState) removeLastDraftThreadMention() bool {
 	return true
 }
 
-// expandDraftThreadMentions 把引用胶囊展开为发送文本。
+// linkDraftThreadMentions 把引用胶囊写成发送文本里的会话链接。
 // 胶囊不在正文里，所以先把缺失的引用还原成 "@标题" 追加到正文末尾（正文里已经写了同一个
-// 触发词的则不再重复追加），再交给 expandThreadMentions 生成链接与上下文块。
-func expandDraftThreadMentions(text string, mentions []ThreadMention, titleOf func(id string) string, history func(id string) ([]Message, error)) string {
+// 触发词的则不再重复追加），再交给 linkThreadMentions 生成链接。
+func linkDraftThreadMentions(text string, mentions []ThreadMention, titleOf func(id string) string) string {
 	if len(mentions) == 0 {
 		return text
 	}
@@ -966,7 +966,7 @@ func expandDraftThreadMentions(text string, mentions []ThreadMention, titleOf fu
 		}
 		expanded += strings.Join(tokens, " ")
 	}
-	return expandThreadMentions(expanded, keys, titleOf, history)
+	return linkThreadMentions(expanded, keys, titleOf)
 }
 
 func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText string, handled bool) {

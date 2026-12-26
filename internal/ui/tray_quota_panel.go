@@ -6,7 +6,6 @@ import (
 	"math"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +14,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/quotaview"
 )
 
 // TrayQuotaGroup 包含某个提供方的全部额度信息与状态。
@@ -403,8 +403,7 @@ func (p *TrayQuotaPanel) Refresh(force bool) {
 }
 
 const (
-	trayQuotaPanelWidth          = 456
-	trayQuotaFallbackSortMinutes = 100 * quotaMonthMinutes
+	trayQuotaPanelWidth = 456
 )
 
 // mergeTrayQuotaFetch 合并一次拉取结果：拿到空数据而手里已有旧数据时，保留旧数据与刷新时间，
@@ -419,26 +418,6 @@ func (p *TrayQuotaPanel) mergeTrayQuotaFetch(groups []TrayQuotaGroup, now time.T
 	p.lastErr = ""
 }
 
-// trayQuotaWindowDrawsBar 判断额度窗口是否绘制进度条。
-// Text、Balance（余额且用量为 0）、Unlimited 窗口不绘制额度条，也不参与托盘摘要百分比计算。
-func trayQuotaWindowDrawsBar(w ProviderQuotaWindow) bool {
-	if w.Text || w.Unlimited {
-		return false
-	}
-	if w.Balance != nil && w.UsedPercent == 0 {
-		return false
-	}
-	return true
-}
-
-func trayQuotaFallbackLabel(label string) string {
-	clean := strings.TrimSpace(label)
-	if strings.EqualFold(clean, "credits") {
-		return locale.T("miscQuotaCreditsFallback")
-	}
-	return truncateRunes(clean, 8)
-}
-
 func localizeQuotaShortLabel(label string) string {
 	switch label {
 	case "日":
@@ -449,15 +428,6 @@ func localizeQuotaShortLabel(label string) string {
 		return locale.T("miscQuotaMonth")
 	}
 	return label
-}
-
-func formatTrayQuotaBalance(balance float64, unit string) string {
-	val := strconv.FormatFloat(math.Round(balance*100)/100, 'f', -1, 64)
-	unit = strings.TrimSpace(unit)
-	if unit != "" {
-		return locale.T("miscQuotaBalanceUnit", "val", val, "unit", unit)
-	}
-	return locale.T("miscQuotaBalance", "val", val)
 }
 
 // trayQuotaSummary 从各 Provider 额度组中提炼托盘摘要文字（如 "58%"）。
@@ -475,10 +445,10 @@ func trayQuotaSummary(groups []TrayQuotaGroup) string {
 				continue
 			}
 			for _, w := range acc.windows {
-				if quotaWindowIsAuxiliary(w) {
+				if quotaview.IsAuxiliary(w) {
 					continue
 				}
-				if !trayQuotaWindowDrawsBar(w) {
+				if !quotaview.DrawsBar(w) {
 					continue
 				}
 				if isAgy {
@@ -577,10 +547,10 @@ type trayQuotaAccountModel struct {
 	CompactStatus string
 	// HoverDetail 是悬停或聚焦该账号行时展示的完整重置/用尽详情文案。
 	HoverDetail string
-	statusTone  quotaStatusTone
+	statusTone  quotaview.Tone
 	hoverLeft   string
 	hoverRight  string
-	hoverTone   quotaStatusTone
+	hoverTone   quotaview.Tone
 	Windows     []trayQuotaWindowModel
 }
 
@@ -615,11 +585,11 @@ type trayQuotaWindowModel struct {
 	Tooltip        string
 	resetsAt       time.Time
 	sortMinutes    int
-	statusTone     quotaStatusTone
+	statusTone     quotaview.Tone
 	statusPriority int
 	hoverLeft      string
 	hoverRight     string
-	hoverTone      quotaStatusTone
+	hoverTone      quotaview.Tone
 	// elapsedRatio/hasElapsed 是时间已过比例及其是否可信；paceKnown 表示配速可判定。
 	elapsedRatio float64
 	hasElapsed   bool
@@ -707,7 +677,7 @@ func trayQuotaHead(windows []trayQuotaWindowModel, now time.Time) (text string, 
 		}
 	}
 	if !earliest.resetsAt.IsZero() {
-		return trayQuotaLabeledText(earliest.ShortLabel, formatLimitReset(now, earliest.resetsAt)), false
+		return trayQuotaLabeledText(earliest.ShortLabel, quotaview.FormatLimitReset(now, earliest.resetsAt)), false
 	}
 	return "", false
 }
@@ -780,7 +750,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 			var accNoReadings []trayQuotaNoReadingItem
 			isAgy := strings.EqualFold(g.Provider, "agy")
 			for _, w := range acc.windows {
-				if quotaWindowIsAuxiliary(w) {
+				if quotaview.IsAuxiliary(w) {
 					continue
 				}
 				if isAgy {
@@ -788,7 +758,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 						continue
 					}
 				}
-				if quotaWindowHasNoReading(w) {
+				if quotaview.HasNoReading(w) {
 					val := strings.TrimSpace(w.Display)
 					if val == "" {
 						val = "Unknown"
@@ -809,39 +779,39 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 					key, _ := agyQuotaStripWindowKey(w.Label)
 					switch key {
 					case "5h":
-						sortMinutes = 5 * quotaHourMinutes
+						sortMinutes = 5 * quotaview.HourMinutes
 					case "周":
-						sortMinutes = quotaWeekMinutes
+						sortMinutes = quotaview.WeekMinutes
 					}
 					shortLabel = localizeQuotaShortLabel(key)
 				} else {
-					key, minutes, ok := quotaStripWindowKey(w)
+					key, minutes, ok := quotaview.WindowPeriod(w)
 					if ok {
 						shortLabel = localizeQuotaShortLabel(key)
 						sortMinutes = minutes
 					} else {
-						shortLabel = localizeQuotaShortLabel(trayQuotaFallbackLabel(w.Label))
-						sortMinutes = trayQuotaFallbackSortMinutes
+						shortLabel = localizeQuotaShortLabel(quotaview.FallbackLabel(w.Label))
+						sortMinutes = quotaview.FallbackSortMinutes
 					}
 				}
 
-				isWeek := sortMinutes == quotaWeekMinutes
-				state, runOutAt := quotaPace(now, w)
-				rightText := quotaPaceRunOutText(now, runOutAt, w.ResetsAt, state, isWeek)
-				elapsedRatio, hasElapsed := quotaElapsedRatio(now, w)
+				isWeek := sortMinutes == quotaview.WeekMinutes
+				state, runOutAt := quotaview.Pace(now, w)
+				rightText := quotaview.WindowRunOutText(now, runOutAt, w.ResetsAt, state, isWeek)
+				elapsedRatio, hasElapsed := quotaview.ElapsedRatio(now, w)
 				isEarly := false
 				if rightText != "" {
 					isEarly = true
 				} else {
-					rightText = formatLimitReset(now, w.ResetsAt)
+					rightText = quotaview.FormatLimitReset(now, w.ResetsAt)
 				}
 				resetDayText := ""
 				if isWeek && !w.ResetsAt.IsZero() {
-					resetDayText = quotaResetDayLabel(now, w.ResetsAt)
+					resetDayText = quotaview.ResetDayLabel(now, w.ResetsAt)
 				}
 
-				compactStatus, statusTone, statusPriority := quotaWindowCompactStatus(now, w, shortLabel, sortMinutes)
-				hoverLeft, hoverRight, hoverTone := quotaWindowHoverDetail(now, w, shortLabel, sortMinutes)
+				compactStatus, statusTone, statusPriority := quotaview.CompactStatus(now, w, shortLabel, sortMinutes)
+				hoverLeft, hoverRight, hoverTone := quotaview.HoverDetail(now, w, shortLabel, sortMinutes)
 				hoverDetail := hoverLeft
 				if hoverLeft != "" && hoverRight != "" {
 					hoverDetail = hoverLeft + " · " + hoverRight
@@ -866,7 +836,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 					hoverTone:      hoverTone,
 					elapsedRatio:   elapsedRatio,
 					hasElapsed:     hasElapsed,
-					paceKnown:      state != paceStateUnknown,
+					paceKnown:      state != quotaview.PaceUnknown,
 				}
 				switch {
 				case w.Text:
@@ -875,7 +845,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 					winModel.Display = truncateRunes(strings.TrimSpace(w.Display), 24)
 				case w.Balance != nil && w.UsedPercent == 0:
 					winModel.NoBar = true
-					winModel.BalanceText = truncateRunes(formatTrayQuotaBalance(*w.Balance, w.Unit), 24)
+					winModel.BalanceText = truncateRunes(quotaview.FormatBalance(*w.Balance, w.Unit), 24)
 				case w.Unlimited:
 					winModel.NoBar = true
 					winModel.Unlimited = true
@@ -886,7 +856,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 				}
 				winModel.Wide = winModel.NoBar || winModel.Display != ""
 
-				resetText := formatLimitReset(now, w.ResetsAt)
+				resetText := quotaview.FormatLimitReset(now, w.ResetsAt)
 				var tipParts []string
 				if winModel.ShortLabel != "" {
 					tipParts = append(tipParts, winModel.ShortLabel)

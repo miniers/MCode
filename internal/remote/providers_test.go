@@ -447,7 +447,7 @@ func TestProviders_SwarmAvailableInListProviders(t *testing.T) {
 			MaxBees: 4,
 			Pairs: []config.SwarmPair{
 				{ID: "pair-codex", Name: "Codex 单机", LeadProvider: "codex", WorkerProvider: "codex"},
-				{ID: "pair-claude", LeadProvider: "claude", WorkerProvider: "claude"},
+				{ID: "pair-claude", Name: "任意模型 + 跟随主代理", LeadProvider: "claude", WorkerProvider: "claude"},
 				{ID: "pair-ghost", LeadProvider: "ghost", WorkerProvider: "ghost"},
 			},
 		}
@@ -491,6 +491,10 @@ func TestProviders_SwarmAvailableInListProviders(t *testing.T) {
 			t.Fatalf("unexpected swarm pair id %q: %v", id, pm)
 		}
 		delete(wantPairProviders, id)
+		// 自定义名原样下发，旧版自动名按未命名下发。
+		if wantName := map[string]any{"pair-codex": "Codex 单机"}[id]; pm["name"] != wantName {
+			t.Errorf("expected pair %q name=%v, got %v", id, wantName, pm["name"])
+		}
 		if pm["provider"] != wantProvider {
 			t.Errorf("expected pair %q provider=%q, got %v", id, wantProvider, pm["provider"])
 		}
@@ -519,6 +523,12 @@ func TestProviders_SwarmAvailableInListProviders(t *testing.T) {
 		want := id == "claude" || id == "codex"
 		if pm["supportsImages"] != want {
 			t.Errorf("expected supportsImages=%v for provider %q, got %v", want, id, pm["supportsImages"])
+		}
+		for _, item := range pm["models"].([]any) {
+			m := item.(map[string]any)
+			if short, _ := m["shortName"].(string); short == "" || id == "claude" && strings.HasPrefix(short, "Claude ") {
+				t.Errorf("unexpected shortName for %s/%v: %q", id, m["id"], short)
+			}
 		}
 	}
 }

@@ -4,7 +4,7 @@ import { useMessages } from '../../i18n/LanguageProvider';
 import { timelineMessages } from '../../i18n/messages/timeline';
 import { ChevronDownIcon, ChevronRightIcon, DocumentTextIcon } from '../Icons';
 import type { ThreadMessage } from './projection';
-import { ToolEntryDiff, isFileEditToolName, parseToolEditDiff } from './ToolEntryDiff';
+import { ToolEntryDiff, parseToolEditDiff } from './ToolEntryDiff';
 import type { ToolDiffFile, ToolDiffLine } from './ToolEntryDiff';
 
 // 回合改动文件卡片：回合结束行下面列出本回合改过的文件（对齐桌面端 internal/ui/turn_files_card.go 的 renderTurnFilesCard）。
@@ -74,8 +74,8 @@ export function collectTurnEditedFiles(entries: ThreadMessage[]): TurnEditedFile
   const collected = new Map<string, CollectedFile>();
   for (const entry of entries) {
     if (!isToolEntryMessage(entry) || !toolSucceeded(entry)) continue;
-    if (!isFileEditToolName(entry.toolName)) continue;
-    const files = parseToolEditDiff(entry.toolName, entry.toolInput);
+    if (entry.tool?.category !== 'edit') continue;
+    const files = parseToolEditDiff(entry.toolInput);
     if (!files) continue;
     for (const file of files) {
       const path = (file.path ?? '').trim();

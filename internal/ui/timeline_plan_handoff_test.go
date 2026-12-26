@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mcode/internal/toolview"
 )
 
 func TestPlanHandoffParsingAndTitle(t *testing.T) {
@@ -64,7 +66,7 @@ func TestPlanHandoffParsingAndTitle(t *testing.T) {
 		{name: "空内容", plan: "   \n```txt\n```\n", want: ""},
 	}
 	for _, tc := range titleCases {
-		if got := planHandoffTitle(tc.plan); got != tc.want {
+		if got := toolview.HandoffTitle(planHandoffExit, tc.plan); got != tc.want {
 			t.Fatalf("%s: planHandoffTitle = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -196,8 +198,8 @@ func TestPlanReviewParsingAndTitle(t *testing.T) {
 		{name: "普通单行原因", reason: "需要重新评估接口边界", want: "需要重新评估接口边界"},
 	}
 	for _, tc := range titleCases {
-		if got := planHandoffTitleForKind(planHandoffEnter, tc.reason); got != tc.want {
-			t.Fatalf("%s: planHandoffTitleForKind = %q, want %q", tc.name, got, tc.want)
+		if got := toolview.HandoffTitle(planHandoffEnter, tc.reason); got != tc.want {
+			t.Fatalf("%s: toolview.HandoffTitle = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

@@ -4,21 +4,20 @@ import { timelineMessages } from '../../i18n/messages/timeline';
 import { ArrowPathIcon, ChevronRightIcon, DocumentTextIcon } from '../Icons';
 import type { MarkdownHighlight } from '../MarkdownView';
 import { PlanMarkdown } from '../PlanMarkdown';
-import { planHandoffTitleForKind, type PlanHandoffKind } from './planHandoff';
+import type { RemotePlanHandoff } from '../../types/generated';
 
 export interface PlanHandoffCardProps {
-  plan: string;
-  kind?: PlanHandoffKind;
+  handoff: RemotePlanHandoff;
   highlight?: MarkdownHighlight;
 }
 
 /** 内部规划交接或复审阶段卡：默认折叠为紧凑一行，点击整行展开完整 Markdown 正文。 */
-export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ plan, kind = 'exit', highlight }) => {
+export const PlanHandoffCard: React.FC<PlanHandoffCardProps> = ({ handoff, highlight }) => {
   const t = useMessages(timelineMessages);
   const [open, setOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const title = React.useMemo(() => planHandoffTitleForKind(kind, plan), [kind, plan]);
+  const { kind, title, text: plan } = handoff;
   const isEnter = kind === 'enter';
   const badge = isEnter ? t.planReview : t.planHandoff;
   const toggleAria = isEnter

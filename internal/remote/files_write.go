@@ -5,78 +5,20 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
-	"unicode/utf8"
 
 	"mcode/internal/fsutil"
 	"mcode/internal/remote/wire"
 )
 
-// files.write：远程覆盖保存工作区文件，对应桌面端内置编辑器的保存动作。
-// 读取入口是 files.read（internal/remote/files.go），这里刻意复用同一套工作区定位与路径校验：
-//   - threadWorkspaceRoot 定位会话工作区；
-//   - resolveWorkspacePath 拒绝绝对路径、~、..、越界与指向工作区外的符号链接；
-//   - isGitRelated 与读取保持一致，.git 内部文件既不可读也不可写。
-//
-// 只覆盖「已存在的普通文本文件」：不创建新文件、不写目录、不写二进制，
-// 内容上限与 files.read 的文本分块上限一致（512 KiB），保证读出来的内容一定写得回去。
-
-const (
-	// filesWriteMethod 是覆盖保存文件的方法名。
-	filesWriteMethod = "files.write"
-	// filesWriteMaxContentBytes 与 files.read 的文本分块上限一致（512 KiB）。
-	filesWriteMaxContentBytes = 512 * 1024
-	// filesWriteMaxPathLength 与 files.read 的路径长度上限一致。
-	filesWriteMaxPathLength = 4096
-	// filesWriteHeaderBytes 是二进制探测的头部字节数，与 files.read 一致。
-	filesWriteHeaderBytes = 512
-)
-
-func init() {
-	RegisterMethod(filesWriteMethod, handleFilesWrite)
-}
-
-// handleFilesWrite 严格校验参数后交给 MemoryBackend.FilesWrite 落盘。
-func handleFilesWrite(ctx context.Context, d *Dispatcher, c Conn, params json.RawMessage) (any, error) {
-	var p wire.FilesWriteExtParams
-	if err := decodeExtParams(params, &p); err != nil {
-		return nil, err
-	}
-	if !isValidUUID(p.ThreadID) {
-		return nil, ExtInvalidParams("Invalid params: 'threadID' must be a valid UUID")
-	}
-	path := strings.TrimSpace(p.Path)
-	if path == "" || len(p.Path) > filesWriteMaxPathLength {
-		return nil, ExtInvalidParams("Invalid params: 'path' is required and must be at most 4096 characters")
-	}
-	if len(p.Content) > filesWriteMaxContentBytes {
-		return nil, ExtInvalidParams(fmt.Sprintf("Invalid params: 'content' must be at most %d bytes", filesWriteMaxContentBytes))
-	}
-	if !utf8.ValidString(p.Content) {
-		return nil, ExtInvalidParams("Invalid params: 'content' must be valid UTF-8 text")
-	}
-	if p.ExpectedHash != "" {
-		if _, err := normalizeFileHash(p.ExpectedHash); err != nil {
-			return nil, ExtInvalidParams("Invalid params: 'expectedHash' must be a 64-character hex SHA-256")
-		}
-	}
-
-	mb, ok := d.memoryBackend()
-	if !ok {
-		return nil, &ExtError{Code: wire.ErrCodeOperationRejected, Message: "workspace file operations unavailable"}
-	}
-	p.Path = path
-	res, err := mb.FilesWrite(ctx, p)
-	if err != nil {
-		return nil, filesWriteExtError(err)
-	}
-	return res, nil
-}
+// 覆盖保存工作区文件，对应桌面端内置编辑器的保存动作。复用 files.read 的工作区定位与路径校验。
+// 只覆盖「已存在的普通文本文件」：不创建新文件、不写目录、不写二进制。
+// filesWriteHeaderBytes 是二进制探测的头部字节数，与 files.read 一致。
+const filesWriteHeaderBytes = 512
 
 // FilesWrite 原子覆盖工作区内已存在的文本文件。
 // expectedHash 非空时先比对磁盘当前内容的 SHA-256，不一致返回版本冲突。
@@ -219,21 +161,4 @@ func normalizeFileHash(hash string) (string, error) {
 		return "", err
 	}
 	return clean, nil
-}
-
-// filesWriteExtError 保留 file 侧的错误码（InvalidParams、FileNotFound、版本冲突等），
-// 其余错误统一按业务拒绝返回，避免被外层归成笼统的内部错误。
-func filesWriteExtError(err error) error {
-	if err == nil {
-		return nil
-	}
-	var extErr *ExtError
-	if errors.As(err, &extErr) {
-		return extErr
-	}
-	var rpcErr *wire.RPCError
-	if errors.As(err, &rpcErr) {
-		return &ExtError{Code: rpcErr.Code, Message: rpcErr.Message}
-	}
-	return &ExtError{Code: wire.ErrCodeOperationRejected, Message: RedactSecrets(err.Error())}
 }

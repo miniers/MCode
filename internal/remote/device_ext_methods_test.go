@@ -298,7 +298,7 @@ func TestDeviceAndFileWriteMethodsRegistered(t *testing.T) {
 	if err := json.Unmarshal(raw, &caps); err != nil {
 		t.Fatalf("unmarshal capabilities: %v", err)
 	}
-	want := []string{sessionDevicesListMethod, sessionDevicesRevokeMethod, filesWriteMethod}
+	want := []string{sessionDevicesListMethod, sessionDevicesRevokeMethod}
 	for _, name := range want {
 		found := false
 		for _, m := range caps.Methods {

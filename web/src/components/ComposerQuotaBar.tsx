@@ -4,15 +4,8 @@ import { msg } from '../i18n';
 import { useMessages } from '../i18n/LanguageProvider';
 import { componentsMessages } from '../i18n/messages/components';
 import type { ComposerQuotaScope, RemoteQuotaBudget } from '../types/quota';
-import {
-  FALLBACK_SORT_MINUTES,
-  fallbackWindowLabel,
-  isAuxiliaryWindow,
-  periodMinutes,
-  periodShortLabel
-} from '../utils/quotaPace';
 import { ProviderIcon } from './ProviderIcon';
-import { ComposerQuotaSheet, formatQuotaPercent, quotaWindowContent, usageColor, usagePercentColor } from './ComposerQuotaSheet';
+import { ComposerQuotaSheet, formatQuotaPercent, quotaWindowOrder, usageColor, usagePercentColor } from './ComposerQuotaSheet';
 
 export interface ComposerQuotaBarProps {
   scope: ComposerQuotaScope;
@@ -60,8 +53,6 @@ function isRenderableBudget(budget: RemoteQuotaBudget): boolean {
   return false;
 }
 
-export { fallbackWindowLabel, isAuxiliaryWindow, periodShortLabel };
-
 /** 同周期窗口排序用：0 = 全模型/账户窗口，1 = 按模型限定的窗口。 */
 function windowScopeRank(title: string): number {
   const lower = title.toLowerCase();
@@ -81,61 +72,30 @@ export function stripReadouts(
   budget: RemoteQuotaBudget,
   t = msg(componentsMessages)
 ): QuotaReadout[] {
-  const candidates: Array<QuotaReadout & { minutes: number; scope: number; order: number }> = [];
-  budget.windows.forEach((quotaWindow, order) => {
-    if (isAuxiliaryWindow(quotaWindow)) return;
-    const content = quotaWindowContent(quotaWindow, t);
-    const periodLabel = periodShortLabel(quotaWindow.period);
-    const minutes = periodMinutes(quotaWindow.period);
-    if (content.kind === 'percent') {
-      if (!periodLabel || minutes === null) return;
-      candidates.push({
-        label: periodLabel,
-        usedPercent: content.usedPercent,
-        minutes,
-        scope: windowScopeRank(quotaWindow.title),
-        order
-      });
-      return;
-    }
-    candidates.push({
-      label: periodLabel ?? fallbackWindowLabel(quotaWindow),
-      usedPercent: null,
-      text: content.text,
-      minutes: minutes ?? FALLBACK_SORT_MINUTES,
-      scope: windowScopeRank(quotaWindow.title),
-      order
-    });
-  });
-
-  candidates.sort((a, b) => {
-    if (a.minutes !== b.minutes) return a.minutes - b.minutes;
-    if (a.scope !== b.scope) return a.scope - b.scope;
-    return a.order - b.order;
-  });
+  const candidates = budget.windows
+    .filter(({ view }) => !view.auxiliary && (view.valueText || view.periodMinutes > 0))
+    .sort((a, b) =>
+      quotaWindowOrder(a) - quotaWindowOrder(b) || windowScopeRank(a.title) - windowScopeRank(b.title)
+    );
 
   const seen = new Set<string>();
   const readouts: QuotaReadout[] = [];
-  for (const candidate of candidates) {
-    const readout: QuotaReadout =
-      candidate.usedPercent === null
-        ? { label: candidate.label, usedPercent: null, text: candidate.text ?? '' }
-        : { label: candidate.label, usedPercent: candidate.usedPercent };
+  for (const { view, usedPercent } of candidates) {
     // 去重键带上读数类型：文字窗口和百分比窗口同标签时两条都要留。
-    const key = `${readout.usedPercent === null ? `t:${readout.text}` : 'p'}:${readout.label}`;
+    const key = `${view.valueText ? `t:${view.valueText}` : 'p'}:${view.shortLabel}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    readouts.push(readout);
+    readouts.push(readoutOf(view.shortLabel, view.valueText, usedPercent));
   }
   if (readouts.length > 0) return readouts;
 
-  return budget.windows.slice(0, 2).map((quotaWindow, index) => {
-    const content = quotaWindowContent(quotaWindow, t);
-    const label = index === 0 ? t.quotaDefaultLabel : t.quotaIndexedLabel(index + 1);
-    return content.kind === 'percent'
-      ? { label, usedPercent: content.usedPercent }
-      : { label, usedPercent: null, text: content.text };
-  });
+  return budget.windows.slice(0, 2).map(({ view, usedPercent }, index) =>
+    readoutOf(index === 0 ? t.quotaDefaultLabel : t.quotaIndexedLabel(index + 1), view.valueText, usedPercent)
+  );
+}
+
+function readoutOf(label: string, text: string | undefined, usedPercent: number): QuotaReadout {
+  return text ? { label, usedPercent: null, text } : { label, usedPercent };
 }
 
 export interface ProviderQuotaGroup {
@@ -342,7 +302,11 @@ export const ComposerQuotaBar: React.FC<ComposerQuotaBarProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setSheetGroupKey(group.key)}
+                  onClick={() => {
+                    // 重置文案由宿主按请求时刻算好，打开详情时重新取一次
+                    loadQuota();
+                    setSheetGroupKey(group.key);
+                  }}
                   title={t.quotaChipTitle(group.providerName, accountSuffix, unknown)}
                   aria-label={t.viewQuotaDetailsAria(group.providerName, accountSuffix)}
                   className={`flex shrink-0 items-center gap-1.5 rounded-mc-xs px-1 py-0.5 transition ${

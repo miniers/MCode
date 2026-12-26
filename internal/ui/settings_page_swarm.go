@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/modelname"
 	"mcode/internal/reviewcheck"
 )
 
@@ -183,26 +184,15 @@ func swarmPairTitle(p config.SwarmPair, providers []ProviderInfo) string {
 	return leadModel + " + " + workerModel
 }
 
-// swarmPairFullTitle 按旧版规则用模型全名拼出配对标题，用于识别历史保存的自动名称。
-func swarmPairFullTitle(p config.SwarmPair, providers []ProviderInfo) string {
-	lead := swarmPairModelLabel(providers, p.LeadProvider, p.LeadModel, locale.T("setPageSwarmAnyModel"))
-	worker := swarmPairModelLabel(providers, swarmWorkerProvider(p), p.WorkerModel, locale.T("setPageSwarmFollowLead"))
-	return lead + " + " + worker
-}
-
 // swarmPairIsAutoName 判断配对名是否为自动生成：旧版全名标题，或旧版桌面快速保存用全名拼出的默认名。
 // 两种情况都按未命名处理，标题显示短名；自定义名一律保留。
 func swarmPairIsAutoName(p config.SwarmPair, providers []ProviderInfo) bool {
 	if p.Name == "" {
 		return false
 	}
-	if p.Name == swarmPairFullTitle(p, providers) {
-		return true
-	}
-	zhFull := swarmPairModelLabel(providers, p.LeadProvider, p.LeadModel, locale.In("zh-Hans").T("setPageSwarmAnyModel")) +
-		" + " +
-		swarmPairModelLabel(providers, swarmWorkerProvider(p), p.WorkerModel, locale.In("zh-Hans").T("setPageSwarmFollowLead"))
-	if p.Name == zhFull {
+	lead := swarmPairModelLabel(providers, p.LeadProvider, p.LeadModel, "")
+	worker := swarmPairModelLabel(providers, swarmWorkerProvider(p), p.WorkerModel, "")
+	if modelname.IsAutoPairName(p.Name, lead, worker) {
 		return true
 	}
 	return p.Name == swarmPairLegacyQuickSaveName(p, providers)

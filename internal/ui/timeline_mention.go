@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/remote"
 )
 
 // mentionSegment 表示用户正文按 @会话引用 切开后的一个片段：纯文本，或命中当前会话列表的引用。
@@ -19,7 +20,7 @@ type mentionSegment struct {
 }
 
 // splitThreadMentions 把用户正文按 @会话引用 切成片段。
-// 匹配规则与后端（internal/remote/memory_backend.go 的 mentions 收集）一致：@ 后紧跟某个会话的
+// 匹配规则与后端（internal/remote 的 mentionedThreadsLocked）一致：@ 后紧跟某个会话的
 // 标题或会话 ID 即为命中；多个会话都能命中同一位置时取最长匹配（标题与 ID 同等对待）。
 // 未命中的 @ 文本留在纯文本片段里，原样输出。
 func splitThreadMentions(text string, threads []Thread) []mentionSegment {
@@ -273,7 +274,7 @@ func buildMentionPreviewDigest(msgs []Message) *mentionPreviewDigest {
 	}
 
 	if goalIndex >= 0 {
-		digest.goal = truncateRunes(entries[goalIndex].text, threadMentionGoalLimit)
+		digest.goal = truncateRunes(entries[goalIndex].text, remote.MentionGoalLimit)
 	}
 	for i, entry := range entries {
 		if i == goalIndex || i == conclusionIndex {
@@ -281,14 +282,14 @@ func buildMentionPreviewDigest(msgs []Message) *mentionPreviewDigest {
 		}
 		digest.recent = append(digest.recent, mentionPreviewLine{
 			role: entry.role,
-			text: truncateRunes(entry.text, threadMentionRecentLimit),
+			text: truncateRunes(entry.text, remote.MentionRecentMessageLimit),
 		})
 	}
-	if len(digest.recent) > threadMentionRecentCount {
-		digest.recent = digest.recent[len(digest.recent)-threadMentionRecentCount:]
+	if len(digest.recent) > remote.MentionRecentMessageCount {
+		digest.recent = digest.recent[len(digest.recent)-remote.MentionRecentMessageCount:]
 	}
 	if conclusionIndex >= 0 {
-		digest.conclusion = truncateRunes(entries[conclusionIndex].text, threadMentionConclusionLimit)
+		digest.conclusion = truncateRunes(entries[conclusionIndex].text, remote.MentionConclusionLimit)
 	}
 	return digest
 }

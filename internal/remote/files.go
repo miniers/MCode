@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -589,7 +588,7 @@ func (b *MemoryBackend) FilesRead(ctx context.Context, p wire.RemoteFilesReadPar
 	}
 
 	// 只有一次读完整个文件时才给 hash：它对应客户端手上的完整内容，可直接作为
-	// files.write 的 expectedHash；分块读取时省略，避免每次分块都整文件重算。
+	// 保存时的 ExpectedHash；分块读取时省略，避免每次分块都整文件重算。
 	fullHash := ""
 	if reqOffset == 0 && !hasNext {
 		fullHash = fileContentHashHex(buf)
@@ -610,7 +609,7 @@ func (b *MemoryBackend) FilesRead(ctx context.Context, p wire.RemoteFilesReadPar
 }
 
 // fileContentHashHex 返回整段内容的 SHA-256 小写十六进制。
-// files.read 的 hash 字段与 files.write 的结果 hash 都用它，客户端可直接回传做冲突检测。
+// files.read 的 hash 字段与 FilesWrite 的结果 Hash 都用它，客户端可直接回传做冲突检测。
 func fileContentHashHex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
@@ -806,251 +805,6 @@ func (b *MemoryBackend) FilesSearch(ctx context.Context, p wire.RemoteFilesSearc
 	}, nil
 }
 
-// GitStatus 读取工作区 Git 仓库的本地状态摘要。
-func (b *MemoryBackend) GitStatus(ctx context.Context, p wire.RemoteGitStatusParams) (wire.RemoteGitStatusResult, error) {
-	root, err := b.threadWorkspaceRoot(p.ThreadID)
-	if err != nil {
-		return wire.RemoteGitStatusResult{}, err
-	}
-
-	isRepo := false
-	if b.git != nil {
-		_, gerr := b.git.RepoRoot(ctx, root)
-		isRepo = (gerr == nil)
-	} else {
-		cmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel")))
-		cmd.Dir = root
-		cmd.Env = loginenv.Environ()
-		if err := cmd.Run(); err == nil {
-			isRepo = true
-		}
-	}
-
-	if !isRepo {
-		return wire.RemoteGitStatusResult{
-			ThreadID:       p.ThreadID,
-			IsRepository:   false,
-			Ahead:          0,
-			Behind:         0,
-			ModifiedFiles:  make([]string, 0),
-			UntrackedFiles: make([]string, 0),
-			IsClean:        false,
-		}, nil
-	}
-
-	// 1. 获取当前分支
-	var branchPtr *string
-	if b.git != nil {
-		br, _ := b.git.CurrentBranch(ctx, root)
-		if br != "" {
-			branchPtr = &br
-		}
-	} else {
-		cmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "branch", "--show-current")))
-		cmd.Dir = root
-		cmd.Env = loginenv.Environ()
-		if out, err := cmd.Output(); err == nil {
-			br := strings.TrimSpace(string(out))
-			if br != "" {
-				branchPtr = &br
-			}
-		}
-	}
-
-	// 2. 探测 upstream 分支
-	var upstreamPtr *string
-	uCmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "@{u}")))
-	uCmd.Dir = root
-	uCmd.Env = loginenv.Environ()
-	if uOut, err := uCmd.Output(); err == nil {
-		up := strings.TrimSpace(string(uOut))
-		if up != "" {
-			upstreamPtr = &up
-		}
-	}
-
-	// 3. 计算 ahead / behind
-	ahead := 0
-	behind := 0
-	if upstreamPtr != nil {
-		cCmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "rev-list", "--left-right", "--count", "HEAD...@{u}")))
-		cCmd.Dir = root
-		cCmd.Env = loginenv.Environ()
-		if cOut, err := cCmd.Output(); err == nil {
-			parts := strings.Fields(strings.TrimSpace(string(cOut)))
-			if len(parts) >= 2 {
-				ahead, _ = strconv.Atoi(parts[0])
-				behind, _ = strconv.Atoi(parts[1])
-			}
-		}
-	}
-
-	// 4. 解析 defaultBranch（纯本地探测，不触发任何网络 fetch）
-	defaultBranch := "main"
-	headCmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD")))
-	headCmd.Dir = root
-	headCmd.Env = loginenv.Environ()
-	if hOut, err := headCmd.Output(); err == nil {
-		hStr := strings.TrimSpace(string(hOut))
-		if strings.HasPrefix(hStr, "origin/") {
-			defaultBranch = strings.TrimPrefix(hStr, "origin/")
-		} else if hStr != "" {
-			defaultBranch = hStr
-		}
-	} else {
-		// 先看 origin 远端跟踪分支，再看本地 main / master
-		resolved := false
-		for _, prefix := range []string{"refs/remotes/origin/", "refs/heads/"} {
-			for _, candidate := range []string{"main", "master"} {
-				vCmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", prefix+candidate)))
-				vCmd.Dir = root
-				vCmd.Env = loginenv.Environ()
-				if vCmd.Run() == nil {
-					defaultBranch = candidate
-					resolved = true
-					break
-				}
-			}
-			if resolved {
-				break
-			}
-		}
-	}
-
-	// 5. 获取文件状态变更列表（优先复用 internal/git 的 Status，不触发任何网络 fetch）
-	var rawModified []string
-	var rawUntracked []string
-
-	var statusErr error
-	if b.git != nil {
-		entries, gerr := b.git.Status(ctx, root)
-		if gerr != nil {
-			statusErr = gerr
-		} else {
-			for _, e := range entries {
-				if e.Path == "" {
-					continue
-				}
-				if e.Index == '?' && e.Worktree == '?' {
-					rawUntracked = append(rawUntracked, e.Path)
-				} else {
-					rawModified = append(rawModified, e.Path)
-				}
-			}
-		}
-	} else {
-		sCmd := procattr.TerminateOnCancel(procattr.HideWindow(exec.CommandContext(ctx, "git", "status", "--porcelain=v1", "-z", "--untracked-files=all")))
-		sCmd.Dir = root
-		sCmd.Env = loginenv.Environ()
-		sOut, err := sCmd.Output()
-		if err != nil {
-			statusErr = err
-		} else if len(sOut) > 0 {
-			records := bytes.Split(sOut, []byte{0})
-			for i := 0; i < len(records); i++ {
-				rec := records[i]
-				if len(rec) < 3 {
-					continue
-				}
-				code := string(rec[:2])
-				filePath := string(rec[3:])
-				if filePath == "" {
-					continue
-				}
-
-				if code == "??" {
-					rawUntracked = append(rawUntracked, filePath)
-				} else {
-					rawModified = append(rawModified, filePath)
-					if (strings.Contains(code, "R") || strings.Contains(code, "C")) && i+1 < len(records) {
-						i++ // 跳过重命名/复制的源路径记录
-					}
-				}
-			}
-		}
-	}
-	if statusErr != nil {
-		return wire.RemoteGitStatusResult{}, &wire.RPCError{
-			Code:    wire.InternalError,
-			Message: fmt.Sprintf("git status failed: %v", statusErr),
-		}
-	}
-
-	isClean := len(rawModified) == 0 && len(rawUntracked) == 0
-	truncated := false
-	const maxFilesCount = 2000
-	const maxFilesBytes = 512 * 1024
-
-	// 截断文件数量
-	if len(rawModified) > maxFilesCount {
-		rawModified = rawModified[:maxFilesCount]
-		truncated = true
-	}
-	if len(rawUntracked) > maxFilesCount {
-		rawUntracked = rawUntracked[:maxFilesCount]
-		truncated = true
-	}
-
-	// 截断体积
-	currentBytes := 0
-	var safeModified []string
-	for _, f := range rawModified {
-		bLen := len(f)
-		if currentBytes+bLen > maxFilesBytes {
-			truncated = true
-			break
-		}
-		currentBytes += bLen
-		safeModified = append(safeModified, f)
-	}
-	if len(safeModified) < len(rawModified) {
-		rawModified = safeModified
-		truncated = true
-	}
-
-	var safeUntracked []string
-	for _, f := range rawUntracked {
-		bLen := len(f)
-		if currentBytes+bLen > maxFilesBytes {
-			truncated = true
-			break
-		}
-		currentBytes += bLen
-		safeUntracked = append(safeUntracked, f)
-	}
-	if len(safeUntracked) < len(rawUntracked) {
-		rawUntracked = safeUntracked
-		truncated = true
-	}
-
-	if rawModified == nil {
-		rawModified = make([]string, 0)
-	}
-	if rawUntracked == nil {
-		rawUntracked = make([]string, 0)
-	}
-
-	var truncatedPtr *bool
-	if truncated {
-		tVal := true
-		truncatedPtr = &tVal
-	}
-
-	return wire.RemoteGitStatusResult{
-		ThreadID:       p.ThreadID,
-		IsRepository:   true,
-		Branch:         branchPtr,
-		Upstream:       upstreamPtr,
-		DefaultBranch:  &defaultBranch,
-		Ahead:          ahead,
-		Behind:         behind,
-		ModifiedFiles:  rawModified,
-		UntrackedFiles: rawUntracked,
-		IsClean:        isClean,
-		Truncated:      truncatedPtr,
-	}, nil
-}
-
 // GitBranches 获取工作区本地与远程分支列表。
 func (b *MemoryBackend) GitBranches(ctx context.Context, p wire.RemoteGitBranchesParams) (wire.RemoteGitBranchesResult, error) {
 	root, err := b.threadWorkspaceRoot(p.ThreadID)
@@ -1241,46 +995,6 @@ func (d *Dispatcher) handleFilesSearch(ctx context.Context, params json.RawMessa
 		return replyErr(wire.ErrCodeOperationRejected, "workspace file operations unavailable")
 	}
 	res, err := mb.FilesSearch(ctx, p)
-	if err != nil {
-		return replyWithBackendErr(err)
-	}
-	return replySuccess(res)
-}
-
-func (d *Dispatcher) handleGitStatus(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.RemoteGitStatusParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
-	}
-
-	mb, ok := d.memoryBackend()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "git operations unavailable")
-	}
-	res, err := mb.GitStatus(ctx, p)
-	if err != nil {
-		return replyWithBackendErr(err)
-	}
-	return replySuccess(res)
-}
-
-func (d *Dispatcher) handleGitBranches(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.RemoteGitBranchesParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
-	}
-
-	mb, ok := d.memoryBackend()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "git operations unavailable")
-	}
-	res, err := mb.GitBranches(ctx, p)
 	if err != nil {
 		return replyWithBackendErr(err)
 	}

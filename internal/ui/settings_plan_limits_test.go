@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"mcode/internal/quotaview"
 	"mcode/internal/testenv"
 )
 
@@ -57,9 +58,9 @@ func TestFormatLimitReset(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := formatLimitReset(now, tt.resetsAt)
+			got := quotaview.FormatLimitReset(now, tt.resetsAt)
 			if got != tt.want {
-				t.Errorf("formatLimitReset(%s) = %q, want %q", tt.name, got, tt.want)
+				t.Errorf("quotaview.FormatLimitReset(%s) = %q, want %q", tt.name, got, tt.want)
 			}
 		})
 	}

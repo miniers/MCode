@@ -20,9 +20,6 @@ type RemoteFileEntry struct {
 	Protected bool                `json:"protected"`
 }
 
-// RemoteFileMatch 别名 RemoteFileEntry，用于 files.search 匹配项契约。
-type RemoteFileMatch = RemoteFileEntry
-
 // RemoteFilesListParams 对应 files.list 请求参数。
 type RemoteFilesListParams struct {
 	ThreadID string `json:"threadID"`
@@ -55,7 +52,7 @@ type RemoteFilesReadParams struct {
 
 // RemoteFilesReadResult 对应 files.read 成功返回。
 // Hash 是整文件内容的 SHA-256 小写十六进制，仅在本次结果覆盖了整个文件时返回，
-// 可直接作为 files.write 的 expectedHash。
+// 可直接作为 FilesWrite 的 ExpectedHash。
 type RemoteFilesReadResult struct {
 	Path       string                `json:"path"`
 	Kind       RemoteFileContentKind `json:"kind"`
@@ -81,26 +78,6 @@ type RemoteFilesSearchParams struct {
 type RemoteFilesSearchResult struct {
 	Entries   []RemoteFileEntry `json:"entries"`
 	Truncated bool              `json:"truncated"`
-}
-
-// RemoteGitStatusParams 对应 git.status 请求参数。
-type RemoteGitStatusParams struct {
-	ThreadID string `json:"threadID"`
-}
-
-// RemoteGitStatusResult 对应 git.status 成功返回。
-type RemoteGitStatusResult struct {
-	ThreadID       string   `json:"threadID"`
-	IsRepository   bool     `json:"isRepository"`
-	Branch         *string  `json:"branch,omitempty"`
-	Upstream       *string  `json:"upstream,omitempty"`
-	DefaultBranch  *string  `json:"defaultBranch,omitempty"`
-	Ahead          int      `json:"ahead"`
-	Behind         int      `json:"behind"`
-	ModifiedFiles  []string `json:"modifiedFiles"`
-	UntrackedFiles []string `json:"untrackedFiles"`
-	IsClean        bool     `json:"isClean"`
-	Truncated      *bool    `json:"truncated,omitempty"`
 }
 
 // RemoteGitBranchesParams 对应 git.branches 请求参数。
@@ -218,6 +195,35 @@ type ScriptsSetFavoriteResult struct {
 type RemoteComposerQuotaParams struct {
 	ThreadID  string `json:"threadID,omitempty"`
 	ProjectID string `json:"projectID,omitempty"`
+	// UTCOffsetMinutes 是客户端时区相对 UTC 的分钟数，用于按客户端本地时间写重置文案；缺省用宿主时区。
+	UTCOffsetMinutes *int `json:"utcOffsetMinutes,omitempty"`
+}
+
+// RemoteQuotaView 是宿主按 internal/quotaview 规则算好的显示内容，客户端只负责排版。
+type RemoteQuotaView struct {
+	// ShortLabel 是窗口短标签，如 5h、周。
+	ShortLabel string `json:"shortLabel"`
+	// PeriodMinutes 是周期分钟数，0 表示认不出周期。
+	PeriodMinutes int `json:"periodMinutes"`
+	// Auxiliary 表示附加用量而不是订阅额度，不进额度列表。
+	Auxiliary bool `json:"auxiliary,omitempty"`
+	// NoReading 表示没有有效读数，只在折叠的次要项里列出。
+	NoReading bool `json:"noReading,omitempty"`
+	// ValueText 非空时只显示这段文字，不画进度条（纯文字、余额、不限量）。
+	ValueText string `json:"valueText,omitempty"`
+	// ElapsedPercent 是时间已过比例（0 到 100），缺省表示无法判断。
+	ElapsedPercent *float64 `json:"elapsedPercent,omitempty"`
+	RemoteQuotaStatus
+}
+
+// RemoteQuotaStatus 是一个窗口或一个账号的状态词与详情；色调取 normal、warn、danger。
+type RemoteQuotaStatus struct {
+	Compact     string `json:"compact"`
+	Tone        string `json:"tone"`
+	DetailLeft  string `json:"detailLeft"`
+	DetailRight string `json:"detailRight"`
+	Detail      string `json:"detail"`
+	DetailTone  string `json:"detailTone"`
 }
 
 // RemoteQuotaWindow 对应额度窗口周期与用量百分比。
@@ -256,6 +262,8 @@ type RemoteQuotaWindow struct {
 	Unit string `json:"unit,omitempty"`
 	// ReadAt 是数据在来源端的读取时间，缺省表示未知。
 	ReadAt *string `json:"readAt,omitempty"`
+	// View 由 composer.quota 出口统一填写。
+	View RemoteQuotaView `json:"view,omitzero"`
 }
 
 // RemoteQuotaBudget 对应模型供应商预算与配额详情。
@@ -271,6 +279,8 @@ type RemoteQuotaBudget struct {
 	Account      *string             `json:"account,omitempty"`
 	AccountID    *string             `json:"accountID,omitempty"`
 	Active       *bool               `json:"active,omitempty"`
+	// Status 是该账号全部窗口的汇总，由 composer.quota 出口统一填写。
+	Status RemoteQuotaStatus `json:"status"`
 }
 
 // RemoteComposerQuotaResult 对应 composer.quota 成功返回。

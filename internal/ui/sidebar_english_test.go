@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/quotaview"
 )
 
 func TestSidebarEnglishRender(t *testing.T) {
@@ -148,7 +149,7 @@ func TestSidebarEnglishTimeFunctions(t *testing.T) {
 		}
 	})
 
-	t.Run("formatPaceRunOut", func(t *testing.T) {
+	t.Run("quotaview.FormatPaceRunOut", func(t *testing.T) {
 		now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 		tests := []struct {
 			name   string
@@ -166,17 +167,17 @@ func TestSidebarEnglishTimeFunctions(t *testing.T) {
 		}
 		for _, tc := range tests {
 			useTestLocale(t, "zh-Hans")
-			if got := formatPaceRunOut(now, tc.runOut); got != tc.zh {
+			if got := quotaview.FormatPaceRunOut(now, tc.runOut); got != tc.zh {
 				t.Fatalf("zh %s: got %q, want %q", tc.name, got, tc.zh)
 			}
 			useTestLocale(t, "en")
-			if got := formatPaceRunOut(now, tc.runOut); got != tc.en {
+			if got := quotaview.FormatPaceRunOut(now, tc.runOut); got != tc.en {
 				t.Fatalf("en %s: got %q, want %q", tc.name, got, tc.en)
 			}
 		}
 	})
 
-	t.Run("quotaResetDayLabel", func(t *testing.T) {
+	t.Run("quotaview.ResetDayLabel", func(t *testing.T) {
 		cst := time.FixedZone("CST", 8*3600)
 		now := time.Date(2026, 11, 21, 14, 30, 0, 0, cst) // Saturday
 		tests := []struct {
@@ -194,17 +195,17 @@ func TestSidebarEnglishTimeFunctions(t *testing.T) {
 		}
 		for _, tc := range tests {
 			useTestLocale(t, "zh-Hans")
-			if got := quotaResetDayLabel(now, tc.reset); got != tc.zh {
+			if got := quotaview.ResetDayLabel(now, tc.reset); got != tc.zh {
 				t.Fatalf("zh %s: got %q, want %q", tc.name, got, tc.zh)
 			}
 			useTestLocale(t, "en")
-			if got := quotaResetDayLabel(now, tc.reset); got != tc.en {
+			if got := quotaview.ResetDayLabel(now, tc.reset); got != tc.en {
 				t.Fatalf("en %s: got %q, want %q", tc.name, got, tc.en)
 			}
 		}
 	})
 
-	t.Run("formatCompactReset", func(t *testing.T) {
+	t.Run("quotaview.FormatCompactReset", func(t *testing.T) {
 		cst := time.FixedZone("CST", 8*3600)
 		now := time.Date(2026, 11, 21, 14, 30, 0, 0, cst)
 		tests := []struct {
@@ -221,11 +222,11 @@ func TestSidebarEnglishTimeFunctions(t *testing.T) {
 		}
 		for _, tc := range tests {
 			useTestLocale(t, "zh-Hans")
-			if got := formatCompactReset(now, tc.reset); got != tc.zh {
+			if got := quotaview.FormatCompactReset(now, tc.reset); got != tc.zh {
 				t.Fatalf("zh %s: got %q, want %q", tc.name, got, tc.zh)
 			}
 			useTestLocale(t, "en")
-			if got := formatCompactReset(now, tc.reset); got != tc.en {
+			if got := quotaview.FormatCompactReset(now, tc.reset); got != tc.en {
 				t.Fatalf("en %s: got %q, want %q", tc.name, got, tc.en)
 			}
 		}
@@ -255,7 +256,7 @@ func TestSidebarEnglishDynamicKeys(t *testing.T) {
 	for _, key := range stewardStarterPromptKeys {
 		checkKey(key)
 	}
-	for _, key := range quotaResetWeekdayKeys {
+	for _, key := range quotaview.ResetWeekdayKeys {
 		checkKey(key)
 	}
 	for _, sc := range shortcutDefaults() {

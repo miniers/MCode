@@ -929,8 +929,7 @@ export const MarkdownView = React.memo(function MarkdownView({
   const activeOccurrence = highlight?.activeOccurrence ?? null;
   const isDark = useIsDarkTheme();
 
-  // 发送时会把被引用会话的背景资料块拼在正文前面：时间线里只显示正文和引用胶囊，
-  // 因此按 START/END 标记整段剥离（桌面端不做剥离，Web 端按设计不铺开资料块）。
+  // 旧消息正文里带着被引用会话的资料块，时间线只显示用户正文和引用胶囊。
   const displayText = React.useMemo(() => stripReferencedThreadBlock(text), [text]);
 
   // 公式插件懒加载：文本里可能有公式时才启用 KaTeX，未加载就先用无公式插件渲染一遍，

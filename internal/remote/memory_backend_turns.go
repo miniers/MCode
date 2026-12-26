@@ -557,8 +557,13 @@ func (b *MemoryBackend) sendMessage(ctx context.Context, params wire.SendMessage
 				return wire.SendMessageResult{ActionID: params.ActionID, ThreadID: params.ThreadID, TurnID: &turnID, FollowUpID: &fu.ID}, nil
 			}
 			turnID, sessionID := td.runTurnID, td.sessionID
+			mentions := b.mentionedThreadsLocked(td, params.ThreadID, params.Text)
 			b.mu.Unlock()
-			err := steerer.Steer(ctx, sessionID, params.Text)
+			steerText := params.Text
+			if contextText := buildMentionContext(mentions); contextText != "" {
+				steerText = contextText + "\n\n" + steerText
+			}
+			err := steerer.Steer(ctx, sessionID, steerText)
 			b.mu.Lock()
 			if err == nil {
 				if b.threads[params.ThreadID] != td || td.runTurnID != turnID {

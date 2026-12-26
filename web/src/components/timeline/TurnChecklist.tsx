@@ -1,9 +1,8 @@
 import React from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { timelineMessages } from '../../i18n/messages/timeline';
-import type { TodoStatus } from '../../utils/todoProgress';
+import type { RemoteTodoItem, RemoteTodoPlan } from '../../types/generated';
 import { CheckCircleIcon, ChevronRightIcon, CircleIcon, ExclamationTriangleIcon } from '../Icons';
-import type { TurnChecklistData } from './projection';
 import { RunningGlyph } from './RunningGlyph';
 
 const CHECKLIST_TRANSITION_STYLES = `
@@ -46,7 +45,7 @@ const CHECKLIST_TRANSITION_STYLES = `
 `;
 
 export interface TurnChecklistTriggerProps {
-  checklist: TurnChecklistData;
+  checklist: RemoteTodoPlan;
   open: boolean;
   onToggle: () => void;
 }
@@ -58,7 +57,7 @@ export const TurnChecklistTrigger: React.FC<TurnChecklistTriggerProps> = ({
   onToggle
 }) => {
   const t = useMessages(timelineMessages);
-  const allCompleted = checklist.total > 0 && checklist.done >= checklist.total;
+  const allCompleted = checklist.items.length > 0 && checklist.done >= checklist.items.length;
 
   return (
     <button
@@ -67,8 +66,8 @@ export const TurnChecklistTrigger: React.FC<TurnChecklistTriggerProps> = ({
       aria-expanded={open}
       aria-label={
         open
-          ? t.collapseChecklistAria(checklist.done, checklist.total)
-          : t.expandChecklistAria(checklist.done, checklist.total)
+          ? t.collapseChecklistAria(checklist.done, checklist.items.length)
+          : t.expandChecklistAria(checklist.done, checklist.items.length)
       }
       onClick={(event) => {
         event.stopPropagation();
@@ -92,7 +91,7 @@ export const TurnChecklistTrigger: React.FC<TurnChecklistTriggerProps> = ({
         )}
       </span>
       <span className="tabular-nums whitespace-nowrap">
-        {t.checklistStepCount(checklist.done, checklist.total)}
+        {t.checklistStepCount(checklist.done, checklist.items.length)}
       </span>
     </button>
   );
@@ -100,7 +99,7 @@ export const TurnChecklistTrigger: React.FC<TurnChecklistTriggerProps> = ({
 
 TurnChecklistTrigger.displayName = 'TurnChecklistTrigger';
 
-const ChecklistStepIcon: React.FC<{ status: TodoStatus; running: boolean }> = ({
+const ChecklistStepIcon: React.FC<{ status: RemoteTodoItem['status']; running: boolean }> = ({
   status,
   running
 }) => {
@@ -140,7 +139,7 @@ const ChecklistStepIcon: React.FC<{ status: TodoStatus; running: boolean }> = ({
 };
 
 export interface TurnChecklistCardProps {
-  checklist: TurnChecklistData;
+  checklist: RemoteTodoPlan;
   open: boolean;
   running: boolean;
 }

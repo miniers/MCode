@@ -138,21 +138,6 @@ func (c *Client) GitPRMerge(ctx context.Context, threadID string, number int, me
 	return git.NewForgeClient(nil).MergePullRequest(callCtx, root, git.DetectForge(remoteURL), strconv.Itoa(number), method)
 }
 
-// GitPRReview 提交 PR/MR 审查。
-func (c *Client) GitPRReview(ctx context.Context, threadID string, number int, event, body string) error {
-	runner, root, err := c.gitStashTarget(ctx, threadID)
-	if err != nil {
-		return err
-	}
-	callCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	remoteURL, err := runner.RemoteURL(callCtx, root)
-	if err != nil {
-		return err
-	}
-	return git.NewForgeClient(nil).ReviewPullRequest(callCtx, root, git.DetectForge(remoteURL), number, event, body)
-}
-
 // GitPRSubmitReview 提交包含行内评论的一次 PR/MR 审查。
 func (c *Client) GitPRSubmitReview(ctx context.Context, threadID string, number int, event, body string, comments []git.PRReviewComment) error {
 	runner, root, err := c.gitStashTarget(ctx, threadID)

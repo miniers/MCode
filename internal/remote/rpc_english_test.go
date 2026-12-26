@@ -63,11 +63,6 @@ func TestRPCErrorsEnglish(t *testing.T) {
 			t.Fatalf("%s: GitState error = %q, want %q", tag, err.Error(), want["gitNotEnabled"])
 		}
 
-		// 5. projectExtNormalizeCloneURL -> 只支持 https:// 或 git@ 形式的 Git 地址
-		if _, reason := projectExtNormalizeCloneURL("ftp://example.com/repo.git"); reason != want["cloneScheme"] {
-			t.Fatalf("%s: projectExtNormalizeCloneURL reason = %q, want %q", tag, reason, want["cloneScheme"])
-		}
-
 		// 6. bootAskNotice -> 重启失效卡片提示
 		if got := bootAskNotice("command", "Run tests"); got != want["bootAsk"] {
 			t.Fatalf("%s: bootAskNotice = %q, want %q", tag, got, want["bootAsk"])

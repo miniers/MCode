@@ -4,7 +4,7 @@ import type { ToolDiffFile } from './ToolEntryDiff';
 
 for (const count of [200, 205]) {
   const content = Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n');
-  const files = parseToolEditDiff('write', JSON.stringify({ file_path: 'test.txt', content }));
+  const files = parseToolEditDiff(JSON.stringify({ file_path: 'test.txt', content }));
   if (!files) throw new Error('未能解析 diff');
   const markup = renderToStaticMarkup(<ToolEntryDiff files={files} />);
   if (!markup.includes(`展开 ${count - 9} 行`)) throw new Error('未显示正确的剩余行数');

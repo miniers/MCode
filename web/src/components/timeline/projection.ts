@@ -8,16 +8,11 @@ import { dispatchEntryKey, matchCandidate, reportSectionKey } from '../SwarmCaps
 import type { TurnFinishedStats } from './TurnFinishedBar';
 import { collectTurnEditedFiles, type TurnEditedFile } from './TurnFilesCard';
 import type { BackgroundTaskCommand } from './BackgroundTasksRow';
-import { isFileEditToolName } from './ToolEntryDiff';
 import { commandSnippet } from './BackgroundTasksRow';
 import { isToolCallEntry } from './toolSegments';
 import { reasoningHeaderTitle } from './stewardTimeline';
 import { parseSwarmReportArchiveFields, type SwarmReportFullItem } from './SwarmReportFullText';
-import {
-  todoProgressFromMessage,
-  type TodoItem,
-  type TodoSourceMessage
-} from '../../utils/todoProgress';
+import type { RemoteTodoPlan, RemoteToolView } from '../../types/generated';
 
 export const COLLAPSE_THRESHOLD = 4000;
 export const COLLAPSE_PREVIEW_LENGTH = 4000;
@@ -302,74 +297,9 @@ export function isThinkingEntry(message: ThreadMessage): boolean {
   return message.kind === 'thinking' || (!message.kind && message.role === 'thinking');
 }
 
-// 工具名归类表，对齐桌面端 internal/ui/timeline_rows.go 的 readToolNames / searchToolNames / commandToolNames
-export const READ_TOOL_NAMES = new Set([
-  'read',
-  'readfile',
-  'fileread',
-  'readfiles',
-  'readtextfile',
-  'readmultiplefiles',
-  'readfilecontent',
-  'getfilecontents',
-  'getfilecontent',
-  'view',
-  'viewfile',
-  'openfile',
-  'cat'
-]);
-
-export const SEARCH_TOOL_NAMES = new Set([
-  'grep',
-  'rg',
-  'ripgrep',
-  'grepsearch',
-  'search',
-  'searchfiles',
-  'filesearch',
-  'find',
-  'findfiles',
-  'glob',
-  'codebasesearch'
-]);
-
-export const COMMAND_TOOL_NAMES = new Set([
-  'bash',
-  'shell',
-  'execcommand',
-  'command',
-  'runcommand',
-  'terminal',
-  'localshell',
-  'exec',
-  'execute'
-]);
-
-/** 规整工具名：小写、去掉 MCP 前缀与命名空间、去掉 _ 与 -（对齐桌面端 toolNameKey）。 */
-export function normalizeToolNameKey(name?: string): string {
-  let key = (name ?? '').trim().toLowerCase();
-  const scope = key.lastIndexOf('__');
-  if (scope !== -1) key = key.slice(scope + 2);
-  let cut = -1;
-  for (const separator of ['.', '/', ':']) {
-    const index = key.lastIndexOf(separator);
-    if (index > cut) cut = index;
-  }
-  if (cut !== -1) key = key.slice(cut + 1);
-  return key.replace(/_/g, '').replace(/-/g, '');
-}
-
-export type WorkToolCategory = 'command' | 'edit' | 'read' | 'search' | 'other';
-
-/** 按工具名归类，供回合推进组头的分类汇总使用（对齐桌面端 classifyToolCategory）。 */
-export function classifyToolName(name?: string): WorkToolCategory {
-  const key = normalizeToolNameKey(name);
-  if (!key) return 'other';
-  if (COMMAND_TOOL_NAMES.has(key)) return 'command';
-  if (isFileEditToolName(name)) return 'edit';
-  if (READ_TOOL_NAMES.has(key)) return 'read';
-  if (SEARCH_TOOL_NAMES.has(key)) return 'search';
-  return 'other';
+/** 工具类别，由宿主按工具名归好。 */
+export function toolCategory(message: ThreadMessage): RemoteToolView['category'] {
+  return message.tool?.category ?? 'other';
 }
 
 /** 回合内过程条目的分类计数，字段与桌面端 toolGroupCounts 一一对应。 */
@@ -400,7 +330,7 @@ export function countWorkCategories(entries: ThreadMessage[]): WorkCategoryCount
       counts.thoughts += 1;
       continue;
     }
-    switch (classifyToolName(entry.toolName)) {
+    switch (toolCategory(entry)) {
       case 'command':
         counts.commands += 1;
         break;
@@ -500,34 +430,12 @@ export function turnWorkHeaderLabel(
   return t.workCompletedElapsed(elapsed);
 }
 
-export interface TurnChecklistData {
-  items: TodoItem[];
-  done: number;
-  total: number;
-}
-
-function isChecklistTurnBoundary(message: TodoSourceMessage): boolean {
-  if (message.kind === 'host_event') return false;
-  return message.kind === 'user' || (!message.kind && message.role === 'user');
-}
-
-/**
- * 提取本回合（用户消息到下一条用户消息之间）最后一条可解析为待办清单的工具消息；
- * 复用 todoProgress.ts 的解析口径，没有清单时返回 null。
- */
-export function turnChecklist(messages: readonly TodoSourceMessage[]): TurnChecklistData | null {
+/** 本回合（用户消息到下一条用户消息之间）最后一份待办清单；没有时返回 null。 */
+export function turnChecklist(messages: readonly ThreadMessage[]): RemoteTodoPlan | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (!message) continue;
-    if (isChecklistTurnBoundary(message)) break;
-    const progress = todoProgressFromMessage(message);
-    if (progress) {
-      return {
-        items: progress.items,
-        done: progress.done,
-        total: progress.total
-      };
-    }
+    const { kind, role, tool } = messages[index];
+    if (kind === 'user' || (!kind && role === 'user')) break;
+    if (tool?.todo) return tool.todo;
   }
   return null;
 }
@@ -580,7 +488,7 @@ export function collectBackgroundCommands(
   const seen = new Set<string>();
   const push = (entry: ThreadMessage, turnEnded: boolean) => {
     if (!isToolCallEntry(entry)) return;
-    if (classifyToolName(entry.toolName) !== 'command') return;
+    if (toolCategory(entry) !== 'command') return;
     // background 由 provider 托管：跨回合存活，只读列出；running 仍要求回合已结束
     if (entry.toolStatus === 'background') {
       if (seen.has(entry.id)) return;
@@ -624,7 +532,7 @@ export function runningSwarmBees(state?: RemoteSwarmState | null): RemoteSwarmBe
 
 /** 组内是否有失败的工具调用（blocked 不算失败）。 */
 export function workRecordHasFailure(entries: ThreadMessage[]): boolean {
-  return entries.some((entry) => isFailedToolEntry(entry));
+  return entries.some((entry) => entry.tool?.failed);
 }
 
 export function isWorkEntry(message: ThreadMessage): boolean {
@@ -636,19 +544,6 @@ export function isWorkEntry(message: ThreadMessage): boolean {
 
 export function isEndedStatus(status?: string | null): boolean {
   return status === 'completed' || status === 'interrupted' || status === 'failed';
-}
-
-// 与桌面端 isToolBlockedByHook 一致：显式 blocked，或工具输出就是 hook 报错
-export function isBlockedToolEntry(entry: ThreadMessage): boolean {
-  if (entry.toolStatus === 'blocked') return true;
-  const text = entry.text || '';
-  const firstLine = text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
-  return firstLine.startsWith('PreToolUse:') && firstLine.includes(' hook error:');
-}
-
-// 与桌面端 isToolFailed 一致：blocked 不算失败
-export function isFailedToolEntry(entry: ThreadMessage): boolean {
-  return entry.toolStatus === 'failed' && !isBlockedToolEntry(entry);
 }
 
 export function mergeThreadMessages(previous: ThreadMessage[], incoming: ThreadMessage[]): ThreadMessage[] {

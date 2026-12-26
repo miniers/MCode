@@ -68,6 +68,10 @@ func TestAPICatalogMatchesProviderList(t *testing.T) {
 			}
 			for _, provider := range result.Providers {
 				if provider.ID == kind {
+					// 短名只在 providers.list 出口填写，目录里没有。
+					for i := range provider.Models {
+						provider.Models[i].ShortName = ""
+					}
 					if !reflect.DeepEqual(provider.Models, ProviderModels(kind)) {
 						t.Fatalf("目录不一致: %+v", provider.Models)
 					}

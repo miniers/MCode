@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 	"sync"
@@ -158,4 +159,16 @@ func backendService[T any](backend Backend, name string) (T, bool) {
 		return zero, false
 	}
 	return svc, true
+}
+
+// wrapExtRejectedError 把业务错误转成可读的拒绝错误，已是 *ExtError 时原样返回。
+func wrapExtRejectedError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var extErr *ExtError
+	if errors.As(err, &extErr) {
+		return extErr
+	}
+	return &ExtError{Code: wire.ErrCodeOperationRejected, Message: err.Error()}
 }

@@ -91,8 +91,6 @@ export const componentsMessages = defineMessages({
     view: '查看',
 
     // KanbanTaskActions
-    deleteTask: '删除任务',
-
     // QuickReplyBar
     quickReplyFallback: '快捷回复',
     moreCount: (count: number) => `更多 ${count}`,
@@ -121,12 +119,9 @@ export const componentsMessages = defineMessages({
     unavailableLabel: '不可用',
     quotaUsedAria: (providerName: string, label: string, percentText: string) =>
       `${providerName} ${label} 已用 ${percentText}%`,
-    remainingWithUnit: (value: string, unit: string) =>
-      unit ? `剩余 ${value} ${unit}` : `剩余 ${value}`,
     justNow: '刚刚',
     minutesAgo: (n: number) => `${n} 分钟前`,
     hoursAgo: (n: number) => `${n} 小时前`,
-    unlimitedQuota: '不限量',
     timeElapsedTitle: (percent: number) => `时间已过 ${percent}%`,
     defaultAccount: '默认账号',
     statusHeader: '状态',
@@ -553,8 +548,6 @@ export const componentsMessages = defineMessages({
     view: 'View',
 
     // KanbanTaskActions
-    deleteTask: 'Delete task',
-
     // QuickReplyBar
     quickReplyFallback: 'Quick reply',
     moreCount: (count: number) => `More ${count}`,
@@ -584,12 +577,9 @@ export const componentsMessages = defineMessages({
     unavailableLabel: 'Unavailable',
     quotaUsedAria: (providerName: string, label: string, percentText: string) =>
       `${providerName} ${label} ${percentText}% used`,
-    remainingWithUnit: (value: string, unit: string) =>
-      unit ? `${value} ${unit} remaining` : `${value} remaining`,
     justNow: 'Just now',
     minutesAgo: (n: number) => `${n}m ago`,
     hoursAgo: (n: number) => `${n}h ago`,
-    unlimitedQuota: 'Unlimited',
     timeElapsedTitle: (percent: number) => `${percent}% of window elapsed`,
     defaultAccount: 'Default account',
     statusHeader: 'Status',

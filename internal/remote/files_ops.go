@@ -14,16 +14,13 @@ import (
 )
 
 // 工作区文件操作：新建、重命名/移动、移到废纸篓、复制。
-// 与 files.read / files.write 共用同一套工作区定位与路径校验：
+// 与 files.read、FilesWrite 共用同一套工作区定位与路径校验：
 //   - threadWorkspaceRoot 定位会话工作区；
 //   - resolveWorkspacePath 解析已存在的路径，拒绝绝对路径、~、..、越界与指向工作区外的符号链接；
 //   - resolveWorkspaceNewPath 解析尚不存在的目标，改为校验父目录，规则与上面一致；
 //   - isGitRelated 拒绝 .git 内部路径。
 //
 // 删除只允许移到系统废纸篓（macOS 的 ~/.Trash），绝不直接删文件。
-
-// filesOpsMaxPathLength 与 files.read / files.write 的路径长度上限一致。
-const filesOpsMaxPathLength = 4096
 
 // FilesCreate 在工作区内新建空文件或目录，父目录必须已经存在。
 func (b *MemoryBackend) FilesCreate(ctx context.Context, p wire.FilesCreateParams) (wire.FilesCreateResult, error) {

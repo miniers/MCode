@@ -22,7 +22,7 @@ func TestDefaultFeaturesIncludesTransportTailscale(t *testing.T) {
 
 // Capabilities 要跟随桌面端配置的附件上限，而不是写死默认值。
 func TestCapabilitiesAttachmentLimitFollowsConfig(t *testing.T) {
-	backend := newProjectExtTestBackend(t)
+	backend := newExtTestBackend(t)
 	dataDir := backend.AgentConfDataDir()
 	setLimit := func(limit int) {
 		t.Helper()

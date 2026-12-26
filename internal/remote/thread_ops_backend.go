@@ -23,12 +23,12 @@ import (
 	"mcode/internal/remote/wire"
 	"mcode/internal/store"
 	"mcode/internal/textgen"
+	"mcode/internal/toolview"
 )
 
-// 编译期断言：保证 dispatcher 对 ThreadOpsBackend 及 BulkThreadsBackend 的类型断言能够成立。
+// 编译期断言：保证 dispatcher 对 ThreadOpsBackend 的类型断言能够成立。
 var (
-	_ ThreadOpsBackend   = (*MemoryBackend)(nil)
-	_ BulkThreadsBackend = (*MemoryBackend)(nil)
+	_ ThreadOpsBackend = (*MemoryBackend)(nil)
 )
 
 // 常量与错误定义
@@ -1511,57 +1511,12 @@ func formatQuestionAnswerUnit(m wire.ThreadMessage) (string, bool) {
 }
 
 func forwardToolMessageName(m wire.ThreadMessage) string {
-	if m.ToolName != nil && strings.TrimSpace(*m.ToolName) != "" {
-		return strings.TrimSpace(*m.ToolName)
-	}
-	line := strings.TrimSpace(m.Text)
-	if idx := strings.IndexByte(line, '\n'); idx != -1 {
-		line = line[:idx]
-	}
-	if idx := strings.IndexAny(line, " \t{"); idx != -1 {
-		line = line[:idx]
-	}
-	return strings.TrimSpace(line)
-}
-
-func normalizeForwardToolName(name string) string {
-	key := strings.ToLower(strings.TrimSpace(name))
-	if idx := strings.LastIndex(key, "__"); idx != -1 {
-		key = key[idx+2:]
-	}
-	if idx := strings.LastIndexAny(key, "./:"); idx != -1 {
-		key = key[idx+1:]
-	}
-	return strings.NewReplacer("_", "", "-", "").Replace(key)
+	return strings.TrimSpace(toolview.Name(strings.TrimSpace(derefString(m.ToolName)), m.Text))
 }
 
 func isForwardToolFailedOrBlocked(m wire.ThreadMessage) bool {
-	if m.ToolStatus != nil {
-		st := strings.ToLower(strings.TrimSpace(*m.ToolStatus))
-		if st == "failed" || st == "blocked" {
-			return true
-		}
-		if st != "" {
-			return false
-		}
-	}
-	if strings.Contains(m.Text, "[failed]") {
-		return true
-	}
-	if strings.Contains(m.Text, "PreToolUse:") {
-		for rest := m.Text; rest != ""; {
-			line, after, found := strings.Cut(rest, "\n")
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "PreToolUse:") && strings.Contains(line, " hook error:") {
-				return true
-			}
-			if !found {
-				break
-			}
-			rest = after
-		}
-	}
-	return false
+	status := strings.ToLower(strings.TrimSpace(derefString(m.ToolStatus)))
+	return toolview.Failed(status, m.Text) || toolview.Blocked(status, m.Text)
 }
 
 func decodeExitPlanModeText(m wire.ThreadMessage) string {
@@ -1791,7 +1746,7 @@ func parseHex4(s string) (rune, bool) {
 }
 
 func parseForwardTodoSteps(m wire.ThreadMessage) []string {
-	switch normalizeForwardToolName(forwardToolMessageName(m)) {
+	switch toolview.NameKey(forwardToolMessageName(m)) {
 	case "updatesteps", "todowrite", "updateplan":
 	default:
 		return nil
@@ -1799,56 +1754,12 @@ func parseForwardTodoSteps(m wire.ThreadMessage) []string {
 	if isForwardToolFailedOrBlocked(m) {
 		return nil
 	}
-	parse := func(raw string) []string {
-		start := strings.IndexByte(raw, '{')
-		if start < 0 {
-			return nil
-		}
-		var payload struct {
-			Todos []map[string]any `json:"todos"`
-			Plan  []map[string]any `json:"plan"`
-			Steps []map[string]any `json:"steps"`
-		}
-		if err := json.NewDecoder(strings.NewReader(raw[start:])).Decode(&payload); err != nil {
-			return nil
-		}
-		rawList := payload.Steps
-		if len(rawList) == 0 {
-			rawList = payload.Todos
-		}
-		if len(rawList) == 0 {
-			rawList = payload.Plan
-		}
-		if len(rawList) == 0 {
-			return nil
-		}
-		steps := make([]string, 0, len(rawList))
-		for _, entry := range rawList {
-			title := ""
-			for _, k := range []string{"title", "content", "step", "text", "task"} {
-				if v, ok := entry[k].(string); ok && strings.TrimSpace(v) != "" {
-					title = strings.TrimSpace(v)
-					break
-				}
-			}
-			if title == "" {
-				continue
-			}
-			status := "pending"
-			if v, ok := entry["status"].(string); ok && strings.TrimSpace(v) != "" {
-				status = strings.TrimSpace(v)
-			}
-			steps = append(steps, fmt.Sprintf("- [%s] %s", status, title))
-		}
-		return steps
+	items, _ := toolview.Todos(derefString(m.ToolInput), m.Text)
+	steps := make([]string, 0, len(items))
+	for _, item := range items {
+		steps = append(steps, fmt.Sprintf("- [%s] %s", item.Status, strings.TrimSpace(item.Text)))
 	}
-
-	if m.ToolInput != nil && strings.TrimSpace(*m.ToolInput) != "" {
-		if steps := parse(*m.ToolInput); len(steps) > 0 {
-			return steps
-		}
-	}
-	return parse(m.Text)
+	return steps
 }
 
 // CommandScope 查询执行命令所需的工作区目录与解析后的 provider。
@@ -2958,72 +2869,6 @@ func (b *MemoryBackend) SetBulkClock(now func() time.Time) {
 	b.bulk.now = now
 }
 
-// BulkPreview 预览符合批量清理条件的会话列表，以及跳过的运行中会话数量。
-func (b *MemoryBackend) BulkPreview(ctx context.Context, projectID string, before *time.Time, includePinned, includeDormant bool) (threadIDs []string, skippedRunning int, err error) {
-	b.mu.Lock()
-	type cand struct {
-		id        string
-		sortOrder int64
-		updatedAt string
-		isRunning bool
-	}
-	var cands []cand
-	for _, t := range b.threads {
-		s := t.summary
-		if s.ProjectID != projectID {
-			continue
-		}
-		if s.IsArchived {
-			continue
-		}
-		if isHelperThread(s) {
-			continue
-		}
-		if before != nil {
-			ut, err := parseTime(s.UpdatedAt)
-			if err == nil && !ut.Before(*before) {
-				continue
-			}
-		}
-		if s.IsPinned && !includePinned {
-			continue
-		}
-		if s.IsDormant && !includeDormant {
-			continue
-		}
-		cands = append(cands, cand{
-			id:        s.ID,
-			sortOrder: t.sortOrder,
-			updatedAt: s.UpdatedAt,
-			isRunning: s.IsRunning,
-		})
-	}
-	b.mu.Unlock()
-
-	// 稳定排序，与 ListThreads 一致（sortOrder 升序，UpdatedAt 降序）
-	sort.SliceStable(cands, func(i, j int) bool {
-		if cands[i].sortOrder != cands[j].sortOrder {
-			return cands[i].sortOrder < cands[j].sortOrder
-		}
-		ti, errI := parseTime(cands[i].updatedAt)
-		tj, errJ := parseTime(cands[j].updatedAt)
-		if errI == nil && errJ == nil && !ti.Equal(tj) {
-			return ti.After(tj)
-		}
-		return cands[i].updatedAt > cands[j].updatedAt
-	})
-
-	res := make([]string, 0, len(cands))
-	for _, c := range cands {
-		if c.isRunning || b.hasWorkingSwarmBees(c.id) {
-			skippedRunning++
-			continue
-		}
-		res = append(res, c.id)
-	}
-	return res, skippedRunning, nil
-}
-
 // BulkArchive 批量归档指定会话，跳过运行中会话，返回用于撤销的 token。
 func (b *MemoryBackend) BulkArchive(ctx context.Context, projectID string, threadIDs []string) (token string, skippedRunning int, err error) {
 	var snapshots []bulkThreadSnapshot
@@ -3080,80 +2925,6 @@ func (b *MemoryBackend) BulkArchive(ctx context.Context, projectID string, threa
 	b.bulk.cleanupExpiredLocked(now)
 	b.bulk.ops[token] = bulkOperation{
 		kind:      "archive",
-		projectID: projectID,
-		createdAt: now,
-		snapshots: snapshots,
-	}
-	b.bulk.mu.Unlock()
-
-	return token, skippedRunning, nil
-}
-
-// BulkMarkDormant 批量休眠指定会话，按传入顺序设置微小递减的 dormantAt，跳过运行中会话。
-func (b *MemoryBackend) BulkMarkDormant(ctx context.Context, projectID string, threadIDs []string) (token string, skippedRunning int, err error) {
-	var snapshots []bulkThreadSnapshot
-	var validThreadIDs []string
-
-	for _, tid := range threadIDs {
-		b.mu.Lock()
-		td, ok := b.threads[tid]
-		if !ok || td.summary.ProjectID != projectID {
-			b.mu.Unlock()
-			continue
-		}
-		s := b.summaryForPublishLocked(td)
-		b.mu.Unlock()
-
-		if s.IsRunning || b.hasWorkingSwarmBees(tid) {
-			skippedRunning++
-			continue
-		}
-
-		var dormantAt *time.Time
-		if st, ok := b.ThreadDormantAt(tid); ok {
-			dormantAt = &st
-		}
-
-		snapshots = append(snapshots, bulkThreadSnapshot{
-			ThreadID:   tid,
-			IsArchived: s.IsArchived,
-			IsPinned:   s.IsPinned,
-			IsDormant:  s.IsDormant,
-			DormantAt:  dormantAt,
-			HasUnread:  s.HasUnread,
-		})
-		validThreadIDs = append(validThreadIDs, tid)
-	}
-
-	if len(snapshots) == 0 {
-		return "", skippedRunning, nil
-	}
-
-	trueVal := true
-	now := b.bulk.getNow()
-
-	for i, tid := range validThreadIDs {
-		if _, err := b.UpdateThread(ctx, wire.ThreadUpdateParams{
-			ThreadID: tid,
-			Dormant:  &trueVal,
-		}); err != nil {
-			return "", skippedRunning, err
-		}
-		targetDormantAt := now.Add(-time.Duration(i) * time.Millisecond)
-		if err := b.SetThreadDormantAt(ctx, tid, targetDormantAt); err != nil {
-			return "", skippedRunning, err
-		}
-	}
-
-	token = generateBulkToken()
-
-	b.bulk.mu.Lock()
-	if b.bulk.ops == nil {
-		b.bulk.ops = make(map[string]bulkOperation)
-	}
-	b.bulk.cleanupExpiredLocked(now)
-	b.bulk.ops[token] = bulkOperation{
-		kind:      "dormant",
 		projectID: projectID,
 		createdAt: now,
 		snapshots: snapshots,

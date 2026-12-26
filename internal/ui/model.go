@@ -661,7 +661,7 @@ type chatState struct {
 	mentionDirAnim         string
 	mentionDirAnimRun      uint64
 	mentionPreviewCache    map[string]*mentionItemPreview
-	// draftThreadMentions 是草稿上方的会话引用胶囊，与正文分离；发送时按 ThreadID 展开为引用块。
+	// draftThreadMentions 是草稿上方的会话引用胶囊，与正文分离；发送时写成会话链接。
 	// 由 s.mu 保护。
 	draftThreadMentions   []ThreadMention
 	sendingThreadMentions []ThreadMention
@@ -3097,10 +3097,7 @@ func (s *chatState) sendMessage(text string) {
 		}
 		sendText := outgoing
 		if len(mentions) > 0 {
-			// 被引用会话的 <referenced_chat> 资料块连同前言与结束标记一并置于用户当前输入之前。
-			sendText = expandDraftThreadMentions(outgoing, mentions, s.threadTitleByID, func(id string) ([]Message, error) {
-				return s.client.History(ctx, id)
-			})
+			sendText = linkDraftThreadMentions(outgoing, mentions, s.threadTitleByID)
 		}
 		delegated := false
 		if len(attachmentIDs) > 0 {
@@ -3322,7 +3319,7 @@ func (s *chatState) sendTextOnly(text string) {
 	}()
 }
 
-// threadTitleByID 返回会话标题，会话不存在时返回空字符串；expandThreadMentions 会回退到引用文本本身。
+// threadTitleByID 返回会话标题，会话不存在时返回空字符串；linkThreadMentions 会回退到引用文本本身。
 func (s *chatState) threadTitleByID(id string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

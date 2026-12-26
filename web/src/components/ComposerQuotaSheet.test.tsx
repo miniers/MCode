@@ -2,12 +2,7 @@
 // 额度配色按用量分档：<50 绿、<80 黄、<95 橙、其余红；百分比文字在低用量时用弱化色。
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { RemoteQuotaBudget } from '../types/quota';
-import {
-  formatCompactReset,
-  quotaWindowCompactStatus,
-  quotaWindowHoverDetail
-} from '../utils/quotaPace';
+import type { RemoteQuotaBudget, RemoteQuotaStatus, RemoteQuotaWindow } from '../types/quota';
 import {
   ComposerQuotaSheet,
   ComposerQuotaSheetContent,
@@ -73,66 +68,34 @@ assertEqual(usageColor(100), 'var(--quota-critical)', 'usageColor(100)');
 assertEqual(usagePercentColor(30), 'var(--foreground-muted)', 'usagePercentColor(30)');
 assertEqual(usagePercentColor(74), 'var(--quota-mid)', 'usagePercentColor(74)');
 
-// ---- 短词格式：XhYm 重置、周X重置、M/D 重置、用尽日、完整详情 ----
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-// 2026-12-07 10:00:00 本地时间（周一）
-const LOCAL_NOW = new Date(2026, 11, 7, 10, 0, 0, 0).getTime();
-
-assertEqual(
-  formatCompactReset(new Date(LOCAL_NOW + 1 * HOUR_MS + 12 * MINUTE_MS).toISOString(), LOCAL_NOW),
-  '1h12m 重置',
-  'formatCompactReset(1h12m)'
-);
-assertEqual(
-  formatCompactReset(new Date(LOCAL_NOW + 2 * HOUR_MS).toISOString(), LOCAL_NOW),
-  '2h 重置',
-  'formatCompactReset(2h)'
-);
-assertEqual(
-  formatCompactReset(new Date(LOCAL_NOW + 45 * MINUTE_MS).toISOString(), LOCAL_NOW),
-  '45m 重置',
-  'formatCompactReset(45m)'
-);
-assertEqual(
-  formatCompactReset(new Date(LOCAL_NOW + 11 * DAY_MS).toISOString(), LOCAL_NOW),
-  '12/18 重置',
-  'formatCompactReset(12/18)'
-);
-assertEqual(
-  formatCompactReset(new Date(LOCAL_NOW + 3 * DAY_MS).toISOString(), LOCAL_NOW),
-  '周四重置',
-  'formatCompactReset(周四)'
-);
-
-// 7 天窗口：已用 38%，已过 1.75 天（25%），按配速约 2.86 天后（周四）用尽，周六重置
-const earlyWeekResetsAt = new Date(LOCAL_NOW + 5.25 * DAY_MS).toISOString();
-const earlyWeekWin = {
-  period: '7d',
-  title: '周',
-  usedPercent: 38,
-  resetsAt: earlyWeekResetsAt
+const emptyStatus: RemoteQuotaStatus = {
+  compact: '',
+  tone: 'normal',
+  detailLeft: '',
+  detailRight: '',
+  detail: '',
+  detailTone: 'normal'
 };
-const earlyCompact = quotaWindowCompactStatus(earlyWeekWin, '周', 7 * 24 * 60, LOCAL_NOW);
-assertEqual(earlyCompact.text, '周四用尽', 'quotaWindowCompactStatus(早用尽周窗口)');
-assertEqual(earlyCompact.tone, 'warn', 'quotaWindowCompactStatus(早用尽色调)');
 
-const earlyDetail = quotaWindowHoverDetail(earlyWeekWin, '周', 7 * 24 * 60, LOCAL_NOW);
-assertEqual(earlyDetail.left, '周 38%', 'quotaWindowHoverDetail.left');
-assertIncludes(earlyDetail.right, '周四用尽 · ');
-assertIncludes(earlyDetail.right, '重置');
-assertEqual(earlyDetail.tone, 'warn', 'quotaWindowHoverDetail.tone');
-
-// 已用尽 + 1h12m 重置
-const exhaustedStatus = quotaWindowCompactStatus(
-  { period: '5h', title: '5h', usedPercent: 100, resetsAt: new Date(LOCAL_NOW + 72 * MINUTE_MS).toISOString() },
-  '5h',
-  5 * 60,
-  LOCAL_NOW
-);
-assertEqual(exhaustedStatus.text, '1h12m 重置', '已用尽显示重置短词');
-assertEqual(exhaustedStatus.tone, 'danger', '已用尽色调为 danger');
+/** 显示内容由宿主算好（见 internal/remote/quota_view.go），测试里直接给出。 */
+function win(
+  shortLabel: string,
+  periodMinutes: number,
+  usedPercent: number,
+  extra: Partial<RemoteQuotaWindow> = {},
+  view: Partial<RemoteQuotaWindow['view']> = {}
+): RemoteQuotaWindow {
+  return {
+    period: null,
+    title: shortLabel,
+    usedPercent,
+    resetsAt: null,
+    ...extra,
+    view: { shortLabel, periodMinutes, ...emptyStatus, ...view }
+  };
+}
+const FIVE_HOURS = 300;
+const WEEK = 7 * 24 * 60;
 
 function makeAgyBudget(
   accountID: string,
@@ -151,6 +114,7 @@ function makeAgyBudget(
     readAt: null,
     account,
     accountID,
+    status: emptyStatus,
     ...overrides
   };
 }
@@ -163,19 +127,20 @@ const choiceBudgets: RemoteQuotaBudget[] = [
     role: 'lead',
     profile: null,
     state: 'used',
-    windows: [{ period: '5h', title: '5h', usedPercent: 10, resetsAt: null }],
+    windows: [win('5h', FIVE_HOURS, 10)],
     amount: null,
     readAt: null,
     account: 'codex@a.com',
-    accountID: 'codex-1'
+    accountID: 'codex-1',
+    status: emptyStatus
   },
-  makeAgyBudget('', '无 ID 账号', [{ period: '5h', title: '5h', usedPercent: 10, resetsAt: null }]),
-  makeAgyBudget('acc-1', '个人账号', [{ id: 'Gemini', period: '5h', title: 'Gemini', usedPercent: 25, resetsAt: null }], { active: true }),
-  makeAgyBudget('acc-2', '工作账号', [{ id: '5h', period: null, title: '5h', usedPercent: 100, resetsAt: null }]),
-  makeAgyBudget('acc-1', '个人账号重复', [{ id: 'Claude 7d', period: '7d', title: '7d', usedPercent: 100, resetsAt: null }]),
+  makeAgyBudget('', '无 ID 账号', [win('5h', FIVE_HOURS, 10)]),
+  makeAgyBudget('acc-1', '个人账号', [win('5h', FIVE_HOURS, 25)], { active: true }),
+  makeAgyBudget('acc-2', '工作账号', [win('5h', FIVE_HOURS, 100)]),
+  makeAgyBudget('acc-1', '个人账号重复', [win('周', WEEK, 100)]),
   makeAgyBudget('acc-3', '已停用账号', [
-    { id: 'Gemini', period: '5h', title: '5h', usedPercent: 15, resetsAt: null, disabled: true },
-    { id: 'Claude 7d', period: '7d', title: '7d', usedPercent: 20, resetsAt: null, disabled: true }
+    win('5h', FIVE_HOURS, 15, { disabled: true }),
+    win('周', WEEK, 20, { disabled: true })
   ])
 ];
 
@@ -198,8 +163,8 @@ assertEqual(agyAccountSelectable(choiceBudgets, true), true, 'acc-1 与 acc-2 �
 assertEqual(
   agyAccountSelectable(
     [
-      makeAgyBudget('acc-1', '个人账号', [{ period: '5h', title: '5h', usedPercent: 10, resetsAt: null }]),
-      makeAgyBudget('acc-3', '已停用账号', [{ period: '5h', title: '5h', usedPercent: 10, resetsAt: null, disabled: true }])
+      makeAgyBudget('acc-1', '个人账号', [win('5h', FIVE_HOURS, 10)]),
+      makeAgyBudget('acc-3', '已停用账号', [win('5h', FIVE_HOURS, 10, { disabled: true })])
     ],
     true
   ),
@@ -210,8 +175,8 @@ assertEqual(
 // ---- agyLeadAccountLocked ----
 const healthyChoice = agyAccountChoices([
   makeAgyBudget('acc-ok', '正常账号', [
-    { id: 'Gemini', period: '5h', title: '5h', usedPercent: 20, resetsAt: null },
-    { id: 'Claude 7d', period: '7d', title: '7d', usedPercent: 40, resetsAt: null }
+    win('5h', FIVE_HOURS, 20),
+    win('周', WEEK, 40)
   ])
 ]);
 const lockChoices = [...choices, ...healthyChoice];
@@ -364,12 +329,12 @@ assertIncludes(leadAutoHasMessagesHtml, 'aria-pressed="true"');
 
 // bees 运行中且有消息：可用账号 radio 未禁用，5h 满额/停用账号仍禁用
 const beesBudgets: RemoteQuotaBudget[] = [
-  makeAgyBudget('acc-ok', '正常账号', [{ id: 'Gemini', period: '5h', title: '5h', usedPercent: 20, resetsAt: null }], { role: 'bees' }),
-  makeAgyBudget('acc-2', '工作账号', [{ id: '5h', period: null, title: '5h', usedPercent: 100, resetsAt: null }], { role: 'bees' }),
+  makeAgyBudget('acc-ok', '正常账号', [win('5h', FIVE_HOURS, 20)], { role: 'bees' }),
+  makeAgyBudget('acc-2', '工作账号', [win('5h', FIVE_HOURS, 100)], { role: 'bees' }),
   makeAgyBudget(
     'acc-3',
     '已停用账号',
-    [{ id: 'Gemini', period: '5h', title: '5h', usedPercent: 15, resetsAt: null, disabled: true }],
+    [win('5h', FIVE_HOURS, 15, { disabled: true })],
     { role: 'bees' }
   )
 ];
@@ -395,8 +360,8 @@ assertIncludes(beesRunningRadios[2], 'disabled=""');
 
 // ---- 「自动选号 | 指定」回调参数校验 ----
 const switchBudgets: RemoteQuotaBudget[] = [
-  makeAgyBudget('acc-idle', '空闲账号', [{ period: '5h', title: '5h', usedPercent: 10, resetsAt: null }], { active: false }),
-  makeAgyBudget('acc-active', '在用账号', [{ period: '5h', title: '5h', usedPercent: 20, resetsAt: null }], { active: true })
+  makeAgyBudget('acc-idle', '空闲账号', [win('5h', FIVE_HOURS, 10)], { active: false }),
+  makeAgyBudget('acc-active', '在用账号', [win('5h', FIVE_HOURS, 20)], { active: true })
 ];
 
 const pickedIDs: string[] = [];
@@ -412,7 +377,6 @@ const autoModeButtons = collectButtons(
     hasMessages: false,
     onSelectAccount: (id) => pickedIDs.push(id),
     onRefresh: () => {},
-    now: LOCAL_NOW,
     expandedRowKey: null,
     onToggleRow: () => {},
     noReadingsOpen: false,
@@ -426,8 +390,8 @@ assertEqual(pickedIDs.join(','), 'acc-active', '自动切指定时应选中当�
 
 // 无在用账号时，点「指定」选中第一个可选账号
 const noActiveBudgets: RemoteQuotaBudget[] = [
-  makeAgyBudget('acc-full', '满额账号', [{ period: '5h', title: '5h', usedPercent: 100, resetsAt: null }]),
-  makeAgyBudget('acc-first-ok', '可用账号', [{ period: '5h', title: '5h', usedPercent: 12, resetsAt: null }])
+  makeAgyBudget('acc-full', '满额账号', [win('5h', FIVE_HOURS, 100)]),
+  makeAgyBudget('acc-first-ok', '可用账号', [win('5h', FIVE_HOURS, 12)])
 ];
 const noActivePicked: string[] = [];
 const noActiveButtons = collectButtons(
@@ -442,7 +406,6 @@ const noActiveButtons = collectButtons(
     hasMessages: false,
     onSelectAccount: (id) => noActivePicked.push(id),
     onRefresh: () => {},
-    now: LOCAL_NOW,
     expandedRowKey: null,
     onToggleRow: () => {},
     noReadingsOpen: false,
@@ -467,7 +430,6 @@ const manualModeButtons = collectButtons(
     hasMessages: false,
     onSelectAccount: (id) => manualToAutoPicked.push(id),
     onRefresh: () => {},
-    now: LOCAL_NOW,
     expandedRowKey: null,
     onToggleRow: () => {},
     noReadingsOpen: false,
@@ -489,41 +451,13 @@ const codexSingleBudgets: RemoteQuotaBudget[] = [
     state: 'used',
     account: 'miniersliu@gmail.com',
     accountID: 'codex-single',
+    status: emptyStatus,
     windows: [
-      {
-        period: '5h',
-        title: '5h',
-        usedPercent: 18,
-        resetsAt: new Date(LOCAL_NOW + 3 * HOUR_MS + 36 * MINUTE_MS).toISOString(),
-        plan: 'plus'
-      },
-      earlyWeekWin,
-      {
-        period: null,
-        title: 'Image generation',
-        label: 'Image generation',
-        usedPercent: 0,
-        resetsAt: null,
-        text: true,
-        display: 'Unknown'
-      },
-      {
-        period: null,
-        title: 'Credits',
-        label: 'Credits',
-        usedPercent: 0,
-        resetsAt: null,
-        balance: 12.5,
-        unit: 'credits'
-      },
-      {
-        period: null,
-        title: 'Unlimited',
-        label: '无限',
-        usedPercent: 0,
-        resetsAt: null,
-        unlimited: true
-      }
+      win('5h', FIVE_HOURS, 18, { plan: 'plus' }, { compact: '3h36m 重置', elapsedPercent: 28 }),
+      win('周', WEEK, 38, {}, { compact: '周四用尽', tone: 'warn', detailLeft: '周 38%', detailRight: '周四用尽', detail: '周 38% · 周四用尽' }),
+      win('Image ge…', 0, 0, { title: 'Image generation', text: true, display: 'Unknown' }, { noReading: true, valueText: 'Unknown' }),
+      win('额度', 0, 0, { title: 'Credits' }, { valueText: '剩余 12.5 credits' }),
+      win('无限', 0, 0, { title: 'Unlimited' }, { valueText: '不限量' })
     ],
     amount: null,
     readAt: null
@@ -538,7 +472,6 @@ const singleCollapsedHtml = renderToStaticMarkup(
     role="lead"
     budgets={codexSingleBudgets}
     onRefresh={() => {}}
-    now={LOCAL_NOW}
   />
 );
 assertIncludes(singleCollapsedHtml, '· plus');
@@ -564,7 +497,6 @@ const singleButtons = collectButtons(
     role: 'lead',
     budgets: codexSingleBudgets,
     onRefresh: () => {},
-    now: LOCAL_NOW,
     expandedRowKey: null,
     onToggleRow: (key) => toggledRows.push(key),
     noReadingsOpen: false,
@@ -590,7 +522,6 @@ const singleExpandedHtml = renderToStaticMarkup(
     role="lead"
     budgets={codexSingleBudgets}
     onRefresh={() => {}}
-    now={LOCAL_NOW}
     expandedRowKey={toggledRows[0]}
     onToggleRow={() => {}}
     noReadingsOpen
@@ -601,6 +532,7 @@ assertIncludes(singleExpandedHtml, 'aria-expanded="true"');
 assertIncludes(singleExpandedHtml, 'grid-rows-[1fr] opacity-100');
 assertIncludes(singleExpandedHtml, 'Image generation');
 assertIncludes(singleExpandedHtml, 'Unknown');
+assertIncludes(singleExpandedHtml, '周 38%');
 
 // 多账号行展开详情
 const multiRowToggled: string[] = [];
@@ -613,7 +545,6 @@ const multiButtons = collectButtons(
     hasThread: true,
     selectedAccountID: '',
     onRefresh: () => {},
-    now: LOCAL_NOW,
     expandedRowKey: null,
     onToggleRow: (key) => multiRowToggled.push(key),
     noReadingsOpen: false,

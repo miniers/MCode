@@ -8,23 +8,8 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
-
-// advanceFence 更新 ``` / ~~~ 代码围栏状态，并报告当前行是否为围栏开关行。
-func advanceFence(trimmed string, fence byte, fenceLen int) (newFence byte, newLen int, isFence bool) {
-	if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-		marker := trimmed[0]
-		n := len(trimmed) - len(strings.TrimLeft(trimmed, string(marker)))
-		if fence == 0 {
-			return marker, n, true
-		}
-		if marker == fence && n >= fenceLen && strings.TrimSpace(trimmed[n:]) == "" {
-			return 0, 0, true
-		}
-		return fence, fenceLen, true
-	}
-	return fence, fenceLen, false
-}
 
 // planTitle 取首个一至三级 Markdown 标题，忽略代码围栏中的标题。
 func planTitle(plan string) string {
@@ -33,7 +18,7 @@ func planTitle(plan string) string {
 	for _, line := range strings.Split(plan, "\n") {
 		line = strings.TrimSpace(line)
 		var isFence bool
-		if fence, fenceLen, isFence = advanceFence(line, fence, fenceLen); isFence {
+		if fence, fenceLen, isFence = toolview.AdvanceFence(line, fence, fenceLen); isFence {
 			continue
 		}
 		if fence != 0 {
@@ -70,7 +55,7 @@ func splitPlanDetails(plan string) (summary, details string) {
 	for i, raw := range lines {
 		line := strings.TrimSpace(raw)
 		var isFence bool
-		if fence, fenceLen, isFence = advanceFence(line, fence, fenceLen); isFence {
+		if fence, fenceLen, isFence = toolview.AdvanceFence(line, fence, fenceLen); isFence {
 			continue
 		}
 		if fence != 0 {
@@ -97,7 +82,7 @@ func planChecklist(plan string, excluded map[string]bool) (text string, items []
 	for i, raw := range lines {
 		line := strings.TrimSpace(raw)
 		var isFence bool
-		if fence, fenceLen, isFence = advanceFence(line, fence, fenceLen); isFence || fence != 0 {
+		if fence, fenceLen, isFence = toolview.AdvanceFence(line, fence, fenceLen); isFence || fence != 0 {
 			continue
 		}
 		inDetails = inDetails || isPlanDetailsHeading(line)

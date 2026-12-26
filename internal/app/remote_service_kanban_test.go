@@ -157,21 +157,20 @@ func TestRemoteServiceKanbanWired(t *testing.T) {
 
 	conn, wsCtx := dialAndPairRemoteWS(t, rs)
 
-	// 1. kanban.createTask 不再返回 kanban service unavailable
-	createResp, notifs := callRemoteWS(t, wsCtx, conn, 2, "kanban.createTask", map[string]any{
-		"projectID": projectID,
-		"title":     "Remote Task",
-		"actionID":  "44444444-4444-4444-4444-444444444444",
+	// 1. 看板服务已注入：桌面端建任务后，移动任务的远程请求能执行并推送看板
+	task, err := client.CreateTask(ctx, projectID, "Remote Task", "")
+	if err != nil {
+		t.Fatalf("CreateTask failed: %v", err)
+	}
+	waitWSNotification(t, wsCtx, conn, nil, "kanban.taskUpdated")
+	moveResp, notifs := callRemoteWS(t, wsCtx, conn, 2, "kanban.moveTask", map[string]any{
+		"taskID":           task.ID,
+		"status":           "in_progress",
+		"expectedRevision": 1,
+		"actionID":         "44444444-4444-4444-4444-444444444444",
 	})
-	if createResp.Error != nil {
-		t.Fatalf("kanban.createTask failed: %+v", createResp.Error)
-	}
-	var createRes wire.KanbanTaskMutationResult
-	if err := json.Unmarshal(createResp.Result, &createRes); err != nil {
-		t.Fatalf("unmarshal createTask result failed: %v", err)
-	}
-	if createRes.TaskID == nil || *createRes.TaskID == "" {
-		t.Fatalf("expected non-empty taskID, got %+v", createRes)
+	if moveResp.Error != nil {
+		t.Fatalf("kanban.moveTask failed: %+v", moveResp.Error)
 	}
 	boardNotif := waitWSNotification(t, wsCtx, conn, notifs, "kanban.taskUpdated")
 	if len(boardNotif.Tasks) != 1 || boardNotif.Tasks[0].Title != "Remote Task" {

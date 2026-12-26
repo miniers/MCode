@@ -9,6 +9,7 @@ import (
 	"mcode/internal/config"
 	"mcode/internal/git"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -298,8 +299,8 @@ func (s *chatState) hideToolDetail(m Message) {
 
 // toolChipFullTitle 生成工具标题的完整版本（基于 toolCallTitle）：与 toolChipShortTitle 相同，但命令分支不做字符数截断，供按宽度省略的命令卡片使用。
 func toolChipFullTitle(m Message, verb, target string) string {
-	category := classifyToolCategory(toolMessageName(m))
-	if parseCommandToolInfo(m).IsCommand || category == toolCategoryCommand {
+	category := toolview.Classify(toolMessageName(m))
+	if parseCommandToolInfo(m).IsCommand || category == toolview.Command {
 		if desc := toolChipDescription(m); desc != "" {
 			return desc
 		}
@@ -309,9 +310,9 @@ func toolChipFullTitle(m Message, verb, target string) string {
 		return toolChipCommandShort(target)
 	}
 	switch category {
-	case toolCategoryRead, toolCategoryEdit:
+	case toolview.Read, toolview.Edit:
 		return target
-	case toolCategorySearch:
+	case toolview.Search:
 		return truncateRunes(strings.Trim(target, `"`), 24)
 	}
 	if title := toolChipProviderTitle(m, category); title != "" {
@@ -323,15 +324,15 @@ func toolChipFullTitle(m Message, verb, target string) string {
 // toolChipProviderTitle 返回 provider 上报的工具意图说明（ACP tool_call.title），规整为单行。
 // 读写与搜索类工具的对象是一眼可读的文件名或模式串，仍按输入推导，不被泛化描述替代；
 // 命令类工具即使输入里取不到命令正文（如 ACP 的 bash 把参数放在别的字段），也优先显示这句意图。
-func toolChipProviderTitle(m Message, category toolCategory) string {
+func toolChipProviderTitle(m Message, category toolview.Category) string {
 	if m.ToolTitle == "" {
 		return ""
 	}
 	switch category {
-	case toolCategoryRead, toolCategoryEdit, toolCategorySearch:
+	case toolview.Read, toolview.Edit, toolview.Search:
 		return ""
 	}
-	if (category == toolCategoryCommand || parseCommandToolInfo(m).IsCommand) && toolChipDescription(m) != "" {
+	if (category == toolview.Command || parseCommandToolInfo(m).IsCommand) && toolChipDescription(m) != "" {
 		return ""
 	}
 	return strings.Join(strings.Fields(m.ToolTitle), " ")
@@ -341,15 +342,15 @@ func toolChipProviderTitle(m Message, category toolCategory) string {
 // 命令类工具优先用输入里的 description，其次是 provider 上报的意图说明（ACP tool_call.title）。
 // 这类标题用默认字体渲染，命令正文才用等宽字体。
 func toolChipCommandDescription(m Message) bool {
-	return toolChipDescription(m) != "" || toolChipProviderTitle(m, classifyToolCategory(toolMessageName(m))) != ""
+	return toolChipDescription(m) != "" || toolChipProviderTitle(m, toolview.Classify(toolMessageName(m))) != ""
 }
 
 // toolChipShortTitle 生成胶囊里的短标题（基于 toolChipFullTitle）：命令按字符数截断
 // （有 description 时截断到 40 个字符，否则截断到 48 个字符），其余工具类别与 toolChipFullTitle 一致。
 func toolChipShortTitle(m Message, verb, target string) string {
 	full := toolChipFullTitle(m, verb, target)
-	category := classifyToolCategory(toolMessageName(m))
-	if parseCommandToolInfo(m).IsCommand || category == toolCategoryCommand {
+	category := toolview.Classify(toolMessageName(m))
+	if parseCommandToolInfo(m).IsCommand || category == toolview.Command {
 		if toolChipDescription(m) != "" {
 			return truncateRunes(full, 40)
 		}
@@ -639,18 +640,18 @@ func renderToolChipStatus(m Message) {
 
 // renderToolChipCategoryMark 渲染胶囊里的类别标记：命令用等宽的 $，编辑用笔图标，读取用眼睛图标，
 // 搜索用放大镜图标，其余工具用扳手图标。
-func renderToolChipCategoryMark(category toolCategory, isCommand bool, fontFam string) {
+func renderToolChipCategoryMark(category toolview.Category, isCommand bool, fontFam string) {
 	if isCommand {
 		ui.Text("$").Style(style.Font(fontFam), style.FontSize(scaledFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
 		return
 	}
 	icon := IconWrench()
 	switch category {
-	case toolCategoryEdit:
+	case toolview.Edit:
 		icon = IconPencilLine()
-	case toolCategoryRead:
+	case toolview.Read:
 		icon = IconEye()
-	case toolCategorySearch:
+	case toolview.Search:
 		icon = IconGlobe()
 	}
 	ui.Icon(icon).Style(style.Width(timelineToolRowIconSize), style.Height(timelineToolRowIconSize), style.TextColor(style.Palette.TextMuted))
@@ -704,7 +705,7 @@ func renderToolChipWithSiblings(s *chatState, m Message, siblingsFn func() []Mes
 	// 动词按时态显示：运行中「正在读取」、完成后「已读取」；命令行「$」与未知工具名原样保留。
 	verb = toolCallVerb(verb, m)
 	cmdInfo := parseCommandToolInfo(m)
-	category := classifyToolCategory(toolMessageName(m))
+	category := toolview.Classify(toolMessageName(m))
 	adds, dels := toolCallDiffStat(m)
 
 	durationTick := ui.NewSignal(0)
@@ -774,7 +775,7 @@ func renderToolChipWithSiblings(s *chatState, m Message, siblingsFn func() []Mes
 			return label
 		}
 		// provider 给的 intent 说明（ACP title）优先：比只有命令名的正文更能说明这次调用在做什么。
-		if title := toolChipProviderTitle(m, classifyToolCategory(toolMessageName(m))); title != "" {
+		if title := toolChipProviderTitle(m, toolview.Classify(toolMessageName(m))); title != "" {
 			return title
 		}
 		return toolCallRowLabel(verb, target, detail)

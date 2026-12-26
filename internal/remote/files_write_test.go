@@ -1,9 +1,11 @@
 package remote
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,38 +20,25 @@ func sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func writeExtCall(t *testing.T, d *Dispatcher, threadID, path, content, expectedHash string) wire.Response {
+// writeFile 直接调用后端，桌面端内置编辑器走同一条路径。
+func writeFile(t *testing.T, d *Dispatcher, threadID, path, content, expectedHash string) wire.Response {
 	t.Helper()
-	params := map[string]any{
-		"threadID": threadID,
-		"path":     path,
-		"content":  content,
+	mb, ok := d.memoryBackend()
+	if !ok {
+		t.Fatal("backend is not MemoryBackend")
 	}
-	if expectedHash != "" {
-		params["expectedHash"] = expectedHash
+	res, err := mb.FilesWrite(context.Background(), wire.FilesWriteExtParams{ThreadID: threadID, Path: path, Content: content, ExpectedHash: expectedHash})
+	if err == nil {
+		return wire.Response{Result: res}
 	}
-	raw, err := json.Marshal(params)
-	if err != nil {
-		t.Fatalf("marshal params: %v", err)
+	var rpcErr *wire.RPCError
+	if !errors.As(err, &rpcErr) {
+		rpcErr = &wire.RPCError{Message: err.Error()}
 	}
-	conn := &fakeConn{info: ClientInfo{Authenticated: true}}
-	return callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"files.write","params":`+string(raw)+`,"id":1}`)
+	return wire.Response{Error: rpcErr}
 }
 
-func decodeWriteResult(t *testing.T, resp wire.Response) wire.FilesWriteExtResult {
-	t.Helper()
-	raw, err := json.Marshal(resp.Result)
-	if err != nil {
-		t.Fatalf("marshal result: %v", err)
-	}
-	var out wire.FilesWriteExtResult
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("unmarshal result: %v", err)
-	}
-	return out
-}
-
-// files.read 返回的 hash 可直接作为 files.write 的 expectedHash 完成一次往返。
+// files.read 返回的 hash 可直接作为 FilesWrite 的 ExpectedHash 完成一次往返。
 func TestFilesWrite_ExpectedHashRoundTrip(t *testing.T) {
 	_, d, workDir, _, threadID := setupWorkspaceTestEnv(t)
 	target := filepath.Join(workDir, "round.txt")
@@ -75,11 +64,11 @@ func TestFilesWrite_ExpectedHashRoundTrip(t *testing.T) {
 		t.Fatalf("files.read must expose whole-file hash, got %q", readResult.Hash)
 	}
 
-	resp := writeExtCall(t, d, threadID, "round.txt", "v2", readResult.Hash)
+	resp := writeFile(t, d, threadID, "round.txt", "v2", readResult.Hash)
 	if resp.Error != nil {
 		t.Fatalf("unexpected error: %+v", resp.Error)
 	}
-	if result := decodeWriteResult(t, resp); result.Hash != sha256Hex("v2") {
+	if result := resp.Result.(wire.FilesWriteExtResult); result.Hash != sha256Hex("v2") {
 		t.Fatalf("unexpected hash: %s", result.Hash)
 	}
 	fi, err := os.Stat(target)
@@ -100,7 +89,7 @@ func TestFilesWrite_HashConflict(t *testing.T) {
 	}
 
 	stale := sha256Hex("stale")
-	resp := writeExtCall(t, d, threadID, "conflict.txt", "mine", stale)
+	resp := writeFile(t, d, threadID, "conflict.txt", "mine", stale)
 	if resp.Error == nil || resp.Error.Code != wire.ErrCodeVersionConflict {
 		t.Fatalf("expected version conflict, got: %+v", resp.Error)
 	}
@@ -113,7 +102,7 @@ func TestFilesWrite_HashConflict(t *testing.T) {
 	}
 
 	// expectedHash 格式非法按参数错误处理。
-	resp = writeExtCall(t, d, threadID, "conflict.txt", "mine", "zz")
+	resp = writeFile(t, d, threadID, "conflict.txt", "mine", "zz")
 	if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
 		t.Fatalf("expected InvalidParams for malformed hash, got: %+v", resp.Error)
 	}
@@ -138,7 +127,7 @@ func TestFilesWrite_RejectsEscapingPaths(t *testing.T) {
 		{"symlink escape", "link.txt", "path escapes workspace root"},
 	}
 	for _, tc := range cases {
-		resp := writeExtCall(t, d, threadID, tc.path, "hacked", "")
+		resp := writeFile(t, d, threadID, tc.path, "hacked", "")
 		if resp.Error == nil {
 			t.Fatalf("%s: expected error", tc.name)
 		}
@@ -167,7 +156,7 @@ func TestFilesWrite_RejectsBinaryAndDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workDir, "blob.bin"), []byte{0x00, 0x01, 0x02}, 0o644); err != nil {
 		t.Fatalf("seed binary: %v", err)
 	}
-	resp := writeExtCall(t, d, threadID, "blob.bin", "text", "")
+	resp := writeFile(t, d, threadID, "blob.bin", "text", "")
 	if resp.Error == nil || resp.Error.Code != wire.ErrCodeOperationRejected {
 		t.Fatalf("expected operation rejected for binary, got: %+v", resp.Error)
 	}
@@ -178,7 +167,7 @@ func TestFilesWrite_RejectsBinaryAndDirectory(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(workDir, "dir"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	resp = writeExtCall(t, d, threadID, "dir", "text", "")
+	resp = writeFile(t, d, threadID, "dir", "text", "")
 	if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
 		t.Fatalf("expected InvalidParams for directory, got: %+v", resp.Error)
 	}
@@ -188,65 +177,11 @@ func TestFilesWrite_RejectsBinaryAndDirectory(t *testing.T) {
 func TestFilesWrite_NonexistentFile(t *testing.T) {
 	_, d, workDir, _, threadID := setupWorkspaceTestEnv(t)
 
-	resp := writeExtCall(t, d, threadID, "missing.txt", "text", "")
+	resp := writeFile(t, d, threadID, "missing.txt", "text", "")
 	if resp.Error == nil || resp.Error.Code != wire.ErrCodeFileNotFound {
 		t.Fatalf("expected file-not-found, got: %+v", resp.Error)
 	}
 	if _, err := os.Stat(filepath.Join(workDir, "missing.txt")); !os.IsNotExist(err) {
-		t.Fatalf("files.write must not create files")
-	}
-}
-
-// 内容超过 files.read 的文本上限（512 KiB）时拒绝。
-func TestFilesWrite_ContentTooLarge(t *testing.T) {
-	_, d, workDir, _, threadID := setupWorkspaceTestEnv(t)
-	if err := os.WriteFile(filepath.Join(workDir, "big.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatalf("seed file: %v", err)
-	}
-
-	tooLarge := strings.Repeat("a", 512*1024+1)
-	resp := writeExtCall(t, d, threadID, "big.txt", tooLarge, "")
-	if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
-		t.Fatalf("expected InvalidParams for oversized content, got: %+v", resp.Error)
-	}
-
-	// 正好 512 KiB 允许写入。
-	exact := strings.Repeat("a", 512*1024)
-	resp = writeExtCall(t, d, threadID, "big.txt", exact, "")
-	if resp.Error != nil {
-		t.Fatalf("512 KiB content should be accepted: %+v", resp.Error)
-	}
-	if result := decodeWriteResult(t, resp); result.Size != int64(len(exact)) {
-		t.Fatalf("unexpected size: %d", result.Size)
-	}
-}
-
-// 其余参数校验：threadID 非法、path 为空、content 非 UTF-8。
-func TestFilesWrite_InvalidParams(t *testing.T) {
-	_, d, workDir, _, threadID := setupWorkspaceTestEnv(t)
-	if err := os.WriteFile(filepath.Join(workDir, "ok.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatalf("seed file: %v", err)
-	}
-	conn := &fakeConn{info: ClientInfo{Authenticated: true}}
-
-	cases := []string{
-		`{"jsonrpc":"2.0","method":"files.write","params":{"threadID":"not-a-uuid","path":"ok.txt","content":"y"},"id":1}`,
-		`{"jsonrpc":"2.0","method":"files.write","params":{"threadID":"` + threadID + `","path":"","content":"y"},"id":2}`,
-		`{"jsonrpc":"2.0","method":"files.write","params":{"threadID":"` + threadID + `","path":"ok.txt","content":"y","unknown":1},"id":3}`,
-	}
-	for _, raw := range cases {
-		resp := callExtension(t, d, conn, raw)
-		if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
-			t.Fatalf("expected InvalidParams for %s, got: %+v", raw, resp.Error)
-		}
-	}
-
-	// 非法 UTF-8 内容在 JSON 层会先被转义成替换字符，这里直接校验后端拒绝非文本内容。
-	got, err := os.ReadFile(filepath.Join(workDir, "ok.txt"))
-	if err != nil {
-		t.Fatalf("read back: %v", err)
-	}
-	if string(got) != "x" {
-		t.Fatalf("invalid params must not touch the file: %q", got)
+		t.Fatalf("FilesWrite must not create files")
 	}
 }

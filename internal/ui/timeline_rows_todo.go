@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"mcode/internal/toolview"
 )
 
 const (
@@ -81,39 +83,14 @@ func parseRFC3339Time(s string) (time.Time, bool) {
 // 老数据仍是 failed 并在正文里留一行 hook 错误，因此保留逐行文本嗅探作历史兜底。
 // 逐行扫描而不是整段匹配，避免正文里零散的提及造成误判。
 func isToolBlockedByHook(m Message) bool {
-	if strings.EqualFold(strings.TrimSpace(m.ToolStatus), "blocked") {
-		return true
-	}
-	// 先做廉价子串预判再无分配逐行扫描，避免流式重算时对每条消息 Split 整段正文。
-	if !strings.Contains(m.Text, "PreToolUse:") {
-		return false
-	}
-	// 老数据兜底：正文里单独成行的 PreToolUse hook 错误。
-	for rest := m.Text; rest != ""; {
-		line, after, found := strings.Cut(rest, "\n")
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "PreToolUse:") && strings.Contains(line, " hook error:") {
-			return true
-		}
-		if !found {
-			break
-		}
-		rest = after
-	}
-	return false
+	return toolview.Blocked(m.ToolStatus, m.Text)
 }
 
 // isToolFailed 判断工具执行是否失败：显式 ToolStatus 非空时以它是否等于 failed 为准，
 // 避免 session_get 等工具返回的历史正文里旧 [failed] 标记误报失败；空状态的老消息仍按正文 [failed] 兜底。
 // 被 PreToolUse hook 拦截/改道的结果不是故障，不算失败。
 func isToolFailed(m Message) bool {
-	if isToolBlockedByHook(m) {
-		return false
-	}
-	if m.ToolStatus != "" {
-		return m.ToolStatus == "failed"
-	}
-	return strings.Contains(m.Text, "[failed]")
+	return toolview.Failed(m.ToolStatus, m.Text)
 }
 
 // isCommandTool 判断消息是否属于命令执行类工具。
@@ -124,7 +101,7 @@ func isCommandTool(m Message) bool {
 	if strings.EqualFold(m.Kind, "command") {
 		return true
 	}
-	return commandToolNames[toolNameKey(toolMessageName(m))]
+	return toolview.Classify(toolMessageName(m)) == toolview.Command
 }
 
 // truncateCommandLine 将命令正文规整为单行并在超出最大长度时截断。
@@ -327,59 +304,10 @@ func parseCommandToolInfoUncached(m Message) CommandToolInfo {
 	return info
 }
 
-// parseTodoItems 解析 TodoWrite / update_plan / update_steps 这类工具的输入 JSON（含 todos、plan 或 steps 数组，
-// 每项有 content/step/title 与 status），返回待办项列表；不是待办工具时 ok 为 false。
-func parseTodoItems(input string) ([]todoItem, bool) {
-	start := strings.IndexByte(input, '{')
-	if start < 0 {
-		return nil, false
-	}
-	var payload struct {
-		Todos []map[string]any `json:"todos"`
-		Plan  []map[string]any `json:"plan"`
-		Steps []map[string]any `json:"steps"`
-	}
-	if err := json.NewDecoder(strings.NewReader(input[start:])).Decode(&payload); err != nil {
-		return nil, false
-	}
-	raw := payload.Todos
-	if len(raw) == 0 {
-		raw = payload.Plan
-	}
-	if len(raw) == 0 {
-		raw = payload.Steps
-	}
-	if len(raw) == 0 {
-		return nil, false
-	}
-
-	items := make([]todoItem, 0, len(raw))
-	for _, entry := range raw {
-		text := firstTodoText(entry)
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		status := "pending"
-		if s, ok := entry["status"].(string); ok {
-			status = normalizeTodoStatus(s)
-		}
-		items = append(items, todoItem{Text: text, Status: status})
-	}
-	if len(items) == 0 {
-		return nil, false
-	}
-	return items, true
-}
-
 // todoItemsUncached 从一条消息里解析待办清单：优先解析结构化输入 ToolInput，
 // 拿不到（旧消息或输入被截断）时回退到正文 m.Text。
-func todoItemsUncached(m Message) ([]todoItem, bool) {
-	if m.ToolInput != "" {
-		if items, ok := parseTodoItems(m.ToolInput); ok {
-			return items, true
-		}
-	}
-	return parseTodoItems(m.Text)
+func todoItemsUncached(m Message) ([]toolview.Todo, bool) {
+	return toolview.Todos(m.ToolInput, m.Text)
 }
 
 // mayHaveTodoItems 快速预判一条消息是否可能是待办清单工具调用。
@@ -388,7 +316,7 @@ func mayHaveTodoItems(m Message) bool {
 	if !isTodoToolMessage(m) {
 		return false
 	}
-	switch toolNameKey(toolMessageName(m)) {
+	switch toolview.NameKey(toolMessageName(m)) {
 	case "todowrite", "updateplan", "updatesteps", "":
 		return true
 	default:
@@ -399,7 +327,7 @@ func mayHaveTodoItems(m Message) bool {
 // todoItemsFromMessage 解析一条消息的待办清单，结果按消息 ID 缓存：
 // 时间线每帧都会对每条工具消息解析一次 JSON，而结果只取决于 ToolInput 与 Text。
 // 返回的切片只读，调用方不得修改；m.ID 为空时不走缓存。
-func todoItemsFromMessage(m Message) ([]todoItem, bool) {
+func todoItemsFromMessage(m Message) ([]toolview.Todo, bool) {
 	if !isTodoToolMessage(m) {
 		return nil, false
 	}
@@ -436,45 +364,13 @@ func todoItemsFromMessage(m Message) ([]todoItem, bool) {
 	return items, ok
 }
 
-// firstTodoText 取待办项第一个非空的正文字段。
-func firstTodoText(entry map[string]any) string {
-	for _, key := range todoTextKeys {
-		if v, ok := entry[key].(string); ok && strings.TrimSpace(v) != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-// normalizeTodoStatus 把待办状态归一到 pending / in_progress / completed / skipped / failed。
-func normalizeTodoStatus(status string) string {
-	s := strings.NewReplacer("-", "_", " ", "_").Replace(strings.ToLower(strings.TrimSpace(status)))
-	switch s {
-	case "completed", "complete", "done", "finished":
-		return "completed"
-	case "in_progress", "inprogress", "active", "running", "doing":
-		return "in_progress"
-	case "skipped", "skip":
-		return "skipped"
-	case "failed", "fail", "error":
-		return "failed"
-	default:
-		return "pending"
-	}
-}
-
-// isTodoDoneStatus 判断待办状态是否已完结（已完成或已跳过均计入进度并允许进度条收起）。
-func isTodoDoneStatus(status string) bool {
-	return status == "completed" || status == "skipped"
-}
-
 // todoCardKey 返回待办卡片开合状态在 s.expandedTool 里的键（与工具胶囊共用同一张表）。
 func todoCardKey(msgID string) string { return "todo-" + msgID }
 
 // todoProgress 返回待办清单的已完结数与总数。
-func todoProgress(items []todoItem) (done, total int) {
+func todoProgress(items []toolview.Todo) (done, total int) {
 	for _, it := range items {
-		if isTodoDoneStatus(it.Status) {
+		if toolview.TodoDone(it.Status) {
 			done++
 		}
 	}
@@ -516,7 +412,7 @@ type todoCardRenderKey struct {
 
 // renderTodoCard 在回合头正下方渲染逐行打勾的清单卡片：展开/收起走 motionUnfoldBody，
 // 每步一行（左侧状态图标 + 步骤文本），不放标题行、摘要与进度条。
-func renderTodoCard(s *chatState, m Message, items []todoItem) {
+func renderTodoCard(s *chatState, m Message, items []toolview.Todo) {
 	renderTodoCardReactive(s, func() Message { return m })
 }
 

@@ -1,4 +1,4 @@
-import type { RemoteProvider } from '../types/generated';
+import type { RemoteProvider, RemoteProviderModel } from '../types/generated';
 
 // Provider ID → 显示名：在 providers 中按 id 精确查找，有非空 name 就返回 name，否则原样返回 ID。
 export function providerDisplayName(
@@ -10,33 +10,37 @@ export function providerDisplayName(
   return found?.name || providerID;
 }
 
-// 模型 ID → 显示名：优先按 provider + 模型 ID 精确匹配（对应桌面 swarmPairModelLabel），
-// 再放宽到同一 provider 内不区分大小写、所有 provider 内精确匹配；
-// 都找不到时原样返回 ID。已关闭（enabled === false）的 provider 也参与名称解析。
+// 按 provider + 模型 ID 查目录：先在同一 provider 内精确匹配（对应桌面 swarmPairModelLabel），
+// 再放宽到不区分大小写、所有 provider 内精确匹配。已关闭（enabled === false）的 provider 也参与查找。
+function findModel(
+  providers: RemoteProvider[] | undefined | null,
+  providerID: string | null | undefined,
+  modelID: string
+): RemoteProviderModel | undefined {
+  const list = providers ?? [];
+  const own = list.find((provider) => provider.id === providerID)?.models ?? [];
+  const needle = modelID.toLowerCase();
+  return own.find((model) => model.id === modelID && model.name)
+    ?? own.find((model) => model.id.toLowerCase() === needle && model.name)
+    ?? list.flatMap((provider) => provider.models).find((model) => model.id === modelID && model.name);
+}
+
+// 模型 ID → 显示名；目录里没有时原样返回 ID。
 export function modelDisplayName(
   providers: RemoteProvider[] | undefined | null,
   providerID: string | null | undefined,
   modelID: string | null | undefined
 ): string {
+  return modelID ? findModel(providers, providerID, modelID)?.name ?? modelID : '';
+}
+
+// 模型 ID → 胶囊短名（宿主算好的 shortName）；目录里没有时原样返回 ID。
+export function modelShortDisplayName(
+  providers: RemoteProvider[] | undefined | null,
+  providerID: string | null | undefined,
+  modelID: string | null | undefined
+): string {
   if (!modelID) return '';
-  const list = providers ?? [];
-  const nameOf = (provider: RemoteProvider) => {
-    const found = provider.models.find((model) => model.id === modelID);
-    return found?.name || null;
-  };
-  if (providerID) {
-    const own = list.find((provider) => provider.id === providerID);
-    if (own) {
-      const exact = nameOf(own);
-      if (exact) return exact;
-      const needle = modelID.toLowerCase();
-      const insensitive = own.models.find((model) => model.id.toLowerCase() === needle);
-      if (insensitive?.name) return insensitive.name;
-    }
-  }
-  for (const provider of list) {
-    const name = nameOf(provider);
-    if (name) return name;
-  }
-  return modelID;
+  const model = findModel(providers, providerID, modelID);
+  return model?.shortName || model?.name || modelID;
 }

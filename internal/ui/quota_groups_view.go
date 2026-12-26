@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 	"mcode/internal/providers/agy/accounts"
+	"mcode/internal/quotaview"
 )
 
 const quotaRowActionIconSize float32 = 12
@@ -78,11 +79,11 @@ func quotaStatusColWidth(c *ui.Context) float32 {
 }
 
 // quotaStatusColor 把紧凑状态词或悬停详情的语义色调映射为主题颜色。
-func quotaStatusColor(tone quotaStatusTone) s.Color {
+func quotaStatusColor(tone quotaview.Tone) s.Color {
 	switch tone {
-	case quotaStatusDanger:
+	case quotaview.ToneDanger:
 		return s.Palette.Danger
-	case quotaStatusWarn:
+	case quotaview.ToneWarn:
 		return s.Palette.Warning
 	default:
 		return ThemeTertiaryText()
@@ -408,7 +409,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							})
 						}
 
-						renderStatusText := func(key, text string, tone quotaStatusTone) {
+						renderStatusText := func(key, text string, tone quotaview.Tone) {
 							ui.Row().Key(key).
 								Style(s.Width(statusColW), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).
 								Children(func() {
@@ -416,7 +417,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 										return
 									}
 									txtStyle := s.Of(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(func() s.Color { return quotaStatusColor(tone) }), s.SingleLine(true), s.Ellipsis("…"))
-									if tone != quotaStatusNormal {
+									if tone != quotaview.ToneNormal {
 										txtStyle = s.Of(txtStyle, s.FontWeight(500))
 									}
 									ui.Text(text).Style(txtStyle)
@@ -440,7 +441,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								curWin := win
 								if wIdx == 0 && refreshText != "" {
 									curWin.CompactStatus = refreshText
-									curWin.statusTone = quotaStatusNormal
+									curWin.statusTone = quotaview.ToneNormal
 								}
 								rowHovered := ui.NewSignal(false)
 								rowFocused := ui.NewSignal(false)
@@ -507,7 +508,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								if acc.CompactStatus != "" {
 									hasAnyStatus = true
 								}
-								if acc.statusTone != quotaStatusNormal {
+								if acc.statusTone != quotaview.ToneNormal {
 									hasWarnOrDanger = true
 								}
 							}
@@ -548,7 +549,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 								curAcc := acc
 								statusText, statusTone := curAcc.CompactStatus, curAcc.statusTone
 								if refreshText := quotaAccountRefreshText(curAcc.RefreshState); refreshText != "" {
-									statusText, statusTone = refreshText, quotaStatusNormal
+									statusText, statusTone = refreshText, quotaview.ToneNormal
 								}
 
 								renderDot := func() {
@@ -558,7 +559,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 										dotColor = s.Palette.Accent
 									case curAcc.IsRecent:
 										dotColor = s.Palette.TextMuted
-									case curAcc.statusTone == quotaStatusDanger:
+									case curAcc.statusTone == quotaview.ToneDanger:
 										dotColor = s.Palette.Danger
 									}
 									ui.Box().Key(accKey+"-dot").

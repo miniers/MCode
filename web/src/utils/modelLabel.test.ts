@@ -1,5 +1,5 @@
 import type { RemoteProvider } from '../types/generated';
-import { providerDisplayName } from './modelLabel';
+import { modelShortDisplayName, providerDisplayName } from './modelLabel';
 
 function assertEqual(actual: string, expected: string, what: string): void {
   if (actual !== expected) {
@@ -11,7 +11,7 @@ const providers = [
   {
     id: 'custom-432db46a',
     name: '我的网关',
-    models: []
+    models: [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', shortName: 'Opus 5.5' }]
   }
 ] as unknown as RemoteProvider[];
 
@@ -20,3 +20,6 @@ assertEqual(providerDisplayName(providers, 'unknown-provider'), 'unknown-provide
 assertEqual(providerDisplayName(providers, ''), '', '空字符串 id 返回空串');
 assertEqual(providerDisplayName(providers, null), '', 'null id 返回空串');
 assertEqual(providerDisplayName(providers, undefined), '', 'undefined id 返回空串');
+
+assertEqual(modelShortDisplayName(providers, 'custom-432db46a', 'claude-opus-5-5'), 'Opus 5.5', '使用宿主下发的短名');
+assertEqual(modelShortDisplayName(providers, 'custom-432db46a', 'gone-model'), 'gone-model', '目录里没有时返回模型 ID');

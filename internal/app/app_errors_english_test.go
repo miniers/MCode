@@ -103,14 +103,6 @@ func TestAppErrorsEnglish(t *testing.T) {
 			en: "Invalid pull strategy: bad-strategy",
 			zh: "无效的拉取策略：bad-strategy",
 		},
-		{
-			name: "automationExtScheduleText daily",
-			call: func() string {
-				return automationExtScheduleText(mcodeui.AutomationSchedule{Type: "daily", TimeOfDay: "09:30"})
-			},
-			en: "Daily at 09:30",
-			zh: "每天 09:30",
-		},
 	}
 
 	for _, tc := range cases {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 func TestParseForwardedTurns(t *testing.T) {
@@ -1015,37 +1016,37 @@ func TestParseTodoItems(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
-		want []todoItem
+		want []toolview.Todo
 		ok   bool
 	}{
 		{
 			name: "todos 数组",
 			in:   `TodoWrite {"todos":[{"content":"读代码","status":"completed"},{"content":"改代码","status":"in_progress"},{"content":"跑测试","status":"pending"}]}`,
-			want: []todoItem{{Text: "读代码", Status: "completed"}, {Text: "改代码", Status: "in_progress"}, {Text: "跑测试", Status: "pending"}},
+			want: []toolview.Todo{{Text: "读代码", Status: "completed"}, {Text: "改代码", Status: "in_progress"}, {Text: "跑测试", Status: "pending"}},
 			ok:   true,
 		},
 		{
 			name: "plan 数组与 step 字段",
 			in:   `update_plan {"plan":[{"step":"第一步","status":"in-progress"},{"step":"第二步","status":"done"}]}`,
-			want: []todoItem{{Text: "第一步", Status: "in_progress"}, {Text: "第二步", Status: "completed"}},
+			want: []toolview.Todo{{Text: "第一步", Status: "in_progress"}, {Text: "第二步", Status: "completed"}},
 			ok:   true,
 		},
 		{
 			name: "Codex 计划驼峰状态",
 			in:   `{"plan":[{"step":"执行中","status":"inProgress"},{"step":"等待","status":"pending"}],"explanation":"计划说明"}`,
-			want: []todoItem{{Text: "执行中", Status: "in_progress"}, {Text: "等待", Status: "pending"}},
+			want: []toolview.Todo{{Text: "执行中", Status: "in_progress"}, {Text: "等待", Status: "pending"}},
 			ok:   true,
 		},
 		{
 			name: "JSON 之后还有工具输出",
 			in:   "TodoWrite {\"todos\":[{\"content\":\"只有一项\",\"status\":\"pending\"}]}\n已更新 1 项",
-			want: []todoItem{{Text: "只有一项", Status: "pending"}},
+			want: []toolview.Todo{{Text: "只有一项", Status: "pending"}},
 			ok:   true,
 		},
 		{
 			name: "缺少 status 视为待处理",
 			in:   `TodoWrite {"todos":[{"content":"未标注"}]}`,
-			want: []todoItem{{Text: "未标注", Status: "pending"}},
+			want: []toolview.Todo{{Text: "未标注", Status: "pending"}},
 			ok:   true,
 		},
 		{name: "非 JSON", in: `ls -la`, ok: false},
@@ -1055,19 +1056,19 @@ func TestParseTodoItems(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := parseTodoItems(tc.in)
+			got, ok := toolview.ParseTodos(tc.in)
 			if ok != tc.ok {
-				t.Fatalf("parseTodoItems(%q) ok = %v, want %v", tc.in, ok, tc.ok)
+				t.Fatalf("toolview.ParseTodos(%q) ok = %v, want %v", tc.in, ok, tc.ok)
 			}
 			if !ok {
 				return
 			}
 			if len(got) != len(tc.want) {
-				t.Fatalf("parseTodoItems(%q) = %+v, want %+v", tc.in, got, tc.want)
+				t.Fatalf("toolview.ParseTodos(%q) = %+v, want %+v", tc.in, got, tc.want)
 			}
 			for i := range got {
 				if got[i] != tc.want[i] {
-					t.Fatalf("parseTodoItems(%q)[%d] = %+v, want %+v", tc.in, i, got[i], tc.want[i])
+					t.Fatalf("toolview.ParseTodos(%q)[%d] = %+v, want %+v", tc.in, i, got[i], tc.want[i])
 				}
 			}
 		})

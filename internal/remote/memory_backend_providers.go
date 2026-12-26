@@ -3,15 +3,18 @@ package remote
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"mcode/internal/config"
 	"mcode/internal/harness"
+	"mcode/internal/modelname"
 	"mcode/internal/providers/acp"
 	"mcode/internal/remote/wire"
 	"mcode/internal/startuptrace"
+	"slices"
 	"strings"
 	"time"
 )
@@ -603,6 +606,12 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 			}
 		}
 
+		// 目录切片可能与缓存共用底层数组，复制后再写短名。
+		models = slices.Clone(models)
+		for i, m := range models {
+			models[i].ShortName = modelname.Short(m.Name, cmp.Or(modelname.Brand(m.ID, m.Name), k))
+		}
+
 		providers = append(providers, wire.Provider{
 			ID:                k,
 			Name:              name,
@@ -662,7 +671,9 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 				WorkerProvider: &wp,
 				MaxBees:        maxBees,
 			}
-			if name := strings.TrimSpace(pair.Name); name != "" {
+			// 旧版自动生成的全名标题按未命名下发，客户端用短名拼标题。
+			name := strings.TrimSpace(pair.Name)
+			if name != "" && !modelname.IsAutoPairName(name, modelFullName(lead, pair.LeadModel), modelFullName(worker, pair.WorkerModel)) {
 				row.Name = &name
 			}
 			if leadModel := strings.TrimSpace(pair.LeadModel); leadModel != "" {
@@ -777,6 +788,16 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 		},
 		Draft: &draft,
 	}, nil
+}
+
+// modelFullName 返回模型在 provider 目录里的显示名；目录里没有时返回 ID，ID 为空时返回空串。
+func modelFullName(p wire.Provider, modelID string) string {
+	for _, m := range p.Models {
+		if m.ID == modelID && m.Name != "" {
+			return m.Name
+		}
+	}
+	return modelID
 }
 
 // validModel 在目录校验之外放行用户已固定的模型 ID（设置页「添加自定义模型」写入的 pin）。

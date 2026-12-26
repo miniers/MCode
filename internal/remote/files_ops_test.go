@@ -2,12 +2,10 @@ package remote
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"testing"
 
 	"mcode/internal/fsutil"
@@ -311,63 +309,6 @@ func TestFilesTrash_RejectsWorkspaceRoot(t *testing.T) {
 	rpcErr := requireRPCError(t, err, wire.InvalidParams)
 	if rpcErr.Message != "cannot trash workspace root" {
 		t.Fatalf("unexpected message: %q", rpcErr.Message)
-	}
-}
-
-// files.create 的 RPC 级用例：确认方法已注册，并把参数校验接上。
-func TestFilesCreate_RPC(t *testing.T) {
-	_, d, workDir, _, threadID := setupWorkspaceTestEnv(t)
-	conn := &fakeConn{info: ClientInfo{Authenticated: true}}
-
-	resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"files.create","params":{"threadID":"`+threadID+`","path":"rpc.txt","dir":false},"id":1}`)
-	if resp.Error != nil {
-		t.Fatalf("unexpected error: %+v", resp.Error)
-	}
-	raw, err := json.Marshal(resp.Result)
-	if err != nil {
-		t.Fatalf("marshal result: %v", err)
-	}
-	var result wire.FilesCreateResult
-	if err := json.Unmarshal(raw, &result); err != nil {
-		t.Fatalf("unmarshal result: %v", err)
-	}
-	if result.Path != "rpc.txt" {
-		t.Fatalf("unexpected result path: %q", result.Path)
-	}
-	if _, err := os.Stat(filepath.Join(workDir, "rpc.txt")); err != nil {
-		t.Fatalf("file not created: %v", err)
-	}
-
-	badParams := []string{
-		`{"threadID":"not-a-uuid","path":"x.txt"}`,
-		`{"threadID":"` + threadID + `","path":""}`,
-		`{"threadID":"` + threadID + `","path":"x.txt","unknown":1}`,
-	}
-	for i, params := range badParams {
-		id := strconv.Itoa(i + 2)
-		resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"files.create","params":`+params+`,"id":`+id+`}`)
-		if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
-			t.Fatalf("params %d must be rejected with InvalidParams, got %+v", i, resp.Error)
-		}
-	}
-}
-
-// files.rename / files.trash / files.duplicate 的方法注册与参数校验。
-func TestFilesOps_RPCValidation(t *testing.T) {
-	_, d, _, _, threadID := setupWorkspaceTestEnv(t)
-	conn := &fakeConn{info: ClientInfo{Authenticated: true}}
-
-	calls := []string{
-		`{"jsonrpc":"2.0","method":"files.rename","params":{"threadID":"not-a-uuid","path":"a.txt","newPath":"b.txt"},"id":1}`,
-		`{"jsonrpc":"2.0","method":"files.rename","params":{"threadID":"` + threadID + `","path":"a.txt"},"id":2}`,
-		`{"jsonrpc":"2.0","method":"files.trash","params":{"threadID":"` + threadID + `","path":""},"id":3}`,
-		`{"jsonrpc":"2.0","method":"files.duplicate","params":{"threadID":"` + threadID + `","path":"a.txt","extra":true},"id":4}`,
-	}
-	for _, raw := range calls {
-		resp := callExtension(t, d, conn, raw)
-		if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
-			t.Fatalf("request must be rejected with InvalidParams: %s -> %+v", raw, resp.Error)
-		}
 	}
 }
 

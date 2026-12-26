@@ -148,15 +148,6 @@ type KanbanBoard struct {
 	Goals         []KanbanGoal    `json:"goals"`
 }
 
-// KanbanCreateTaskParams 对应 kanban.createTask 请求参数
-type KanbanCreateTaskParams struct {
-	ProjectID string  `json:"projectID"`
-	Title     string  `json:"title"`
-	Notes     *string `json:"notes,omitempty"`
-	ThreadID  *string `json:"threadID,omitempty"`
-	ActionID  string  `json:"actionID"`
-}
-
 // KanbanMoveTaskParams 对应 kanban.moveTask 请求参数
 type KanbanMoveTaskParams struct {
 	TaskID           string `json:"taskID"`
@@ -199,13 +190,6 @@ type KanbanTaskMutationResult struct {
 	TaskID   *string `json:"taskID"`
 	GoalID   *string `json:"goalID"`
 	Revision *int    `json:"revision"`
-}
-
-// GoalCreateParams 对应 goals.create 请求参数
-type GoalCreateParams struct {
-	ProjectID string `json:"projectID"`
-	Prompt    string `json:"prompt"`
-	ActionID  string `json:"actionID"`
 }
 
 // GoalMutationParams 对应 goals.start/goals.pause/goals.cancel 请求参数
@@ -410,9 +394,6 @@ type ThreadUpdateResult struct {
 	UndoToken *string       `json:"undoToken,omitempty"`
 }
 
-type ThreadsUpdateParams = ThreadUpdateParams
-type ThreadsUpdateResult = ThreadUpdateResult
-
 // ThreadRetainParams 对应 threads.retain 请求参数
 type ThreadRetainParams struct {
 	ThreadID string `json:"threadId"`
@@ -472,6 +453,41 @@ type ThreadMessage struct {
 	// 界面回退到关键词识别。
 	ErrKind *string    `json:"errKind,omitempty"`
 	Media   []MediaRef `json:"media,omitempty"`
+	// Tool 是宿主按 internal/toolview 规则写好的工具识别结果，只在发给远程客户端时填写，不落库。
+	Tool *ToolView `json:"tool,omitempty"`
+}
+
+// ToolView 是一条工具消息的识别结果。
+type ToolView struct {
+	// Category 取 command、edit、read、search、other。
+	Category string `json:"category"`
+	// Blocked 表示被 hook 拦截或改道，不算失败。
+	Blocked bool `json:"blocked,omitempty"`
+	Failed  bool `json:"failed,omitempty"`
+	// Todo 是截至这条消息的待办清单。
+	Todo *TodoPlan `json:"todo,omitempty"`
+	// Handoff 是规划交接或规划复审的内容。
+	Handoff *PlanHandoff `json:"handoff,omitempty"`
+}
+
+// TodoPlan 是一份待办清单；Current 是进行中那一项的正文，全部完结时为空。
+type TodoPlan struct {
+	Items   []TodoItem `json:"items"`
+	Done    int        `json:"done"`
+	Current string     `json:"current"`
+}
+
+// TodoItem 的 Status 取 pending、in_progress、completed、skipped、failed。
+type TodoItem struct {
+	Text   string `json:"text"`
+	Status string `json:"status"`
+}
+
+// PlanHandoff 的 Kind 取 exit（规划交接）、enter（规划复审）。
+type PlanHandoff struct {
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 // ForwardedContext 对应转发会话带入的历史上下文（见 RemoteForwardedContext）。
@@ -875,6 +891,8 @@ type ProvidersRememberSelectionParams struct {
 type ProviderModel struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// ShortName 是胶囊里显示的模型短名，由宿主按 internal/modelname 的规则算好。
+	ShortName string `json:"shortName,omitempty"`
 	// Detail 是模型说明；CLI 或种子给出时优先于 models.dev 的摘要。
 	Detail          *string  `json:"detail"`
 	Efforts         []string `json:"efforts"`
@@ -1212,9 +1230,6 @@ type ReviewTurn struct {
 	HasChanges bool   `json:"hasChanges"`
 }
 
-// TurnDiffSummary 是 ReviewTurn 的别名，对应 RemoteTurnDiffSummary
-type TurnDiffSummary = ReviewTurn
-
 // ThreadsGetDiffResult 对应 threads.getDiff 成功结果
 type ThreadsGetDiffResult struct {
 	ThreadID          string       `json:"threadID"`
@@ -1259,9 +1274,6 @@ type Attachment struct {
 	ByteCount *int   `json:"byteCount"`
 }
 
-// RemoteAttachment 是 Attachment 的别名
-type RemoteAttachment = Attachment
-
 // FollowUp 对应 RemoteFollowUp 队列跟进项定义
 type FollowUp struct {
 	ID          string       `json:"id"`
@@ -1281,9 +1293,6 @@ type FollowUp struct {
 	// 只由服务端在降级分支写入，客户端请求不得携带。
 	Intent string `json:"intent,omitempty"`
 }
-
-// RemoteFollowUp 是 FollowUp 的别名
-type RemoteFollowUp = FollowUp
 
 // ThreadsQueueListParams 对应 threads.queue.list 请求参数
 type ThreadsQueueListParams struct {
@@ -1312,12 +1321,6 @@ func (s ThreadsQueueSnapshot) MarshalJSON() ([]byte, error) {
 		FollowUps: followUps,
 	})
 }
-
-// RemoteThreadsQueueListResult 是 ThreadsQueueSnapshot 的别名
-type RemoteThreadsQueueListResult = ThreadsQueueSnapshot
-
-// ThreadsQueueListResult 是 ThreadsQueueSnapshot 的别名
-type ThreadsQueueListResult = ThreadsQueueSnapshot
 
 // ThreadsQueueMutationParams 对应 threads.queue.update / remove / sendNow 变更请求参数
 type ThreadsQueueMutationParams struct {
@@ -1389,23 +1392,6 @@ type ThreadsQueueInterruptAndSendResult struct {
 	TurnID     *string              `json:"turnID,omitempty"`
 	FollowUpID *string              `json:"followUpID,omitempty"`
 	Queue      ThreadsQueueSnapshot `json:"queue"`
-}
-
-// ThreadsQueueChangedParams 对应 threads.queue.changed 通知参数
-type ThreadsQueueChangedParams = ThreadsQueueSnapshot
-
-// ThreadsMCPDisabledSetParams 对应 threads.mcpDisabled.set 请求参数。
-// Keys 为空表示恢复为「沿用全局设置」。
-type ThreadsMCPDisabledSetParams struct {
-	ThreadID string   `json:"threadID"`
-	Keys     []string `json:"keys"`
-	ActionID string   `json:"actionID"`
-}
-
-// ThreadsMCPDisabledSetResult 对应 threads.mcpDisabled.set 成功结果
-type ThreadsMCPDisabledSetResult struct {
-	ThreadID string   `json:"threadID"`
-	Keys     []string `json:"keys"`
 }
 
 // --- 会话动作归宿 (threads.settleAction) ---
@@ -1544,12 +1530,7 @@ type TurnRecallResult struct {
 	Attachments []MediaRef `json:"attachments"`
 }
 
-// ThreadsWorktreePreviewParams 对应 threads.worktree.preview 请求参数。
-type ThreadsWorktreePreviewParams struct {
-	ThreadID string `json:"threadID"`
-}
-
-// ThreadsWorktreePreviewResult 对应 threads.worktree.preview 成功结果。
+// ThreadsWorktreePreviewResult 是移动 worktree 的预览结果。
 type ThreadsWorktreePreviewResult struct {
 	ThreadID        string   `json:"threadID"`
 	Eligible        bool     `json:"eligible"`
@@ -1560,14 +1541,14 @@ type ThreadsWorktreePreviewResult struct {
 	Untracked       []string `json:"untracked"`
 }
 
-// ThreadsWorktreeExecuteParams 对应 threads.worktree.execute 请求参数。
+// ThreadsWorktreeExecuteParams 是移动 worktree 的参数。
 type ThreadsWorktreeExecuteParams struct {
 	ThreadID      string `json:"threadID"`
 	Branch        string `json:"branch,omitempty"`
 	TransferFiles bool   `json:"transferFiles"`
 }
 
-// ThreadsWorktreeExecuteResult 对应 threads.worktree.execute 成功结果。
+// ThreadsWorktreeExecuteResult 是移动 worktree 的结果。
 type ThreadsWorktreeExecuteResult struct {
 	ThreadID         string `json:"threadID"`
 	Branch           string `json:"branch"`

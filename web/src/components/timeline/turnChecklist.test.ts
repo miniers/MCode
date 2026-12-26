@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { RemoteProvider } from '../../context/RemoteContext';
 import { TimelineEntry } from '../ThreadTimeline';
 import { TodoProgressPill } from '../thread/TodoProgressPill';
+import type { RemoteTodoPlan, RemoteToolView } from '../../types/generated';
 import { turnChecklist, type ThreadMessage } from './projection';
 import { TurnChecklistCard, TurnChecklistTrigger } from './TurnChecklist';
 
@@ -31,6 +32,12 @@ const msg = (
   ...extra
 });
 
+/** 待办清单由宿主解析好（见 internal/toolview），测试里直接给出。 */
+const todoTool = (items: RemoteTodoPlan['items'], done: number, current = ''): RemoteToolView => ({
+  category: 'other',
+  todo: { items, done, current }
+});
+
 const t0 = '2026-11-24T10:00:00.000Z';
 const t1 = '2026-11-24T10:00:05.000Z';
 const t2 = '2026-11-24T10:00:10.000Z';
@@ -50,56 +57,49 @@ assertEqual(
 );
 
 // 2. 取本回合最后一份清单并准确统计 done / total
-const firstTodos = JSON.stringify({
-  todos: [
-    { content: '第一步', status: 'in_progress' },
-    { content: '第二步', status: 'pending' }
-  ]
-});
-const latestTodos = JSON.stringify({
-  todos: [
-    { content: '第一步', status: 'completed' },
-    { content: '第二步', status: 'completed' },
-    { content: '第三步', status: 'in_progress' },
-    { content: '第四步', status: 'pending' }
-  ]
-});
+const firstTodos = todoTool([
+  { text: '第一步', status: 'in_progress' },
+  { text: '第二步', status: 'pending' }
+], 0);
+const latestTodos = todoTool([
+  { text: '第一步', status: 'completed' },
+  { text: '第二步', status: 'completed' },
+  { text: '第三步', status: 'in_progress' },
+  { text: '第四步', status: 'pending' }
+], 2);
 
 const turnResult = turnChecklist([
   msg('u1', 'user', t0, { kind: 'user', text: 'start' }),
-  msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', toolInput: firstTodos }),
+  msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', tool: firstTodos }),
   msg('read1', 'tool', t2, { kind: 'tool', toolName: 'Read', toolInput: '{"path":"a.ts"}' }),
-  msg('todo2', 'tool', t3, { kind: 'tool', toolName: 'TodoWrite', toolInput: latestTodos }),
+  msg('todo2', 'tool', t3, { kind: 'tool', toolName: 'TodoWrite', tool: latestTodos }),
   msg('bash1', 'tool', t4, { kind: 'tool', toolName: 'Bash', toolInput: '{"command":"pwd"}' })
 ]);
 if (!turnResult) throw new Error('expected checklist for turn');
 assertEqual(turnResult.done, 2, 'done count matches completed items');
-assertEqual(turnResult.total, 4, 'total count matches all items');
+assertEqual(turnResult.items.length, 4, 'total count matches all items');
 assertEqual(turnResult.items[2].text, '第三步', 'uses latest checklist items');
 assertEqual(turnResult.items[2].status, 'in_progress', 'preserves in_progress status');
 
-// 3. 兼容 plan 格式（update_plan）
+// 3. 全部完成的清单
 const planResult = turnChecklist([
   msg('plan1', 'tool', t1, {
     kind: 'tool',
-    toolName: 'update_plan',
-    toolInput: JSON.stringify({
-      plan: [
-        { step: '检查类型', status: 'completed' },
-        { step: '补充测试', status: 'completed' }
-      ]
-    })
+    tool: todoTool([
+      { text: '检查类型', status: 'completed' },
+      { text: '补充测试', status: 'completed' }
+    ], 2)
   })
 ]);
 if (!planResult) throw new Error('expected checklist for update_plan');
 assertEqual(planResult.done, 2, 'plan done count');
-assertEqual(planResult.total, 2, 'plan total count');
+assertEqual(planResult.items.length, 2, 'plan total count');
 
 // 4. 跨回合不串：上一轮有清单，新一轮用户消息后无清单时返回 null
 assertEqual(
   turnChecklist([
     msg('u1', 'user', t0, { kind: 'user', text: 'turn 1' }),
-    msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', toolInput: latestTodos }),
+    msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', tool: latestTodos }),
     msg('u2', 'user', t2, { kind: 'user', text: 'turn 2', turnIndex: 2, turnID: 'turn-2' }),
     msg('bash2', 'tool', t3, { kind: 'tool', toolName: 'Bash', toolInput: '{"command":"ls"}', turnIndex: 2, turnID: 'turn-2' })
   ]),
@@ -110,24 +110,22 @@ assertEqual(
 assertEqual(
   turnChecklist([
     msg('u1', 'user', t0, { text: 'turn 1' }),
-    msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', toolInput: latestTodos }),
+    msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', tool: latestTodos }),
     msg('u2', 'user', t2, { text: 'turn 2', turnIndex: 2, turnID: 'turn-2' })
   ]),
   null,
   'new turn with no tool messages yet returns null'
 );
 
-const secondTurnTodos = JSON.stringify({
-  todos: [{ content: '新回合任务', status: 'pending' }]
-});
+const secondTurnTodos = todoTool([{ text: '新回合任务', status: 'pending' }], 0);
 const secondTurnResult = turnChecklist([
   msg('u1', 'user', t0, { kind: 'user', text: 'turn 1' }),
-  msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', toolInput: latestTodos }),
+  msg('todo1', 'tool', t1, { kind: 'tool', toolName: 'TodoWrite', tool: latestTodos }),
   msg('u2', 'user', t2, { kind: 'user', text: 'turn 2', turnIndex: 2, turnID: 'turn-2' }),
-  msg('todo2', 'tool', t3, { kind: 'tool', toolName: 'TodoWrite', toolInput: secondTurnTodos, turnIndex: 2, turnID: 'turn-2' })
+  msg('todo2', 'tool', t3, { kind: 'tool', toolName: 'TodoWrite', tool: secondTurnTodos, turnIndex: 2, turnID: 'turn-2' })
 ]);
 if (!secondTurnResult) throw new Error('expected checklist for second turn');
-assertEqual(secondTurnResult.total, 1, 'second turn uses its own checklist');
+assertEqual(secondTurnResult.items.length, 1, 'second turn uses its own checklist');
 assertEqual(secondTurnResult.items[0].text, '新回合任务', 'second turn item text');
 
 // 5. UI 渲染：头部文案与图标、清单卡片图标与状态、默认开合、无清单保持原样
@@ -163,7 +161,7 @@ assert(stoppedCardHtml.includes('--mc-accent'), 'stopped in_progress uses accent
 const todoEntry = msg('todo-entry', 'tool', t1, {
   kind: 'tool',
   toolName: 'TodoWrite',
-  toolInput: latestTodos,
+  tool: latestTodos,
   turnStartedAt: t0,
   turnCompletedAt: t2
 });
@@ -218,20 +216,18 @@ assert(!noChecklistHtml.includes('data-turn-checklist-trigger'), 'workRecord wit
 const updateStepsEntry = msg('steps-entry', 'tool', t1, {
   kind: 'tool',
   toolName: 'update_steps',
-  toolInput: JSON.stringify({
-    steps: [
-      { title: '读取代码', status: 'done' },
-      { title: '跳过步骤', status: 'skipped' },
-      { title: '失败检查', status: 'failed' },
-      { title: '进行中项', status: 'in_progress' },
-      { title: '待做项', status: 'pending' }
-    ]
-  })
+  tool: todoTool([
+    { text: '读取代码', status: 'completed' },
+    { text: '跳过步骤', status: 'skipped' },
+    { text: '失败检查', status: 'failed' },
+    { text: '进行中项', status: 'in_progress' },
+    { text: '待做项', status: 'pending' }
+  ], 2, '进行中项')
 });
 const fiveStateChecklist = turnChecklist([updateStepsEntry]);
 if (!fiveStateChecklist) throw new Error('expected checklist for update_steps');
 assertEqual(fiveStateChecklist.done, 2, 'completed + skipped count as done in checklist');
-assertEqual(fiveStateChecklist.total, 5, 'five-state checklist total');
+assertEqual(fiveStateChecklist.items.length, 5, 'five-state checklist total');
 
 const fiveStateCardHtml = renderToStaticMarkup(
   React.createElement(TurnChecklistCard, { checklist: fiveStateChecklist, open: true, running: true })

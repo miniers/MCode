@@ -8,6 +8,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mcode/internal/quotaview"
 )
 
 // 圆环以 24 点视图为基准，分别使用 10、6 点半径和 2.2 点线宽。
@@ -64,26 +66,26 @@ type quotaRingWindow struct {
 
 func quotaRingWindows(provider string, windows []ProviderQuotaWindow) (outer, inner *quotaRingWindow) {
 	for _, w := range windows {
-		if w.Text || w.Unlimited || quotaWindowIsAuxiliary(w) {
+		if w.Text || w.Unlimited || quotaview.IsAuxiliary(w) {
 			continue
 		}
-		label, minutes, ok := quotaStripWindowKey(w)
+		label, minutes, ok := quotaview.WindowPeriod(w)
 		if provider == "agy" {
 			label, ok = agyQuotaStripWindowKey(w.Label)
-			minutes = 5 * quotaHourMinutes
+			minutes = 5 * quotaview.HourMinutes
 			if label == "周" {
-				minutes = quotaWeekMinutes
+				minutes = quotaview.WeekMinutes
 			}
 		}
 		label = localizeQuotaShortLabel(label)
 		if !ok {
 			continue
 		}
-		candidate := &quotaRingWindow{label: label, used: math.Max(0, math.Min(100, w.UsedPercent)), minutes: minutes, scope: quotaWindowScopeRank(w.Label)}
+		candidate := &quotaRingWindow{label: label, used: math.Max(0, math.Min(100, w.UsedPercent)), minutes: minutes, scope: quotaview.ScopeRank(w.Label)}
 		var slot **quotaRingWindow
-		if minutes <= quotaDayMinutes {
+		if minutes <= quotaview.DayMinutes {
 			slot = &outer
-		} else if minutes >= quotaWeekMinutes {
+		} else if minutes >= quotaview.WeekMinutes {
 			slot = &inner
 		} else {
 			continue

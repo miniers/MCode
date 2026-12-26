@@ -24,11 +24,10 @@ import { ComposerAttachButton, ComposerAttachmentStrip } from './composer/Compos
 export { composerAttachmentLimit, fileDragIntent } from './composer/useComposerAttachments';
 export { AttachmentPreviewOverlay, ComposerAttachButton, ComposerAttachmentStrip } from './composer/ComposerAttachments';
 export type { ComposerAttachButtonProps, ComposerAttachmentStripProps } from './composer/ComposerAttachments';
-import { useThreadMentionSendText } from '../hooks/useThreadMentionCandidates';
-import type { DraftThreadMention } from '../utils/threadMention';
+import { linkDraftThreadMentions, type DraftThreadMention } from '../utils/threadMention';
 import { artifactDraft, commandScopeKey, localCommandName, OPEN_ARTIFACT } from '../utils/slashCommands';
 import type { CommandScope } from '../utils/slashCommands';
-import { modelDisplayName, providerDisplayName } from '../utils/modelLabel';
+import { modelDisplayName, modelShortDisplayName, providerDisplayName } from '../utils/modelLabel';
 import { isImeComposing } from '../utils/ime';
 import { nextStopPress } from './thread/stopSequence';
 import {
@@ -55,7 +54,6 @@ import {
   isMissingSelection,
   pairUnavailableReason
 } from '../utils/modelIndex';
-import { isAutoPairName, modelShortDisplayName } from '../utils/modelShortName';
 import { useSheetDrag } from '../hooks/useSheetDrag';
 import { useOverflowFade } from '../hooks/useOverflowFade';
 import {
@@ -666,10 +664,6 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
   const pastedSeqRef = useRef(0);
   // 草稿上方的会话引用胶囊（对应 internal/ui/composer.go:520 的 draftThreadMentions）
   const [draftThreadMentions, setDraftThreadMentions] = useState<DraftThreadMention[]>([]);
-  // 发送前展开引用时要拉取被引用会话的历史，这期间禁用发送，避免重复提交
-  const [isExpandingMentions, setIsExpandingMentions] = useState(false);
-  const expandingMentionsRef = useRef(false);
-  const sendThreadMentionText = useThreadMentionSendText();
   // 回填历史后要把光标移到文末：用请求计数器触发，避免 draft 未变（回填同一段文本）时光标不动
   const pendingCaretRef = useRef<number | null>(null);
   const [caretRequestID, setCaretRequestID] = useState(0);
@@ -704,12 +698,9 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
 
   // 发送前把占位符展开成原文：先写回草稿，让调用方的 draftRef 立刻拿到全文，再走原有发送回调。
   // 提交表单、⌘/Ctrl+Enter、中断并发送这三条发送路径都经过这里（对应 internal/ui/model.go:1920 等处的展开）。
-  // 会话引用的展开是异步的，而且会在正文前拼一大段背景资料，所以只作为 overrideText 传给发送回调、
-  // 不写回草稿：发送失败时输入框里仍是用户看得懂的原文（对应 internal/ui/model.go:1932 发出后才消费引用）。
+  // 会话引用链接只作为 overrideText 传给发送回调、不写回草稿：发送失败时输入框里仍是原文。
   const sendWithExpandedPaste = useCallback(
     (send: (overrideText?: string) => void | Promise<boolean | void>) => {
-      // 展开期间忽略重复发送
-      if (expandingMentionsRef.current) return;
       const expanded = expandPastedText(draft, pastedPlaceholders);
       if (expanded !== draft) onDraftChange(expanded);
       const mentions = draftThreadMentions;
@@ -717,21 +708,9 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
         void send();
         return;
       }
-      expandingMentionsRef.current = true;
-      setIsExpandingMentions(true);
       void (async () => {
-        let text = expanded;
         try {
-          text = prefix + await sendThreadMentionText(expanded.slice(prefix.length), mentions);
-        } catch {
-          // 拉取失败时展开逻辑本身会跳过该引用块，这里兜底成原文发送，不阻止发送
-          text = expanded;
-        } finally {
-          expandingMentionsRef.current = false;
-          setIsExpandingMentions(false);
-        }
-        try {
-          const accepted = await send(text);
+          const accepted = await send(linkDraftThreadMentions(expanded, mentions));
           // 发送被受理后才消费引用胶囊（与桌面端一致）：失败时保留，方便重发
           if (accepted !== false) setDraftThreadMentions([]);
         } catch {
@@ -739,7 +718,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
         }
       })();
     },
-    [draft, draftThreadMentions, onDraftChange, pastedPlaceholders, prefix, sendThreadMentionText]
+    [draft, draftThreadMentions, onDraftChange, pastedPlaceholders]
   );
 
   // 点胶囊上的 ✕ 移除对应会话引用
@@ -887,11 +866,8 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
   const swarmPairs = swarmPairsAllowed && swarm?.enabled ? swarm.pairs : [];
   const activePair = swarmPairs.find((pair) => pair.id === composerOptions?.swarmPairID);
   // 组合标题与桌面 swarmPairTitle 一致：主导显示名 + 执行显示名，未指定时写占位词
-  // 旧版按全名保存的自动标题当作未命名，只显示短名，避免胶囊里出现大段全名
   const pairName = (pair: RemoteSwarmPair) => {
-    const leadFull = modelDisplayName(providers, pair.provider, pair.leadModel);
-    const workerFull = modelDisplayName(providers, pair.workerProvider ?? pair.provider, pair.workerModel);
-    if (pair.name && !isAutoPairName(pair.name, leadFull, workerFull)) return pair.name;
+    if (pair.name) return pair.name;
     return `${modelShortDisplayName(providers, pair.provider, pair.leadModel) || t.anyModel} + ${
       modelShortDisplayName(providers, pair.workerProvider ?? pair.provider, pair.workerModel) || t.followLead
     }`;
@@ -1620,7 +1596,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
                 onClick={() => {
                   if (onInterruptAndSend) sendWithExpandedPaste(onInterruptAndSend);
                 }}
-                disabled={interruptAndSendDisabled || isExpandingMentions}
+                disabled={interruptAndSendDisabled}
                 className="h-[30px] rounded-full px-2.5 text-mc-caption font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--warning-foreground)] hover:bg-[var(--card-alt,var(--card))] transition active:scale-95"
               >
                 {isInterrupting ? t.interrupting : t.interruptAndSend}
@@ -1649,10 +1625,10 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
                 type={primaryActionStops ? 'button' : 'submit'}
                 onMouseDown={keepComposerFocus}
                 onClick={primaryActionStops ? onStop : undefined}
-                disabled={primaryActionStops ? stopDisabled : sendDisabled || isExpandingMentions}
+                disabled={primaryActionStops ? stopDisabled : sendDisabled}
                 aria-label={primaryActionStops ? t.stop : isRunning && !isSteward ? queueSendLabel : submitLabel}
                 title={primaryActionStops ? t.stopRunningTitle : isRunning && !isSteward ? queueSendLabel : submitLabel}
-                aria-busy={!primaryActionStops && (isSending || isExpandingMentions) ? true : undefined}
+                aria-busy={!primaryActionStops && isSending ? true : undefined}
                 className={`w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm disabled:opacity-40 active:scale-95 transition ${
                   primaryActionStops ? 'bg-[var(--danger-foreground)]' : 'bg-[var(--primary)]'
                 }`}

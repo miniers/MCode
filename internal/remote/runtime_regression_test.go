@@ -765,3 +765,44 @@ func TestRuntimeRegression_PersistCheckpointFilesTokensAndError(t *testing.T) {
 		t.Fatalf("pre-existing dirty files leaked into turn diff: %+v", record.TouchedFiles)
 	}
 }
+
+// 引用链接由宿主展开成一份资料块：新一轮与插入当前回合两条路径都带上，已带资料块的正文不重复展开。
+func TestRuntimeRegression_MentionLinkExpandedByHost(t *testing.T) {
+	refID := newUUID()
+	link := "看 [@旧标题](" + ThreadMentionScheme + refID + ")"
+
+	h := &steerStateHarness{started: make(chan struct{}), release: make(chan struct{}), text: make(chan string, 1)}
+	b := runtimeBackend(t, h)
+	b.SetGeneralSettingsFunc(func() config.Config {
+		return config.Config{Session: config.SessionConfig{InsertIntoRunningTurn: true}}
+	})
+	id := runtimeThread(b)
+	b.AddThread(wire.ThreadSummary{ID: refID, Title: "新标题"}, []wire.ThreadMessage{{Role: "user", Text: "referenced goal"}})
+	b.AddThread(wire.ThreadSummary{ID: newUUID()}, []wire.ThreadMessage{{Role: "user", Text: "untitled goal"}})
+
+	b.mu.Lock()
+	td := b.threads[id]
+	got := buildMentionContext(b.mentionedThreadsLocked(td, id, link))
+	again := b.mentionedThreadsLocked(td, id, got+"\n\n"+link)
+	b.mu.Unlock()
+	if strings.Count(got, "<referenced_chat ") != 1 || !strings.Contains(got, "referenced goal") {
+		t.Fatalf("链接应只展开被引用的那个会话: %s", got)
+	}
+	if len(again) != 0 {
+		t.Fatalf("已带资料块的正文不应重复展开: %+v", again)
+	}
+
+	ctx := context.Background()
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: id, Text: "开始"}); err != nil {
+		t.Fatal(err)
+	}
+	<-h.started
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: id, Text: link}); err != nil {
+		t.Fatal(err)
+	}
+	if steered := <-h.text; !strings.Contains(steered, "referenced goal") || !strings.HasSuffix(steered, link) {
+		t.Fatalf("插入当前回合的消息缺少资料块: %s", steered)
+	}
+	close(h.release)
+	waitThreadIdle(t, b, ctx, id)
+}

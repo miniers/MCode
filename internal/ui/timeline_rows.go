@@ -367,22 +367,6 @@ var (
 	reasoningMDOpts   = make(map[reasoningMarkdownKey]*markdown.Options)
 )
 
-// commandToolNames 为算作命令行执行的工具名（已转小写并去掉 _ 与 -）。
-var commandToolNames = map[string]bool{
-	"bash":         true,
-	"shell":        true,
-	"exec_command": true,
-	"execcommand":  true,
-	"command":      true,
-	"runcommand":   true,
-	"run_command":  true,
-	"terminal":     true,
-	"localshell":   true,
-	"local_shell":  true,
-	"exec":         true,
-	"execute":      true,
-}
-
 var (
 	toolCommandKeyRe      = regexp.MustCompile(`"(?:command|cmd|CommandLine|command_line|commandline|input|script|code)"\s*:\s*"((?:[^"\\]|\\.)*)"`)
 	toolCommandArgsRe     = regexp.MustCompile(`"(?:args|argv)"\s*:\s*\[([^\]]+)\]`)
@@ -403,15 +387,6 @@ type CommandToolInfo struct {
 	Duration  string // 耗时格式化文本（如「1.2s」；拿不到为空）
 	Failed    bool   // 是否执行失败（m.ToolStatus == "failed" 或包含 [failed]）
 }
-
-// todoItem 表示待办清单中的一项。
-type todoItem struct {
-	Text   string // 待办正文
-	Status string // pending / in_progress / completed / skipped / failed
-}
-
-// todoTextKeys 是待办项正文的候选字段名；plan 类工具用 step，todos 类用 content。
-var todoTextKeys = []string{"content", "step", "text", "task", "title"}
 
 // toolRunStallAfter 是「输出多久没变化算空闲」的阈值。
 const toolRunStallAfter = 30 * time.Second
@@ -465,52 +440,6 @@ var (
 		"new_content", "newcontent", "content", "file_text",
 	}
 )
-
-// toolCategory 是工具组摘要中的工具类别。
-type toolCategory int
-
-const (
-	toolCategoryOther toolCategory = iota
-	toolCategoryCommand
-	toolCategoryEdit
-	toolCategoryRead
-	toolCategorySearch
-)
-
-// readToolNames 与 searchToolNames 为读取与搜索类工具名（已转小写并去掉 _ 与 -）。
-var readToolNames = map[string]bool{
-	"read":              true,
-	"readfile":          true,
-	"fileread":          true,
-	"readfiles":         true,
-	"readtextfile":      true,
-	"readmultiplefiles": true,
-	"readfilecontent":   true,
-	"getfilecontents":   true,
-	"getfilecontent":    true,
-	"view":              true,
-	"viewfile":          true,
-	"openfile":          true,
-	"cat":               true,
-}
-
-var searchToolNames = map[string]bool{
-	"grep":           true,
-	"rg":             true,
-	"ripgrep":        true,
-	"grepsearch":     true,
-	"search":         true,
-	"searchfiles":    true,
-	"filesearch":     true,
-	"find":           true,
-	"findfiles":      true,
-	"glob":           true,
-	"codebasesearch": true,
-}
-
-// toolNameKeyStripper 是 toolNameKey 的固定替换器：每帧要为每条工具消息归类，
-// 现造一个 strings.Replacer 会连索引一起重建一次。
-var toolNameKeyStripper = strings.NewReplacer("_", "", "-", "")
 
 // toolGroupCounts 是工具组摘要中各类别的出现次数，供组头的图标计数与文字摘要共用。
 type toolGroupCounts struct {

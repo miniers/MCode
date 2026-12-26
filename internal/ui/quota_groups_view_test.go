@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
+	"mcode/internal/quotaview"
 )
 
 func TestQuotaWarningThreshold(t *testing.T) {
@@ -665,10 +666,10 @@ func TestQuotaGroupList_TableColumnsAlign(t *testing.T) {
 		t.Fatalf("期望 1 组 2 账号，实际 %+v", model.Groups)
 	}
 	acc0, acc1 := model.Groups[0].Accounts[0], model.Groups[0].Accounts[1]
-	if acc0.statusTone != quotaStatusWarn {
+	if acc0.statusTone != quotaview.ToneWarn {
 		t.Fatalf("账号 0 应带提前用尽 warn 状态，实际 (%q, %v)", acc0.CompactStatus, acc0.statusTone)
 	}
-	if acc1.statusTone != quotaStatusNormal || acc1.CompactStatus == "" {
+	if acc1.statusTone != quotaview.ToneNormal || acc1.CompactStatus == "" {
 		t.Fatalf("账号 1 应带正常重置时长状态，实际 (%q, %v)", acc1.CompactStatus, acc1.statusTone)
 	}
 

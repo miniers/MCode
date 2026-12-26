@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"mcode/internal/remote/wire"
 	mcodeui "mcode/internal/ui"
 )
 
@@ -29,20 +28,7 @@ func TestPreviewAutomationSchedule(t *testing.T) {
 			t.Errorf("count %d accepted", count)
 		}
 	}
-	remote, err := (remoteAutomationService{client: client}).Preview(ctx, automationExtSchedule(sch), after, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(remote.Times) != len(want) || remote.Exhausted != got.Exhausted {
-		t.Fatalf("remote preview = %+v, local = %+v", remote, got)
-	}
-	for i, timestamp := range remote.Times {
-		if timestamp != want[i].Format(time.RFC3339) {
-			t.Errorf("remote time %d = %s, want %s", i, timestamp, want[i])
-		}
-	}
-	_, err = (remoteAutomationService{client: client}).Preview(ctx, wire.AutomationExtSchedule{Type: "cron", Expression: "99 * * * *"}, after, 3)
-	if err == nil {
+	if _, err := client.PreviewAutomationSchedule(ctx, mcodeui.AutomationSchedule{Type: "cron", Expression: "99 * * * *"}, after, 3); err == nil {
 		t.Fatal("invalid cron accepted")
 	}
 	if _, err := client.PreviewAutomationSchedule(ctx, mcodeui.AutomationSchedule{Type: "cron", Expression: strings.Repeat(" ", 4097)}, after, 3); err == nil {

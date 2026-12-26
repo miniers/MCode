@@ -244,6 +244,8 @@ type StreamHub struct {
 	nextObsID   int
 	beforeFlush []hubBeforeFlushItem
 	nextBFID    int
+	// fillViews 在事件发往远程连接前补上工具识别结果，构造后端时设置一次。
+	fillViews func(threadID string, msgs []wire.ThreadMessage)
 }
 
 // AddBeforeFlush 注册 Flush 前置钩子（例如刷新后端增量文本缓冲），返回注销函数。
@@ -285,6 +287,12 @@ func (h *StreamHub) AddObserver(fn func(threadID, method string, params any)) (r
 			}
 		}
 	}
+}
+
+func (h *StreamHub) setFillViews(fn func(threadID string, msgs []wire.ThreadMessage)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.fillViews = fn
 }
 
 // SetObserver 设置事件中心的全局观察者回调函数。
@@ -556,6 +564,7 @@ func (h *StreamHub) Flush(threadID string) {
 	)
 
 	h.mu.Lock()
+	fillViews := h.fillViews
 	st, ok := h.threads[threadID]
 	if ok && st.hasPending {
 		if st.timer != nil {
@@ -656,6 +665,13 @@ func (h *StreamHub) Flush(threadID string) {
 	}
 	for _, observer := range observers {
 		observer(threadID, "thread.summary", ev.Payload.Thread)
+	}
+
+	if hasRemote && fillViews != nil && len(ev.Payload.Messages) > 0 {
+		// journal 里存的是未补的事件，这里改副本；阈值分支编码过的帧不含识别结果，要重新编码。
+		ev = cloneThreadEvent(ev)
+		fillViews(threadID, ev.Payload.Messages)
+		frameBytes, marshalErr = nil, nil
 	}
 
 	// 仅在存在远程连接且尚未在阈值分支编码时，于锁外做一次 JSON 编码供全部远程连接复用。

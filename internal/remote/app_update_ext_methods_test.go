@@ -30,10 +30,10 @@ func (s *fakeAppUpdateExtService) Install(context.Context) error {
 }
 
 func TestAppUpdateMethods(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAppUpdateExtService{status: wire.AppUpdateStatus{Current: "1", Latest: "2", Available: true, Installable: true, Notes: "说明"}}
 	backend.SetService(appUpdateExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 	for _, method := range []string{"app.update.get", "app.update.check", "app.update.install"} {
 		t.Run(method, func(t *testing.T) {
@@ -70,8 +70,8 @@ func TestAppUpdateMethods(t *testing.T) {
 }
 
 func TestAppUpdateMethodsNotImplemented(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	backend, _ := newExtTestBackendWithProject(t)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 	for _, method := range []string{"app.update.get", "app.update.check", "app.update.install"} {
 		resp := callExtension(t, d, conn, fmt.Sprintf(`{"jsonrpc":"2.0","method":%q,"params":{},"id":1}`, method))

@@ -15,6 +15,7 @@ import (
 	"mcode/internal/harness"
 	"mcode/internal/procs"
 	"mcode/internal/remote/wire"
+	"mcode/internal/toolview"
 )
 
 var procSnapshot = procs.Snapshot
@@ -201,27 +202,5 @@ func activityCommandTool(msg wire.ThreadMessage) bool {
 	if msg.Kind != nil && strings.EqualFold(*msg.Kind, "command") {
 		return true
 	}
-	name := ""
-	if msg.ToolName != nil {
-		name = *msg.ToolName
-	}
-	if name == "" {
-		name = strings.TrimSpace(msg.Text)
-		if i := strings.IndexAny(name, " \t\n{"); i >= 0 {
-			name = name[:i]
-		}
-	}
-	name = strings.ToLower(strings.TrimSpace(name))
-	if i := strings.LastIndex(name, "__"); i >= 0 {
-		name = name[i+2:]
-	}
-	if i := strings.LastIndexAny(name, "./:"); i >= 0 {
-		name = name[i+1:]
-	}
-	name = strings.NewReplacer("_", "", "-", "", " ", "").Replace(name)
-	switch name {
-	case "bash", "shell", "execcommand", "command", "runcommand", "terminal", "localshell", "exec", "execute":
-		return true
-	}
-	return false
+	return toolview.Classify(toolview.Name(derefString(msg.ToolName), msg.Text)) == toolview.Command
 }

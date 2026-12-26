@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+
+	"mcode/internal/toolview"
 )
 
 // cachedTestMessage 构造一条带 ToolInput JSON 与多行输出文本的 bash 工具消息。
@@ -319,7 +321,7 @@ func TestTodoItemsFromMessageCachesToolInput(t *testing.T) {
 
 	// 改写条目里的缓存值：第二次调用若直接返回它，说明没有再解析一次 JSON。
 	toolParseCacheMu.Lock()
-	e.todoItems = []todoItem{{Text: "缓存命中", Status: "pending"}}
+	e.todoItems = []toolview.Todo{{Text: "缓存命中", Status: "pending"}}
 	toolParseCacheMu.Unlock()
 	items, ok = todoItemsFromMessage(m)
 	if !ok || len(items) != 1 || items[0].Text != "缓存命中" {
@@ -361,7 +363,7 @@ func TestTodoItemsFromMessageCachesNegative(t *testing.T) {
 
 	// 改写条目里的缓存值：第二次调用若直接返回它，说明没有再解析一次 JSON。
 	toolParseCacheMu.Lock()
-	e.todoItems, e.todoOK = []todoItem{{Text: "否定缓存命中", Status: "pending"}}, true
+	e.todoItems, e.todoOK = []toolview.Todo{{Text: "否定缓存命中", Status: "pending"}}, true
 	toolParseCacheMu.Unlock()
 	items, ok := todoItemsFromMessage(m)
 	if !ok || len(items) != 1 || items[0].Text != "否定缓存命中" {

@@ -3,7 +3,6 @@ package remote
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"sort"
 	"strings"
@@ -27,27 +26,8 @@ type ThreadOpsBackend interface {
 	QueueRemove(ctx context.Context, p wire.ThreadsQueueRemoveParams) (wire.ThreadsQueueRemoveResult, error)
 	QueueSendNow(ctx context.Context, p wire.ThreadsQueueSendNowParams) (wire.ThreadsQueueSendNowResult, error)
 	QueueMove(ctx context.Context, p wire.ThreadsQueueMoveParams) (wire.ThreadsQueueMoveResult, error)
-	SetThreadMCPDisabled(ctx context.Context, threadID string, keys []string) (wire.ThreadSummary, error)
 	QueueInterruptAndSend(ctx context.Context, p wire.ThreadsQueueInterruptAndSendParams) (wire.ThreadsQueueInterruptAndSendResult, error)
 	SetQueueChangedHook(fn func(wire.ThreadsQueueSnapshot))
-}
-
-// BulkThreadsBackend 定义 Dispatcher 所需的批量整理后端接口。
-type BulkThreadsBackend interface {
-	BulkPreview(ctx context.Context, projectID string, before *time.Time, includePinned, includeDormant bool) (threadIDs []string, skippedRunning int, err error)
-	BulkArchive(ctx context.Context, projectID string, threadIDs []string) (token string, skippedRunning int, err error)
-	BulkMarkDormant(ctx context.Context, projectID string, threadIDs []string) (token string, skippedRunning int, err error)
-	BulkMarkRead(ctx context.Context, projectID string, threadIDs []string) (token string, err error)
-	UndoBulkOperation(ctx context.Context, projectID, token string) error
-}
-
-// bulkThreads 对 d.backend 进行类型断言，获取 BulkThreadsBackend 接口。
-func (d *Dispatcher) bulkThreads() (BulkThreadsBackend, bool) {
-	if d.backend == nil {
-		return nil, false
-	}
-	ops, ok := d.backend.(BulkThreadsBackend)
-	return ops, ok
 }
 
 // threadOps 对 d.backend 进行类型断言，获取 ThreadOpsBackend 接口。
@@ -151,7 +131,7 @@ func handleSkillsList(ctx context.Context, d *Dispatcher, c Conn, params json.Ra
 	if err := decodeExtParams(params, &p); err != nil {
 		return nil, err
 	}
-	path, err := memoryExtProjectPath(ctx, d, p.ProjectID)
+	path, err := extProjectPath(ctx, d, p.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -216,27 +196,6 @@ func (d *Dispatcher) handleThreadsMove(ctx context.Context, params json.RawMessa
 		return replyWithBackendErr(err)
 	}
 	return replySuccess(res)
-}
-
-func (d *Dispatcher) handleThreadsMoveToProject(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsMoveToProjectParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-	if d.backend == nil {
-		return replyErr(wire.ErrCodeOperationRejected, "thread operations unavailable")
-	}
-	summary, err := d.backend.MoveThreadToProject(ctx, p)
-	if err != nil {
-		return replyWithBackendErr(err)
-	}
-	return replySuccess(summary)
 }
 
 func (d *Dispatcher) handleThreadsBranch(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
@@ -834,46 +793,6 @@ func (d *Dispatcher) handleThreadsQueueMove(ctx context.Context, params json.Raw
 	return replySuccess(res)
 }
 
-// handleThreadsMCPDisabledSet 保存会话级外部 MCP 禁用名单，并在成功后广播会话摘要。
-func (d *Dispatcher) handleThreadsMCPDisabledSet(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsMCPDisabledSetParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
-	}
-	if !isValidUUID(p.ActionID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'actionID' must be a valid UUID")
-	}
-	for _, key := range p.Keys {
-		if strings.TrimSpace(key) == "" {
-			return replyErr(wire.InvalidParams, "Invalid params: 'keys' must not contain empty values")
-		}
-	}
-
-	payloadBytes, _ := json.Marshal(p)
-	payload := string(payloadBytes)
-	if cached, conflict, hit := d.checkActionCache(p.ActionID, "threads.mcpDisabled.set", payload); conflict {
-		return replyErr(wire.ErrCodeOperationRejected, "actionID reused with different payload")
-	} else if hit {
-		return replySuccess(cached)
-	}
-
-	ops, ok := d.threadOps()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "thread operations unavailable")
-	}
-	summary, err := ops.SetThreadMCPDisabled(ctx, p.ThreadID, p.Keys)
-	if err != nil {
-		return replyWithBackendErr(err)
-	}
-	res := wire.ThreadsMCPDisabledSetResult{ThreadID: p.ThreadID, Keys: summary.MCPDisabled}
-	d.saveActionCache(p.ActionID, "threads.mcpDisabled.set", payload, res)
-	d.broadcastThreadsChanged(wire.ThreadsChanged{Threads: []wire.ThreadSummary{summary}})
-	return replySuccess(res)
-}
-
 func (d *Dispatcher) handleThreadsQueueInterruptAndSend(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
 	var p wire.ThreadsQueueInterruptAndSendParams
 	if err := decodeStrict(params, &p); err != nil {
@@ -912,149 +831,6 @@ func (d *Dispatcher) handleThreadsQueueInterruptAndSend(ctx context.Context, par
 	}
 	d.saveActionCache(p.ActionID, "threads.queue.interruptAndSend", payload, res)
 	return replySuccess(res)
-}
-
-func mapBulkBackendErr(err error, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	if errors.Is(err, ErrBulkUndoExpired) {
-		return replyErr(wire.InvalidParams, locale.T("rpcBulkUndoExpired"))
-	}
-	if errors.Is(err, ErrBulkUndoNotFound) {
-		return replyErr(wire.InvalidParams, locale.T("rpcBulkUndoNotFound"))
-	}
-	return replyWithBackendErr(err)
-}
-
-func (d *Dispatcher) handleThreadsBulkPreview(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsBulkPreviewParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' is required")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-
-	ops, ok := d.bulkThreads()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "bulk operations unavailable")
-	}
-	threadIDs, skipped, err := ops.BulkPreview(ctx, p.ProjectID, p.Before, p.IncludePinned, p.IncludeDormant)
-	if err != nil {
-		return mapBulkBackendErr(err, replyErr, replyWithBackendErr)
-	}
-	return replySuccess(wire.ThreadsBulkPreviewResult{
-		ThreadIDs:      threadIDs,
-		SkippedRunning: skipped,
-	})
-}
-
-func (d *Dispatcher) handleThreadsBulkArchive(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsBulkArchiveParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' is required")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-
-	ops, ok := d.bulkThreads()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "bulk operations unavailable")
-	}
-	token, skipped, err := ops.BulkArchive(ctx, p.ProjectID, p.ThreadIDs)
-	if err != nil {
-		return mapBulkBackendErr(err, replyErr, replyWithBackendErr)
-	}
-	return replySuccess(wire.ThreadsBulkArchiveResult{
-		UndoToken:      token,
-		SkippedRunning: skipped,
-		ThreadIDs:      p.ThreadIDs,
-	})
-}
-
-func (d *Dispatcher) handleThreadsBulkMarkDormant(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsBulkMarkDormantParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' is required")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-
-	ops, ok := d.bulkThreads()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "bulk operations unavailable")
-	}
-	token, skipped, err := ops.BulkMarkDormant(ctx, p.ProjectID, p.ThreadIDs)
-	if err != nil {
-		return mapBulkBackendErr(err, replyErr, replyWithBackendErr)
-	}
-	return replySuccess(wire.ThreadsBulkMarkDormantResult{
-		UndoToken:      token,
-		SkippedRunning: skipped,
-		ThreadIDs:      p.ThreadIDs,
-	})
-}
-
-func (d *Dispatcher) handleThreadsBulkMarkRead(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsBulkMarkReadParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' is required")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-
-	ops, ok := d.bulkThreads()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "bulk operations unavailable")
-	}
-	token, err := ops.BulkMarkRead(ctx, p.ProjectID, p.ThreadIDs)
-	if err != nil {
-		return mapBulkBackendErr(err, replyErr, replyWithBackendErr)
-	}
-	return replySuccess(wire.ThreadsBulkMarkReadResult{
-		UndoToken: token,
-		ThreadIDs: p.ThreadIDs,
-	})
-}
-
-func (d *Dispatcher) handleThreadsBulkUndo(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.ThreadsBulkUndoParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' is required")
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-	if strings.TrimSpace(p.Token) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'token' cannot be empty")
-	}
-
-	ops, ok := d.bulkThreads()
-	if !ok {
-		return replyErr(wire.ErrCodeOperationRejected, "bulk operations unavailable")
-	}
-	if err := ops.UndoBulkOperation(ctx, p.ProjectID, p.Token); err != nil {
-		return mapBulkBackendErr(err, replyErr, replyWithBackendErr)
-	}
-	return replySuccess(wire.ThreadsBulkUndoResult{
-		OK: true,
-	})
 }
 
 // TitleRegenerator 重新生成会话标题的回调，返回写回后的新标题。
@@ -1097,4 +873,33 @@ func (d *Dispatcher) handleThreadsTitleRegenerate(ctx context.Context, params js
 		return replyWithBackendErr(err)
 	}
 	return replySuccess(threadsTitleRegenerateResult{Title: title})
+}
+
+// extProjectPath 把项目 ID 换算成项目路径。
+// 项目 ID 为空表示全部项目，直接返回空路径；找不到对应项目时返回参数错误，
+// 避免「未知项目」被当成全部项目。
+func extProjectPath(ctx context.Context, d *Dispatcher, projectID string) (string, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return "", nil
+	}
+	if d.backend == nil {
+		return "", ExtNotImplemented()
+	}
+	projects, err := d.backend.ListProjects(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range projects.Projects {
+		if p.ID != projectID {
+			continue
+		}
+		path := strings.TrimSpace(p.Path)
+		if path == "" {
+			// 没有工作目录的项目按未知项目处理。
+			return "", ExtInvalidParams("Invalid params: unknown projectID")
+		}
+		return path, nil
+	}
+	return "", ExtInvalidParams("Invalid params: unknown projectID")
 }

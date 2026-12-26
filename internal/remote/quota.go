@@ -348,6 +348,11 @@ func (b *MemoryBackend) ComposerQuota(ctx context.Context, p wire.RemoteComposer
 	if !allCodexBudgets(result.Budgets) {
 		b.markActiveQuotaAccounts(result.Budgets)
 	}
+	now := time.Now()
+	if p.UTCOffsetMinutes != nil {
+		now = now.In(time.FixedZone("", *p.UTCOffsetMinutes*60))
+	}
+	fillQuotaViews(result.Budgets, now)
 	return result, nil
 }
 

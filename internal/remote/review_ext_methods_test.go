@@ -35,7 +35,7 @@ func (b *reviewRevertExtTestBackend) ReviewRevertHunk(_ context.Context, p wire.
 
 func TestReviewRevertSchemaAndInvalidParams(t *testing.T) {
 	b := &reviewRevertExtTestBackend{}
-	d, conn := newGitExtTestDispatcher(b)
+	d, conn := newExtTestConn(b)
 	const method = "threads.review.revertHunk"
 	if !d.methods[method] {
 		t.Fatal("未注册块撤销方法")
@@ -47,7 +47,7 @@ func TestReviewRevertSchemaAndInvalidParams(t *testing.T) {
 	if !advertised {
 		t.Fatal("capability 缺少块撤销方法")
 	}
-	p := wire.ThreadsReviewRevertHunkParams{ThreadID: revertExtTestThreadID, Scope: wire.ReviewScopeTurn, TurnID: revertExtTestTurnID, Path: "a.go", BaseRevision: "base", HeadRevision: "head", StartLine: 2, LineCount: 1, HunkHash: "hunk", ExpectedFileHash: "file"}
+	p := wire.ThreadsReviewRevertHunkParams{ThreadID: extTestThreadID, Scope: wire.ReviewScopeTurn, TurnID: extTestTurnID, Path: "a.go", BaseRevision: "base", HeadRevision: "head", StartLine: 2, LineCount: 1, HunkHash: "hunk", ExpectedFileHash: "file"}
 	raw, err := json.Marshal(p)
 	if err != nil {
 		t.Fatal(err)
@@ -78,11 +78,11 @@ func TestReviewRevertSchemaAndInvalidParams(t *testing.T) {
 	}
 	resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"`+method+`","params":`+valid+`,"id":1}`)
 	var result wire.ThreadsReviewRevertHunkResult
-	gitExtResult(t, resp, &result)
+	extTestResult(t, resp, &result)
 	if b.calls != 1 || b.params != p || result.FileHash != "result-hash" {
 		t.Fatalf("参数或结果丢字段: %+v %+v", b.params, result)
 	}
-	d2, c2 := newGitExtTestDispatcher(&fakeBackend{})
+	d2, c2 := newExtTestConn(&fakeBackend{})
 	resp = callExtension(t, d2, c2, `{"jsonrpc":"2.0","method":"`+method+`","params":`+valid+`,"id":1}`)
 	if resp.Error == nil || resp.Error.Code != wire.MethodNotFound {
 		t.Fatalf("旧后端未报告不支持: %+v", resp.Error)
@@ -151,7 +151,7 @@ func (b *reviewExtTestBackend) ReviewGet(ctx context.Context, p wire.ThreadsRevi
 
 func TestReviewSchemaAndInvalidParams(t *testing.T) {
 	backend := &reviewExtTestBackend{result: wire.ThreadsReviewGetResult{Scope: wire.ReviewScopeTurn, Files: []wire.ReviewFileMeta{}}}
-	d, conn := newGitExtTestDispatcher(backend)
+	d, conn := newExtTestConn(backend)
 	if !d.methods["threads.review.get"] {
 		t.Fatal("未注册审阅方法")
 	}
@@ -162,12 +162,12 @@ func TestReviewSchemaAndInvalidParams(t *testing.T) {
 	if !advertised {
 		t.Fatal("capabilities 未声明审阅方法")
 	}
-	valid := `{"threadID":"` + revertExtTestThreadID + `","scope":"turn"}`
+	valid := `{"threadID":"` + extTestThreadID + `","scope":"turn"}`
 	for _, params := range []string{
-		`{"scope":"turn"}`, `{"threadID":"invalid","scope":"turn"}`, `{"threadID":"` + revertExtTestThreadID + `"}`,
+		`{"scope":"turn"}`, `{"threadID":"invalid","scope":"turn"}`, `{"threadID":"` + extTestThreadID + `"}`,
 		strings.Replace(valid, `"turn"`, `"invalid"`, 1), strings.TrimSuffix(valid, "}") + `,"unknown":1}`,
 		strings.TrimSuffix(valid, "}") + `,"turnID":"invalid"}`, strings.TrimSuffix(valid, "}") + `,"turnID":null}`, strings.TrimSuffix(valid, "}") + `,"path":null}`,
-		`{"threadID":"` + revertExtTestThreadID + `","scope":"session","turnID":"` + revertExtTestTurnID + `"}`,
+		`{"threadID":"` + extTestThreadID + `","scope":"session","turnID":"` + extTestTurnID + `"}`,
 	} {
 		resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"threads.review.get","params":`+params+`,"id":1}`)
 		if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
@@ -179,8 +179,8 @@ func TestReviewSchemaAndInvalidParams(t *testing.T) {
 	}
 	resp := callExtension(t, d, conn, `{"jsonrpc":"2.0","method":"threads.review.get","params":`+valid+`,"id":1}`)
 	var result wire.ThreadsReviewGetResult
-	gitExtResult(t, resp, &result)
-	if backend.calls != 1 || backend.params.ThreadID != revertExtTestThreadID || result.Scope != wire.ReviewScopeTurn {
+	extTestResult(t, resp, &result)
+	if backend.calls != 1 || backend.params.ThreadID != extTestThreadID || result.Scope != wire.ReviewScopeTurn {
 		t.Fatalf("结果或参数不符: %+v", result)
 	}
 	backend.err = errors.New("业务拒绝")
@@ -193,7 +193,7 @@ func TestReviewSchemaAndInvalidParams(t *testing.T) {
 	if resp.Error == nil || resp.Error.Code != wire.InvalidParams {
 		t.Fatalf("路径错误: %+v", resp.Error)
 	}
-	d2, c2 := newGitExtTestDispatcher(&fakeBackend{})
+	d2, c2 := newExtTestConn(&fakeBackend{})
 	resp = callExtension(t, d2, c2, `{"jsonrpc":"2.0","method":"threads.review.get","params":`+valid+`,"id":1}`)
 	if resp.Error == nil || resp.Error.Code != wire.MethodNotFound {
 		t.Fatalf("无能力后端: %+v", resp.Error)

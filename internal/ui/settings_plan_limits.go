@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
+	"mcode/internal/quotaview"
 )
 
 type planLimit struct {
@@ -24,56 +25,6 @@ type planLimit struct {
 // limitBarColor 按配额分档取色，与托盘、额度浮窗共用 quotaLevelColor。
 func limitBarColor(percent float64) s.Color {
 	return quotaLevelColor(percent)
-}
-
-// formatLimitReset 生成中文的重置时间文案：
-// resetsAt 零值返回空串；
-// 已过去返回 "即将重置"；
-// 24 小时内返回 "X 小时 Y 分钟后重置"（不足 1 小时只写 "Y 分钟后重置"）；
-// 7 天内返回 "周三 14:30 重置"（中文星期：周日..周六）；
-// 更久返回 "1月2日 重置"
-func formatLimitReset(now, resetsAt time.Time) string {
-	if resetsAt.IsZero() {
-		return ""
-	}
-	if !resetsAt.After(now) {
-		return locale.T("setExtLimitResetSoon")
-	}
-
-	loc := now.Location()
-	if loc == nil {
-		loc = time.Local
-	}
-	rAt := resetsAt.In(loc)
-	diff := rAt.Sub(now)
-
-	if diff < 24*time.Hour {
-		totalSeconds := int64(diff.Seconds())
-		hours := int(totalSeconds / 3600)
-		minutes := int((totalSeconds % 3600) / 60)
-		if hours > 0 {
-			return locale.T("setExtLimitResetHourMin", "hours", hours, "minutes", minutes)
-		}
-		if minutes < 1 {
-			minutes = 1
-		}
-		return locale.T("setExtLimitResetMin", "minutes", minutes)
-	}
-
-	if diff < 7*24*time.Hour {
-		weekdays := [...]string{
-			locale.T("setExtWeekdaySun"),
-			locale.T("setExtWeekdayMon"),
-			locale.T("setExtWeekdayTue"),
-			locale.T("setExtWeekdayWed"),
-			locale.T("setExtWeekdayThu"),
-			locale.T("setExtWeekdayFri"),
-			locale.T("setExtWeekdaySat"),
-		}
-		return locale.T("setExtLimitResetWeekday", "weekday", weekdays[rAt.Weekday()], "time", rAt.Format("15:04"))
-	}
-
-	return locale.T("setExtLimitResetDate", "date", rAt.Format(locale.T("setExtLimitResetDateFmt")))
 }
 
 // renderPlanLimitsView 渲染方案用量限额面板组件。
@@ -128,7 +79,7 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 
 								ui.Box().Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx)).Style(s.Grow(1))
 
-								resetStr := formatLimitReset(now, limit.ResetsAt)
+								resetStr := quotaview.FormatLimitReset(now, limit.ResetsAt)
 								if resetStr != "" {
 									ui.Text(resetStr).
 										Style(s.FontSize(uiFontBind(TypeCaption)), s.TextColor(s.Palette.TextMuted))

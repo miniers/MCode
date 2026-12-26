@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/quotaview"
 )
 
 // TestSettingsExtEnglishPages verifies representative migrated settings pages render in English.
@@ -93,7 +94,7 @@ func TestSettingsExtEnglishPages(t *testing.T) {
 	})
 }
 
-// TestSettingsExtEnglishPlanLimitReset verifies formatLimitReset formatting in English.
+// TestSettingsExtEnglishPlanLimitReset verifies quotaview.FormatLimitReset formatting in English.
 func TestSettingsExtEnglishPlanLimitReset(t *testing.T) {
 	useTestLocale(t, "en")
 	now := time.Date(2026, time.December, 10, 10, 0, 0, 0, time.UTC)
@@ -111,8 +112,8 @@ func TestSettingsExtEnglishPlanLimitReset(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := formatLimitReset(now, tc.resetsAt); got != tc.want {
-				t.Fatalf("formatLimitReset = %q, want %q", got, tc.want)
+			if got := quotaview.FormatLimitReset(now, tc.resetsAt); got != tc.want {
+				t.Fatalf("quotaview.FormatLimitReset = %q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -45,10 +45,10 @@ func (f *fakeAttentionExtService) ConfirmSuggestion(ctx context.Context, threadI
 }
 
 func TestAttentionList_DefaultsAndLimit(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAttentionExtService{count: 3}
 	backend.SetService(attentionExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	cases := []struct {
@@ -85,10 +85,10 @@ func TestAttentionList_DefaultsAndLimit(t *testing.T) {
 }
 
 func TestAttentionList_EmptyAndNullResolvedAt(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAttentionExtService{count: 0}
 	backend.SetService(attentionExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	// 服务返回 nil 时输出空数组，客户端不必处理 null。
@@ -121,10 +121,10 @@ func TestAttentionList_EmptyAndNullResolvedAt(t *testing.T) {
 }
 
 func TestAttentionResolve(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAttentionExtService{}
 	backend.SetService(attentionExtServiceName, svc)
-	d, rec := newMemoryExtTestDispatcher(t, backend)
+	d, rec := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	resp := callExtension(t, d, conn,
@@ -155,10 +155,10 @@ func TestAttentionResolve(t *testing.T) {
 }
 
 func TestAttentionConfirmSuggestion(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAttentionExtService{}
 	backend.SetService(attentionExtServiceName, svc)
-	d, rec := newMemoryExtTestDispatcher(t, backend)
+	d, rec := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	// 三项参数缺一不可，缺了就不调服务。
@@ -203,10 +203,10 @@ func TestAttentionConfirmSuggestion(t *testing.T) {
 
 // 审批事件的 suggestions 有值时序列化，为空时省略字段。
 func TestAttentionList_Suggestions(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
+	backend, _ := newExtTestBackendWithProject(t)
 	svc := &fakeAttentionExtService{count: 2}
 	backend.SetService(attentionExtServiceName, svc)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	svc.items = []wire.AttentionExtItem{
@@ -254,8 +254,8 @@ func TestAttentionList_Suggestions(t *testing.T) {
 }
 
 func TestAttention_NoService(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	backend, _ := newExtTestBackendWithProject(t)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 
 	requests := []string{
@@ -284,8 +284,8 @@ func TestAttention_ImplementedMethods(t *testing.T) {
 }
 
 func TestNotifyAttentionChanged(t *testing.T) {
-	backend, _ := newMemoryExtTestBackend(t)
-	d, rec := newMemoryExtTestDispatcher(t, backend)
+	backend, _ := newExtTestBackendWithProject(t)
+	d, rec := newExtTestDispatcher(t, backend)
 
 	d.NotifyAttentionChanged(7)
 	if len(rec.notifications) != 1 {

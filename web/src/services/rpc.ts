@@ -1365,7 +1365,10 @@ export class McodeRpcClient {
   public async getComposerQuota(scope: ComposerQuotaScope): Promise<RemoteComposerQuotaResult> {
     return this.sendRpc<RemoteComposerQuotaResult>(
       'composer.quota',
-      scope.threadID ? { threadID: scope.threadID } : { projectID: scope.projectID },
+      {
+        ...(scope.threadID ? { threadID: scope.threadID } : { projectID: scope.projectID }),
+        utcOffsetMinutes: -new Date().getTimezoneOffset()
+      },
       30000
     );
   }

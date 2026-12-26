@@ -96,10 +96,9 @@ import {
 import {
   buildSwarmReportIndex, buildTruncatedReportIndex, collectBackgroundCommands,
   countWorkCategories, isAssistantMessage, isEndedStatus, isThinkingEntry,
-  classifyToolName, workSummaryText, turnWorkHeaderLabel, turnChecklist, toolSegmentHeaderText, runningSwarmBees,
+  toolCategory, workSummaryText, turnWorkHeaderLabel, turnChecklist, toolSegmentHeaderText, runningSwarmBees,
   workRecordHasFailure, timelineItemKey, timelineItemContainsMessage,
   truncatedReportsOfDispatch, isMergedSwarmReportRow, messageKindLabel,
-  isFailedToolEntry, isBlockedToolEntry,
   COLLAPSE_THRESHOLD, COLLAPSE_PREVIEW_LENGTH
 } from './timeline/projection';
 
@@ -110,14 +109,14 @@ export {
   buildSwarmReportIndex, buildTruncatedReportIndex, buildTimelineItems, collectBackgroundCommands,
   countWorkCategories, formatShortDuration, formatTurnElapsedSeconds, isAssistantMessage,
   isEndedStatus, isHiddenTimelineMessage, isThinkingEntry, isWorkEntry, mergeLatestHistoryPage,
-  mergeThreadMessages, normalizeToolNameKey, classifyToolName, workSummaryText, workElapsedMs,
+  mergeThreadMessages, workSummaryText, workElapsedMs,
   turnWorkHeaderLabel, turnChecklist, toolSegmentHeaderText, runningSwarmBees, workRecordHasFailure,
   timelineItemKey, timelineItemContainsMessage, truncatedReportKey, truncatedReportsOfDispatch,
   isMergedSwarmReportRow, messageKindLabel
 } from './timeline/projection';
 export type {
   MessageKind, TurnStatus, ThreadMessage, CopyVariant, CopyState, WorkRecordItem, TimelineItem,
-  WorkToolCategory, WorkCategoryCounts, TurnChecklistData
+  WorkCategoryCounts
 } from './timeline/projection';
 
 
@@ -1180,8 +1179,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
                 return (
                   <PlanHandoffCard
                     key={`segment-${segment.key}`}
-                    plan={segment.planHandoff}
-                    kind={segment.planHandoffKind}
+                    handoff={segment.planHandoff}
                     highlight={highlightFor(segment.entries[0]?.id ?? '')}
                   />
                 );
@@ -1191,7 +1189,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
               // 最新一段就是整条会话的最后一条活动行时算「运行中」，与桌面端 toolGroupLive 同口径
               const segmentRunning =
                 Boolean(isRunning) && segment.entries[segment.entries.length - 1]?.id === lastMessageID;
-              const segmentFailed = segment.entries.some((entry) => isFailedToolEntry(entry));
+              const segmentFailed = segment.entries.some((entry) => entry.tool?.failed);
               return (
                 <div key={`segment-${segment.key}`} className="space-y-1.5">
                   {segment.collapsible && (
@@ -1237,14 +1235,14 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
                         const rowLabel = isThinkingRow
                           ? reasoningHeaderTitle(entry.text || '', thinkingStreaming)
                           : kindLabel;
-                        const blocked = isToolEntry && isBlockedToolEntry(entry);
-                        const failed = isToolEntry && isFailedToolEntry(entry);
+                        const blocked = Boolean(entry.tool?.blocked);
+                        const failed = Boolean(entry.tool?.failed);
                         // background 表示 provider 托管的后台任务仍在跑（回合已结束），显示层按运行中渲染图标与动效。
                         const running =
                           isToolEntry && (entry.toolStatus === 'running' || entry.toolStatus === 'background');
                         // 文件编辑类工具尝试解析出差量；解析不出就回落到纯文本
-                        const diffFiles = isToolEntry ? parseToolEditDiff(entry.toolName, entry.toolInput) : null;
-                        const filePath = isToolEntry ? toolFilePath(entry.toolName, entry.toolInput) : null;
+                        const diffFiles = toolCategory(entry) === 'edit' ? parseToolEditDiff(entry.toolInput) : null;
+                        const filePath = toolFilePath(toolCategory(entry), entry.toolInput);
                         const diffSummary = diffFiles ? summarizeToolDiff(diffFiles) : null;
                         const labelClass = blocked
                           ? 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground-muted)]'
@@ -1309,8 +1307,8 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
                                 isToolEntry ? 'text-mc-footnote text-[var(--foreground-muted)]' : 'text-mc-body'
                               }`}
                             >
-                              {entry.toolStatus === 'running' && classifyToolName(entry.toolName) === 'command' && <CommandActivityView activity={activity[entry.id]} />}
-                              <WorkEntryOutput text={entry.text || ''} highlight={highlightFor(entry.id)} math={!isThinkingRow} preview={isToolEntry && ['read', 'search'].includes(classifyToolName(entry.toolName))} threadID={threadID} messageID={entry.id} outputBytes={entry.outputBytes} />
+                              {entry.toolStatus === 'running' && toolCategory(entry) === 'command' && <CommandActivityView activity={activity[entry.id]} />}
+                              <WorkEntryOutput text={entry.text || ''} highlight={highlightFor(entry.id)} math={!isThinkingRow} preview={isToolEntry && ['read', 'search'].includes(toolCategory(entry))} threadID={threadID} messageID={entry.id} outputBytes={entry.outputBytes} />
                               {diffFiles && <ToolEntryDiff files={diffFiles} />}
                               {readThreadMedia && entry.media && entry.media.length > 0 && (
                                 <MessageMedia
@@ -2432,7 +2430,7 @@ export const ThreadTimeline: React.FC<ThreadTimelineProps> = ({
   const [activityExpanded, setActivityExpanded] = React.useState(false);
   const hasRunningCommand = items.some((item) => {
     const entries = item.type === 'workRecord' ? item.entries : item.type === 'message' ? [item.message] : [];
-    return entries.some((entry) => isToolCallEntry(entry) && entry.toolStatus === 'running' && classifyToolName(entry.toolName) === 'command' && !backgroundCommands.some((command) => command.id === entry.id));
+    return entries.some((entry) => isToolCallEntry(entry) && entry.toolStatus === 'running' && toolCategory(entry) === 'command' && !backgroundCommands.some((command) => command.id === entry.id));
   });
   const activity = useCommandActivity(threadID, hasRunningCommand || activityExpanded);
   const runningBees = React.useMemo(() => runningSwarmBees(swarmState), [swarmState]);

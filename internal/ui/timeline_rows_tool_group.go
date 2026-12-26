@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,47 +18,6 @@ import (
 )
 
 const timelineToolGroupIconSize float32 = 11
-
-// toolNameKey 规整工具名：小写、去掉 MCP 前缀与命名空间、去掉 _ 与 -，用于归类。
-func toolNameKey(name string) string {
-	key := strings.ToLower(strings.TrimSpace(name))
-	if idx := strings.LastIndex(key, "__"); idx != -1 {
-		key = key[idx+2:]
-	}
-	if idx := strings.LastIndexAny(key, "./:"); idx != -1 {
-		key = key[idx+1:]
-	}
-	key = toolNameKeyStripper.Replace(key)
-	switch key {
-	case "readfile":
-		return "read"
-	case "writefile":
-		return "write"
-	case "editfile":
-		return "edit"
-	default:
-		return key
-	}
-}
-
-// classifyToolCategory 按工具名归类，供工具组摘要统计使用。
-func classifyToolCategory(name string) toolCategory {
-	key := toolNameKey(name)
-	switch {
-	case key == "":
-		return toolCategoryOther
-	case readToolNames[key]:
-		return toolCategoryRead
-	case searchToolNames[key]:
-		return toolCategorySearch
-	case fileEditToolNames[key]:
-		return toolCategoryEdit
-	case commandToolNames[key]:
-		return toolCategoryCommand
-	default:
-		return toolCategoryOther
-	}
-}
 
 // countToolGroupCategories 统计一组工具调用（含思考行）里各类别的出现次数。
 func countToolGroupCategories(items []Message) toolGroupCounts {
@@ -75,14 +35,14 @@ func countToolGroupCategories(items []Message) toolGroupCounts {
 		case isFileEditTool(m):
 			counts.edits++
 		default:
-			switch classifyToolCategory(toolMessageName(m)) {
-			case toolCategoryCommand:
+			switch toolview.Classify(toolMessageName(m)) {
+			case toolview.Command:
 				counts.commands++
-			case toolCategoryEdit:
+			case toolview.Edit:
 				counts.edits++
-			case toolCategoryRead:
+			case toolview.Read:
 				counts.reads++
-			case toolCategorySearch:
+			case toolview.Search:
 				counts.searches++
 			default:
 				counts.others++
@@ -305,7 +265,7 @@ func toolCallEditPaths(m Message) []string {
 
 // toolCallEditVerb 区分「新建」与「编辑」：写入类工具返回「新建」，其余修改类工具返回「编辑」。
 func toolCallEditVerb(name string) string {
-	if createToolNames[toolNameKey(name)] {
+	if createToolNames[toolview.NameKey(name)] {
 		return locale.T("tlToolVerbCreate")
 	}
 	return locale.T("tlToolVerbEdit")
@@ -344,28 +304,28 @@ func toolCallTitle(m Message) (verb, target, detail string) {
 	originalName := name
 	switch name {
 	case "read_file", "write_file", "edit_file":
-		name = toolNameKey(name)
+		name = toolview.NameKey(name)
 	}
 	fields := toolCallFields(m)
 
-	switch classifyToolCategory(name) {
-	case toolCategoryRead:
+	switch toolview.Classify(name) {
+	case toolview.Read:
 		if path := toolCallPath(m); path != "" {
 			return locale.T("tlToolVerbRead"), filepath.Base(path), toolCallLineRange(fields)
 		}
-	case toolCategoryEdit:
+	case toolview.Edit:
 		if paths := toolCallEditPaths(m); len(paths) > 0 {
 			if len(paths) > 1 {
 				return toolCallEditVerb(name), locale.T("tlFileCount", "count", len(paths)), ""
 			}
 			return toolCallEditVerb(name), filepath.Base(paths[0]), ""
 		}
-	case toolCategorySearch:
+	case toolview.Search:
 		if pattern, ok := toolFieldString(fields, toolCallPatternKeys...); ok {
 			path, _ := toolFieldString(fields, toolCallSearchPathKeys...)
 			return locale.T("tlToolVerbSearch"), `"` + truncateCommandLine(pattern, 60) + `"`, path
 		}
-	case toolCategoryCommand:
+	case toolview.Command:
 		if info := parseCommandToolInfo(m); info.Command != "" {
 			return "$", info.Command, ""
 		}
@@ -773,7 +733,7 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 func (s *chatState) renderToolChipReadOnlyReactive(msgFn func() Message) {
 	m := ui.Untrack(msgFn)
 	cmdInfo := parseCommandToolInfo(m)
-	category := classifyToolCategory(toolMessageName(m))
+	category := toolview.Classify(toolMessageName(m))
 	isBg := isToolBackground(m)
 	// 只读预览里的后台任务同样显示实时运行时长，避免被误读成已完成。
 	var bgTick *ui.Signal[time.Time]

@@ -14,9 +14,7 @@ export type {
   GoalPolicySummary,
   GoalProgress,
   Goal,
-  KanbanCreateTaskParams,
   KanbanTaskMutationResult,
-  GoalCreateParams,
   GoalMutationParams,
   GoalReplanParams,
   GoalTaskMutationParams,
@@ -103,10 +101,6 @@ export type {
   RemoteMediaRef,
   RemoteThreadsMediaReadParams,
   RemoteThreadsMediaReadResult,
-  RemoteGitStatusParams,
-  RemoteGitStatusResult,
-  RemoteGitBranchesParams,
-  RemoteGitBranchesResult
 } from './generated';
 
 export type MoveTaskParams = {

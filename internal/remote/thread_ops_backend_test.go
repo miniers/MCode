@@ -1743,7 +1743,7 @@ func TestThreadOps_BuildForwardContext_StructuredAndFiltering(t *testing.T) {
 			"甲甲甲",
 			"## 续跑步骤",
 			"[Task Progress]",
-			"- [done] 第一步",
+			"- [completed] 第一步",
 			"- [in_progress] 第二步",
 			"[Q&A]",
 			"- Q: 选哪个方案",
@@ -1851,7 +1851,7 @@ func TestThreadOps_ForwardChainAndSplitSession(t *testing.T) {
 		"继续修复第 1–14 项",
 		"# 迁移修复计划",
 		"增量步骤：补齐 composer_attach.go",
-		"- [done] 接入 TextRanges",
+		"- [completed] 接入 TextRanges",
 		"- [in_progress] 收口 Markdown",
 	} {
 		if !strings.Contains(fcC.Content, want) {

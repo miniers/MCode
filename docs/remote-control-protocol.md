@@ -51,6 +51,15 @@
 - 不使用 Tailscale Funnel：入口只对 tailnet 内节点（以及显式共享的节点）开放。
 - `docs/remote-control.schema.json` 的 `SessionNewPairingCodeResult` 已声明可选字段 `lanPairingURL`、`tailscalePairingURL`；`features` 无需枚举；字段缺失时客户端按不支持 Tailscale 入口处理。
 
+## 宿主算好的显示内容
+
+下列规则只在宿主实现一份，客户端直接使用结果，不再自行解析：
+
+- 工具消息：`threads.history`、`threads.subscribe` 与 `threads.event` 里的工具消息带 `tool`，含类别 `category`、`blocked`、`failed`、截至该条消息的待办清单 `todo`，以及规划交接 `handoff`。
+- 额度：`composer.quota` 的每个窗口带 `view`，每条 budget 带 `status`，含短标签、状态词、详情与色调。参数可带 `utcOffsetMinutes`，重置文案按该时区写日期与时刻；文案语言跟随宿主。
+- 模型短名：`providers.list` 的每个模型带 `shortName`。旧版自动生成的编排组合名按未命名下发。
+- 会话引用：客户端只在正文里写 `[@标题](mcode://thread/<会话ID>)`，被引用会话的资料块由宿主在交给 provider 前拼上，不进入消息正文。
+
 ## 扩展方法
 
 远程层的方法是插件式的：新增一个 RPC 不需要改 `internal/remote/dispatcher.go` 的 `switch`，也不需要改 `internal/remote/capabilities.go` 的方法清单。只要在 `internal/remote` 下新建文件、在 `init()` 里注册即可。
@@ -68,50 +77,15 @@
 - `settings.get`：返回设置值快照、可写键白名单和快捷回复。
 - `settings.set`：写入一行键值，任一键不在白名单或值非法时整体拒绝。
 - `settings.changed`：通知，载荷只带变化的键。
-- `automations.create`：新建自动化，返回创建后的对象。
-- `automations.update`：按 `id` 更新自动化，可带 `revision` 做乐观并发。
-- `automations.delete`：删除自动化。
-- `automations.setEnabled`：启用或暂停自动化。
-- `automations.reset`：清空自动化的运行历史与失败计数。
 - `threads.swarm.report`：取某只 bee 的汇报全文，过长时 `truncated` 为真。
-- `threads.revert.preview`：预览撤销某一轮的文件改动，参数 `threadID`、`turnID`，不落盘；结果带 `total`、`restorableCount`、`keptCount`、`kept`（轮次后被改过、回退时保留的路径）与 `files`（每项 `path`、`additions`、`deletions`、`kept`、`inBase`、`restorable`）。会话运行中返回 `OperationRejected`（`-32000`）。
-- `threads.revert.apply`：执行同一轮的回退，参数与结果字段同预览，额外带 `ok`，表示已按预览落地。
-- `files.write`：覆盖保存工作区里已存在的文本文件，参数 `threadID`、`path`（相对工作区）、`content` 与可选 `expectedHash`（64 位小写十六进制 SHA-256，取自 `files.read` 结果的 `hash`）；结果为 `{ "hash", "size" }`，`hash` 可直接作为下一次写入的 `expectedHash`。不创建新文件、不写二进制、内容上限 512 KiB；路径不存在回 `FileNotFound`（`-32004`），二进制、受保护文件或写入失败回 `OperationRejected`（`-32000`），`expectedHash` 与磁盘内容不一致回版本冲突（`-32009`）。
 - `threads.splitSession`：在会话里追加一条分割线，参数 `threadID`；结果为 `{ "threadID", "pending" }`，`pending` 恒为 `true`，表示从下一条消息起生效。之后发给模型的上下文不再包含分割线以上的历史，账本等交接内容照常带上。回合运行中或空会话返回业务错误 `OperationRejected`（`-32000`）。
 - `threads.autoRetry.cancel`：取消某条满载/限流错误的自动重试，参数 `threadID`、`messageID`，结果为 `{ "ok": true }`；没有在等待，或等待的是另一条错误时同样成功。会话不存在回 `ResourceNotFound`（`-32002`）。计时与重发都由宿主执行，进度随会话摘要的 `autoRetry` 下发：`messageID`、`attempt`、`maxAttempts` 与可选 `nextAt`，`nextAt` 缺省表示次数已用完，整个字段缺省表示没有安排重试。
-- `mcp.servers.list`：按会话或项目列出 MCP 服务器及本会话的开关状态。
 - `session.devices.list`：列出本机全部已授权设备，参数必须是空对象 `{}`；结果为 `{ "devices" }`，每项含 `deviceID`、`label`、`pairedAt`、`lastSeenAt`（从未活动时为空串）、可选的 `entry`（`lan` / `tls` / `tailscale`）、`platform`、`userAgent`、`lastAddress`，以及 `online`、`current`。按配对时间升序，不含任何凭据材料。
 - `session.devices.revoke`：按 `deviceID` 撤销一台设备，结果为 `{ "deviceID", "revoked" }`；撤销当前设备回 `InvalidParams`（`-32602`，提示改用 `session.revokeDevice`），未知设备回 `ResourceNotFound`（`-32002`）。成功后宿主广播 `session.devices.changed`。
 - `session.devices.changed`：通知，载荷为 `{ "deviceID", "revoked" }`，客户端收到后重新拉一次 `session.devices.list`。
-- `git.push` / `git.pull` / `git.fetch`：分别推送当前分支、快进拉取上游、抓取远程分支；参数只有 `threadID`，结果为 `{ "ok": true }`。推送与拉取失败回 `InternalError`，文案为 git 原始错误（已脱敏）；网络操作在宿主侧有超时上限。
-- `git.checkout`：切换到本地已有分支，参数 `threadID`、`branch`；`git.createBranch`：从当前分支新建并切换，参数 `threadID`、`name`；`git.merge`：把 `branch` 合并进当前分支，参数 `threadID`、`branch`。分支名必须是合法 git 引用（非空、不以 `-` 开头、不含空白与控制字符，也不含 `~ ^ : ? * [ \ .. // @{` 等），否则回 `InvalidParams`。
-- `git.generateCommitMessage`：为未提交改动生成一条提交信息，参数 `threadID`，结果为 `{ "message" }`；未开启该功能或没有改动时回 `InternalError`，文案沿用客户端的原始提示。
-- `git.pr.list`：按视图与状态列出会话所在仓库的 PR/MR，参数 `threadID` 与可选 `view`（`all` / `mine` / `review`，缺省按当前账号仓库权限决定）、`state`（`open` / `merged` / `closed`，缺省 `open`）、`limit`（缺省 20、上限 100），结果为 `{ "threadID", "view", "items" }`，每项含 `number`、`title`、`state`、`isDraft`、`author`、`headBranch`、`baseBranch`、`url`?、`updatedAt`?、`reviewDecision`?、`checksState`?、`labels`?。
-- `git.pr.detail`：读取单条 PR/MR，参数 `threadID`、`number`，结果为摘要字段内联展开的详情，另含 `mergeable`?、`body`、`additions`、`deletions`、`changedFiles`、`checks`、`comments`；检查项含 `name`、`state`、`url`?。
-- `git.pr.merge`：合入 PR/MR，参数 `threadID`、`number`、`method`（`squash` / `merge` / `rebase`），结果为 `{ "ok": true }`。
-- `git.pr.review`：提交审查，参数 `threadID`、`number`、`event`（`approve` / `request-changes` / `comment`）与可选 `body`；`request-changes` 或 `comment` 时 `body` 必填，结果为 `{ "ok": true }`。
-- `git.pr.submitReview`：一次提交审查与行内评论，参数 `threadID`、`number`、`event`、可选 `body`、可选 `comments`（每项 `path`、`line`、`side`、`body`）；`comment` 必须带 `body`，`request-changes` 必须带 `body` 或至少一条行内评论，结果为 `{ "ok": true }`。
-- `git.pr.aiReview`：读取该会话最近一条 agent 回复中的 pr-review 块，按 PR diff 校验后作为行内审查草稿，参数 `threadID`、`number`，结果为 `{ "comments" }`，每项 `path`、`line`、`side`（`RIGHT`）、`body`；没有意见时 `comments` 为空数组，不返回 null。会话里没有审查结果时返回错误，草稿由用户确认后再提交。
-- `git.pr.createUrl`：按会话所在仓库的远端地址与当前分支生成创建 PR/MR 的网页地址，参数 `threadID`，结果为 `{ "url", "title"?, "body"? }`。地址规则与桌面端「创建合并请求」一致：GitHub 等平台拼 `<repo>/compare/<branch>?expand=1`，GitLab 拼 `<repo>/-/merge_requests/new?merge_request[source_branch]=<branch>`；`title`、`body` 是宿主预填的表单字段，宿主没有预填内容时省略。没有远端、识别不到托管平台或处于游离 HEAD 时回 `InvalidParams`。
-- `git.commitSelected` 的参数新增可选 `pushAfter`：为 `true` 时提交成功后继续推送当前分支。推送失败不改变结果的 `ok`（仍表示已提交），失败原因放在 `pushError`（已脱敏），客户端据此提示「已提交，推送失败」。
-- `projects.add`：把宿主上一个已存在的目录登记为项目，参数 `path`，结果为 `{ "project" }`；路径不存在或不是目录回 `InvalidParams`（`-32602`）。成功后宿主广播 `projects.changed`。
-- `projects.validatePath`：校验一个路径能否作为项目目录，参数 `path`，结果为 `{ "valid", "kind", "reason"? }`；不返回错误，校验不通过时用 `valid: false` 与 `reason` 说明。
-- `projects.clone`：在宿主上 `git clone` 并登记成项目，参数 `url`、可选 `parentPath`、可选 `name`，结果与 `projects.add` 同型 `{ "project" }`。`url` 只接受 `https://` 与 `git@host:owner/repo.git`，`parentPath` 必须位于用户主目录之内，`name` 缺省取仓库名且只允许字母数字与 `-_.+`；参数不合法或目标目录已存在回 `InvalidParams`（`-32602`），克隆失败回 `OperationRejected`（`-32000`）。宿主侧同步执行，客户端超时应放宽到 10 分钟。成功后广播 `projects.changed`。
-- `projects.listDir`：浏览宿主的子目录，参数可选 `path`（缺省用户主目录）、可选 `showHidden`，结果为 `{ "path", "parent"?, "entries", "truncated" }`，每项 `{ "name", "path", "isGitRepo" }`。只列目录、不列文件，按名称不区分大小写升序，超过 500 项时截断并置 `truncated`；`path` 解析符号链接后必须位于用户主目录之内，否则回 `InvalidParams`（`-32602`）。
 - `scripts.save`：整表替换某个项目的项目级脚本，参数 `projectID`、`scripts`（最多 500 项，每项 `id`?、`name`、`command`、`symbol`?、`runOnWorktreeCreate`?）、可选 `expectedRevision`，结果与 `scripts.list` 同型。`id` 留空表示新建；`expectedRevision` 取自 `scripts.list` 结果的 `revision`，不一致时整表不写入并回版本冲突（`-32009`）；项目不存在回 `ResourceNotFound`（`-32002`），参数不合法回 `InvalidParams`（`-32602`），宿主不支持回 `OperationRejected`（`-32000`）。
 - `scripts.list` 的结果新增 `revision`，`projectScripts` 每项新增 `command` 与 `runOnWorktreeCreate`，写回时照抄即可。脚本的环境变量只在桌面端编辑，不随结果下发；`scripts.save` 按 `id` 保留已存的值。
-- `kanban.updateTask`：更新任务标题与备注，参数 `taskID`、可选 `title` / `notes`、`expectedRevision`、`actionID`；至少提供一个编辑字段，标题不可为空白，备注可清空。运行中任务也可编辑。结果为 `KanbanTaskMutationResult`，错误码与重放规则同 `kanban.moveTask`。
-- `kanban.deleteTask`：删除一条任务，参数 `taskID`、`expectedRevision`、`actionID`，结果为 `KanbanTaskMutationResult`（`actionID`、可选 `taskID` / `goalID` / `revision`）。`taskID` 与 `actionID` 必须是 UUID，`expectedRevision` 为 0 表示不校验；同一个 `actionID` 重放返回首次结果，不重复删除也不重复广播。修订号冲突回版本冲突（`-32009`），任务不存在回 `ResourceNotFound`（`-32002`），运行中任务被拒绝或看板服务不可用回 `OperationRejected`（`-32000`），宿主不支持回 `MethodNotFound`（`-32601`）。
-- `kanban.rescueTask`：执行救援菜单动作，参数 `taskID`、`action`（`interrupt` 中断并重置为待办，`nudge` 提醒 Agent）、`expectedRevision`、`actionID`，结果与错误码同 `kanban.deleteTask`；动作不被支持或任务状态非法回 `OperationRejected`（`-32000`）。
-- `memory.create`：新建一条待审记忆提议（等价于桌面端「新建记忆」），参数 `projectID`、可选 `threadID`、`title`、可选 `content` / `type` / `importance` / `scope`，结果为创建出的 `MemoryExtProposal`。只入待审队列，不直接写入 Nowledge Mem；`projectID` 必须是已知项目，`threadID` 必须是 UUID，`importance` 在 0 到 1 之间，`scope` 取 `project` 或 `global`，否则回 `InvalidParams`（`-32602`）。成功后广播 `memory.proposals.changed`。
-- `memory.search`：搜索记忆，参数可选 `projectID`（为空表示全部项目）、`query`、可选 `limit`（缺省 20，取值 1 到 50），结果为 `{ "results" }`，每项含 `id`、`title`、`content`、`unitType`?、`importance`、`labels`?、`createdAt`；无结果时 `results` 为空数组。参数不合法回 `InvalidParams`（`-32602`），服务未注入回 `MethodNotFound`（`-32601`）。
-- `memory.proposals.accept` 的参数新增可选 `title`、`content`、`type`、`importance`：提供时先按编辑后的内容更新提议再接受，等价于桌面端「保存编辑，再点接受」；字段为空串或 `importance` 越界回 `InvalidParams`（`-32602`）。`MemoryExtProposal` 新增可选 `scope`（`project` / `global`）。
 - `capabilities.get` 的结果新增可选 `appVersion`：宿主应用版本号，缺失时客户端按未知处理。
-- `context.listDocs`（能力标记 `context.readonly`）：只读列出指定项目的知识库文档清单，参数 `projectID`，结果为 `{ "projectID", "docs" }`，每项含 `name`、`title`、`standard`、`exists`、`size`、`updatedAt`?。自动通过 `projctx` 归并 Git worktree 至主仓库并检查符号链接重定向保护；始终列出 4 篇标准文档（`instructions` / `overview` / `decisions` / `notes`，无论磁盘文件是否存在）以及 `docs/` 下按 `name` 升序排列的自定义 `.md` 文档。`projectID` 为空回 `InvalidParams`（`-32602`），未知项目回 `ResourceNotFound`（`-32002`），符号链接越界回 `InvalidParams`（`-32602`）。
-- `context.readDoc`（能力标记 `context.readonly`）：只读读取指定项目知识库中的单篇 Markdown 文档，参数 `projectID`、`name`，结果为 `{ "projectID", "name", "title", "standard", "exists", "content", "size", "truncated", "updatedAt"? }`。`name` 经 `projctx.ParseRef` 校验，拒绝路径穿越（`..` / `\`）、符号链接逃逸、非 `.md` 文件及前 512 字节含 `0x00` 的二进制内容（均回 `InvalidParams` `-32602`）；单次读取上限 `256 KiB`，超限时按合法 UTF-8 边界截断并置 `truncated: true`。标准文档不存在时不报错，返回 `exists: false`、`content: ""`、`size: 0`、`truncated: false`；自定义文档或项目不存在回 `ResourceNotFound`（`-32002`）。
-- `logs.subscribe`（能力标记 `logs.stream`）：订阅指定会话的实时命令/脚本日志流，参数 `threadID`，结果为 `{ "threadID", "sequence", "streams", "chunks", "truncated" }`。返回最近最多 20 条工具/脚本流元信息（`streamID`、`source` 为 `"tool"` / `"script"`、`title`、`status` 为 `"running"` / `"done"` / `"error"`、`startedAt`、`finishedAt`?）与有界环缓冲中的近期日志片段（单线程上限 256 KiB / 500 条 chunk，超限 FIFO 淘汰并置 `truncated: true`）。`threadID` 为空回 `InvalidParams`（`-32602`），会话不存在回 `ResourceNotFound`（`-32002`）。
-- `logs.unsubscribe`（能力标记 `logs.stream`）：取消当前连接对指定会话实时日志流的订阅，参数 `threadID`，结果为 `{ "unsubscribed": true }`。连接断开时亦自动清理订阅。
-- `logs.event`（服务端推送通知，`method: "logs.event"`）：当已订阅会话产生工具调用或后台脚本起止/增量输出时推送，参数 `{ "threadID", "sequence", "stream"?, "chunks" }`。所有 `title` 与日志文本入环和推送前均经 `RedactSecrets` 脱敏；增量按 50ms / 4 KiB 节流批量发送，流起止立即发送，单次通知载荷上限 `64 KiB`。
 
 ### 新增一个远程方法
 

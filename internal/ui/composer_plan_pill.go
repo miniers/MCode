@@ -3,8 +3,6 @@ package mcodeui
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -12,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 // planPillBuilds 仅用于测试观测 buildPlanPillView 的实际构建次数。
@@ -32,22 +31,22 @@ const (
 
 // planOpItem 是待办当前步下的一次工具操作摘要。
 type planOpItem struct {
-	Name     string       // 工具名或动词
-	Target   string       // 简短目标（文件路径或命令摘要）
-	Category toolCategory // 工具类别，决定图标
-	Command  bool         // 是否为命令类工具
+	Name     string            // 工具名或动词
+	Target   string            // 简短目标（文件路径或命令摘要）
+	Category toolview.Category // 工具类别，决定图标
+	Command  bool              // 是否为命令类工具
 }
 
 // planPillView 是一帧待办进度胶囊要展示的内容。
 type planPillView struct {
-	Visible    bool         // 是否显示待办条（清单还没做完）
-	Complete   bool         // 清单刚全部完成（Visible 为 false）：条只在已显示时停留片刻
-	Items      []todoItem   // 最新一份待办清单
-	Done       int          // 已完成项数
-	Total      int          // 总项数
-	Current    string       // 进行中那一项的正文（没有进行中项时取第一项未完成的）
-	Running    bool         // 会话是否正在运行，决定进行中图标是否转动
-	CurrentOps []planOpItem // 当前步开始之后的最近若干条工具操作
+	Visible    bool            // 是否显示待办条（清单还没做完）
+	Complete   bool            // 清单刚全部完成（Visible 为 false）：条只在已显示时停留片刻
+	Items      []toolview.Todo // 最新一份待办清单
+	Done       int             // 已完成项数
+	Total      int             // 总项数
+	Current    string          // 进行中那一项的正文（没有进行中项时取第一项未完成的）
+	Running    bool            // 会话是否正在运行，决定进行中图标是否转动
+	CurrentOps []planOpItem    // 当前步开始之后的最近若干条工具操作
 }
 
 // fraction 返回完成比例，用于画进度环。
@@ -63,93 +62,27 @@ func isTodoToolMessage(m Message) bool {
 	return m.Role == "tool" || m.Kind == "tool"
 }
 
-var claudeTaskIDPattern = regexp.MustCompile(`Task #([0-9]+)`)
+// claudeTasks 累计 Claude 的 TaskCreate / TaskUpdate，并记下每条任务最近一次标为进行中的消息下标。
+type claudeTasks struct{ toolview.Tasks }
 
-type claudeTaskAccumulator struct {
-	items         []todoItem
-	ids           []string
-	inProgressMsg []int
-	created       int
-}
-
-func (a *claudeTaskAccumulator) add(m Message) bool {
-	return a.addAt(m, -1)
-}
-
-func (a *claudeTaskAccumulator) addAt(m Message, msgIdx int) bool {
-	if !isTodoToolMessage(m) {
-		return false
-	}
-	create := strings.EqualFold(m.ToolName, "TaskCreate")
-	if !create && !strings.EqualFold(m.ToolName, "TaskUpdate") {
-		return false
-	}
-	var input struct {
-		TaskID  string  `json:"taskId"`
-		Subject *string `json:"subject"`
-		Status  string  `json:"status"`
-	}
-	if json.Unmarshal([]byte(m.ToolInput), &input) != nil {
-		return true
-	}
-	if create {
-		a.created++
-		id := strconv.Itoa(a.created)
-		if _, output, ok := strings.Cut(m.Text, "\n"); ok {
-			if match := claudeTaskIDPattern.FindStringSubmatch(output); match != nil {
-				id = match[1]
-			}
-		}
-		text := ""
-		if input.Subject != nil {
-			text = *input.Subject
-		}
-		a.ids = append(a.ids, id)
-		a.items = append(a.items, todoItem{Text: text, Status: "pending"})
-		a.inProgressMsg = append(a.inProgressMsg, -1)
-		return true
-	}
-	for j, id := range a.ids {
-		if id != input.TaskID {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(input.Status), "deleted") {
-			a.ids = append(a.ids[:j], a.ids[j+1:]...)
-			a.items = append(a.items[:j], a.items[j+1:]...)
-			a.inProgressMsg = append(a.inProgressMsg[:j], a.inProgressMsg[j+1:]...)
-			break
-		}
-		if input.Subject != nil {
-			a.items[j].Text = *input.Subject
-		}
-		if input.Status != "" {
-			st := normalizeTodoStatus(input.Status)
-			a.items[j].Status = st
-			if st == "in_progress" {
-				a.inProgressMsg[j] = msgIdx
-			} else {
-				a.inProgressMsg[j] = -1
-			}
-		}
-		break
-	}
-	return true
+func (a *claudeTasks) add(m Message, msgIdx int) bool {
+	return isTodoToolMessage(m) && a.Add(m.ToolName, m.ToolInput, m.Text, msgIdx)
 }
 
 // claudeTaskPlanWithStarts 同时返回每条任务最近一次标为进行中的消息下标。
-func claudeTaskPlanWithStarts(msgs []Message) ([]todoItem, []int, int) {
-	var tasks claudeTaskAccumulator
+func claudeTaskPlanWithStarts(msgs []Message) ([]toolview.Todo, []int, int) {
+	var tasks claudeTasks
 	last := -1
 	for i, m := range msgs {
-		if tasks.addAt(m, i) {
+		if tasks.add(m, i) {
 			last = i
 		}
 	}
-	return tasks.items, tasks.inProgressMsg, last
+	return tasks.Items, tasks.Started, last
 }
 
 func mayCollapseTodoMessage(m Message) bool {
-	return mayHaveTodoItems(m) || (isTodoToolMessage(m) && (strings.EqualFold(m.ToolName, "TaskCreate") || strings.EqualFold(m.ToolName, "TaskUpdate")))
+	return mayHaveTodoItems(m) || (isTodoToolMessage(m) && toolview.IsTaskTool(m.ToolName))
 }
 
 // collapseTodoMessages 保留每轮各类待办的最后一条，Claude 任务跨轮累计。
@@ -167,18 +100,18 @@ func collapseTodoMessages(messages []Message) []Message {
 	}
 	result := make([]Message, 0, len(messages))
 	keep := make([]bool, 0, len(messages))
-	var tasks claudeTaskAccumulator
+	var tasks claudeTasks
 	lastPlan, lastTask := -1, -1
 	flushTask := func() {
 		if lastTask < 0 {
 			return
 		}
-		if len(tasks.items) == 0 {
+		if len(tasks.Items) == 0 {
 			keep[lastTask] = false
 			return
 		}
-		todos := make([]map[string]string, 0, len(tasks.items))
-		for _, item := range tasks.items {
+		todos := make([]map[string]string, 0, len(tasks.Items))
+		for _, item := range tasks.Items {
 			todos = append(todos, map[string]string{"content": item.Text, "status": item.Status})
 		}
 		input, _ := json.Marshal(map[string]any{"todos": todos})
@@ -192,7 +125,7 @@ func collapseTodoMessages(messages []Message) []Message {
 		result = append(result, m)
 		keep = append(keep, true)
 		idx := len(result) - 1
-		if tasks.add(m) {
+		if tasks.add(m, idx) {
 			if lastTask >= 0 {
 				keep[lastTask] = false
 			}
@@ -216,7 +149,7 @@ func collapseTodoMessages(messages []Message) []Message {
 	return filtered
 }
 
-func latestTodoPlanWithStarts(msgs []Message) (items []todoItem, latestIdx int, taskStarts []int, taskIndex int) {
+func latestTodoPlanWithStarts(msgs []Message) (items []toolview.Todo, latestIdx int, taskStarts []int, taskIndex int) {
 	tasks, starts, taskIdx := claudeTaskPlanWithStarts(msgs)
 	for i := len(msgs) - 1; i > taskIdx; i-- {
 		m := msgs[i]
@@ -231,9 +164,9 @@ func latestTodoPlanWithStarts(msgs []Message) (items []todoItem, latestIdx int, 
 }
 
 // todoPlanProgress 统计待办清单的已完结数与总项数（含已跳过项）。
-func todoPlanProgress(items []todoItem) (done, total int) {
+func todoPlanProgress(items []toolview.Todo) (done, total int) {
 	for _, it := range items {
-		if isTodoDoneStatus(it.Status) {
+		if toolview.TodoDone(it.Status) {
 			done++
 		}
 	}
@@ -242,8 +175,8 @@ func todoPlanProgress(items []todoItem) (done, total int) {
 
 // todoPlanCurrentText 返回当前进行中那一项的正文；没有进行中项时按 pending -> failed 回退，
 // 全部完结时返回空文本。
-func todoPlanCurrentText(items []todoItem) string {
-	if idx := planCurrentIndex(items); idx >= 0 {
+func todoPlanCurrentText(items []toolview.Todo) string {
+	if idx := toolview.CurrentTodo(items); idx >= 0 {
 		return items[idx].Text
 	}
 	return ""
@@ -306,17 +239,17 @@ func overlayMergedBees(view planPillView, bees []SwarmBee) planPillView {
 	if len(mergedTasks) == 0 {
 		return view
 	}
-	var items []todoItem
+	var items []toolview.Todo
 	changed := false
 	for i, item := range view.Items {
-		if isTodoDoneStatus(item.Status) {
+		if toolview.TodoDone(item.Status) {
 			continue
 		}
 		if _, ok := mergedTasks[strings.TrimSpace(item.Text)]; !ok {
 			continue
 		}
 		if !changed {
-			items = append([]todoItem(nil), view.Items...)
+			items = append([]toolview.Todo(nil), view.Items...)
 			changed = true
 		}
 		items[i].Status = "completed"
@@ -345,7 +278,7 @@ func isPlanTodoTool(m Message) bool {
 	if _, ok := todoItemsFromMessage(m); ok {
 		return true
 	}
-	switch toolNameKey(toolMessageName(m)) {
+	switch toolview.NameKey(toolMessageName(m)) {
 	case "todowrite", "updateplan", "updatesteps", "taskcreate", "taskupdate":
 		return true
 	}
@@ -354,7 +287,7 @@ func isPlanTodoTool(m Message) bool {
 
 // planCurrentOps 取最近一条把当前进行中项标为 in_progress 的待办消息，
 // 收集它之后的工具调用消息（排除待办工具本身），最多保留最近 planPillMaxCurrentOps 条。
-func planCurrentOps(msgs []Message, items []todoItem, latestIdx int, taskStarts []int, taskIndex int) []planOpItem {
+func planCurrentOps(msgs []Message, items []toolview.Todo, latestIdx int, taskStarts []int, taskIndex int) []planOpItem {
 	currentIdx := -1
 	currentText := ""
 	for i, it := range items {
@@ -416,11 +349,11 @@ func planCurrentOps(msgs []Message, items []todoItem, latestIdx int, taskStarts 
 func buildPlanOpItem(m Message) planOpItem {
 	verb, target, _ := toolCallTitle(m)
 	name := strings.TrimSpace(toolMessageName(m))
-	category := classifyToolCategory(name)
-	isCmd := parseCommandToolInfo(m).IsCommand || category == toolCategoryCommand
+	category := toolview.Classify(name)
+	isCmd := parseCommandToolInfo(m).IsCommand || category == toolview.Command
 	shortTarget := target
 	switch {
-	case isCmd, category == toolCategoryRead, category == toolCategoryEdit, category == toolCategorySearch:
+	case isCmd, category == toolview.Read, category == toolview.Edit, category == toolview.Search:
 		shortTarget = toolChipShortTitle(m, verb, target)
 	default:
 		if verb != "" {
@@ -428,7 +361,7 @@ func buildPlanOpItem(m Message) planOpItem {
 		}
 		shortTarget = truncateCommandLine(target, 48)
 	}
-	if verb != "" && (category != toolCategoryOther || isCmd) {
+	if verb != "" && (category != toolview.Other || isCmd) {
 		name = verb
 	}
 	if name == "" {
@@ -466,26 +399,6 @@ func (v *composerViewState) resetPlanBar() {
 	if v.planBarScroll != nil {
 		v.planBarScroll.ScrollTo(0, 0)
 	}
-}
-
-// planCurrentIndex 返回当前项下标：依次取首个 in_progress、首个 pending、首个 failed；全部完结时返回 -1。
-func planCurrentIndex(items []todoItem) int {
-	for i, it := range items {
-		if it.Status == "in_progress" {
-			return i
-		}
-	}
-	for i, it := range items {
-		if it.Status == "pending" {
-			return i
-		}
-	}
-	for i, it := range items {
-		if it.Status == "failed" {
-			return i
-		}
-	}
-	return -1
 }
 
 type planPillSnap struct {
@@ -711,7 +624,7 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 			if v.planPillOpen {
 				// 展开时让当前项落在第二行。
 				view := planMemo.Peek().view
-				v.planBarScrollState().ScrollTo(0, float32(max(planCurrentIndex(view.Items)-1, 0))*RowHeight)
+				v.planBarScrollState().ScrollTo(0, float32(max(toolview.CurrentTodo(view.Items)-1, 0))*RowHeight)
 			} else {
 				v.planBarRowOpen = nil
 			}
@@ -754,7 +667,7 @@ func renderPlanBarHead(s *chatState, planMemo *ui.Memo[planPillSnap], openSig *u
 
 type planBarRowItem struct {
 	index   int
-	item    todoItem
+	item    toolview.Todo
 	running bool
 	withOps bool
 	ops     []planOpItem

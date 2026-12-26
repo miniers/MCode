@@ -15,7 +15,6 @@ import { SecureEntryHint } from './components/SecureEntryHint';
 import { PushEnableHint } from './components/PushEnableHint';
 import { LazyBoundary } from './components/LazyFallback';
 import { ExclamationTriangleIcon, PlusIcon, XMarkIcon } from './components/Icons';
-import { useRemoteNotification } from './context/useRemoteCall';
 import { MarkdownImageProvider } from './context/MarkdownImageContext';
 import { setPendingBadge } from './services/pushNotifications';
 import { loadThreadDraftView, loadThreadView, prefetchThreadViews } from './utils/lazyThreadViews';
@@ -62,7 +61,6 @@ const AppContent: React.FC = () => {
     openThread,
     openThreadByID,
     closeThread,
-    loadProjects,
     reconnect
   } = useRemote();
   const [route, navigate, goBack, replaceHash] = useHashRoute();
@@ -108,11 +106,6 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     setCreateProjectID(selectedProjectID ?? chatsProject(projects)?.id ?? projects[0]?.id ?? '');
   }, [projects, selectedProjectID]);
-
-  // 宿主添加项目后会广播 projects.changed：静默刷新项目列表，断线时刷新失败直接忽略。
-  useRemoteNotification('projects.changed', () => {
-    void loadProjects().catch(() => undefined);
-  });
 
   const handleNewThread = () => {
     prefetchThreadViews();

@@ -6,16 +6,11 @@ export const gitPanelsMessages = defineMessages({
     actionFailed: (label: string, reason: string) => `${label}失败：${reason}`,
     unknownError: '未知错误',
     back: '返回',
-    createBranch: '创建分支',
-
     // GitCommitPanel
     statusAdded: '新增',
     statusDeleted: '删除',
     statusRenamed: '重命名',
     committing: '提交中...',
-    commitSelected: '提交所选',
-
-    aiReview: 'AI 审查',
     loadingShort: '正在读取...',
     filterAll: '全部',
     refresh: '刷新',
@@ -54,16 +49,11 @@ export const gitPanelsMessages = defineMessages({
     actionFailed: (label: string, reason: string) => `${label} failed: ${reason}`,
     unknownError: 'Unknown error',
     back: 'Back',
-    createBranch: 'Create branch',
-
     // GitCommitPanel
     statusAdded: 'Added',
     statusDeleted: 'Deleted',
     statusRenamed: 'Renamed',
     committing: 'Committing...',
-    commitSelected: 'Commit selected',
-
-    aiReview: 'AI Review',
     loadingShort: 'Loading...',
     filterAll: 'All',
     refresh: 'Refresh',

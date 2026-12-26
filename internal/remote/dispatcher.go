@@ -629,9 +629,6 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 	case "kanban.getBoard":
 		return d.handleKanbanGetBoard(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
-	case "kanban.createTask":
-		return d.handleKanbanCreateTask(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
 	case "kanban.moveTask":
 		return d.handleKanbanMoveTask(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
@@ -643,9 +640,6 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 
 	case "kanban.getDiff":
 		return d.handleKanbanGetDiff(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "goals.create":
-		return d.handleGoalCreate(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
 	case "goals.start":
 		return d.handleGoalStart(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
@@ -727,17 +721,6 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 			return replySuccess(result)
 		}, replyErr, replyWithBackendErr)
 
-	case "threads.moveToProject":
-		return d.handleThreadsMoveToProject(ctx, env.Params, func(result any) *wire.Response {
-			if th, ok := result.(wire.ThreadSummary); ok {
-				d.broadcastThreadsChanged(wire.ThreadsChanged{
-					Threads: []wire.ThreadSummary{th},
-				})
-				d.NotifyAuthed(projectExtChangedMethod, wire.ProjectExtChangedParams{ProjectID: th.ProjectID})
-			}
-			return replySuccess(result)
-		}, replyErr, replyWithBackendErr)
-
 	case "threads.branch":
 		return d.handleThreadsBranch(ctx, env.Params, func(result any) *wire.Response {
 			if br, ok := result.(wire.ThreadsBranchResult); ok && br.ThreadID != "" {
@@ -798,26 +781,8 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 	case "threads.queue.move":
 		return d.handleThreadsQueueMove(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
-	case "threads.mcpDisabled.set":
-		return d.handleThreadsMCPDisabledSet(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
 	case "threads.queue.interruptAndSend":
 		return d.handleThreadsQueueInterruptAndSend(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "threads.bulk.preview":
-		return d.handleThreadsBulkPreview(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "threads.bulk.archive":
-		return d.handleThreadsBulkArchive(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "threads.bulk.markDormant", "threads.bulk.settle": // 过渡期兼容旧方法名，下个版本移除
-		return d.handleThreadsBulkMarkDormant(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "threads.bulk.markRead":
-		return d.handleThreadsBulkMarkRead(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "threads.bulk.undo":
-		return d.handleThreadsBulkUndo(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
 	case "files.list":
 		return d.handleFilesList(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
@@ -827,12 +792,6 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 
 	case "files.search":
 		return d.handleFilesSearch(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "git.status":
-		return d.handleGitStatus(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
-
-	case "git.branches":
-		return d.handleGitBranches(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
 	case "scripts.list":
 		return d.handleScriptsList(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
@@ -961,6 +920,9 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 		if err != nil {
 			return replyWithBackendErr(err)
 		}
+		if mb, ok := d.memoryBackend(); ok {
+			mb.fillToolViews(p.ThreadID, res.Messages)
+		}
 		return replySuccess(res)
 
 	case "threads.subscribe":
@@ -977,6 +939,14 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 		res, err := d.backend.Subscribe(ctx, c, p)
 		if err != nil {
 			return replyWithBackendErr(err)
+		}
+		if mb, ok := d.memoryBackend(); ok {
+			if res.Snapshot != nil {
+				mb.fillToolViews(p.ThreadID, res.Snapshot.History.Messages)
+			}
+			for _, ev := range res.Replay {
+				mb.fillToolViews(p.ThreadID, ev.Payload.Messages)
+			}
 		}
 		return replySuccess(res)
 
@@ -1241,40 +1211,6 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 			return replySuccess(res)
 		}
 		res, err := controls.LimitHandoffText(ctx, p.ThreadID)
-		if err != nil {
-			return replyWithBackendErr(err)
-		}
-		return replySuccess(res)
-
-	case "threads.worktree.preview", "threads.handoff.preview": // 过渡期兼容旧方法名，下个版本移除
-		var p wire.ThreadsWorktreePreviewParams
-		if err := decodeStrict(env.Params, &p); err != nil || !isValidUUID(p.ThreadID) {
-			return replyErr(wire.InvalidParams, "Invalid threadID")
-		}
-		ops, ok := d.backend.(interface {
-			WorktreeMovePreview(context.Context, string) (wire.ThreadsWorktreePreviewResult, error)
-		})
-		if !ok {
-			return replyErr(wire.MethodNotFound, "Method not implemented")
-		}
-		res, err := ops.WorktreeMovePreview(ctx, p.ThreadID)
-		if err != nil {
-			return replyWithBackendErr(err)
-		}
-		return replySuccess(res)
-
-	case "threads.worktree.execute", "threads.handoff.execute": // 过渡期兼容旧方法名，下个版本移除
-		var p wire.ThreadsWorktreeExecuteParams
-		if err := decodeStrict(env.Params, &p); err != nil || !isValidUUID(p.ThreadID) {
-			return replyErr(wire.InvalidParams, "Invalid params")
-		}
-		ops, ok := d.backend.(interface {
-			WorktreeMoveExecute(context.Context, wire.ThreadsWorktreeExecuteParams) (wire.ThreadsWorktreeExecuteResult, error)
-		})
-		if !ok {
-			return replyErr(wire.MethodNotFound, "Method not implemented")
-		}
-		res, err := ops.WorktreeMoveExecute(ctx, p)
 		if err != nil {
 			return replyWithBackendErr(err)
 		}

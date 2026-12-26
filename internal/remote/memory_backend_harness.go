@@ -13,7 +13,6 @@ import (
 	"mcode/internal/swarm"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -217,26 +216,16 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	b.touchThreadLocked(td)
 	// 记录本轮开始时刻，供「终止运行中的命令」排除本轮之前就已启动的常驻子进程。
 	var priorHistory []wire.ThreadMessage
-	var mentions []mentionedThread
 	for _, msg := range td.messages {
 		if msg.TurnID == nil || *msg.TurnID != turnID {
 			priorHistory = append(priorHistory, msg)
 		}
 	}
-	for id, other := range b.threads {
-		// compact 轮次要原样送达命令，不拼 mention 前缀，也就不必扫其它线程。
-		if !compactOnly && id != threadID && other.summary.ProjectID == td.summary.ProjectID &&
-			(strings.Contains(userText, "@"+other.summary.Title) || strings.Contains(userText, "@"+id)) {
-			if err := b.ensureMessagesLocked(other, id); err != nil {
-				log.Printf("ensure messages for mentioned thread %s error: %v", id, err)
-				continue
-			}
-			b.ensureMessagesLoadedLocked(other)
-			b.touchThreadLocked(other)
-			mentions = append(mentions, mentionedThread{ID: id, Title: other.summary.Title, Messages: append([]wire.ThreadMessage(nil), other.messages...)})
-		}
+	// compact 轮次要原样送达命令，不拼 mention 前缀，也就不必扫其它线程。
+	var mentions []mentionedThread
+	if !compactOnly {
+		mentions = b.mentionedThreadsLocked(td, threadID, userText)
 	}
-	sort.Slice(mentions, func(i, j int) bool { return mentions[i].ID < mentions[j].ID })
 	var model string
 	if ok && td.summary.Model != nil {
 		model = *td.summary.Model
@@ -392,7 +381,7 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 	} else if !rotated && !compactOnly && !rotationInfo.Manual && needsHandoff && len(priorHistory) > 0 {
 		harnessPrompt = buildProviderHandoffPrompt(historyAfterLastSplit(priorHistory), harnessPrompt)
 	}
-	if contextText := buildMentionContext(mentions); !compactOnly && contextText != "" {
+	if contextText := buildMentionContext(mentions); contextText != "" {
 		harnessPrompt = contextText + "\n\n" + harnessPrompt
 	}
 	if !compactOnly && continuationText != "" {
@@ -680,8 +669,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			toolMsgIDs            = make(map[string]string)
 			// toolStreams 收集各工具条目运行期间的增量输出，同一 ToolID 的片段先合并节流再下发。
 			toolStreams         = make(map[string]*toolOutputStream)
-			toolLogTitles       = make(map[string]string)
-			toolLogHasOutput    = make(map[string]bool)
 			streamResetSent     bool
 			timingRefreshNeeded = true
 		)
@@ -733,16 +720,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				text        string
 				previewText string
 			}
-			type logHubAction struct {
-				hub      *LogStreamHub
-				kind     string
-				streamID string
-				source   string
-				title    string
-				text     string
-				status   string
-			}
-
 			var (
 				msgToPublish   []wire.ThreadMessage
 				currentSummary wire.ThreadSummary
@@ -754,7 +731,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				bgPersistMsgs     []wire.ThreadMessage
 				durationSummaries []wire.ThreadSummary
 				archiveTask       *toolOutputArchiveTask
-				logAction         *logHubAction
 				compactedUsage    *harness.Usage
 			)
 
@@ -1090,23 +1066,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				td.summary.UpdatedAt = now
 				currentSummary = b.summaryForPublishLocked(td)
 
-				if b.logHub == nil {
-					b.logHub = NewLogStreamHub()
-				}
-				logStreamID := e.ToolID
-				if logStreamID == "" {
-					logStreamID = toolMsgID
-				}
-				toolLogTitles[e.ToolID] = toolText
-				toolLogHasOutput[e.ToolID] = false
-				logAction = &logHubAction{
-					hub:      b.logHub,
-					kind:     "start",
-					streamID: logStreamID,
-					source:   "tool",
-					title:    toolText,
-				}
-
 			case harness.EventToolTitle:
 				// 同一工具分多帧上报时，标题到得比 tool_start 晚：补到已有条目上，首帧的标题优先。
 				// 命中才发布，并带上当时的运行摘要。零值摘要的 IsRunning 是 false，
@@ -1134,33 +1093,14 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 						}
 					}
 				}
-				if b.logHub == nil {
-					b.logHub = NewLogStreamHub()
-				}
-				lh := b.logHub
-				logStreamID := e.ToolID
-				if logStreamID == "" {
-					logStreamID = toolMsgIDs[e.ToolID]
-				}
-				logTitle := toolLogTitles[e.ToolID]
-				if e.Text != "" {
-					toolLogHasOutput[e.ToolID] = true
-				}
-
 				stream, streamed := toolStreams[e.ToolID]
 				if !streamed {
 					b.mu.Unlock()
-					if e.Text != "" && logStreamID != "" {
-						lh.Append(threadID, logStreamID, "tool", logTitle, e.Text)
-					}
 					return
 				}
 				nowTime := b.nowLocked()
 				if !stream.append(e.Text, nowTime) {
 					b.mu.Unlock()
-					if e.Text != "" && logStreamID != "" {
-						lh.Append(threadID, logStreamID, "tool", logTitle, e.Text)
-					}
 					return
 				}
 				toolMsgID := toolMsgIDs[e.ToolID]
@@ -1174,23 +1114,10 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				}
 				if len(msgToPublish) == 0 {
 					b.mu.Unlock()
-					if e.Text != "" && logStreamID != "" {
-						lh.Append(threadID, logStreamID, "tool", logTitle, e.Text)
-					}
 					return
 				}
 				td.summary.UpdatedAt = now
 				currentSummary = b.summaryForPublishLocked(td)
-				if e.Text != "" && logStreamID != "" {
-					logAction = &logHubAction{
-						hub:      lh,
-						kind:     "append",
-						streamID: logStreamID,
-						source:   "tool",
-						title:    logTitle,
-						text:     e.Text,
-					}
-				}
 
 			case harness.EventToolEnd:
 				toolMsgID, exists := toolMsgIDs[e.ToolID]
@@ -1205,15 +1132,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 						}
 					}
 				}
-				if b.logHub == nil {
-					b.logHub = NewLogStreamHub()
-				}
-				logStreamID := e.ToolID
-				if logStreamID == "" {
-					logStreamID = toolMsgID
-				}
-				logTitle := toolLogTitles[e.ToolID]
-				hasStreamedOutput := toolLogHasOutput[e.ToolID]
 				if exists {
 					for idx, m := range td.messages {
 						if m.ID == toolMsgID {
@@ -1283,27 +1201,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 				}
 				// 条目已落定，不再需要增量缓冲。
 				delete(toolStreams, e.ToolID)
-				delete(toolLogTitles, e.ToolID)
-				delete(toolLogHasOutput, e.ToolID)
-				if logStreamID != "" {
-					logStatus := "done"
-					if e.IsError {
-						logStatus = "error"
-					}
-					fallbackText := ""
-					if !hasStreamedOutput && e.Output != "" {
-						fallbackText = e.Output
-					}
-					logAction = &logHubAction{
-						hub:      b.logHub,
-						kind:     "finish",
-						streamID: logStreamID,
-						source:   "tool",
-						title:    logTitle,
-						text:     fallbackText,
-						status:   logStatus,
-					}
-				}
 				td.summary.UpdatedAt = now
 				currentSummary = b.summaryForPublishLocked(td)
 
@@ -1565,19 +1462,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			}
 
 			// 实时日志流推送必须在 b.mu 解锁后调用，防止持锁网络发送。
-			if logAction != nil && logAction.hub != nil {
-				switch logAction.kind {
-				case "start":
-					logAction.hub.Start(threadID, logAction.streamID, logAction.source, logAction.title)
-				case "append":
-					logAction.hub.Append(threadID, logAction.streamID, logAction.source, logAction.title, logAction.text)
-				case "finish":
-					if logAction.text != "" {
-						logAction.hub.Append(threadID, logAction.streamID, logAction.source, logAction.title, logAction.text)
-					}
-					logAction.hub.Finish(threadID, logAction.streamID, logAction.status)
-				}
-			}
 
 			if len(msgToPublish) > 0 {
 				b.hub.Publish(threadID, msgToPublish, nil, currentSummary)

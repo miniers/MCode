@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 // commandGaugePopoverWidth 是 CPU 仪表悬停浮层的宽度。
@@ -120,7 +121,7 @@ func commandRawText(m Message) string {
 func commandCardIntent(m Message) string {
 	intent := toolChipDescription(m)
 	if intent == "" {
-		intent = toolChipProviderTitle(m, toolCategoryCommand)
+		intent = toolChipProviderTitle(m, toolview.Command)
 	}
 	if raw := strings.Join(strings.Fields(commandRawText(m)), " "); intent == raw || strings.HasSuffix(intent, ": "+raw) {
 		return ""

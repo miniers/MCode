@@ -1,12 +1,13 @@
 // 同 LazyFallback.test.tsx：web/ 没有测试运行器，顶层直接断言，失败时 throw。
 // 这里只校验额度条的 class 字符串：真实排版（是否占文档流、是否被裁切）由浏览器负责。
 // 额度数据来自远端，组件本体依赖 RemoteContext，因此不渲染，直接断言导出的常量。
-import type { RemoteQuotaBudget } from '../types/quota';
+import type { RemoteQuotaBudget, RemoteQuotaStatus, RemoteQuotaWindow } from '../types/quota';
 import {
   QUOTA_STRIP_CLASS,
   QUOTA_STRIP_FLOATING_CLASS,
   groupByProvider,
   quotaStripClass,
+  stripReadouts
 } from './ComposerQuotaBar';
 
 function assertIncludes(haystack: string, needle: string): void {
@@ -51,6 +52,21 @@ if (quotaStripClass(false) !== QUOTA_STRIP_CLASS) {
   throw new Error(`quotaStripClass(false) 应等于 QUOTA_STRIP_CLASS，实际为：${quotaStripClass(false)}`);
 }
 
+const status: RemoteQuotaStatus = { compact: '', tone: 'normal', detailLeft: '', detailRight: '', detail: '', detailTone: 'normal' };
+const win = (
+  shortLabel: string,
+  periodMinutes: number,
+  usedPercent: number,
+  view: Partial<RemoteQuotaWindow['view']> = {},
+  title = shortLabel
+): RemoteQuotaWindow => ({
+  period: null,
+  title,
+  usedPercent,
+  resetsAt: null,
+  view: { shortLabel, periodMinutes, ...status, ...view }
+});
+
 // 同为 agy 的 lead 与 bees budget 必须分成两组，且 lead 组排在前面（即便 bees 先出现且为 active）。
 const mixedRoleBudgets: RemoteQuotaBudget[] = [
   {
@@ -59,12 +75,13 @@ const mixedRoleBudgets: RemoteQuotaBudget[] = [
     role: 'bees',
     profile: null,
     state: 'used',
-    windows: [{ period: '5h', title: 'Gemini', usedPercent: 12, resetsAt: null }],
+    windows: [win('5h', 300, 12)],
     amount: null,
     readAt: null,
     account: '子代理账号',
     accountID: 'acc-bee',
-    active: true
+    active: true,
+    status
   },
   {
     provider: 'agy',
@@ -72,12 +89,13 @@ const mixedRoleBudgets: RemoteQuotaBudget[] = [
     role: 'lead',
     profile: null,
     state: 'used',
-    windows: [{ period: '5h', title: 'Gemini', usedPercent: 40, resetsAt: null }],
+    windows: [win('5h', 300, 40)],
     amount: null,
     readAt: null,
     account: '主代理账号',
     accountID: 'acc-lead',
-    active: false
+    active: false,
+    status
   }
 ];
 const grouped = groupByProvider(mixedRoleBudgets);
@@ -86,4 +104,21 @@ if (grouped.length !== 2) {
 }
 if (grouped[0].key !== 'lead:agy' || grouped[1].key !== 'bees:agy') {
   throw new Error(`期望分组顺序为 ['lead:agy', 'bees:agy']，实际为 [${grouped.map((g) => g.key).join(', ')}]`);
+}
+
+// 额度条读数：按周期从短到长、全模型窗口优先，附加用量与认不出周期的百分比窗口不进额度条，文字窗口排最后。
+const readouts = stripReadouts({
+  ...mixedRoleBudgets[1],
+  windows: [
+    win('额度', 0, 0, { valueText: '剩余 5' }),
+    win('周', 10080, 70, {}, 'Weekly · Opus'),
+    win('周', 10080, 30, {}, 'Weekly'),
+    win('5h', 300, 10),
+    win('MCP tools', 300, 90, { auxiliary: true }),
+    win('其它', 0, 50)
+  ]
+});
+const summary = readouts.map((r) => `${r.label}=${r.text ?? r.usedPercent}`).join(' ');
+if (summary !== '5h=10 周=30 额度=剩余 5') {
+  throw new Error(`额度条读数不对：${summary}`);
 }

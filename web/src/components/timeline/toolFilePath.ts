@@ -1,7 +1,6 @@
-import { classifyToolName } from './projection';
+import type { RemoteToolView } from '../../types/generated';
 
-export function toolFilePath(toolName: string | undefined, toolInput: unknown): string | null {
-  const category = classifyToolName(toolName);
+export function toolFilePath(category: RemoteToolView['category'], toolInput: unknown): string | null {
   if (category !== 'read' && category !== 'edit') return null;
   let input = toolInput;
   if (typeof input === 'string') {

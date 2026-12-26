@@ -375,46 +375,17 @@ func TestKanbanMethods_NormalAndConflictAndIdempotency(t *testing.T) {
 
 	projectID := "33333333-3333-3333-3333-333333333333"
 
-	// 2. kanban.createTask 正常路径、参数校验与幂等性
-	var taskID string
-	{
-		actionID := "44444444-4444-4444-4444-444444444444"
-		req := fmt.Sprintf(`{"jsonrpc":"2.0","method":"kanban.createTask","params":{"projectID":"%s","title":"Task 1","actionID":"%s"},"id":3}`, projectID, actionID)
-		resp := executeRPC(t, d, conn, req)
-		if resp.Error != nil {
-			t.Fatalf("kanban.createTask failed: %v", resp.Error)
-		}
-
-		var res wire.KanbanTaskMutationResult
-		b, _ := json.Marshal(resp.Result)
-		_ = json.Unmarshal(b, &res)
-		if res.TaskID == nil || *res.Revision != 1 {
-			t.Fatalf("unexpected create task result: %+v", res)
-		}
-		taskID = *res.TaskID
-
-		// 幂等性：重复发送同一个 actionID
-		resp2 := executeRPC(t, d, conn, req)
-		if resp2.Error != nil {
-			t.Fatalf("kanban.createTask idempotent failed: %v", resp2.Error)
-		}
-		var res2 wire.KanbanTaskMutationResult
-		b2, _ := json.Marshal(resp2.Result)
-		_ = json.Unmarshal(b2, &res2)
-		if res2.TaskID == nil || *res2.TaskID != taskID || *res2.Revision != 1 {
-			t.Fatalf("idempotent result mismatch: %+v vs %+v", res, res2)
-		}
-		if mockSvc.calls["CreateTask"] != 1 {
-			t.Fatalf("expected CreateTask to be called exactly once, got %d", mockSvc.calls["CreateTask"])
-		}
-
-		// 参数非法：空 title
-		badReq := fmt.Sprintf(`{"jsonrpc":"2.0","method":"kanban.createTask","params":{"projectID":"%s","title":"","actionID":"55555555-5555-5555-5555-555555555555"},"id":4}`, projectID)
-		badResp := executeRPC(t, d, conn, badReq)
-		if badResp.Error == nil || badResp.Error.Code != wire.InvalidParams {
-			t.Fatalf("expected InvalidParams (-32602), got: %+v", badResp.Error)
-		}
+	// 2. 任务与目标由桌面端创建
+	task, err := mockSvc.CreateTask(context.Background(), kanban.CreateTaskInput{ProjectID: projectID, Title: "Task 1"})
+	if err != nil {
+		t.Fatal(err)
 	}
+	taskID := task.ID
+	goal, err := mockSvc.CreateGoal(context.Background(), projectID, "Build feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	goalID := goal.ID
 
 	// 3. kanban.moveTask 正常路径与 CAS 冲突 (-32009)
 	{
@@ -430,6 +401,15 @@ func TestKanbanMethods_NormalAndConflictAndIdempotency(t *testing.T) {
 		resp := executeRPC(t, d, conn, req)
 		if resp.Error != nil {
 			t.Fatalf("kanban.moveTask failed: %v", resp.Error)
+		}
+
+		// 幂等性：重复发送同一个 actionID 不会再次执行
+		calls := mockSvc.calls["MoveTask"]
+		if again := executeRPC(t, d, conn, req); again.Error != nil {
+			t.Fatalf("kanban.moveTask idempotent failed: %v", again.Error)
+		}
+		if mockSvc.calls["MoveTask"] != calls {
+			t.Fatalf("expected MoveTask not to run again, got %d calls", mockSvc.calls["MoveTask"])
 		}
 	}
 
@@ -479,31 +459,6 @@ func TestKanbanMethods_NormalAndConflictAndIdempotency(t *testing.T) {
 
 		// 参数非法路径
 		badReq := `{"jsonrpc":"2.0","method":"kanban.getDiff","params":{"taskID":"invalid-uuid"},"id":12}`
-		badResp := executeRPC(t, d, conn, badReq)
-		if badResp.Error == nil || badResp.Error.Code != wire.InvalidParams {
-			t.Fatalf("expected InvalidParams (-32602), got: %+v", badResp.Error)
-		}
-	}
-
-	// 7. goals.create 正常路径与参数非法
-	var goalID string
-	{
-		actionID := "99999999-9999-9999-9999-999999999991"
-		req := fmt.Sprintf(`{"jsonrpc":"2.0","method":"goals.create","params":{"projectID":"%s","prompt":"Build feature","actionID":"%s"},"id":13}`, projectID, actionID)
-		resp := executeRPC(t, d, conn, req)
-		if resp.Error != nil {
-			t.Fatalf("goals.create failed: %v", resp.Error)
-		}
-		var res wire.KanbanTaskMutationResult
-		b, _ := json.Marshal(resp.Result)
-		_ = json.Unmarshal(b, &res)
-		if res.GoalID == nil || res.TaskID != nil || *res.Revision != 1 {
-			t.Fatalf("unexpected goal create result: %+v", res)
-		}
-		goalID = *res.GoalID
-
-		// 参数非法路径：空 prompt
-		badReq := fmt.Sprintf(`{"jsonrpc":"2.0","method":"goals.create","params":{"projectID":"%s","prompt":"","actionID":"99999999-9999-9999-9999-999999999992"},"id":14}`, projectID)
 		badResp := executeRPC(t, d, conn, badReq)
 		if badResp.Error == nil || badResp.Error.Code != wire.InvalidParams {
 			t.Fatalf("expected InvalidParams (-32602), got: %+v", badResp.Error)
@@ -617,8 +572,8 @@ func TestKanbanMethods_NormalAndConflictAndIdempotency(t *testing.T) {
 		methodMap[m] = true
 	}
 	expectedMethods := []string{
-		"kanban.createTask", "kanban.updateTask", "kanban.moveTask", "kanban.startTask", "kanban.reviewTask",
-		"kanban.getDiff", "goals.create", "goals.start", "goals.pause",
+		"kanban.moveTask", "kanban.startTask", "kanban.reviewTask",
+		"kanban.getDiff", "goals.start", "goals.pause",
 		"goals.cancel", "goals.replan", "goals.retryTask", "goals.skipTask",
 	}
 	for _, em := range expectedMethods {
@@ -631,7 +586,7 @@ func TestKanbanMethods_NormalAndConflictAndIdempotency(t *testing.T) {
 	for _, f := range DefaultFeatures() {
 		features[f] = true
 	}
-	for _, want := range []string{"kanban.goals", "kanban.linking", "kanban.createTaskFromThread"} {
+	for _, want := range []string{"kanban.goals", "kanban.linking"} {
 		if !features[want] {
 			t.Errorf("expected DefaultFeatures to contain %q", want)
 		}

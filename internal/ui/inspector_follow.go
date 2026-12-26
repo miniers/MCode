@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+
+	"mcode/internal/toolview"
 )
 
 var inspectorFollowInterval = 300 * time.Millisecond
@@ -109,9 +111,10 @@ func inspectorFollowClear(s *chatState, tid, purpose string) {
 
 // 不信任文本回退字段；只给现有提取函数传入完整的结构化输入。
 func inspectorFollowTargets(m Message, root string) []inspectorFollowTarget {
-	name := toolNameKey(m.ToolName)
-	write := fileEditToolNames[name]
-	if m.Role != "tool" || m.ID == "" || (!write && !readToolNames[name]) {
+	name := toolview.NameKey(m.ToolName)
+	category := toolview.Classify(m.ToolName)
+	write := category == toolview.Edit
+	if m.Role != "tool" || m.ID == "" || (!write && category != toolview.Read) {
 		return nil
 	}
 	structured := m

@@ -24,7 +24,7 @@ func TestStewardDecisionAnswerDispatcher(t *testing.T) {
 	defer b.Close()
 	desk := &decisionAnswerDesk{}
 	b.SetStewardDesk(desk)
-	d, _ := newMemoryExtTestDispatcher(t, b)
+	d, _ := newExtTestDispatcher(t, b)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 	request := `{"jsonrpc":"2.0","method":"steward.decisions.answer","params":{"id":"D-0001","answer":"A"},"id":1}`
 	resp := callExtension(t, d, conn, request)
@@ -91,7 +91,7 @@ func TestStewardDecisionAnswer(t *testing.T) {
 	defer hub.Close()
 	b := NewMemoryBackend(hub)
 	defer b.Close()
-	d, _ := newMemoryExtTestDispatcher(t, b)
+	d, _ := newExtTestDispatcher(t, b)
 	params := json.RawMessage(`{"id":"D-0001","answer":"A"}`)
 	_, err := handleStewardDecisionsAnswer(context.Background(), d, nil, params)
 	if e, ok := err.(*ExtError); !ok || e.Code != wire.MethodNotFound {
@@ -143,7 +143,7 @@ func TestStewardDecisionsListRPC(t *testing.T) {
 	if err := backend.AttachStore(ctx, st); err != nil {
 		t.Fatal(err)
 	}
-	d, _ := newMemoryExtTestDispatcher(t, backend)
+	d, _ := newExtTestDispatcher(t, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
 	call := func(params string) stewardDecisionsListResult {
 		t.Helper()

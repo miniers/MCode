@@ -140,19 +140,7 @@ func TestBulkOperations_SkipRunningThreads(t *testing.T) {
 	backend.threads[thRunning].runTurnID = "turn-bulk-running"
 	backend.mu.Unlock()
 
-	// 1. BulkPreview 跳过运行中的线程
-	previewIDs, skipped, err := backend.BulkPreview(ctx, projID, nil, true, true)
-	if err != nil {
-		t.Fatalf("BulkPreview failed: %v", err)
-	}
-	if skipped != 1 {
-		t.Fatalf("expected 1 skipped running thread in preview, got %d", skipped)
-	}
-	if len(previewIDs) != 1 || previewIDs[0] != thIdle {
-		t.Fatalf("expected only idle thread in preview, got: %v", previewIDs)
-	}
-
-	// 2. BulkArchive 跳过运行中的线程
+	// BulkArchive 跳过运行中的线程
 	token, skippedArchive, err := backend.BulkArchive(ctx, projID, []string{thRunning, thIdle})
 	if err != nil {
 		t.Fatalf("BulkArchive failed: %v", err)
@@ -226,60 +214,6 @@ func TestBulkMarkRead_AndUndo(t *testing.T) {
 	th2Restored, _ := backend.GetThread(ctx, th2)
 	if th2Restored.HasUnread {
 		t.Fatalf("expected thread %s to remain hasUnread=false", th2)
-	}
-}
-
-// 测试 BulkMarkDormant 的 dormantAt 按顺序递减。
-func TestBulkMarkDormant_DormantAtDecreasing(t *testing.T) {
-	testenv.TempHome(t)
-	ctx := context.Background()
-
-	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
-	defer hub.Close()
-	backend := NewMemoryBackend(hub)
-	defer backend.Close()
-
-	fixedNow := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
-	backend.SetBulkClock(func() time.Time { return fixedNow })
-
-	projID := "proj-bulk-settle"
-	t1 := "th-dormant-1"
-	t2 := "th-dormant-2"
-	t3 := "th-dormant-3"
-
-	for _, tid := range []string{t1, t2, t3} {
-		backend.AddThread(wire.ThreadSummary{
-			ID:        tid,
-			ProjectID: projID,
-			Title:     "Thread " + tid,
-		}, nil)
-	}
-
-	token, skipped, err := backend.BulkMarkDormant(ctx, projID, []string{t1, t2, t3})
-	if err != nil {
-		t.Fatalf("BulkMarkDormant failed: %v", err)
-	}
-	if token == "" {
-		t.Fatal("expected non-empty token")
-	}
-	if skipped != 0 {
-		t.Fatalf("expected 0 skipped, got %d", skipped)
-	}
-
-	s1, ok1 := backend.ThreadDormantAt(t1)
-	s2, ok2 := backend.ThreadDormantAt(t2)
-	s3, ok3 := backend.ThreadDormantAt(t3)
-
-	if !ok1 || !ok2 || !ok3 {
-		t.Fatalf("expected all dormantAt to be set: ok1=%v, ok2=%v, ok3=%v", ok1, ok2, ok3)
-	}
-
-	// dormantAt 应按顺序递减：s1 > s2 > s3
-	if !s1.After(s2) {
-		t.Fatalf("expected s1 (%v) to be after s2 (%v)", s1, s2)
-	}
-	if !s2.After(s3) {
-		t.Fatalf("expected s2 (%v) to be after s3 (%v)", s2, s3)
 	}
 }
 

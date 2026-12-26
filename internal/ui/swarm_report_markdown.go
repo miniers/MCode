@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 const swarmReportChevronSize float32 = 10
@@ -190,18 +191,6 @@ func splitSwarmReport(summary string) (conclusion, detail string) {
 	return conclusion, detail
 }
 
-// trimOrderedListPrefix 去掉行首的数字序号前缀（如 "1. "、"12. "）。
-func trimOrderedListPrefix(s string) (string, bool) {
-	i := 0
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		i++
-	}
-	if i == 0 || i+1 >= len(s) || s[i] != '.' || s[i+1] != ' ' {
-		return "", false
-	}
-	return s[i+2:], true
-}
-
 // swarmReportHeadline 提取汇报结论的第一个非空行，去掉常见 Markdown 标记后返回纯文本；
 // 没有「## 结论」或结论为空时返回空串。
 func swarmReportHeadline(summary string) string {
@@ -221,7 +210,7 @@ func swarmReportHeadline(summary string) string {
 			}
 			if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") {
 				line = strings.TrimSpace(line[2:])
-			} else if rest, ok := trimOrderedListPrefix(line); ok {
+			} else if rest, ok := toolview.TrimOrderedListPrefix(line); ok {
 				line = strings.TrimSpace(rest)
 			}
 			if line == prev {

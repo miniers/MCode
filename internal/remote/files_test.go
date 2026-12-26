@@ -503,8 +503,8 @@ func TestFilesSearchRanksAndScopes(t *testing.T) {
 	}
 }
 
-// 5. git.status 与 git.branches 在非仓库与真实仓库两种情况下的表现
-func TestGitStatusAndBranches(t *testing.T) {
+// 5. GitBranches 在非仓库与真实仓库两种情况下的表现
+func TestGitBranches(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed on system, skipping git tests")
 	}
@@ -513,14 +513,6 @@ func TestGitStatusAndBranches(t *testing.T) {
 	b, _, workDir, _, threadID := setupWorkspaceTestEnv(t)
 
 	// 1. 非仓库情况测试
-	statusRes, err := b.GitStatus(ctx, wire.RemoteGitStatusParams{ThreadID: threadID})
-	if err != nil {
-		t.Fatalf("GitStatus non-repo failed: %v", err)
-	}
-	if statusRes.IsRepository {
-		t.Errorf("expected isRepository=false on non-git dir")
-	}
-
 	branchesRes, err := b.GitBranches(ctx, wire.RemoteGitBranchesParams{ThreadID: threadID})
 	if err != nil {
 		t.Fatalf("GitBranches non-repo failed: %v", err)
@@ -548,33 +540,8 @@ func TestGitStatusAndBranches(t *testing.T) {
 	_ = exec.CommandContext(ctx, "git", "-C", workDir, "add", "README.md").Run()
 	_ = exec.CommandContext(ctx, "git", "-C", workDir, "commit", "-m", "initial commit").Run()
 
-	// 创建未跟踪文件与修改文件
-	_ = os.WriteFile(filepath.Join(workDir, "untracked.txt"), []byte("untracked"), 0644)
-	_ = os.WriteFile(readmePath, []byte("# Hello Git (Modified)"), 0644)
-
 	// 创建额外本地分支
 	_ = exec.CommandContext(ctx, "git", "-C", workDir, "branch", "feature-test").Run()
-
-	// 查询 git.status
-	repoStatus, err := b.GitStatus(ctx, wire.RemoteGitStatusParams{ThreadID: threadID})
-	if err != nil {
-		t.Fatalf("GitStatus repo failed: %v", err)
-	}
-	if !repoStatus.IsRepository {
-		t.Errorf("expected isRepository=true")
-	}
-	if repoStatus.Branch == nil || *repoStatus.Branch == "" {
-		t.Errorf("expected non-empty branch, got %v", repoStatus.Branch)
-	}
-	if len(repoStatus.ModifiedFiles) != 1 || repoStatus.ModifiedFiles[0] != "README.md" {
-		t.Errorf("expected modified README.md, got %+v", repoStatus.ModifiedFiles)
-	}
-	if len(repoStatus.UntrackedFiles) != 1 || repoStatus.UntrackedFiles[0] != "untracked.txt" {
-		t.Errorf("expected untracked untracked.txt, got %+v", repoStatus.UntrackedFiles)
-	}
-	if repoStatus.IsClean {
-		t.Errorf("expected isClean=false")
-	}
 
 	// 查询 git.branches
 	repoBranches, err := b.GitBranches(ctx, wire.RemoteGitBranchesParams{ThreadID: threadID})

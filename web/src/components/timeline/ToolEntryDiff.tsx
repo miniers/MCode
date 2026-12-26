@@ -46,27 +46,6 @@ export function toolDiffVisibleLines(
   };
 }
 
-// 算作文件修改的工具名（已转小写并去掉 _ - .），与桌面端 fileEditToolNames 对齐。
-const FILE_EDIT_TOOL_NAMES = new Set([
-  'edit',
-  'multiedit',
-  'write',
-  'writefile',
-  'editfile',
-  'createfile',
-  'writetofile',
-  'applypatch',
-  'patch',
-  'strreplace',
-  'strreplaceeditor',
-  'strreplacebasededittool',
-  'filechange',
-  'notebookedit',
-  'editnotebook',
-  'replacefilecontent',
-  'multireplacefilecontent'
-]);
-
 const PATH_KEYS = [
   'file_path',
   'filePath',
@@ -85,14 +64,6 @@ const OLD_TEXT_KEYS = ['old_string', 'oldString', 'old_str', 'oldStr', 'old_text
 const NEW_TEXT_KEYS = ['new_string', 'newString', 'new_str', 'newStr', 'new_text', 'newText'];
 const CONTENT_KEYS = ['content', 'file_text', 'fileContent', 'new_content'];
 const PATCH_TEXT_KEYS = ['input', 'patch', 'patchText', 'diff'];
-
-function normalizeToolName(name?: string): string {
-  return (name ?? '').toLowerCase().replace(/[_\-\s.]/g, '');
-}
-
-export function isFileEditToolName(name?: string): boolean {
-  return FILE_EDIT_TOOL_NAMES.has(normalizeToolName(name));
-}
 
 function readField(record: Record<string, unknown>, keys: string[]): string {
   for (const key of keys) {
@@ -183,10 +154,9 @@ function parsePatchText(text: string): ToolDiffFile[] {
 
 /**
  * 把文件修改类工具的输入解析成可渲染的行内 diff。
- * 不是文件修改工具、输入为空或无法解析时返回 null（调用方回落到纯文本渲染）。
+ * 只用于类别为 edit 的工具；输入为空或无法解析时返回 null（调用方回落到纯文本渲染）。
  */
-export function parseToolEditDiff(toolName?: string, toolInput?: string): ToolDiffFile[] | null {
-  if (!isFileEditToolName(toolName)) return null;
+export function parseToolEditDiff(toolInput?: string): ToolDiffFile[] | null {
   const raw = (toolInput ?? '').trim();
   if (raw.length === 0) return null;
 

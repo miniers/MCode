@@ -57,9 +57,6 @@ func TestSwarmPairTitleLegacyAutoName(t *testing.T) {
 		WorkerProvider: config.ProviderCodex,
 		WorkerModel:    "gpt-5",
 	}
-	if got := swarmPairFullTitle(p, providers); got != p.Name {
-		t.Fatalf("expected full title %q, got %q", p.Name, got)
-	}
 	if got := swarmPairTitle(p, providers); got != "Opus 5.5 + GPT-5" {
 		t.Errorf("expected legacy auto name shortened to 'Opus 5.5 + GPT-5', got %q", got)
 	}

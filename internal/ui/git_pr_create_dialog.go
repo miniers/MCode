@@ -753,14 +753,6 @@ func parsePRNumberFromURL(raw string) int {
 	return n
 }
 
-// GitPullRequestCreateURL 按桌面端「创建合并请求」的规则，把远端地址与分支名拼成
-// 创建 PR/MR 的网页地址；remoteURL 可以是 ssh / https / SCP 等任意 git remote 形式。
-// 供远程协议（git.pr.createUrl）复用，避免另一处再实现一套规则；
-// 地址为空或识别不到托管平台时返回空串。
-func GitPullRequestCreateURL(remoteURL, branch string) string {
-	return gitPullRequestFormURL(normalizeGitRemoteURL(remoteURL), branch, "", "")
-}
-
 // gitPullRequestFormURL 在创建合并请求的地址上追加标题与正文，让浏览器预填两者的表单。
 func gitPullRequestFormURL(repoURL, branch, title, body string) string {
 	base := gitPullRequestURL(repoURL, branch)

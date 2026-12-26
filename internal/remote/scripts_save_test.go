@@ -17,7 +17,7 @@ const (
 // scriptsSaveTestDispatcher 造一个带项目和会话的后端与 dispatcher。
 func scriptsSaveTestDispatcher(t *testing.T) (*MemoryBackend, *Dispatcher, Conn) {
 	t.Helper()
-	backend := newProjectExtTestBackend(t)
+	backend := newExtTestBackend(t)
 	addProjectScriptsTestThread(t, backend, scriptsSaveTestProjectID, scriptsSaveTestThreadID)
 	d := NewDispatcher(&fakeAuth{}, backend)
 	conn := &fakeConn{info: ClientInfo{Authenticated: true, DeviceID: "d-1"}}
@@ -66,7 +66,7 @@ func TestScriptsSaveRejectsInvalidParams(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			resp, _ := projectExtTestCall(t, d, conn, "scripts.save", tc.params)
+			resp, _ := extTestCall(t, d, conn, "scripts.save", tc.params)
 			if resp.Error == nil || resp.Error.Code != tc.wantCode {
 				t.Fatalf("expected code %d, got %+v", tc.wantCode, resp.Error)
 			}
@@ -88,7 +88,7 @@ func TestScriptsSaveReplacesAndDetectsConflict(t *testing.T) {
 	_, d, conn := scriptsSaveTestDispatcher(t)
 	symbol := "hammer"
 
-	resp, raw := projectExtTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
+	resp, raw := extTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
 		ProjectID: scriptsSaveTestProjectID,
 		Scripts: []wire.ScriptsSaveScript{{
 			Name:                "lint",
@@ -122,7 +122,7 @@ func TestScriptsSaveReplacesAndDetectsConflict(t *testing.T) {
 	}
 
 	// scripts.list 与 scripts.save 同型：脚本字段与 revision 一致。
-	resp, raw = projectExtTestCall(t, d, conn, "scripts.list", wire.ScriptsListParams{ThreadID: scriptsSaveTestThreadID})
+	resp, raw = extTestCall(t, d, conn, "scripts.list", wire.ScriptsListParams{ThreadID: scriptsSaveTestThreadID})
 	if resp.Error != nil {
 		t.Fatalf("unexpected list error: %+v", resp.Error)
 	}
@@ -139,7 +139,7 @@ func TestScriptsSaveReplacesAndDetectsConflict(t *testing.T) {
 
 	// 带上当前 revision 可以保存，内容变化后 revision 也随之变化。
 	revision := listed.Revision
-	resp, raw = projectExtTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
+	resp, raw = extTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
 		ProjectID:        scriptsSaveTestProjectID,
 		ExpectedRevision: &revision,
 		Scripts: []wire.ScriptsSaveScript{
@@ -162,7 +162,7 @@ func TestScriptsSaveReplacesAndDetectsConflict(t *testing.T) {
 	}
 
 	// 用过期 revision 保存必须报版本冲突。
-	resp, _ = projectExtTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
+	resp, _ = extTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
 		ProjectID:        scriptsSaveTestProjectID,
 		ExpectedRevision: &revision,
 		Scripts:          []wire.ScriptsSaveScript{{Name: "deploy", Command: "make deploy"}},
@@ -182,7 +182,7 @@ func TestScriptsSaveKeepsEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read project scripts: %v", err)
 	}
-	resp, raw := projectExtTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
+	resp, raw := extTestCall(t, d, conn, "scripts.save", wire.ScriptsSaveParams{
 		ProjectID: scriptsSaveTestProjectID,
 		Scripts: []wire.ScriptsSaveScript{
 			{Name: "new", Command: "make new"},
@@ -206,7 +206,7 @@ func TestScriptsSaveKeepsEnv(t *testing.T) {
 
 // capabilities 带桌面端版本号；未注入时不输出该字段。
 func TestCapabilitiesIncludesAppVersion(t *testing.T) {
-	backend := newProjectExtTestBackend(t)
+	backend := newExtTestBackend(t)
 	backend.SetAppVersion("1.2.3")
 
 	caps, err := backend.Capabilities(context.Background())
@@ -217,7 +217,7 @@ func TestCapabilitiesIncludesAppVersion(t *testing.T) {
 		t.Fatalf("appVersion = %q, want %q", caps.AppVersion, "1.2.3")
 	}
 
-	empty := newProjectExtTestBackend(t)
+	empty := newExtTestBackend(t)
 	caps, err = empty.Capabilities(context.Background())
 	if err != nil {
 		t.Fatalf("capabilities: %v", err)

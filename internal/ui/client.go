@@ -9,6 +9,7 @@ import (
 	"mcode/internal/config"
 	"mcode/internal/providers/agy/accounts"
 	"mcode/internal/providers/multiaccount"
+	"mcode/internal/quotaview"
 	"mcode/internal/swarm"
 )
 
@@ -920,58 +921,8 @@ type ProviderAccountInfo struct {
 	Plan     string
 }
 
-// ProviderQuotaWindow 表示提供方额度使用窗口。
-// 多账户提供方（如 agy）会把账户名写进 Label 前缀「Account · 窗口名」；
-// Account 与 Active 由后端填写，为空时 UI 侧从 Label 推断。
-type ProviderQuotaWindow struct {
-	// ID 标识窗口来源（如 extra-usage、tools-0、standard-fiveHour），
-	// 额度条按它排除 MCP tools、附加用量等辅助窗口；后端没给时为空串。
-	ID string
-	// Period 是后端给出的周期标记（5h、1d、7d、30d），为空时 UI 再从 Label 推断。
-	Period      string
-	Label       string
-	UsedPercent float64
-	ResetsAt    time.Time
-	Account     string
-	// AccountID 是 agy 账号 ID，供会话指定账号使用；其它 provider 为空。
-	AccountID string
-	// RefreshState 是该窗口所属账号的额度刷新状态，取值见 accounts.QuotaRefreshIdle 等常量。
-	RefreshState string
-	// Active 表示这是后端认定新会话当前会用到的账号。
-	Active bool
-	// Disabled 表示账号已停用（路由覆盖关了它），不算法在用，界面显示「已停止」。
-	Disabled bool
-	// Source 是额度数据来源：magpie 表示来自 Magpie 网关缓存。只有后端给出的唯一
-	// Active 标记才认在用，没有标记时展示最近应答账户或未知；空表示直连本机登录。
-	Source string
-	// Plan 是该窗口所属账号的套餐；为空时不展示。Magpie 卡片自带套餐，与本机登录套餐无关。
-	Plan string
-	// ReadAt 是数据在来源端的读取时间，零值表示未知（不能当作当前时间）。
-	ReadAt time.Time
-	// Provider 是 Magpie 的 provider id（如 claude、codex），空表示不是 Magpie 卡片。
-	Provider string
-	// User 是这张卡所属账号的邮箱或 login；Magpie 没给时为空，Account 只是展示名。
-	User string
-	// Kind 是卡片粒度：account（账号）、key（API key）或 provider（整家供应商）。
-	Kind string
-	// Alias 是用户给账号起的展示别名，可能为空。
-	Alias string
-	// Last 表示这是 Magpie 记录的该 provider 最近应答的那张卡；它只证明「最近使用」，
-	// 不能证明当前会话在用。
-	Last bool
-	// LastServedAt 是 Magpie 记录的该 provider 最近一次应答时间，零值表示未知。
-	LastServedAt time.Time
-	// Display 是 Magpie 给的展示文字，例如 $12.30 / $40。
-	Display string
-	// Text 为 true 表示只有文字、没有占比的窗口，UsedPercent 不可用。
-	Text bool
-	// Unlimited 为 true 表示不限量。
-	Unlimited bool
-	// Balance 是剩余数量（如钱包余额/点数），nil 表示未提供。
-	Balance *float64
-	// Unit 是额度单位（如 "credits"）。
-	Unit string
-}
+// ProviderQuotaWindow 是单个额度窗口，定义与节奏规则见 internal/quotaview。
+type ProviderQuotaWindow = quotaview.Window
 
 // PiMagpieModel 是 Magpie 端点下可注入 pi 线程的一个模型。
 // Name 为精简显示名（如 deepseek-v4.1-flash），ID 是注入后用于拼装 pi 模型 ID 的原始标识。

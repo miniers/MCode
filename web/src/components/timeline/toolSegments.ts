@@ -1,6 +1,6 @@
 import { msg } from '../../i18n';
 import { timelineMessages } from '../../i18n/messages/timeline';
-import { extractPlanHandoffData, type PlanHandoffData, type PlanHandoffKind } from './planHandoff';
+import type { RemotePlanHandoff } from '../../types/generated';
 import type { ThreadMessage } from './projection';
 
 /**
@@ -17,10 +17,8 @@ export interface ToolSegment {
   entries: ThreadMessage[];
   /** 是否渲染成可折叠的组头：不足两条或没有工具调用的活动段逐条单独显示 */
   collapsible: boolean;
-  /** 内部规划交接或复审卡片的完整 Markdown 正文（出现时单独拆段展示） */
-  planHandoff?: string;
-  /** 阶段卡类型：exit 为规划交接，enter 为规划复审 */
-  planHandoffKind?: PlanHandoffKind;
+  /** 规划交接或复审的内容（出现时单独拆段展示） */
+  planHandoff?: RemotePlanHandoff;
 }
 
 /** 是否是思考行（与桌面端 isReasoningMessage 口径一致）。 */
@@ -48,11 +46,10 @@ export function buildToolSegments(
   entries: ThreadMessage[],
   options?: { hasPlanDecision?: boolean }
 ): ToolSegment[] {
-  const handoffOf = (entry: ThreadMessage): PlanHandoffData | null => {
-    const data = extractPlanHandoffData(entry);
-    if (!data) return null;
-    if (data.kind === 'exit' && options?.hasPlanDecision) return null;
-    return data;
+  // 同回合已有计划决定时，计划正文由决定卡片展示，不再重复出交接卡
+  const handoffOf = (entry: ThreadMessage): RemotePlanHandoff | undefined => {
+    const handoff = entry.tool?.handoff;
+    return handoff?.kind === 'exit' && options?.hasPlanDecision ? undefined : handoff;
   };
   const segments: ToolSegment[] = [];
   let index = 0;
@@ -64,8 +61,7 @@ export function buildToolSegments(
         key: entry.id,
         entries: [entry],
         collapsible: false,
-        planHandoff: handoff.text,
-        planHandoffKind: handoff.kind
+        planHandoff: handoff
       });
       index += 1;
       continue;

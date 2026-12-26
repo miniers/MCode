@@ -160,12 +160,6 @@ func TestGitPullRequestFormURLPreservesProviderFields(t *testing.T) {
 		if u.Query().Get(titleKey) != "标题 & 引号" || u.Query().Get(bodyKey) != "正文\n下一行" {
 			t.Fatalf("URL 字段丢失：%s", target)
 		}
-		if got := GitPullRequestCreateURL(repo+".git", "feature/a"); got != gitPullRequestURL(repo, "feature/a") {
-			t.Fatalf("远程协议 URL 改变：%s", got)
-		}
-	}
-	if got := GitPullRequestCreateURL("", "feature"); got != "" {
-		t.Fatalf("空远端生成了 URL：%s", got)
 	}
 }
 

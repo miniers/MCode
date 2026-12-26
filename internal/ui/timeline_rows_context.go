@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 	"strings"
 	"sync"
 	"time"
@@ -837,7 +838,7 @@ func renderPlanHandoffCard(s *chatState, m Message, kind planHandoffKind, conten
 		bareA11yKey = "tlPlanReviewA11y"
 		icon = IconRefreshCw()
 	}
-	title := planHandoffTitleForKind(kind, content)
+	title := toolview.HandoffTitle(kind, content)
 	labelFn := func() string {
 		action := locale.T("tlExpand")
 		if openFn() {

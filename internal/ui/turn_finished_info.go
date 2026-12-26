@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mcode/internal/locale"
+	"mcode/internal/toolview"
 )
 
 // turnTopToolsLimit 是完成行 Tooltip 里常用工具排行的上限。
@@ -133,7 +134,7 @@ func turnToolEditedStatus(m Message, path string) string {
 			return "M"
 		}
 	}
-	if toolNameKey(toolMessageName(m)) == "createfile" {
+	if toolview.NameKey(toolMessageName(m)) == "createfile" {
 		return "A"
 	}
 	return ""
@@ -171,19 +172,6 @@ func turnToolStatsFor(s *chatState, turnIndex int) turnToolStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return collectTurnToolStats(s.messages, turnIndex)
-}
-
-// trimModelDateSuffix 去掉模型 ID 末尾的 -YYYYMMDD 日期后缀（如 claude-sonnet-4-5-20250929）。
-func trimModelDateSuffix(name string) string {
-	if len(name) < 9 || name[len(name)-9] != '-' {
-		return name
-	}
-	for _, r := range name[len(name)-8:] {
-		if r < '0' || r > '9' {
-			return name
-		}
-	}
-	return name[:len(name)-9]
 }
 
 // turnFinishedCost 按模型参考价估算本回合费用（美元），复用会话统计浮层的 estimateThreadCost；

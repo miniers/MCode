@@ -1,6 +1,10 @@
 package mcodeui
 
-import "sync"
+import (
+	"sync"
+
+	"mcode/internal/toolview"
+)
 
 // 工具消息解析结果的进程内缓存：时间线每帧都会调用 parseCommandToolInfo 和
 // toolInputFields，而它们的结果只取决于 Message 的字符串字段（正则匹配与 JSON
@@ -35,7 +39,7 @@ type toolParseCacheEntry struct {
 	hasTextFields bool
 	textFields    map[string]any
 	hasTodo       bool
-	todoItems     []todoItem
+	todoItems     []toolview.Todo
 	todoOK        bool
 }
 

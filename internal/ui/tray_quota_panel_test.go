@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/providers/agy/quota"
+	"mcode/internal/quotaview"
 )
 
 func TestTrayPanelRootBackground(t *testing.T) {
@@ -394,7 +395,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 						Account:     "a@a.com",
 						Label:       "5h",
 						Period:      "5h",
-						UsedPercent: 90, // 高用量，会判定为 paceStateEarly
+						UsedPercent: 90, // 高用量，会判定为 quotaview.PaceEarly
 						ResetsAt:    resetsAt,
 					},
 				},
@@ -447,7 +448,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 			},
 		}
 		m := buildTrayQuotaModel(groups, now, now, false)
-		wantHead := "周: " + formatLimitReset(now, t1)
+		wantHead := "周: " + quotaview.FormatLimitReset(now, t1)
 		if m.Groups[0].HeadText != wantHead {
 			t.Errorf("HeadText = %q, want %q", m.Groups[0].HeadText, wantHead)
 		}
@@ -532,7 +533,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 			t.Fatalf("expected 4 windows, got %d", len(wins))
 		}
 
-		want1 := "5h · " + formatLimitReset(now, tReset)
+		want1 := "5h · " + quotaview.FormatLimitReset(now, tReset)
 		if wins[0].Tooltip != want1 {
 			t.Errorf("window 0 Tooltip = %q, want %q", wins[0].Tooltip, want1)
 		}
@@ -540,7 +541,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 		if wins[1].IsEarlyRunOut {
 			t.Errorf("window 1 expected IsEarlyRunOut=false, got true")
 		}
-		want2 := "周 · " + formatLimitReset(now, tReset)
+		want2 := "周 · " + quotaview.FormatLimitReset(now, tReset)
 		if wins[1].Tooltip != want2 {
 			t.Errorf("window 1 Tooltip = %q, want %q", wins[1].Tooltip, want2)
 		}
@@ -548,7 +549,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 		if !wins[2].IsEarlyRunOut {
 			t.Errorf("window 2 expected IsEarlyRunOut=true, got false")
 		}
-		wantEarly := "周 · " + formatLimitReset(now, tEarlyReset) + " · " + wins[2].RightText
+		wantEarly := "周 · " + quotaview.FormatLimitReset(now, tEarlyReset) + " · " + wins[2].RightText
 		if wins[2].Tooltip != wantEarly {
 			t.Errorf("window 2 Tooltip = %q, want %q", wins[2].Tooltip, wantEarly)
 		}
@@ -630,10 +631,10 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 		if len(g.Accounts) != 2 {
 			t.Fatalf("expected 2 accounts, got %d", len(g.Accounts))
 		}
-		if want := "周: " + formatLimitReset(now, t1); g.Accounts[0].HeadText != want {
+		if want := "周: " + quotaview.FormatLimitReset(now, t1); g.Accounts[0].HeadText != want {
 			t.Errorf("account 0 HeadText = %q, want %q", g.Accounts[0].HeadText, want)
 		}
-		if want := "5h: " + formatLimitReset(now, t2); g.Accounts[1].HeadText != want {
+		if want := "5h: " + quotaview.FormatLimitReset(now, t2); g.Accounts[1].HeadText != want {
 			t.Errorf("account 1 HeadText = %q, want %q", g.Accounts[1].HeadText, want)
 		}
 	})
@@ -661,7 +662,7 @@ func TestBuildTrayQuotaModel(t *testing.T) {
 		if g.HeadText != g.Accounts[0].HeadText {
 			t.Errorf("group HeadText = %q, account HeadText = %q", g.HeadText, g.Accounts[0].HeadText)
 		}
-		if want := "5h: " + formatLimitReset(now, t1); g.HeadText != want {
+		if want := "5h: " + quotaview.FormatLimitReset(now, t1); g.HeadText != want {
 			t.Errorf("group HeadText = %q, want %q", g.HeadText, want)
 		}
 	})
@@ -698,7 +699,7 @@ func TestTrayQuotaHeadLabels(t *testing.T) {
 				{ShortLabel: "5h", resetsAt: now.Add(2 * time.Hour)},
 				{ShortLabel: " 周 ", resetsAt: early},
 			},
-			want: "周: " + formatLimitReset(now, early),
+			want: "周: " + quotaview.FormatLimitReset(now, early),
 		},
 		{
 			name: "提前用尽提示优先",
@@ -712,7 +713,7 @@ func TestTrayQuotaHeadLabels(t *testing.T) {
 		{
 			name:    "空白标签不加前缀",
 			windows: []trayQuotaWindowModel{{ShortLabel: " \t", resetsAt: early}},
-			want:    formatLimitReset(now, early),
+			want:    quotaview.FormatLimitReset(now, early),
 		},
 	}
 	for _, tt := range tests {
@@ -1371,43 +1372,43 @@ func TestQuotaRedesign_CompactStatusAndHoverDetail(t *testing.T) {
 		name     string
 		win      ProviderQuotaWindow
 		wantText string
-		wantTone quotaStatusTone
+		wantTone quotaview.Tone
 	}{
 		{
 			name:     "已用尽带重置倒计时",
 			win:      ProviderQuotaWindow{Label: "5h", Period: "5h", UsedPercent: 100, ResetsAt: now.Add(time.Hour + 12*time.Minute)},
 			wantText: "1h12m 重置",
-			wantTone: quotaStatusDanger,
+			wantTone: quotaview.ToneDanger,
 		},
 		{
 			name:     "已用尽无重置时间",
 			win:      ProviderQuotaWindow{Label: "5h", Period: "5h", UsedPercent: 100},
 			wantText: "已用尽",
-			wantTone: quotaStatusDanger,
+			wantTone: quotaview.ToneDanger,
 		},
 		{
 			name:     "接近上限 80%",
 			win:      ProviderQuotaWindow{Label: "Weekly", Period: "7d", UsedPercent: 80, ResetsAt: now.Add(4 * 24 * time.Hour)},
 			wantText: "周 80%",
-			wantTone: quotaStatusWarn,
+			wantTone: quotaview.ToneWarn,
 		},
 		{
 			name:     "预计周四提前用尽",
 			win:      ProviderQuotaWindow{Label: "Weekly", Period: "7d", UsedPercent: 20, ResetsAt: now.Add(6 * 24 * time.Hour)},
 			wantText: "周四用尽",
-			wantTone: quotaStatusWarn,
+			wantTone: quotaview.ToneWarn,
 		},
 		{
 			name:     "N小时后重置",
 			win:      ProviderQuotaWindow{Label: "5h", Period: "5h", UsedPercent: 8, ResetsAt: now.Add(4*time.Hour + 59*time.Minute)},
 			wantText: "4h59m 重置",
-			wantTone: quotaStatusNormal,
+			wantTone: quotaview.ToneNormal,
 		},
 		{
 			name:     "日期重置",
 			win:      ProviderQuotaWindow{Label: "Monthly", Period: "30d", UsedPercent: 0, ResetsAt: time.Date(2026, 12, 18, 12, 0, 0, 0, cst)},
 			wantText: "12/18 重置",
-			wantTone: quotaStatusNormal,
+			wantTone: quotaview.ToneNormal,
 		},
 	}
 
@@ -1509,9 +1510,9 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 func TestDeriveTrayQuotaColumnsStableOnTies(t *testing.T) {
 	makeWindows := func() []trayQuotaWindowModel {
 		return []trayQuotaWindowModel{
-			{ShortLabel: "Extra credits", sortMinutes: trayQuotaFallbackSortMinutes, NoBar: false},
-			{ShortLabel: "Total credits", sortMinutes: trayQuotaFallbackSortMinutes, NoBar: false},
-			{ShortLabel: "Credits", sortMinutes: trayQuotaFallbackSortMinutes, NoBar: false},
+			{ShortLabel: "Extra credits", sortMinutes: quotaview.FallbackSortMinutes, NoBar: false},
+			{ShortLabel: "Total credits", sortMinutes: quotaview.FallbackSortMinutes, NoBar: false},
+			{ShortLabel: "Credits", sortMinutes: quotaview.FallbackSortMinutes, NoBar: false},
 		}
 	}
 	accounts := []trayQuotaAccountModel{

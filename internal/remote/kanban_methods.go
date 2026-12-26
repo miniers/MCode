@@ -213,73 +213,6 @@ func (d *Dispatcher) handleKanbanGetBoard(ctx context.Context, params json.RawMe
 	return replySuccess(wireBoard)
 }
 
-func (d *Dispatcher) handleKanbanCreateTask(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.KanbanCreateTaskParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-	if strings.TrimSpace(p.Title) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'title' is required")
-	}
-	if p.ThreadID != nil && !isValidUUID(*p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
-	}
-	if !isValidUUID(p.ActionID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'actionID' must be a valid UUID")
-	}
-
-	if d.kanbanActions != nil {
-		if prev, ok := d.kanbanActions.get(p.ActionID); ok {
-			return replySuccess(wire.KanbanTaskMutationResult{
-				ActionID: prev.ActionID,
-				TaskID:   prev.TaskID,
-				GoalID:   prev.GoalID,
-				Revision: prev.Revision,
-			})
-		}
-	}
-
-	if d.kanban == nil {
-		return replyErr(wire.ErrCodeOperationRejected, "kanban service unavailable")
-	}
-
-	task, err := d.kanban.CreateTask(ctx, kanban.CreateTaskInput{
-		ProjectID: p.ProjectID,
-		Title:     p.Title,
-		Notes:     p.Notes,
-		ThreadID:  p.ThreadID,
-	})
-	if err != nil {
-		return mapKanbanError(err, replyErr, replyWithBackendErr)
-	}
-
-	taskID := task.ID
-	rev := task.Revision
-	goalID := task.GoalID
-
-	if d.kanbanActions != nil {
-		d.kanbanActions.record(wire.ActionStatusResult{
-			ActionID: p.ActionID,
-			State:    wire.ActionStateAccepted,
-			TaskID:   &taskID,
-			GoalID:   goalID,
-			Revision: &rev,
-		})
-	}
-
-	d.NotifyKanbanChanged()
-
-	return replySuccess(wire.KanbanTaskMutationResult{
-		ActionID: p.ActionID,
-		TaskID:   &taskID,
-		GoalID:   goalID,
-		Revision: &rev,
-	})
-}
-
 func (d *Dispatcher) handleKanbanMoveTask(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
 	var p wire.KanbanMoveTaskParams
 	if err := decodeStrict(params, &p); err != nil {
@@ -485,64 +418,6 @@ func (d *Dispatcher) handleKanbanGetDiff(ctx context.Context, params json.RawMes
 		TaskID:    p.TaskID,
 		Diff:      diff,
 		Truncated: truncated,
-	})
-}
-
-func (d *Dispatcher) handleGoalCreate(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
-	var p wire.GoalCreateParams
-	if err := decodeStrict(params, &p); err != nil {
-		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
-	}
-	if !isValidUUID(p.ProjectID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'projectID' must be a valid UUID")
-	}
-	if strings.TrimSpace(p.Prompt) == "" {
-		return replyErr(wire.InvalidParams, "Invalid params: 'prompt' is required")
-	}
-	if !isValidUUID(p.ActionID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'actionID' must be a valid UUID")
-	}
-
-	if d.kanbanActions != nil {
-		if prev, ok := d.kanbanActions.get(p.ActionID); ok {
-			return replySuccess(wire.KanbanTaskMutationResult{
-				ActionID: prev.ActionID,
-				TaskID:   prev.TaskID,
-				GoalID:   prev.GoalID,
-				Revision: prev.Revision,
-			})
-		}
-	}
-
-	if d.kanban == nil {
-		return replyErr(wire.ErrCodeOperationRejected, "kanban service unavailable")
-	}
-
-	goal, err := d.kanban.CreateGoal(ctx, p.ProjectID, p.Prompt)
-	if err != nil {
-		return mapKanbanError(err, replyErr, replyWithBackendErr)
-	}
-
-	goalID := goal.ID
-	rev := goal.Revision
-
-	if d.kanbanActions != nil {
-		d.kanbanActions.record(wire.ActionStatusResult{
-			ActionID: p.ActionID,
-			State:    wire.ActionStateAccepted,
-			TaskID:   nil,
-			GoalID:   &goalID,
-			Revision: &rev,
-		})
-	}
-
-	d.NotifyKanbanChanged()
-
-	return replySuccess(wire.KanbanTaskMutationResult{
-		ActionID: p.ActionID,
-		TaskID:   nil,
-		GoalID:   &goalID,
-		Revision: &rev,
 	})
 }
 
