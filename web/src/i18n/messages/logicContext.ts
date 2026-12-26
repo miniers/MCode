@@ -36,17 +36,6 @@ export const logicContextMessages = defineMessages({
     // remoteAttentionApi.ts
     loadAttentionFailed: '读取待处理事项失败，请稍后重试',
 
-    // remoteAutomationApi.ts
-    automationVersionConflict: '自动化已被其他地方修改，请刷新后重试',
-    createAutomationFailed: '新建自动化失败',
-    saveAutomationFailed: '保存自动化失败',
-    deleteAutomationFailed: '删除自动化失败',
-    resumeAutomationFailed: '恢复自动化失败',
-    pauseAutomationFailed: '暂停自动化失败',
-    resetAutomationFailed: '重置自动化失败',
-    loadAutomationFailed: '加载自动化失败',
-    loadAutomationRunsFailed: '加载运行记录失败',
-
     // remoteBackgroundTaskApi.ts
     unsupportedBackgroundTaskLog: '不支持后台任务日志',
     unsupportedStopBackgroundTask: '不支持停止后台任务',
@@ -60,31 +49,14 @@ export const logicContextMessages = defineMessages({
     rejectingTask: '正在提交修改建议...',
     requestingReview: '正在请求审查...',
     noValidMacConnectionDiff: '未与 Mac 桌面端建立有效连接，无法获取代码变更',
-    hostMissingCreateTaskFromThread: '当前 Mac 未声明“存为看板任务”能力',
-    creatingTask: '正在创建任务...',
-    creatingGoal: '正在创建目标...',
     startingGoal: '正在启动目标...',
     pausingGoal: '正在暂停目标...',
     cancellingGoal: '正在取消目标...',
     replanningGoal: '正在重新规划目标...',
     retryingTask: '正在重试任务...',
     skippingTask: '正在跳过任务...',
-    deletingTask: '正在删除任务...',
-    interruptingTask: '正在中断任务...',
-    nudgingAgent: '正在提醒 Agent...',
 
-    // remoteBulkApi.ts
     hostMissingMethod: (method: string) => `当前宿主未声明 ${method} 能力`,
-    notConnectedBulkCount: '未连接到 Mac 端，无法统计可整理会话',
-    connChangedBulkCount: '连接已更换，请重新统计可整理会话',
-    notConnectedBulkArchive: '未连接到 Mac 端，无法批量归档',
-    connChangedBulkArchive: '连接已更换，请到 Mac 端确认归档结果',
-    notConnectedBulkDormant: '未连接到 Mac 端，无法批量标记已休眠',
-    connChangedBulkDormant: '连接已更换，请到 Mac 端确认休眠结果',
-    notConnectedBulkRead: '未连接到 Mac 端，无法批量标记已读',
-    connChangedBulkRead: '连接已更换，请到 Mac 端确认已读结果',
-    notConnectedBulkUndo: '未连接到 Mac 端，无法撤销批量整理',
-    connChangedBulkUndo: '连接已更换，请到 Mac 端确认撤销结果',
 
     // remoteCommands.ts
     notConnectedLoadCommands: '未连接到 Mac 端，无法读取命令列表',
@@ -108,15 +80,6 @@ export const logicContextMessages = defineMessages({
     forgetFailedNotice: (errText: string) =>
       `未能确认 Mac 撤销：${errText}。当前连接与凭据已保留，可重试，或到 Mac 设置 → 远程控制撤销此设备。`,
 
-    // remoteFilesOpsApi.ts
-    hostMissingFilesMethod: (method: string) => `宿主未声明 files.${method} 能力`,
-
-    // remoteFilesWriteApi.ts
-    filesWriteFallback: '保存失败',
-    filesWriteConflict: '文件已被别处改过，请重新读取后再保存',
-    filesWriteNotFound: '文件不存在或已被删除',
-    filesWriteRejected: '这个文件不能远程保存（二进制或写入被拒绝）',
-
     // remoteGuards.ts
     browserUnsupportedActionID: '当前浏览器不支持生成远程动作标识',
 
@@ -128,11 +91,6 @@ export const logicContextMessages = defineMessages({
     imageTooLargeAfterCompress: '图片压缩后仍超过 2.8 MiB',
     readAttachmentFailed: '读取附件失败',
 
-    // remoteMemoryApi.ts
-    loadMemoryProposalsFailed: '读取记忆提议失败，请稍后重试',
-    enterMemoryTitle: '请先填写记忆标题',
-    selectProjectForMemory: '请先选择项目，再新建记忆',
-
     // remoteMessageSearchApi.ts
     searchHitCountLimit: (n: number) => `${n}+ 条`,
     searchHitCount: (n: number) => `${n} 条`,
@@ -140,12 +98,6 @@ export const logicContextMessages = defineMessages({
     // remotePersonaApi.ts
     chatMissingPersonaSwitch: '当前会话不支持切换人设',
     hostMissingPersonaSwitch: '宿主不支持切换人设',
-
-    // remoteProjectApi.ts
-    addProjectMissingInfo: '添加项目失败：宿主未返回项目信息',
-    validatePathInvalidFormat: '校验路径失败：宿主返回格式不正确',
-    cloneProjectMissingInfo: '克隆项目失败：宿主未返回项目信息',
-    readDirectoryInvalidFormat: '读取目录失败：宿主返回格式不正确',
 
     // remoteProviderApi.ts
     notConnectedLoadProviders: '未连接到 Mac 端，无法读取 Provider 目录',
@@ -272,11 +224,6 @@ export const logicContextMessages = defineMessages({
     actionSettledCancelledOrFailed: '远程动作已被结算取消或执行失败',
     checkActionStatusOnMac: (errText: string) => `${errText}；请在 Mac 端核对操作状态`,
 
-    // remoteThreadExportApi.ts
-    missingChatIdForExport: '缺少会话 ID，无法导出',
-    readHistoryInvalidShape: '读取会话历史失败：返回结构不正确',
-    hostMissingExportMethod: (method: string) => `当前宿主未声明 ${method} 能力，无法导出会话`,
-
     // remoteThreadMenuApi.ts
     notConnectedSetMode: '未连接到 Mac 端，无法设置工作模式',
     connChangedConfirmMode: '连接已更换，请重新确认工作模式',
@@ -288,10 +235,6 @@ export const logicContextMessages = defineMessages({
     connChangedConfirmTitle: '连接已更换，请重新确认标题',
     notConnectedGenerateHandoff: '未连接到 Mac 端，无法生成交接提示词',
     connChangedConfirmHandoff: '连接已更换，请重新确认交接提示词',
-    notConnectedPreviewMoveWorktree: '未连接到 Mac 端，无法预览移到 worktree 的条件',
-    connChangedPreviewMoveWorktree: '连接已更换，请重新预览移到 worktree 的条件',
-    notConnectedMoveWorktree: '未连接到 Mac 端，无法移到 worktree',
-    connChangedConfirmMoveWorktree: '连接已更换，无法确认是否移到 worktree 成功',
 
     // remoteThreadSubscription.ts
     invalidLiveSnapshot: 'Mac 端未返回有效的会话实时快照，请重试',
@@ -303,11 +246,6 @@ export const logicContextMessages = defineMessages({
     noValidMacConnectionRetrySubscribe: '当前未与 Mac 建立有效连接，无法重试订阅',
 
     // remoteWorkspaceApi.ts
-    notConnectedGitStatus: '未连接到 Mac 端，无法读取 Git 状态',
-    hostMissingGitReadonly: '当前宿主未声明 Git 只读能力',
-    connChangedConfirmGitStatus: '连接已更换，请重新确认 Git 状态',
-    notConnectedGitBranches: '未连接到 Mac 端，无法读取 Git 分支',
-    connChangedConfirmGitBranches: '连接已更换，请重新确认 Git 分支',
     notConnectedWorkspaceDir: '未连接到 Mac 端，无法读取工作区目录',
     hostMissingWorkspaceBrowse: '当前宿主未声明工作区文件浏览能力',
     connChangedReloadWorkspaceDir: '连接已更换，请重新读取工作区目录',
@@ -354,17 +292,6 @@ export const logicContextMessages = defineMessages({
     // remoteAttentionApi.ts
     loadAttentionFailed: 'Failed to load attention items. Please try again later.',
 
-    // remoteAutomationApi.ts
-    automationVersionConflict: 'Automation was modified elsewhere. Refresh and try again.',
-    createAutomationFailed: 'Failed to create Automation',
-    saveAutomationFailed: 'Failed to save Automation',
-    deleteAutomationFailed: 'Failed to delete Automation',
-    resumeAutomationFailed: 'Failed to resume Automation',
-    pauseAutomationFailed: 'Failed to pause Automation',
-    resetAutomationFailed: 'Failed to reset Automation',
-    loadAutomationFailed: 'Failed to load Automation',
-    loadAutomationRunsFailed: 'Failed to load run history',
-
     // remoteBackgroundTaskApi.ts
     unsupportedBackgroundTaskLog: 'Background task logs are not supported',
     unsupportedStopBackgroundTask: 'Stopping background tasks is not supported',
@@ -378,31 +305,14 @@ export const logicContextMessages = defineMessages({
     rejectingTask: 'Submitting revision feedback…',
     requestingReview: 'Requesting review…',
     noValidMacConnectionDiff: 'No valid connection to Mac. Cannot load code diff.',
-    hostMissingCreateTaskFromThread: 'This Mac does not support "Save as Board Task"',
-    creatingTask: 'Creating task…',
-    creatingGoal: 'Creating goal…',
     startingGoal: 'Starting goal…',
     pausingGoal: 'Pausing goal…',
     cancellingGoal: 'Cancelling goal…',
     replanningGoal: 'Replanning goal…',
     retryingTask: 'Retrying task…',
     skippingTask: 'Skipping task…',
-    deletingTask: 'Deleting task…',
-    interruptingTask: 'Interrupting task…',
-    nudgingAgent: 'Nudging Agent…',
 
-    // remoteBulkApi.ts
     hostMissingMethod: (method: string) => `This host does not support ${method}`,
-    notConnectedBulkCount: 'Not connected to Mac. Cannot count tidyable chats.',
-    connChangedBulkCount: 'Connection changed. Recount tidyable chats.',
-    notConnectedBulkArchive: 'Not connected to Mac. Cannot archive in bulk.',
-    connChangedBulkArchive: 'Connection changed. Check archive results on Mac.',
-    notConnectedBulkDormant: 'Not connected to Mac. Cannot mark dormant in bulk.',
-    connChangedBulkDormant: 'Connection changed. Check dormant results on Mac.',
-    notConnectedBulkRead: 'Not connected to Mac. Cannot mark read in bulk.',
-    connChangedBulkRead: 'Connection changed. Check read results on Mac.',
-    notConnectedBulkUndo: 'Not connected to Mac. Cannot undo bulk tidy.',
-    connChangedBulkUndo: 'Connection changed. Check undo results on Mac.',
 
     // remoteCommands.ts
     notConnectedLoadCommands: 'Not connected to Mac. Cannot load commands.',
@@ -426,15 +336,6 @@ export const logicContextMessages = defineMessages({
     forgetFailedNotice: (errText: string) =>
       `Could not confirm revocation on Mac: ${errText}. Current connection and credentials are kept; retry or revoke in Mac Settings → Remote Control.`,
 
-    // remoteFilesOpsApi.ts
-    hostMissingFilesMethod: (method: string) => `This host does not support files.${method}`,
-
-    // remoteFilesWriteApi.ts
-    filesWriteFallback: 'Save failed',
-    filesWriteConflict: 'File was modified elsewhere. Reload before saving.',
-    filesWriteNotFound: 'File does not exist or has been deleted',
-    filesWriteRejected: 'This file cannot be saved remotely (binary or write rejected)',
-
     // remoteGuards.ts
     browserUnsupportedActionID: 'This browser cannot generate remote action IDs',
 
@@ -446,11 +347,6 @@ export const logicContextMessages = defineMessages({
     imageTooLargeAfterCompress: 'Image still exceeds 2.8 MiB after compression',
     readAttachmentFailed: 'Failed to read attachment',
 
-    // remoteMemoryApi.ts
-    loadMemoryProposalsFailed: 'Failed to load Memory proposals. Please try again later.',
-    enterMemoryTitle: 'Please enter a Memory title first',
-    selectProjectForMemory: 'Please select a Project before creating a Memory',
-
     // remoteMessageSearchApi.ts
     searchHitCountLimit: (n: number) => `${n}+ hits`,
     searchHitCount: (n: number) => (n === 1 ? '1 hit' : `${n} hits`),
@@ -458,12 +354,6 @@ export const logicContextMessages = defineMessages({
     // remotePersonaApi.ts
     chatMissingPersonaSwitch: 'This chat does not support switching persona',
     hostMissingPersonaSwitch: 'This host does not support switching persona',
-
-    // remoteProjectApi.ts
-    addProjectMissingInfo: 'Failed to add Project: host did not return project info',
-    validatePathInvalidFormat: 'Failed to validate path: invalid response format from host',
-    cloneProjectMissingInfo: 'Failed to clone Project: host did not return project info',
-    readDirectoryInvalidFormat: 'Failed to read directory: invalid response format from host',
 
     // remoteProviderApi.ts
     notConnectedLoadProviders: 'Not connected to Mac. Cannot load Provider catalog.',
@@ -590,11 +480,6 @@ export const logicContextMessages = defineMessages({
     actionSettledCancelledOrFailed: 'Remote action was settled as cancelled or failed',
     checkActionStatusOnMac: (errText: string) => `${errText}; check action status on Mac`,
 
-    // remoteThreadExportApi.ts
-    missingChatIdForExport: 'Missing Chat ID; cannot export',
-    readHistoryInvalidShape: 'Failed to read chat history: invalid response shape',
-    hostMissingExportMethod: (method: string) => `This host does not support ${method}; cannot export Chat`,
-
     // remoteThreadMenuApi.ts
     notConnectedSetMode: 'Not connected to Mac. Cannot set work mode.',
     connChangedConfirmMode: 'Connection changed. Please recheck work mode.',
@@ -606,10 +491,6 @@ export const logicContextMessages = defineMessages({
     connChangedConfirmTitle: 'Connection changed. Please recheck title.',
     notConnectedGenerateHandoff: 'Not connected to Mac. Cannot generate handoff prompt.',
     connChangedConfirmHandoff: 'Connection changed. Please recheck handoff prompt.',
-    notConnectedPreviewMoveWorktree: 'Not connected to Mac. Cannot preview Worktree move.',
-    connChangedPreviewMoveWorktree: 'Connection changed. Retry Worktree move preview.',
-    notConnectedMoveWorktree: 'Not connected to Mac. Cannot move to Worktree.',
-    connChangedConfirmMoveWorktree: 'Connection changed. Cannot confirm whether moving to Worktree succeeded.',
 
     // remoteThreadSubscription.ts
     invalidLiveSnapshot: 'Mac did not return a valid live Chat snapshot. Please retry.',
@@ -621,11 +502,6 @@ export const logicContextMessages = defineMessages({
     noValidMacConnectionRetrySubscribe: 'No valid connection to Mac. Cannot retry subscription.',
 
     // remoteWorkspaceApi.ts
-    notConnectedGitStatus: 'Not connected to Mac. Cannot read Git status.',
-    hostMissingGitReadonly: 'This host does not support read-only Git access',
-    connChangedConfirmGitStatus: 'Connection changed. Please recheck Git status.',
-    notConnectedGitBranches: 'Not connected to Mac. Cannot read Git branches.',
-    connChangedConfirmGitBranches: 'Connection changed. Please recheck Git branches.',
     notConnectedWorkspaceDir: 'Not connected to Mac. Cannot read workspace directory.',
     hostMissingWorkspaceBrowse: 'This host does not support workspace file browsing',
     connChangedReloadWorkspaceDir: 'Connection changed. Reload workspace directory.',

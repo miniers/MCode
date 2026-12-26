@@ -2,9 +2,7 @@
 // @ts-expect-error web/ 未安装 @types/node，测试运行时由 node 提供 node:assert
 import assert from 'node:assert/strict';
 import { getLang, setLang } from './index';
-import { filesWriteErrorText, REMOTE_FILE_WRITE_CONFLICT_CODE } from '../context/remoteFilesWriteApi';
 import { formatHitCount } from '../context/remoteMessageSearchApi';
-import { RpcError } from '../services/rpc';
 import { parsePairingInput } from '../services/storage';
 import { formatRelativeTime } from '../utils/date';
 import { formatChangeStatsFileCount } from '../utils/diffStats';
@@ -17,13 +15,11 @@ const previousLang = getLang();
 
 try {
   const twoMinutesAgo = new Date(Date.now() - 2 * 60_000).toISOString();
-  const conflictErr = new RpcError(REMOTE_FILE_WRITE_CONFLICT_CODE, '');
 
   // 1. 英文模式断言
   setLang('en');
   assert.equal(getLang(), 'en');
   assert.equal(formatRelativeTime(twoMinutesAgo), '2 mins ago');
-  assert.equal(filesWriteErrorText(conflictErr), 'File was modified elsewhere. Reload before saving.');
   assert.equal(parsePairingInput('').error, 'Enter a pairing code or full pairing link');
   assert.equal(formatUnreadCount(1), '1 new message');
   assert.equal(formatUnreadCount(3), '3 new messages');
@@ -50,7 +46,6 @@ try {
   setLang('zh-Hans');
   assert.equal(getLang(), 'zh-Hans');
   assert.equal(formatRelativeTime(twoMinutesAgo), '2 分钟前');
-  assert.equal(filesWriteErrorText(conflictErr), '文件已被别处改过，请重新读取后再保存');
   assert.equal(parsePairingInput('').error, '请输入配对码或完整配对链接');
   assert.equal(formatUnreadCount(1), '1 条新消息');
   assert.equal(formatUnreadCount(3), '3 条新消息');

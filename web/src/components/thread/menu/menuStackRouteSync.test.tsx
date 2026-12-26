@@ -1,6 +1,6 @@
 // 同 LazyFallback.test.tsx：web/ 没有测试运行器，用 react-dom/server 渲染成字符串后直接断言。
 // 集成校验：外层 SheetFrame 只产生一层 sheet-layer，栈内两页共用这一层遮罩；
-// 同时回归 MenuSheetHeader 的返回/关闭互斥与五条详情路由的往返。
+// 同时回归 MenuSheetHeader 的返回/关闭互斥与详情路由的往返。
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SheetFrame } from '../../sheet/SheetFrame';
 import { MenuStackView } from './MenuStackView';
@@ -98,31 +98,21 @@ const closeHeaderHtml = renderToStaticMarkup(
 assertEqual(countOccurrences(closeHeaderHtml, 'aria-label="关闭菜单"'), 1, '关闭按钮数量');
 assertEqual(countOccurrences(closeHeaderHtml, 'aria-label="返回上一页"'), 0, '关闭页的返回按钮数量');
 
-// 路由往返：page → route → page → route，五条详情路由都不能丢信息。
-function parseRoute(route: string): { subview: ThreadSubview; filePath?: string } {
-  const segments = route.split('/').filter(Boolean);
-  return {
-    subview: segments[0] as ThreadSubview,
-    filePath: segments[1] ? decodeURIComponent(segments[1]) : undefined
-  };
+// 路由往返：page → route → page → route，详情路由都不能丢信息。
+function parseRoute(route: string): ThreadSubview {
+  return route.split('/').filter(Boolean)[0] as ThreadSubview;
 }
 
 const routedPages: ThreadMenuPageSpec[] = [
   { kind: 'agents' },
   { kind: 'review' },
-  { kind: 'git' },
-  { kind: 'scripts' },
-  { kind: 'files', filePath: 'web/src/App.tsx' },
-  { kind: 'context' },
-  { kind: 'logs' }
+  { kind: 'scripts' }
 ];
 
 for (const page of routedPages) {
   const route = routeForPage(page);
   if (!route) throw new Error(`期望 ${page.kind} 有路由，实际为 null`);
-  const parsed = parseRoute(route);
-  const roundTrip = pageFromRoute(parsed.subview, parsed.filePath);
+  const roundTrip = pageFromRoute(parseRoute(route));
   assertEqual(roundTrip.kind, page.kind, `${page.kind} 路由往返后的 kind`);
-  assertEqual(roundTrip.filePath ?? null, page.filePath ?? null, `${page.kind} 路由往返后的路径`);
   assertEqual(routeForPage(roundTrip), route, `${page.kind} 二次路由`);
 }

@@ -16,9 +16,6 @@ export function routeDepth(route: NavRouteLike): number {
   switch (route.kind) {
     case 'home':
       return 0;
-    case 'board':
-    case 'automations':
-    case 'pr':
     case 'settings':
     case 'draft':
     case 'thread':
@@ -32,7 +29,7 @@ export function routeDepth(route: NavRouteLike): number {
 }
 
 /**
- * replace（首页切看板等同层切换）只淡入；设置切 tab 由 shouldSkipNavTransition 直接跳过过场；
+ * replace（同层切换）只淡入；设置切 tab 由 shouldSkipNavTransition 直接跳过过场；
  * 其他情况按路由深度：变深 push、变浅 pop，同层视作 replace。
  */
 export function resolveNavDirection(
@@ -53,7 +50,7 @@ export function resolveNavDirection(
  *   会话列表横移一下；设置内部切 tab 也属于原地换内容，宽屏弹窗没有 view-transition-name，
  *   浏览器对整个 root 默认交叉淡入，看起来像闪烁。
  * - 从会话页返回会话列表直接换页，列表不再播放返回过场。
- * - 更多操作菜单打开 agents/review/git/scripts/files 子页时只改同一会话的 subview，
+ * - 更多操作菜单打开 agents/review/scripts 子页时只改同一会话的 subview，
  *   菜单自己已有页面栈滑动动画，再叠一次整页 replace 淡入会闪，也和不改 hash 的子页不一致。
  */
 export function shouldSkipNavTransition(
@@ -61,7 +58,6 @@ export function shouldSkipNavTransition(
   nextRoute: NavRouteLike
 ): boolean {
   if (prevRoute.kind === 'settings' || nextRoute.kind === 'settings') return true;
-  if (prevRoute.kind === 'pr' && nextRoute.kind === 'pr') return true;
   if (prevRoute.kind === 'thread' && nextRoute.kind === 'home') return true;
   return (
     prevRoute.kind === 'thread' &&

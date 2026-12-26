@@ -287,6 +287,8 @@ type FakeClient struct {
 	respondCalls        []respondCall
 	respondAnswersCalls []respondAnswersCall
 	interruptCalls      []string
+	// canceledAutoRetry 记录最后一次 CancelAutoRetry（格式为「threadID/messageID」）。
+	canceledAutoRetry string
 	// killRunningCommandCalls 记录 KillRunningCommand 的调用（格式为「threadID/messageID」）。
 	killRunningCommandCalls   []string
 	runningCommandActivity    map[string]map[string][]CommandProc
@@ -1279,6 +1281,21 @@ func (f *FakeClient) Interrupt(ctx context.Context, threadID string) (bool, erro
 	alreadyStopped := f.interruptAlreadyStopped
 	f.mu.Unlock()
 	return alreadyStopped, nil
+}
+
+// CancelAutoRetry 实现 Client 接口，只记录调用。
+func (f *FakeClient) CancelAutoRetry(threadID, messageID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.canceledAutoRetry = threadID + "/" + messageID
+	return nil
+}
+
+// CanceledAutoRetry 返回最后一次取消的「threadID/messageID」。
+func (f *FakeClient) CanceledAutoRetry() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.canceledAutoRetry
 }
 
 func (f *FakeClient) KillRunningCommand(ctx context.Context, threadID, messageID string) (int, error) {

@@ -2436,6 +2436,7 @@ func threadEqualIgnoringUpdatedAt(a, b Thread) bool {
 		a.ContextWindow == b.ContextWindow &&
 		a.LastUserMessageAt.Equal(b.LastUserMessageAt) &&
 		a.LastStatus == b.LastStatus &&
+		a.AutoRetry == b.AutoRetry &&
 		a.ForkedFromThreadID == b.ForkedFromThreadID &&
 		a.ForkedFromMessageID == b.ForkedFromMessageID &&
 		slices.Equal(a.MCPDisabled, b.MCPDisabled)

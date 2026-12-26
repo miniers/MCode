@@ -58,6 +58,14 @@ func ThreadSummaryToUI(s wire.ThreadSummary) mcodeui.Thread {
 	if interactionMode == "" {
 		interactionMode = "build"
 	}
+	var autoRetry mcodeui.AutoRetry
+	if s.AutoRetry != nil {
+		autoRetry = mcodeui.AutoRetry{
+			MessageID: s.AutoRetry.MessageID,
+			Attempt:   s.AutoRetry.Attempt,
+			NextAt:    parseRFC3339Nano(s.AutoRetry.NextAt),
+		}
+	}
 	return mcodeui.Thread{
 		ID:                s.ID,
 		ProjectID:         s.ProjectID,
@@ -90,6 +98,7 @@ func ThreadSummaryToUI(s wire.ThreadSummary) mcodeui.Thread {
 		SwarmBusy:         s.SwarmBusy,
 		BackgroundTasks:   s.BackgroundTasks,
 		LastStatus:        derefString(s.LastStatus),
+		AutoRetry:         autoRetry,
 		HasPendingRequest: s.HasPendingRequest,
 		UpdatedAt:         parseRFC3339Nano(s.UpdatedAt),
 		AIDuration:        time.Duration(s.AIDurationMs) * time.Millisecond,

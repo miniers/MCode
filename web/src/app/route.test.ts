@@ -5,14 +5,15 @@ function assertEqual(actual: unknown, expected: unknown): void {
 }
 
 assertEqual(parseRoute('#/'), { kind: 'home' });
-assertEqual(parseRoute('#/board'), { kind: 'board' });
-assertEqual(parseRoute('#/automations'), { kind: 'automations' });
-assertEqual(parseRoute('#/automations/auto-1'), { kind: 'automations', automationID: 'auto-1' });
-assertEqual(parseRoute('#/automations/auto%201%2F2'), { kind: 'automations', automationID: 'auto 1/2' });
-assertEqual(parseRoute('#/automations/%E0%A4%A'), { kind: 'automations' });
+// 已移除的顶层页回落到首页。
+for (const hash of ['#/board', '#/automations', '#/automations/auto-1', '#/pr', '#/pr/12']) {
+  assertEqual(parseRoute(hash), { kind: 'home' });
+}
 assertEqual(parseRoute('#/t/thread%201/review'), { kind: 'thread', threadID: 'thread 1', subview: 'review' });
-assertEqual(parseRoute('#/t/thread%201/context'), { kind: 'thread', threadID: 'thread 1', subview: 'context' });
-assertEqual(parseRoute('#/t/thread%201/logs'), { kind: 'thread', threadID: 'thread 1', subview: 'logs' });
-assertEqual(parseRoute('#/t/thread%201/context/extra'), { kind: 'home' });
-assertEqual(parseRoute('#/t/thread%201/logs/extra'), { kind: 'home' });
+assertEqual(parseRoute('#/t/thread%201/scripts'), { kind: 'thread', threadID: 'thread 1', subview: 'scripts' });
+// 已移除的会话子页回落到对应会话。
+for (const page of ['git', 'files', 'files/src%2Fa.ts', 'context', 'logs']) {
+  assertEqual(parseRoute(`#/t/thread%201/${page}`), { kind: 'thread', threadID: 'thread 1' });
+}
+assertEqual(parseRoute('#/t/thread%201/scripts/extra'), { kind: 'home' });
 assertEqual(parseRoute('#/task/task%201'), { kind: 'task', taskID: 'task 1' });

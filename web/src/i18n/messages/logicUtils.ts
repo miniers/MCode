@@ -122,10 +122,6 @@ export const logicUtilsMessages = defineMessages({
     // stewardIdentity.ts
     stewardFallbackName: '总管',
 
-    // taskFilter.ts
-    filterEnabled: '已启用',
-    filterPaused: '已暂停',
-
     // taskStatus.ts
     unknownStatus: '未知状态',
     colTodo: '待办',
@@ -162,24 +158,6 @@ export const logicUtilsMessages = defineMessages({
     attThreadNoProgress: '任务无进展',
     attThreadLandConflict: '合入受阻',
     attOther: '其他',
-
-    // threadExport.ts
-    exportDegradeNote:
-      '> 本会话过长，导出已自动降级：工具输出截断 → 丢弃终端输出 → 工具调用折叠成计数 → 思考只保留头尾，较早回合先降级。\n',
-    exportDefaultFileName: 'mcode-会话',
-    exportRoleUser: '## 用户',
-    exportRoleAssistant: '## 助手',
-    exportDetailsSummary: '工具/推理',
-    exportUnnamedMedia: '未命名附件',
-    exportMediaLine: (label: string) => `- 附件：${label}`,
-    exportTruncatedSuffix: '\n…（已截断）',
-    exportOmittedMiddle: '\n…（已省略中间内容）…\n',
-    exportMetaChatId: (id: string) => `- 会话 ID：${id}`,
-    exportMetaUpdatedAt: (time: string) => `- 更新时间：${time}`,
-    exportMetaExportedAt: (time: string) => `- 导出时间：${time}`,
-    exportOmittedTools: (omitted: number) => `\n> 已省略 ${omitted} 条工具调用记录\n`,
-    exportBudgetMarker: '\n…（已按长度预算截断）\n',
-    exportHtmlLang: 'zh-CN',
 
     // threadMention.ts
     mentionJustNow: '刚刚',
@@ -326,10 +304,6 @@ export const logicUtilsMessages = defineMessages({
     // stewardIdentity.ts
     stewardFallbackName: 'Steward',
 
-    // taskFilter.ts
-    filterEnabled: 'Enabled',
-    filterPaused: 'Paused',
-
     // taskStatus.ts
     unknownStatus: 'Unknown',
     colTodo: 'To Do',
@@ -366,25 +340,6 @@ export const logicUtilsMessages = defineMessages({
     attThreadNoProgress: 'No progress',
     attThreadLandConflict: 'Merge blocked',
     attOther: 'Other',
-
-    // threadExport.ts
-    exportDegradeNote:
-      '> This Chat was too long and export was degraded automatically: tool output truncated -> terminal output dropped -> tool calls collapsed to counts -> thinking trimmed to head/tail, older turns degraded first.\n',
-    exportDefaultFileName: 'mcode-chat',
-    exportRoleUser: '## User',
-    exportRoleAssistant: '## Assistant',
-    exportDetailsSummary: 'Tool/Reasoning',
-    exportUnnamedMedia: 'Untitled attachment',
-    exportMediaLine: (label: string) => `- Attachment: ${label}`,
-    exportTruncatedSuffix: '\n… (truncated)',
-    exportOmittedMiddle: '\n… (middle omitted) …\n',
-    exportMetaChatId: (id: string) => `- Chat ID: ${id}`,
-    exportMetaUpdatedAt: (time: string) => `- Updated: ${time}`,
-    exportMetaExportedAt: (time: string) => `- Exported: ${time}`,
-    exportOmittedTools: (omitted: number) =>
-      omitted === 1 ? '\n> Omitted 1 tool call\n' : `\n> Omitted ${omitted} tool calls\n`,
-    exportBudgetMarker: '\n… (truncated to fit length budget)\n',
-    exportHtmlLang: 'en',
 
     // threadMention.ts
     mentionJustNow: 'Just now',

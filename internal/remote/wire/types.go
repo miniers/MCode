@@ -256,6 +256,17 @@ type ThreadListParams struct {
 	Limit           *int    `json:"limit,omitempty"`
 }
 
+// ThreadAutoRetry 是满载/限流错误的自动重试进度：由宿主计时并重发，客户端只显示与取消。
+type ThreadAutoRetry struct {
+	// MessageID 是触发重试的错误消息。
+	MessageID string `json:"messageID"`
+	// Attempt 在等待时是即将进行的第几次，次数用完后是已重试的次数。
+	Attempt     int `json:"attempt"`
+	MaxAttempts int `json:"maxAttempts"`
+	// NextAt 是下一次重试的时间；缺省表示次数已用完，不再自动重试。
+	NextAt string `json:"nextAt,omitempty"`
+}
+
 type ThreadSummary struct {
 	ID               string  `json:"id"`
 	ProjectID        string  `json:"projectID"`
@@ -273,17 +284,19 @@ type ThreadSummary struct {
 	LastActivityText *string `json:"lastActivityText"`
 	// LastErrorText 是最近一轮因错误结束时的错误原文（截断到 500 字），
 	// 新一轮开始或正常结束时清空；额度提醒靠它解析恢复时间。
-	LastErrorText     string  `json:"lastErrorText,omitempty"`
-	Section           string  `json:"section"`
-	OrderKey          string  `json:"orderKey"`
-	UpdatedAt         string  `json:"updatedAt"`
-	LastUserMessageAt *string `json:"lastUserMessageAt,omitempty"`
-	LastStatus        *string `json:"lastStatus"`
-	HasPendingRequest bool    `json:"hasPendingRequest"`
-	TaskID            *string `json:"taskID"`
-	GoalID            *string `json:"goalID"`
-	RuntimeMode       string  `json:"runtimeMode"`
-	InteractionMode   string  `json:"interactionMode"`
+	LastErrorText string `json:"lastErrorText,omitempty"`
+	// AutoRetry 是最近一条满载/限流错误的自动重试进度；没有安排重试时缺省，不落盘。
+	AutoRetry         *ThreadAutoRetry `json:"autoRetry,omitempty"`
+	Section           string           `json:"section"`
+	OrderKey          string           `json:"orderKey"`
+	UpdatedAt         string           `json:"updatedAt"`
+	LastUserMessageAt *string          `json:"lastUserMessageAt,omitempty"`
+	LastStatus        *string          `json:"lastStatus"`
+	HasPendingRequest bool             `json:"hasPendingRequest"`
+	TaskID            *string          `json:"taskID"`
+	GoalID            *string          `json:"goalID"`
+	RuntimeMode       string           `json:"runtimeMode"`
+	InteractionMode   string           `json:"interactionMode"`
 	// Persona 是线程级人设 id：缺失或空串表示从未设置，"none" 表示用户显式选择了无人设。
 	Persona string `json:"persona,omitempty"`
 	// ContextUsedTokens 是最近一轮实际带入上下文的 token 数：优先取 CLI 上报的 ContextTokens，

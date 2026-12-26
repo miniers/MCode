@@ -78,7 +78,6 @@ assert(skeletonCss.includes('prefers-reduced-motion: reduce'), 'skeleton.css 应
 // 7. 5 处弹窗收口到 SheetFrame，消除手写裸 role="dialog" 遮罩
 for (const path of [
   './components/ScriptEditForm.tsx',
-  './components/DirectoryPicker.tsx',
   './components/MarkdownView.tsx',
   './components/composer/ComposerAttachments.tsx',
   './components/MessageMedia.tsx'
@@ -92,7 +91,7 @@ for (const path of [
 for (const [path, forbidden] of [
   ['./components/SwarmMergeReviewSheet.tsx', 'max-h-[92dvh]'],
   ['./components/ComposerQuotaSheet.tsx', 'max-h-[92dvh]'],
-  ['./components/MemoryProposalsSheet.tsx', 'max-h-[85dvh]']
+  ['./components/AttentionSheet.tsx', 'max-h-[85dvh]']
 ] as const) {
   const source = readText(path);
   assert(source.includes('--app-height'), `${path} 应使用 --app-height 限高`);

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
+	"mcode/internal/providernotice"
 )
 
 // errorSummaryMaxRunes 是错误行首行摘要的最大字数，超出后截断并加省略号。
@@ -92,7 +93,7 @@ func toggleErrorDetail(s *chatState, m Message) {
 // 消息带着后端上报的失败类别，或原文命中限流/额度耗尽/登录失效关键词时，改用横幅行
 // （见 renderProviderNoticeBanner）。
 func renderErrorMessage(s *chatState, m Message) ui.Element {
-	if kind, resetHint := classifyMessageNotice(m); kind != providerNoticeNone {
+	if kind, resetHint := providernotice.Classify(m.ErrKind, m.Text); kind != providernotice.None {
 		return renderProviderNoticeBanner(s, m, kind, resetHint)
 	}
 

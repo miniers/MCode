@@ -17,7 +17,6 @@ const expectedPageIDs = [
   'conversation',
   'swarm',
   'steward',
-  'nowledge',
   'skills',
   'appearance',
   'device',

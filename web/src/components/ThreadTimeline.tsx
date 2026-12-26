@@ -12,7 +12,7 @@ import { CommandActivityView } from './timeline/CommandActivityView';
 import type { CommandActivityState } from '../utils/commandActivity';
 import React from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { TaskItem } from '../types/contract';
+import type { RemoteThreadSummary, TaskItem } from '../types/contract';
 import {
   ArrowPathIcon,
   CheckCircleIcon,
@@ -683,8 +683,9 @@ interface TimelineEntryProps {
   /** 时间线最后一条可见消息的 id：错误卡片的「接着干」只在最新一条上自动重试 */
   lastMessageID?: string | null;
   latestActionMessage?: boolean;
-  /** 当前是否还在跑；错误卡片的自动重试要等这一轮跑完再开始 */
   isRunning?: boolean;
+  /** 宿主下发的自动重试进度，只传给触发它的那条错误消息。 */
+  autoRetry?: RemoteThreadSummary['autoRetry'];
   /** 错误卡片的续跑入口；宿主没接线时不传，错误卡片因此不渲染按钮 */
   onContinue?: (prompt: string) => Promise<void> | void;
   /**
@@ -984,6 +985,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
     lastMessageID,
     latestActionMessage = true,
     isRunning = false,
+    autoRetry,
     onContinue,
     onOpenFile,
     decisionAnswers,
@@ -1813,6 +1815,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
             isRunning={isRunning}
             onContinue={onContinue}
             threadID={threadID}
+            autoRetry={autoRetry}
           />
         ) : null}
         {hasMedia && readThreadMedia && (
@@ -1883,6 +1886,7 @@ export const TimelineEntry = React.memo<TimelineEntryProps>((props) => {
   previous.lastMessageID === next.lastMessageID &&
   previous.latestActionMessage === next.latestActionMessage &&
   previous.isRunning === next.isRunning &&
+  previous.autoRetry === next.autoRetry &&
   previous.onContinue === next.onContinue &&
   previous.onOpenFile === next.onOpenFile &&
   previous.resultTask === next.resultTask &&
@@ -1943,8 +1947,10 @@ interface ThreadTimelineProps {
   findCaseSensitive?: boolean;
   /** 当前命中：它的消息会自动展开（长消息预览之外、回合工作记录、汇报胶囊）并滚到视口中间 */
   activeFindMatch?: ActiveFindMatch | null;
-  /** 当前是否还在跑；错误卡片的自动重试要等这一轮跑完再开始，缺省当没在跑 */
+  /** 当前是否还在跑，缺省当没在跑 */
   isRunning?: boolean;
+  /** 宿主下发的满载/限流自动重试进度 */
+  autoRetry?: RemoteThreadSummary['autoRetry'];
   /** 错误卡片的「接着干」：发一条从中断处继续的提示；不传则不渲染错误卡片里的按钮 */
   onContinue?: (prompt: string) => Promise<void> | void;
   /**
@@ -2043,6 +2049,7 @@ const VirtualTimeline: React.FC<VirtualTimelineProps> = ({
   findCaseSensitive,
   activeFindMatch,
   isRunning,
+  autoRetry,
   onContinue,
   bottomPadding = 0,
   onOpenFile,
@@ -2204,6 +2211,7 @@ const VirtualTimeline: React.FC<VirtualTimelineProps> = ({
           latestActionMessage={item.type === 'message' && latestActionIDs.has(item.message.id)}
           swarmTruncatedReports={swarmTruncatedReports}
           isRunning={isRunning}
+          autoRetry={item.type === 'message' && item.message.id === autoRetry?.messageID ? autoRetry : undefined}
           onOpenFile={onOpenFile}
           onContinue={onContinue}
           decisionAnswers={decisionAnswers}
@@ -2306,6 +2314,7 @@ export const ThreadTimeline: React.FC<ThreadTimelineProps> = ({
   findCaseSensitive,
   activeFindMatch,
   isRunning,
+  autoRetry,
   onContinue,
   bottomPadding = 0,
   isSteward = false,
@@ -2538,6 +2547,7 @@ export const ThreadTimeline: React.FC<ThreadTimelineProps> = ({
         findCaseSensitive={findCaseSensitive}
         activeFindMatch={activeFindMatch}
         isRunning={isRunning}
+        autoRetry={autoRetry}
         onContinue={onContinue}
         onOpenFile={onOpenFile}
         bottomPadding={bottomPadding}
@@ -2612,6 +2622,7 @@ export const ThreadTimeline: React.FC<ThreadTimelineProps> = ({
           latestActionMessage={item.type === 'message' && latestActionIDs.has(item.message.id)}
           swarmTruncatedReports={swarmTruncatedReports}
           isRunning={isRunning}
+          autoRetry={item.type === 'message' && item.message.id === autoRetry?.messageID ? autoRetry : undefined}
           onOpenFile={onOpenFile}
           onContinue={onContinue}
            decisionAnswers={decisionAnswers}

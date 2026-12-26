@@ -9,6 +9,11 @@
 - 远程、网络与大范围遍历命令必须设超时或限定范围；不再需要的后台任务立即结束，回合结束前确认没有遗留。
 - 日常检查用 `bash scripts/check.sh --changed`；全量检查 `bash scripts/check.sh` 只在发版前或用户要求时运行。
 
+## Web 端
+
+- `web/` 是手机随身版，只做三类事：看进度、回应 agent、继续对话。新功能默认只做桌面端，手机上确实需要时才加到 `web/`。
+- 两端共用的判断规则写在 Go 宿主端，由宿主下发结果；不在 `web/` 里再抄一份。
+
 ## UI
 
 - 改 internal/ui 前先读 docs/ui-conventions.md；踩坑记录见 docs/mygo-1.0-migration-pitfalls.md。

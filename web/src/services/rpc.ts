@@ -6,7 +6,6 @@ import { logicMessages } from '../i18n/messages/logic';
 import {
   Board,
   ConnectionState,
-  GoalCreateParams,
   GoalMutationParams,
   GoalReplanParams,
   GoalTaskMutationParams,
@@ -65,30 +64,18 @@ import {
   RemoteFilesSearchResult,
   RemoteThreadsMediaReadParams,
   RemoteThreadsMediaReadResult,
-  RemoteGitStatusResult,
-  RemoteGitBranchesResult,
   RemoteThreadsCommandsParams,
   RemoteThreadsCommandsResult,
   RemoteThreadsContinueParams,
   RemoteThreadsContinueResult
 } from '../types/contract';
-import type { KanbanCreateTaskParams, KanbanTaskMutationResult } from '../types/contract';
+import type { KanbanTaskMutationResult } from '../types/contract';
 import type {
   RemoteSwarmMergeDiffResult,
   RemoteSwarmTier,
   RemoteSwarmTiersResult,
   RemoteThreadsPreviewOpenResult,
-  RemoteThreadsBulkArchiveParams,
-  RemoteThreadsBulkArchiveResult,
-  RemoteThreadsBulkMarkReadParams,
-  RemoteThreadsBulkMarkReadResult,
-  RemoteThreadsBulkPreviewParams,
-  RemoteThreadsBulkPreviewResult,
-  RemoteThreadsBulkMarkDormantParams,
-  RemoteThreadsBulkMarkDormantResult,
   RemoteProvidersRememberSelectionParams,
-  RemoteThreadsBulkUndoParams,
-  RemoteThreadsBulkUndoResult,
   RemoteThreadsKillRunningCommandParams,
   RemoteThreadsKillRunningCommandResult,
   RemoteThreadsProvisionalReleaseParams,
@@ -101,10 +88,6 @@ import type {
   RemoteThreadsQueueMoveParams,
   RemoteThreadsTurnRecallParams,
   RemoteThreadsTurnRecallResult,
-  RuntimeWorktreeExecuteParams,
-  RuntimeWorktreeExecuteResult,
-  RuntimeWorktreePreviewParams,
-  RuntimeWorktreePreviewResult,
   RuntimeLimitTextResult,
   RuntimeQueueEditParams,
   RuntimeQueueEditResult,
@@ -1063,15 +1046,6 @@ export class McodeRpcClient {
   }
 
   /**
-   * kanban.createTask { projectID, title, notes, actionID } -> mutation result
-   */
-  public async createTask(params: KanbanCreateTaskParams): Promise<KanbanTaskMutationResult> {
-    const res = await this.sendRpc<KanbanTaskMutationResult>('kanban.createTask', params, 30000);
-    this.syncBoardInBackground();
-    return res;
-  }
-
-  /**
    * kanban.moveTask { taskID, status } -> { taskID }
    */
   public async moveTask(params: MoveTaskParams): Promise<KanbanTaskMutationResult> {
@@ -1125,12 +1099,6 @@ export class McodeRpcClient {
     return res;
   }
 
-  public async createGoal(params: GoalCreateParams): Promise<KanbanTaskMutationResult> {
-    const res = await this.sendRpc<KanbanTaskMutationResult>('goals.create', params, 30000);
-    this.syncBoardInBackground();
-    return res;
-  }
-
   public async mutateGoal(
     method: 'goals.start' | 'goals.pause' | 'goals.cancel',
     params: GoalMutationParams
@@ -1180,20 +1148,6 @@ export class McodeRpcClient {
       rpcParams.statOnly = true;
     }
     return this.sendRpc<ThreadsGetDiffResult>('threads.getDiff', rpcParams);
-  }
-
-  /**
-   * git.status { threadID } -> RemoteGitStatusResult
-   */
-  public async getThreadGitStatus(threadID: string): Promise<RemoteGitStatusResult> {
-    return this.sendRpc<RemoteGitStatusResult>('git.status', { threadID }, 30000);
-  }
-
-  /**
-   * git.branches { threadID } -> RemoteGitBranchesResult
-   */
-  public async getThreadGitBranches(threadID: string): Promise<RemoteGitBranchesResult> {
-    return this.sendRpc<RemoteGitBranchesResult>('git.branches', { threadID }, 30000);
   }
 
   /**
@@ -1523,41 +1477,6 @@ export class McodeRpcClient {
   }
 
   /**
-   * threads.bulk.preview { projectID, before?, includePinned, includeDormant } -> { threadIDs, skippedRunning }
-   */
-  public async previewBulkThreads(params: RemoteThreadsBulkPreviewParams): Promise<RemoteThreadsBulkPreviewResult> {
-    return this.sendRpc<RemoteThreadsBulkPreviewResult>('threads.bulk.preview', { ...params }, 30000);
-  }
-
-  /**
-   * threads.bulk.archive { projectID, threadIDs } -> { undoToken, skippedRunning, threadIDs }
-   */
-  public async archiveBulkThreads(params: RemoteThreadsBulkArchiveParams): Promise<RemoteThreadsBulkArchiveResult> {
-    return this.sendRpc<RemoteThreadsBulkArchiveResult>('threads.bulk.archive', { ...params }, 60000);
-  }
-
-  /**
-   * threads.bulk.markDormant { projectID, threadIDs } -> { undoToken, skippedRunning, threadIDs }
-   */
-  public async markDormantBulkThreads(params: RemoteThreadsBulkMarkDormantParams): Promise<RemoteThreadsBulkMarkDormantResult> {
-    return this.sendRpc<RemoteThreadsBulkMarkDormantResult>('threads.bulk.markDormant', { ...params }, 60000);
-  }
-
-  /**
-   * threads.bulk.markRead { projectID, threadIDs } -> { undoToken, threadIDs }
-   */
-  public async markBulkThreadsRead(params: RemoteThreadsBulkMarkReadParams): Promise<RemoteThreadsBulkMarkReadResult> {
-    return this.sendRpc<RemoteThreadsBulkMarkReadResult>('threads.bulk.markRead', { ...params }, 30000);
-  }
-
-  /**
-   * threads.bulk.undo { projectID, token } -> { ok }
-   */
-  public async undoBulkThreads(params: RemoteThreadsBulkUndoParams): Promise<RemoteThreadsBulkUndoResult> {
-    return this.sendRpc<RemoteThreadsBulkUndoResult>('threads.bulk.undo', { ...params }, 30000);
-  }
-
-  /**
    * threads.title.regenerate { threadId } -> { title }
    */
   public async regenerateThreadTitle(threadID: string): Promise<RemoteThreadsTitleRegenerateResult> {
@@ -1595,20 +1514,6 @@ export class McodeRpcClient {
   public async limitProviderText(threadID: string): Promise<RuntimeLimitTextResult> {
     const params: RemoteThreadsTurnRecallParams = { threadID };
     return this.sendRpc<RuntimeLimitTextResult>('threads.provider.limitText', params, 30000);
-  }
-
-  /**
-   * threads.worktree.preview { threadID } -> RuntimeWorktreePreviewResult
-   */
-  public async previewWorktreeMove(params: RuntimeWorktreePreviewParams): Promise<RuntimeWorktreePreviewResult> {
-    return this.sendRpc<RuntimeWorktreePreviewResult>('threads.worktree.preview', { ...params }, 30000);
-  }
-
-  /**
-   * threads.worktree.execute { threadID, branch?, transferFiles } -> RuntimeWorktreeExecuteResult
-   */
-  public async executeWorktreeMove(params: RuntimeWorktreeExecuteParams): Promise<RuntimeWorktreeExecuteResult> {
-    return this.sendRpc<RuntimeWorktreeExecuteResult>('threads.worktree.execute', { ...params }, 60000);
   }
 
   /**

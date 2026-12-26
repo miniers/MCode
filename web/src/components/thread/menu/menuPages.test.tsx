@@ -1,5 +1,5 @@
 // 同 LazyFallback.test.tsx：web/ 没有测试运行器，顶层执行纯函数断言，失败时 throw，靠 tsc 校验。
-// 覆盖五条可路由页的往返、不可路由页、files 路径编码与 compact/panel 分类。
+// 覆盖可路由页的往返、不可路由页与 compact/panel 分类。
 import {
   MENU_PAGE_TITLES,
   isCompactPageKind,
@@ -26,11 +26,7 @@ function assertFalse(value: boolean, what: string): void {
 const ROUTABLE_ROUTES = [
   ['agents', '/agents'],
   ['review', '/review'],
-  ['git', '/git'],
-  ['scripts', '/scripts'],
-  ['files', '/files'],
-  ['context', '/context'],
-  ['logs', '/logs']
+  ['scripts', '/scripts']
 ] as const;
 
 for (const [subview, route] of ROUTABLE_ROUTES) {
@@ -46,31 +42,12 @@ assertEqual(basePage.kind, 'main', '无 subview 时的栈底');
 assertEqual(routeForPage(basePage), null, 'main 的路由');
 assertFalse(isRoutablePage('main'), 'main 可路由');
 
-// files：空路径回到 /files，带路径时整体 URL 编码。
-assertEqual(routeForPage(pageFromRoute('files')), '/files', 'files 空路径路由');
-const filePath = 'src/菜单 a.tsx';
-assertEqual(
-  routeForPage({ kind: 'files', filePath }),
-  `/files/${encodeURIComponent(filePath)}`,
-  'files 路径编码'
-);
-assertEqual(
-  routeForPage(pageFromRoute('files', filePath)),
-  `/files/${encodeURIComponent(filePath)}`,
-  'files 路由往返'
-);
-
 // 不可路由页：routeForPage 必须为 null，isRoutablePage 必须为 false。
 const NON_ROUTABLE_KINDS = [
   'main',
   'swarm',
   'workspace',
-  'export',
-  'mcp',
-  'worktree',
-  'save-task',
-  'forward',
-  'move-to-project'
+  'forward'
 ] as const;
 for (const kind of NON_ROUTABLE_KINDS) {
   assertEqual(routeForPage({ kind }), null, `${kind} 的路由`);
@@ -78,8 +55,8 @@ for (const kind of NON_ROUTABLE_KINDS) {
 }
 
 // compact 页用 menu（内容高度），详情页用 panel（固定高度）。
-const COMPACT_KINDS = ['main', 'swarm', 'workspace', 'export', 'save-task', 'forward', 'move-to-project'] as const;
-const DETAIL_KINDS = ['agents', 'review', 'git', 'scripts', 'files', 'context', 'logs', 'mcp', 'worktree'] as const;
+const COMPACT_KINDS = ['main', 'swarm', 'workspace', 'forward'] as const;
+const DETAIL_KINDS = ['agents', 'review', 'scripts'] as const;
 for (const kind of COMPACT_KINDS) {
   assertTrue(isCompactPageKind(kind), `${kind} 是 compact 页`);
   assertEqual(pageSizeFor(kind), 'menu', `${kind} 的尺寸`);
@@ -95,5 +72,4 @@ for (const kind of [...COMPACT_KINDS, ...DETAIL_KINDS]) {
 }
 assertEqual(MENU_PAGE_TITLES.agents, '子代理进度与汇报', '子代理页标题');
 assertEqual(MENU_PAGE_TITLES.review, '代码变更与审阅', '审阅页标题');
-assertEqual(MENU_PAGE_TITLES.context, '项目文档', '项目文档页标题');
-assertEqual(MENU_PAGE_TITLES.logs, '实时日志', '实时日志页标题');
+assertEqual(MENU_PAGE_TITLES.scripts, '运行脚本', '脚本页标题');

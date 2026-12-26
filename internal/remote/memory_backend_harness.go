@@ -1959,11 +1959,6 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 		// 注意：td.runCancel() 会取消本轮 runCtx，必须在调用前判断本轮是否被中断。
 		isInterrupted := runCtx.Err() != nil
 		isNormal := !isInterrupted && finalErrText == ""
-		if !isNormal && !isInterrupted && finalErrText != "" {
-			if autoContinueAfterLimit && isUsageLimitError(finalErrText) {
-				b.scheduleAutoContinueLocked(threadID, finalErrText)
-			}
-		}
 		if td.runCancel != nil {
 			td.runCancel()
 			td.runCancel = nil
@@ -2010,6 +2005,10 @@ func (b *MemoryBackend) runHarness(runCtx context.Context, threadID string, turn
 			// 错误原文随摘要下发，供额度提醒解析恢复时间。
 			td.summary.Attention = "failed"
 			td.summary.LastErrorText = truncateLastErrorText(finalErrText)
+			// 短暂满载走几十秒的退避重试；等不到恢复的额度窗口才按重置时间续跑。
+			if !b.armCapacityRetryLocked(td, turnID) && autoContinueAfterLimit && isUsageLimitError(finalErrText) {
+				b.scheduleAutoContinueLocked(threadID, finalErrText)
+			}
 		}
 
 		finalSummary = b.summaryForPublishLocked(td)

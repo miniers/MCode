@@ -28,16 +28,16 @@ type DirectionCase = {
 
 const directionCases: DirectionCase[] = [
   { label: '列表 → 会话', prev: { kind: 'home' }, next: { kind: 'thread' }, expected: 'push' },
-  { label: '列表 → 看板', prev: { kind: 'home' }, next: { kind: 'board' }, expected: 'push' },
-  { label: '看板 → 任务', prev: { kind: 'board' }, next: { kind: 'task' }, expected: 'push' },
+  { label: '列表 → 任务', prev: { kind: 'home' }, next: { kind: 'task' }, expected: 'push' },
+  { label: '会话 → 任务', prev: { kind: 'thread' }, next: { kind: 'task' }, expected: 'push' },
   { label: '列表 → 设置', prev: { kind: 'home' }, next: { kind: 'settings' }, expected: 'push' },
-  { label: '任务 → 看板', prev: { kind: 'task' }, next: { kind: 'board' }, expected: 'pop' },
+  { label: '任务 → 列表', prev: { kind: 'task' }, next: { kind: 'home' }, expected: 'pop' },
   { label: '目标 → 会话', prev: { kind: 'goal' }, next: { kind: 'thread' }, expected: 'pop' },
   { label: '会话 → 列表', prev: { kind: 'thread' }, next: { kind: 'home' }, expected: 'pop' },
   { label: '会话 → 设置（同层）', prev: { kind: 'thread' }, next: { kind: 'settings' }, expected: 'replace' },
   { label: '设置切 tab（同层）', prev: { kind: 'settings' }, next: { kind: 'settings' }, expected: 'replace' },
-  { label: '首页切视图（replace）', prev: { kind: 'home' }, next: { kind: 'board' }, replace: true, expected: 'replace' },
-  { label: '返回首页（replace）', prev: { kind: 'board' }, next: { kind: 'home' }, replace: true, expected: 'replace' }
+  { label: '进入会话（replace）', prev: { kind: 'home' }, next: { kind: 'thread' }, replace: true, expected: 'replace' },
+  { label: '返回首页（replace）', prev: { kind: 'task' }, next: { kind: 'home' }, replace: true, expected: 'replace' }
 ];
 
 for (const testCase of directionCases) {
@@ -62,7 +62,7 @@ const skipTransitionCases: SkipTransitionCase[] = [
   { label: '列表 → 设置', prev: { kind: 'home' }, next: { kind: 'settings' }, expected: true },
   { label: '设置 → 列表', prev: { kind: 'settings' }, next: { kind: 'home' }, expected: true },
   { label: '会话 → 设置', prev: { kind: 'thread' }, next: { kind: 'settings' }, expected: true },
-  { label: '列表 → 看板', prev: { kind: 'home' }, next: { kind: 'board' }, expected: false }
+  { label: '列表 → 任务', prev: { kind: 'home' }, next: { kind: 'task' }, expected: false }
 ];
 
 for (const testCase of skipTransitionCases) {

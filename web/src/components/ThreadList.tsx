@@ -26,8 +26,6 @@ import {
   SearchIcon,
   XMarkIcon
 } from './Icons';
-import { useBulkThreadsApi, type BulkThreadsAction } from './bulkThreadsApi';
-import { LazyBoundary } from './LazyFallback';
 import { useAttentionInbox } from '../context/remoteAttentionApi';
 import { useOpenDecisionCount } from '../hooks/useOpenDecisionCount';
 import {
@@ -45,7 +43,6 @@ import { chatsProject, pickableProjects } from '../utils/builtinProjects';
 import { useRemoteSettingsApi } from '../context/remoteSettingsApi';
 import { visibleFilterChips, type ThreadFilter } from '../utils/homeFilterChips';
 import { readHomeQuery, shouldCollapseOnBlur, writeHomeQuery } from '../utils/homeSearch';
-import { undoKind } from './threadListNotice';
 import { threadListTargetIndex } from './threadListKeys';
 import { recallThreadListWindow, rememberThreadListWindow } from './threadListWindow';
 import { msg } from '../i18n/index';
@@ -53,16 +50,8 @@ import { useMessages } from '../i18n/LanguageProvider';
 import { commonMessages } from '../i18n/messages/common';
 import { threadListMessages } from '../i18n/messages/threadList';
 
-// 批量整理与项目上下文抽屉只在点开时才渲染，做成懒加载，避免把它们（及其依赖的 markdown）带进首屏。
-const BulkThreadsSheet = React.lazy(() =>
-  import('./BulkThreadsSheet').then((module) => ({ default: module.BulkThreadsSheet }))
-);
-const ProjectContextSheet = React.lazy(() =>
-  import('./ProjectContextSheet').then((module) => ({ default: module.ProjectContextSheet }))
-);
-
-// 批量整理完成后提示条的停留时间。
-const BULK_NOTICE_TIMEOUT_MS = 8000;
+// 归档提示条的停留时间。
+const ARCHIVE_NOTICE_TIMEOUT_MS = 8000;
 
 // 活跃会话默认先显示 5 条；列表滚到接近底部时自动再追加 10 条，直到全部展开（不再提供「收起」）。
 const ACTIVE_PAGE_STEP = 10;
@@ -931,18 +920,10 @@ function FilterChip({
 }
 
 function HomeMoreMenu({
-  canBulkOrganize,
-  contextSupported,
   filter,
-  onBulkOrganize,
-  onOpenContextDocs,
   onFilterChange
 }: {
-  canBulkOrganize: boolean;
-  contextSupported: boolean;
   filter: ThreadFilter;
-  onBulkOrganize: () => void;
-  onOpenContextDocs: () => void;
   onFilterChange: (filter: ThreadFilter) => void;
 }) {
   const t = useMessages(threadListMessages);
@@ -972,16 +953,6 @@ function HomeMoreMenu({
       </button>
       {open && (
         <div className="scope-menu scope-menu--end animate-fadeIn" role="menu">
-          {canBulkOrganize && (
-            <button type="button" className="scope-menu__item" role="menuitem" onClick={() => { setOpen(false); onBulkOrganize(); }}>
-              <span className="scope-menu__title">{t.organize}</span>
-            </button>
-          )}
-          {contextSupported && (
-            <button type="button" className="scope-menu__item" role="menuitem" onClick={() => { setOpen(false); onOpenContextDocs(); }}>
-              <span className="scope-menu__title">{t.projectDocs}</span>
-            </button>
-          )}
           <button type="button" className="scope-menu__item" role="menuitemradio" aria-checked={filter === 'archived'} onClick={() => { setOpen(false); onFilterChange(filter === 'archived' ? 'all' : 'archived'); }}>
             <span className="scope-menu__title">{t.filterArchived}</span>
             {filter === 'archived' && <span className="scope-menu__check">✓</span>}
@@ -1213,19 +1184,14 @@ export const ThreadList: React.FC<ThreadListProps> = ({
   const archivedRequestRef = useRef(0);
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [createProjectID, setCreateProjectID] = useState(projectID ?? chatsProject(projects)?.id ?? '');
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [contextDocsOpen, setContextDocsOpen] = useState(false);
-  const [bulkNotice, setBulkNotice] = useState<{
+  const [archiveNotice, setArchiveNotice] = useState<{
     message: string;
-    undoToken?: string;
     archivedThread?: RemoteThreadSummary;
-    action?: BulkThreadsAction;
   } | null>(null);
-  const [bulkUndoing, setBulkUndoing] = useState(false);
+  const [archiveUndoing, setArchiveUndoing] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // 消息内容搜索：仅在宿主声明 messages.search 且输入超过 1 个字时启用
   const { call: remoteCall, supportsMethod } = useRemoteCall();
-  const contextSupported = supportsMethod('context.listDocs');
   const messageSearchSupported = supportsMethod('messages.search');
   const messageNeedle = query.trim();
   const [messageHits, setMessageHits] = useState<RemoteMessageSearchHit[]>([]);
@@ -1243,8 +1209,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
   const stewardDisplayLabel = stewardLabel(stewardNickname);
   const stewardDisplayAvatar = stewardAvatarText(stewardNickname, stewardCustomAvatar);
   const [stewardOpenBusy, setStewardOpenBusy] = useState(false);
-
-  const bulkApi = useBulkThreadsApi();
 
   const projectName = projects.find((project) => project.id === projectID)?.name;
   const isConnected = connectionState === 'connected';
@@ -1292,9 +1256,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     capabilities?.methods.includes('threads.create') &&
     capabilities.methods.includes('threads.actionStatus')
   );
-  const canBulkOrganize = Boolean(
-    projectID && capabilities?.methods.includes('threads.bulk.preview')
-  );
 
   const defaultCreateProjectID = projectID ?? chatsProject(projects)?.id ?? '';
 
@@ -1303,7 +1264,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     setDormantExpanded(recallThreadListWindow(windowKey).dormantExpanded);
     setDormantLimit(recallThreadListWindow(windowKey).dormantLimit);
     setOpenRowID(null);
-    setBulkOpen(false);
     setArchivedLoaded(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectID]);
@@ -1312,26 +1272,12 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     setCreateProjectID((current) => current || defaultCreateProjectID);
   }, [defaultCreateProjectID]);
 
-  // 批量整理结果提示条约 8 秒后自动消失，撤销后重新计时。
+  // 归档提示条约 8 秒后自动消失，撤销后重新计时。
   useEffect(() => {
-    if (!bulkNotice) return;
-    const timer = setTimeout(() => setBulkNotice(null), BULK_NOTICE_TIMEOUT_MS);
+    if (!archiveNotice) return;
+    const timer = setTimeout(() => setArchiveNotice(null), ARCHIVE_NOTICE_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [bulkNotice]);
-
-  const handleBulkUndo = useCallback(async () => {
-    const token = bulkNotice?.undoToken;
-    if (!bulkApi || !token || !projectID || bulkUndoing) return;
-    setBulkUndoing(true);
-    try {
-      await bulkApi.undoBulkThreads({ projectID, token });
-      setBulkNotice({ message: t.undone });
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : t.undoFailed);
-    } finally {
-      setBulkUndoing(false);
-    }
-  }, [bulkApi, bulkNotice, bulkUndoing, projectID, t]);
+  }, [archiveNotice]);
 
   useEffect(() => {
     setOpenRowID(null);
@@ -1604,7 +1550,7 @@ export const ThreadList: React.FC<ThreadListProps> = ({
       if (action === 'dormant') await updateThread(thread.id, { dormant: !thread.isDormant });
       if (action === 'archive') {
         await updateThread(thread.id, { archived: true });
-        setBulkNotice({ message: t.archivedNotice, archivedThread: thread });
+        setArchiveNotice({ message: t.archivedNotice, archivedThread: thread });
       }
       if (action === 'unarchive') {
         await updateThread(thread.id, { archived: false });
@@ -1620,22 +1566,18 @@ export const ThreadList: React.FC<ThreadListProps> = ({
   };
 
   const handleNoticeUndo = async () => {
-    if (undoKind(bulkNotice) !== 'archive') {
-      await handleBulkUndo();
-      return;
-    }
-    const thread = bulkNotice?.archivedThread;
-    if (!thread || bulkUndoing) return;
-    setBulkUndoing(true);
+    const thread = archiveNotice?.archivedThread;
+    if (!thread || archiveUndoing) return;
+    setArchiveUndoing(true);
     try {
       await updateThread(thread.id, { archived: false });
       setArchivedThreads((rows) => rows.filter((row) => row.id !== thread.id));
       void resyncThreads();
-      setBulkNotice({ message: t.undone });
+      setArchiveNotice({ message: t.undone });
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t.undoFailed);
     } finally {
-      setBulkUndoing(false);
+      setArchiveUndoing(false);
     }
   };
 
@@ -1643,11 +1585,7 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     <div className="home-list">
       {headerActionsSlot && createPortal(
         <HomeMoreMenu
-          canBulkOrganize={canBulkOrganize}
-          contextSupported={contextSupported}
           filter={filter}
-          onBulkOrganize={() => setBulkOpen(true)}
-          onOpenContextDocs={() => setContextDocsOpen(true)}
           onFilterChange={setFilter}
         />,
         headerActionsSlot
@@ -1669,17 +1607,17 @@ export const ThreadList: React.FC<ThreadListProps> = ({
           );
         })()}
 
-      {bulkNotice && (
+      {archiveNotice && (
         <div className="inline-alert" role="status" aria-live="polite">
-          <span className="min-w-0 select-text break-words">{bulkNotice.message}</span>
-          {undoKind(bulkNotice) && (
+          <span className="min-w-0 select-text break-words">{archiveNotice.message}</span>
+          {archiveNotice.archivedThread && (
             <button
               type="button"
               className="inline-alert__action"
               onClick={() => void handleNoticeUndo()}
-              disabled={bulkUndoing}
+              disabled={archiveUndoing}
             >
-              {bulkUndoing ? t.undoing : t.undo}
+              {archiveUndoing ? t.undoing : t.undo}
             </button>
           )}
         </div>
@@ -1957,29 +1895,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
             </button>
             {!canCreate && <p className="settings-note">{t.createChatUnsupported}</p>}
           </SheetFrame>
-      )}
-
-      {bulkOpen && projectID && (
-        <LazyBoundary variant="sheet">
-          <BulkThreadsSheet
-            projectID={projectID}
-            onClose={() => setBulkOpen(false)}
-            onDone={(message, undoToken, action) => {
-              setBulkOpen(false);
-              setBulkNotice({ message, undoToken, action });
-            }}
-          />
-        </LazyBoundary>
-      )}
-
-      {contextDocsOpen && (
-        <LazyBoundary variant="sheet">
-          <ProjectContextSheet
-            projectID={projectID}
-            isOpen={contextDocsOpen}
-            onClose={() => setContextDocsOpen(false)}
-          />
-        </LazyBoundary>
       )}
 
     </div>

@@ -1,4 +1,4 @@
-// 移动首页顶栏：项目范围、视图切换、连接胶囊与设置 sheet。
+// 移动首页顶栏：项目范围、连接胶囊与设置 sheet。
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRemote, useRemoteActions, useRemoteMeta } from '../context/RemoteContext';
@@ -10,14 +10,6 @@ import {
   REMOTE_ATTENTION_LIST_METHOD,
   useAttentionInbox
 } from '../context/remoteAttentionApi';
-import {
-  REMOTE_AUTOMATIONS_LIST_METHOD,
-  useProjectAutomations
-} from '../context/remoteAutomationApi';
-import {
-  REMOTE_MEMORY_PROPOSALS_LIST_METHOD,
-  useMemoryProposals
-} from '../context/remoteMemoryApi';
 import { useRemoteCall } from '../context/useRemoteCall';
 import { useRemoteSettingsApi } from '../context/remoteSettingsApi';
 import {
@@ -30,11 +22,7 @@ import {
   ArrowPathIcon,
   BellIcon,
   ChevronDownIcon,
-  ClockIcon,
   ComputerDesktopIcon,
-  GitPullRequestIcon,
-  LayoutIcon,
-  ListBulletIcon,
   MoonIcon,
   SettingsIcon,
   SunIcon
@@ -44,7 +32,6 @@ import { SettingsRow, SettingsSection, SettingsStackedRow, SettingsSwitch } from
 import { SettingsShell } from './settings/SettingsShell';
 import { DevicesSection } from './settings/DevicesSection';
 import { DeviceAppSection } from './settings/DeviceAppSection';
-import { MemoryProposalSettingsRowView } from './settings/MemoryProposalSettingsRowView';
 import { AttentionSettingsRowView } from './settings/AttentionSettingsRowView';
 import { SETTINGS_ITEMS } from './settings/settingsIndex';
 import { CONNECTION_NOTICE_DELAY_MS, connectionNoticeText } from './connectionNotice';
@@ -59,7 +46,7 @@ const SwarmTiersSheet = React.lazy(() =>
   import('./SwarmTiersSheet').then((module) => ({ default: module.SwarmTiersSheet }))
 );
 
-// 设置表单与记忆提案抽屉只在打开对应面板时才会渲染，首屏用不到，做成懒加载；
+// 设置表单只在打开对应面板时才会渲染，首屏用不到，做成懒加载；
 // 关闭状态下不渲染组件，也就不会去下载它们所在的 chunk。
 const SettingsForm = React.lazy(() =>
   import('./SettingsForm').then((module) => ({ default: module.SettingsForm }))
@@ -71,11 +58,6 @@ const SkillsSettings = React.lazy(() =>
 const AboutSection = React.lazy(() =>
   import('./settings/AboutSection').then((module) => ({ default: module.AboutSection }))
 );
-const MemoryProposalsSheet = React.lazy(() =>
-  import('./MemoryProposalsSheet').then((module) => ({ default: module.MemoryProposalsSheet }))
-);
-
-export type HomeView = 'sessions' | 'board' | 'automations' | 'pr';
 type HomePairingCode = { token: string; expiresAt: string };
 
 function issuedPairingToken(value: string): string | null {
@@ -95,8 +77,6 @@ function issuedPairingToken(value: string): string | null {
 interface HeaderProps {
   actionsSlotRef?: (el: HTMLDivElement | null) => void;
   leadingSlotRef?: (el: HTMLDivElement | null) => void;
-  activeView?: HomeView;
-  onSwitchView?: (view: HomeView) => void;
   settingsOpen: boolean;
   // 当前设置页（#/settings/<id>）；窄屏直接用它选中的 tab。
   settingsPageID?: string | null;
@@ -135,25 +115,6 @@ function useDelayedConnectionStatus(connectionState: string, isSyncing: boolean)
   return visible ? { state: connectionState, isSyncing } : null;
 }
 
-interface MemoryProposalSettingsRowProps {
-  projectID: string | null;
-  onOpen: () => void;
-}
-
-// 设置抽屉里的「记忆提议」入口：带待审核角标，点击打开收件箱抽屉。
-// 只在抽屉打开时挂载，因此只有在设置里才会去拉待审核数量。
-const MemoryProposalSettingsRow: React.FC<MemoryProposalSettingsRowProps> = ({
-  projectID,
-  onOpen
-}) => {
-  const { supportsMethod } = useRemoteCall();
-  const { proposals } = useMemoryProposals(projectID, 'pending');
-
-  if (!supportsMethod(REMOTE_MEMORY_PROPOSALS_LIST_METHOD)) return null;
-
-  return <MemoryProposalSettingsRowView pendingCount={proposals.length} onOpen={onOpen} />;
-};
-
 interface AttentionSettingsRowProps {
   unresolvedCount: number;
   onOpen: () => void;
@@ -183,8 +144,6 @@ const AttentionSettingsRow: React.FC<AttentionSettingsRowProps> = ({ unresolvedC
 export const Header: React.FC<HeaderProps> = ({
   actionsSlotRef,
   leadingSlotRef,
-  activeView = 'sessions',
-  onSwitchView,
   settingsOpen,
   settingsPageID,
   onSettingsPageChange,
@@ -258,7 +217,6 @@ export const Header: React.FC<HeaderProps> = ({
   const [homePairingCopied, setHomePairingCopied] = useState(false);
   const [homePairingError, setHomePairingError] = useState<string | null>(null);
   const [tiersOpen, setTiersOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [attentionCount, setAttentionCount] = useState(0);
   const [renamingDevice, setRenamingDevice] = useState(false);
@@ -461,25 +419,13 @@ export const Header: React.FC<HeaderProps> = ({
     setTiersOpen(true);
   };
 
-  const openMemoryProposals = () => {
-    onCloseSettings();
-    setMemoryOpen(true);
-  };
-
   const openAttention = () => {
     onCloseSettings();
     setAttentionOpen(true);
   };
 
-  // 设置导航只列真正有内容的页：远程设置相关页在旧宿主（不支持 settings.get）时不出现，
-  // 「记忆」页跟着记忆提议能力走。
+  // 设置导航只列真正有内容的页：远程设置相关页在旧宿主（不支持 settings.get）时不出现。
   const isAttentionSupported = supportsMethod(REMOTE_ATTENTION_LIST_METHOD);
-  const isAutomationSupported = supportsMethod(REMOTE_AUTOMATIONS_LIST_METHOD);
-  const isMemorySupported = supportsMethod(REMOTE_MEMORY_PROPOSALS_LIST_METHOD);
-  const canPR = supportsMethod('git.pr.list');
-  const { unreadTotal: automationUnreadTotal } = useProjectAutomations(
-    connectionState === 'connected' && isAutomationSupported ? selectedProjectID : null
-  );
 
   useEffect(() => {
     if (connectionState !== 'connected' || !isAttentionSupported) {
@@ -492,7 +438,6 @@ export const Header: React.FC<HeaderProps> = ({
         'swarm',
         'steward',
         ...(capabilities?.methods.includes('skills.list') ? ['skills'] : []),
-        ...(isMemorySupported ? ['nowledge'] : []),
         'appearance',
         'device',
         'about'
@@ -504,7 +449,6 @@ export const Header: React.FC<HeaderProps> = ({
     if (item.id === 'block-swarm-tiers') return canManageSwarmTiers;
     if (item.id === 'block-always-allowed') return settingsApi.supportsSettings;
     if (item.id === 'web-attention-inbox') return isAttentionSupported;
-    if (item.id === 'web-memory-proposals') return isMemorySupported;
     if (item.settingsKey) {
       // 宿主不支持远程设置时只剩本地的「自动折叠思考过程」，它不写远程键，照常可见。
       if (!settingsApi.supportsSettings) return item.id === 'row-auto-collapse-reasoning';
@@ -596,64 +540,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="flex items-center justify-center min-w-0">
-            {onSwitchView ? (
-              <div className="view-switch view-switch--header" role="tablist" aria-label={t.homeView}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeView === 'sessions'}
-                  aria-label={t.chat}
-                  onClick={() => onSwitchView('sessions')}
-                  className={`view-switch__item touch-hit-44 ${activeView === 'sessions' ? 'view-switch__item--active' : ''}`}
-                >
-                  <ListBulletIcon className="h-4 w-4 shrink-0" />
-                  <span>{t.chat}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeView === 'board'}
-                  aria-label={t.board}
-                  onClick={() => onSwitchView('board')}
-                  className={`view-switch__item touch-hit-44 ${activeView === 'board' ? 'view-switch__item--active' : ''}`}
-                >
-                  <LayoutIcon className="h-4 w-4 shrink-0" />
-                  <span>{t.board}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeView === 'automations'}
-                  aria-label={t.automation}
-                  onClick={() => onSwitchView('automations')}
-                  className={`view-switch__item touch-hit-44 relative ${activeView === 'automations' ? 'view-switch__item--active' : ''}`}
-                >
-                  <ClockIcon className="h-4 w-4 shrink-0" />
-                  <span>{t.automation}</span>
-                  {automationUnreadTotal > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="view-switch__dot h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]"
-                    />
-                  )}
-                </button>
-                {canPR && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeView === 'pr'}
-                    aria-label="PR"
-                    onClick={() => onSwitchView('pr')}
-                    className={`view-switch__item touch-hit-44 ${activeView === 'pr' ? 'view-switch__item--active' : ''}`}
-                  >
-                    <GitPullRequestIcon className="h-4 w-4 shrink-0" />
-                    <span>PR</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <span className="text-base font-semibold text-foreground truncate">mcode</span>
-            )}
+            <span className="text-base font-semibold text-foreground truncate">mcode</span>
           </div>
 
           <div className="app-header__actions flex items-center justify-end gap-1">
@@ -793,10 +680,6 @@ export const Header: React.FC<HeaderProps> = ({
                       <AttentionSettingsRow unresolvedCount={attentionCount} onOpen={openAttention} />
                     )}
                   </>
-                );
-              case 'nowledge':
-                return (
-                  <MemoryProposalSettingsRow projectID={selectedProjectID} onOpen={openMemoryProposals} />
                 );
               case 'skills':
                 return (
@@ -1037,17 +920,6 @@ export const Header: React.FC<HeaderProps> = ({
       {tiersOpen && (
         <LazyBoundary label={t.loadingTiers}>
           <SwarmTiersSheet isOpen onClose={() => setTiersOpen(false)} />
-        </LazyBoundary>
-      )}
-
-      {memoryOpen && (
-        <LazyBoundary label={t.loadingMemoryProposals}>
-          <MemoryProposalsSheet
-            isOpen={memoryOpen}
-            onClose={() => setMemoryOpen(false)}
-            projectID={selectedProjectID}
-            projectName={projectName}
-          />
         </LazyBoundary>
       )}
 

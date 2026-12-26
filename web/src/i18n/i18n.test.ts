@@ -24,14 +24,11 @@ import { componentsMessages } from './messages/components';
 import { composerMessages } from './messages/composer';
 import { composerPartsMessages } from './messages/composerParts';
 import { filesMessages } from './messages/files';
-import { gitMessages } from './messages/git';
 import { gitPanelsMessages } from './messages/gitPanels';
 import { headerMessages } from './messages/header';
-import { kanbanMessages } from './messages/kanban';
 import { logicMessages } from './messages/logic';
 import { logicContextMessages } from './messages/logicContext';
 import { logicUtilsMessages } from './messages/logicUtils';
-import { memoryMessages } from './messages/memory';
 import { settingsMessages } from './messages/settings';
 import { settingsSectionsMessages } from './messages/settingsSections';
 import { swarmMessages } from './messages/swarm';
@@ -70,14 +67,11 @@ const messageModules = {
   'composer.ts': composerMessages,
   'composerParts.ts': composerPartsMessages,
   'files.ts': filesMessages,
-  'git.ts': gitMessages,
   'gitPanels.ts': gitPanelsMessages,
   'header.ts': headerMessages,
-  'kanban.ts': kanbanMessages,
   'logic.ts': logicMessages,
   'logicContext.ts': logicContextMessages,
   'logicUtils.ts': logicUtilsMessages,
-  'memory.ts': memoryMessages,
   'settings.ts': settingsMessages,
   'settingsSections.ts': settingsSectionsMessages,
   'swarm.ts': swarmMessages,
@@ -125,8 +119,6 @@ const enHeaderHtml = renderToStaticMarkup(
       LanguageProvider,
       { lang: 'en' },
       React.createElement(Header, {
-        activeView: 'sessions',
-        onSwitchView: () => {},
         settingsOpen: false,
         onOpenSettings: () => {},
         onCloseSettings: () => {}
@@ -135,11 +127,9 @@ const enHeaderHtml = renderToStaticMarkup(
   )
 );
 assert.ok(enHeaderHtml.includes('All Projects'), '英文 Header 应显示 All Projects');
-assert.ok(enHeaderHtml.includes('Board'), '英文 Header 应显示 Board');
-assert.ok(enHeaderHtml.includes('Automation'), '英文 Header 应显示 Automation');
 assert.ok(enHeaderHtml.includes('Settings'), '英文 Header 应显示 Settings');
 assert.ok(!enHeaderHtml.includes('全部项目'), '英文 Header 不应包含 全部项目');
-assert.ok(!enHeaderHtml.includes('看板'), '英文 Header 不应包含 看板');
+assert.ok(!enHeaderHtml.includes('role="tablist"'), 'Header 不应再有视图切换');
 
 // 6. 英文渲染 SettingsForm（appearance 页语言设置项 & writableKeys 控制）
 const baseSettingsApi: RemoteSettingsApi = {

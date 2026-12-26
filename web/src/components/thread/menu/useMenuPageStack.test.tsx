@@ -47,8 +47,8 @@ assertTrue(resetStack[0].id !== stack2[2].id, 'reset 后 id 重新生成');
 
 // sheetSurfaceFor：宽屏看栈顶种类，不看栈深度。
 assertEqual(sheetSurfaceFor(true, 'main'), 'popover', 'wide + compact');
-assertEqual(sheetSurfaceFor(true, 'save-task'), 'popover', 'wide + 存看板任务');
+assertEqual(sheetSurfaceFor(true, 'forward'), 'popover', 'wide + 转发');
 assertEqual(sheetSurfaceFor(true, 'review'), 'side-panel', 'wide + 栈底为 review');
-assertEqual(sheetSurfaceFor(true, 'files'), 'side-panel', 'wide + 文件页');
+assertEqual(sheetSurfaceFor(true, 'scripts'), 'side-panel', 'wide + 脚本页');
 assertEqual(sheetSurfaceFor(false, 'main'), 'drawer', '窄屏 + compact');
 assertEqual(sheetSurfaceFor(false, 'review'), 'drawer', '窄屏 + 详情页');

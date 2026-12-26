@@ -6,16 +6,12 @@ import { usesSplitLayout } from '../utils/splitLayout';
 
 export type Route =
   | { kind: 'home' }
-  | { kind: 'board' }
-  | { kind: 'automations'; automationID?: string }
-  | { kind: 'pr'; number?: number }
   | { kind: 'settings'; page?: string }
   | { kind: 'draft'; projectID: string }
   | {
       kind: 'thread';
       threadID: string;
-      subview?: 'agents' | 'review' | 'git' | 'files' | 'scripts' | 'context' | 'logs';
-      filePath?: string;
+      subview?: 'agents' | 'review' | 'scripts';
       /** 推送点开时要定位的消息与审批请求，仅用于一次性跳转。 */
       messageID?: string;
       requestID?: string;
@@ -27,21 +23,6 @@ export type Route =
 
 export function parseRoute(hash: string): Route {
   const value = hash.replace(/^#/, '') || '/';
-  if (value === '/board') return { kind: 'board' };
-  if (value === '/automations') return { kind: 'automations' };
-  const automationMatch = value.match(/^\/automations\/([^/]+)$/);
-  if (automationMatch) {
-    try {
-      return { kind: 'automations', automationID: decodeURIComponent(automationMatch[1]) };
-    } catch {
-      return { kind: 'automations' };
-    }
-  }
-  if (value === '/pr') return { kind: 'pr' };
-  const prMatch = value.match(/^\/pr\/([1-9]\d*)$/);
-  if (prMatch) {
-    return { kind: 'pr', number: Number.parseInt(prMatch[1], 10) };
-  }
   if (value === '/settings') return { kind: 'settings' };
   // #/settings/<页面 id>：直接打开某个 tab，tab 切换用 replace 写，不压浏览历史。
   const settingsPageMatch = value.match(/^\/settings\/([^/]+)$/);
@@ -92,15 +73,14 @@ export function parseRoute(hash: string): Route {
       return { kind: 'home' };
     }
   }
-  const workspaceMatch = value.match(/^\/t\/([^/]+)\/(git|files|scripts|context|logs)(?:\/([^/]+))?$/);
-  if (workspaceMatch && (workspaceMatch[2] === 'files' || !workspaceMatch[3])) {
+  // git/files/context/logs 页已移除，旧链接落到对应会话。
+  const workspaceMatch = value.match(/^\/t\/([^/]+)\/(scripts$|git$|context$|logs$|files(?:\/|$))/);
+  if (workspaceMatch) {
     try {
-      return {
-        kind: 'thread',
-        threadID: decodeURIComponent(workspaceMatch[1]),
-        subview: workspaceMatch[2] as 'git' | 'files' | 'scripts' | 'context' | 'logs',
-        filePath: workspaceMatch[3] ? decodeURIComponent(workspaceMatch[3]) : undefined
-      };
+      const threadID = decodeURIComponent(workspaceMatch[1]);
+      return workspaceMatch[2] === 'scripts'
+        ? { kind: 'thread', threadID, subview: 'scripts' }
+        : { kind: 'thread', threadID };
     } catch {
       return { kind: 'home' };
     }

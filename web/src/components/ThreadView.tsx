@@ -45,7 +45,6 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ThreadViewHeader, threadLastTurnEndedAtMs } from './thread/ThreadViewHeader';
 import { menuBaseForRoute } from './thread/menu/menuRouteOpen';
 import type { ThreadMenuPage, ThreadMenuPageHandle, ThreadMenuPageSpec } from './thread/menu/menuPages';
-import type { SaveTaskBodyProps } from './thread/SaveTaskForm';
 import { QueuedFollowUpSection } from './thread/QueuedFollowUpSection';
 import { shouldTakeOverComposer } from './thread/composerTakeover';
 import { runningSendParams, runningSubmitLabel } from './thread/runningSend';
@@ -55,9 +54,7 @@ import { useThreadQueue } from './thread/useThreadQueue';
 import { ContinueTurnPill } from './thread/ContinueTurnPill';
 import { QuestionMinimap, buildQuestionMinimapData, questionMinimapVisible } from './thread/QuestionMinimap';
 import { TodoProgressPill } from './thread/TodoProgressPill';
-import { PRMergeBar, isMergedThreadTitle } from './PRMergeBar';
 import { taskContextDetail } from './taskContext';
-import { useGitAutoFetch } from '../hooks/useGitAutoFetch';
 import { canCancelTask } from '../utils/taskStatus';
 import {
   isUnresolvedAction,
@@ -72,8 +69,6 @@ import { usePinSentMessage } from './thread/usePinSentMessage';
 import { useHelperStop } from './thread/useHelperStop';
 import { useThreadMetaActions } from './thread/useThreadMetaActions';
 import { useThreadShareActions } from './thread/useThreadShareActions';
-import { useRemoteRevertApi } from '../context/remoteRevertApi';
-import { RevertTurnSheet } from './thread/RevertTurnSheet';
 import { EditMessageSheet } from './thread/EditMessageSheet';
 import { ForwardedContextSection } from './thread/ForwardedContextSection';
 import { clearThreadDraft, loadThreadDraft, saveThreadDraft } from '../services/draftStorage';
@@ -97,14 +92,11 @@ import { threadViewMessages } from '../i18n/messages/threadView';
 // load* 常量单独提出来，供预取（打开菜单时后台下载二级抽屉的 chunk）复用同一份 import。
 const loadSwarmBeesSheet = () => import('./SwarmBeesSheet');
 const loadThreadReviewSheet = () => import('./ThreadReviewSheet');
-const loadGitStatusSheet = () => import('./GitStatusSheet');
 const loadScriptsSheet = () => import('./ScriptsSheet');
-const loadFileBrowserSheet = () => import('./FileBrowserSheet');
 const loadThreadMenuSheet = () => import('./thread/ThreadMenuSheet');
 const loadBeeMenuSheet = () => import('./thread/BeeMenuSheet');
 const loadBranchConfirmDialog = () => import('./thread/BranchConfirmDialog');
 const loadForwardConfirmDialog = () => import('./thread/ForwardConfirmDialog');
-const loadSaveTaskForm = () => import('./thread/SaveTaskForm');
 
 // 菜单栈只挂内容体：外壳、标题栏与遮罩统一由 ThreadMenuSheet 负责
 const SwarmBeesSheetBody = lazy(() =>
@@ -113,14 +105,8 @@ const SwarmBeesSheetBody = lazy(() =>
 const ThreadReviewSheetBody = lazy(() =>
   loadThreadReviewSheet().then((module) => ({ default: module.ThreadReviewSheetBody }))
 );
-const GitStatusSheetBody = lazy(() =>
-  loadGitStatusSheet().then((module) => ({ default: module.GitStatusSheetBody }))
-);
 const ScriptsSheetBody = lazy(() =>
   loadScriptsSheet().then((module) => ({ default: module.ScriptsSheetBody }))
-);
-const FileBrowserSheetBody = lazy(() =>
-  loadFileBrowserSheet().then((module) => ({ default: module.FileBrowserSheetBody }))
 );
 // 待处理请求面板（内部还有 DiffViewer / PlanReaderSheet）只在有请求时才出现，同样按需加载。
 const RemoteRequestPanel = lazy(() =>
@@ -139,35 +125,6 @@ const BranchConfirmDialog = lazy(() =>
 const ForwardConfirmBody = lazy(() =>
   loadForwardConfirmDialog().then((module) => ({ default: module.ForwardConfirmBody }))
 );
-const SaveTaskBody = lazy(() =>
-  loadSaveTaskForm().then((module) => ({ default: module.SaveTaskBody }))
-);
-
-// 存为看板任务页：SaveTaskBody 的 onClose 只把 saveTaskOpen 置 false（取消与保存成功都走这里），
-// 等这个标记真正落下后再统一出栈一次；若直接把出栈函数传进去，保存成功的路径会连退两层把菜单关掉。
-type SaveTaskPageProps = Omit<SaveTaskBodyProps, 'onClose'> & {
-  saveTaskOpen: boolean;
-  onDismiss: () => void;
-};
-
-const SaveTaskPage = React.forwardRef<ThreadMenuPageHandle, SaveTaskPageProps>(
-  function SaveTaskPage({ saveTaskOpen, onDismiss, setSaveTaskOpen, ...bodyProps }, ref) {
-    const previousOpenRef = useRef(saveTaskOpen);
-    useEffect(() => {
-      const wasOpen = previousOpenRef.current;
-      previousOpenRef.current = saveTaskOpen;
-      if (wasOpen && !saveTaskOpen) onDismiss();
-    }, [saveTaskOpen, onDismiss]);
-    return (
-      <SaveTaskBody
-        {...bodyProps}
-        ref={ref}
-        setSaveTaskOpen={setSaveTaskOpen}
-        onClose={() => setSaveTaskOpen(false)}
-      />
-    );
-  }
-);
 const SwarmQuestionBanner = lazy(() =>
   import('./thread/SwarmQuestionBanner').then((module) => ({ default: module.SwarmQuestionBanner }))
 );
@@ -184,15 +141,12 @@ const DesignPreviewOverlay = lazy(() =>
 interface ThreadViewProps {
   thread: RemoteThreadSummary;
   onBack?: () => void;
-  subview?: 'agents' | 'review' | 'git' | 'files' | 'scripts' | 'context' | 'logs' | null;
-  filePath?: string;
+  subview?: 'agents' | 'review' | 'scripts' | null;
   designPath?: string;
   /** 推送点开时的一次性定位：messageID 定位消息，requestID 定位审批面板；nonce 变化即重新执行 */
   jumpRequest?: { messageID?: string; requestID?: string; nonce: number } | null;
   /** 总管任务卡直达任务详情。 */
   onOpenTask?: (taskID: string) => void;
-  /** 新建会话动作（如合并归档后从当前项目开新会话）。 */
-  onNewThread?: (projectID?: string | null) => void;
 }
 
 // 草稿按会话隔离：内存 Map 作前置缓存，首次读取时回读 draftStorage（刷新后仍在），写入防抖落盘。
@@ -211,12 +165,11 @@ function readThreadDraft(threadID: string): string | undefined {
   return stored;
 }
 
-export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview, filePath, designPath, jumpRequest, onOpenTask, onNewThread }) => {
+export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview, designPath, jumpRequest, onOpenTask }) => {
   const lang = useLang();
   const t = useMessages(threadViewMessages);
   const c = useMessages(commonMessages);
   const { supportsAnswer, answerDecision } = useRemoteStewardApi();
-  useGitAutoFetch(thread.id, subview !== 'git');
   const {
     getThreadHistory,
     board,
@@ -254,7 +207,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     branchThread,
     forwardThread,
     readThreadMedia,
-    createTask,
     refreshBoard,
     loadThreads,
     createThread,
@@ -309,7 +261,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   // 跨过滚动区底边的展开工作记录：非空时右下角胶囊多出「收起」段。
   const [activeExpandedTurnID, setActiveExpandedTurnID] = useState<string | null>(null);
-  const [prMergedThreadID, setPrMergedThreadID] = useState<string | null>(null);
   // 「跳到最新」按钮的未读基线：按钮第一次出现（离开底部）时记录，回到底部或切会话时清空。
   const [unreadAnchor, setUnreadAnchor] = useState<UnreadAnchor | null>(null);
   const unreadCount = useMemo(
@@ -335,10 +286,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     for (const load of [
       loadSwarmBeesSheet,
       loadThreadReviewSheet,
-      loadGitStatusSheet,
       loadScriptsSheet,
-      loadFileBrowserSheet,
-      loadSaveTaskForm,
       loadForwardConfirmDialog,
     ]) {
       void load().catch(() => {});
@@ -487,30 +435,14 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     capabilities?.features?.includes('threads.review') &&
     capabilities?.methods?.includes('threads.getDiff')
   );
-  const gitSupported = Boolean(
-    capabilities?.features?.includes('git.readonly') &&
-    capabilities?.methods?.includes('git.status') &&
-    capabilities?.methods?.includes('git.branches')
-  );
   const scriptsSupported = Boolean(
     capabilities?.features?.includes('scripts.run') &&
     capabilities?.methods?.includes('scripts.list')
-  );
-  const filesSupported = Boolean(
-    capabilities?.features?.includes('files.read') &&
-    capabilities?.methods?.includes('files.list') &&
-    capabilities?.methods?.includes('files.read') &&
-    capabilities?.methods?.includes('files.search')
   );
   const mediaSupported = Boolean(
     capabilities?.features?.includes('threads.media') &&
     capabilities?.methods?.includes('threads.media.read')
   );
-  const contextSupported = Boolean(
-    capabilities?.methods?.includes('context.listDocs') &&
-    (thread.projectID || currentThread?.projectID)
-  );
-  const logsSupported = Boolean(capabilities?.methods?.includes('logs.subscribe'));
   const [contextBarOpen, setContextBarOpen] = useState(false);
   const [cancelLinkedTaskID, setCancelLinkedTaskID] = useState<string | null>(null);
   const [cancelLinkedTaskError, setCancelLinkedTaskError] = useState('');
@@ -571,10 +503,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   }, [thread.id]);
 
-  const handleFilePathChange = useCallback((path: string) => {
-    replaceThreadRoute(`/files${path ? `/${encodeURIComponent(path)}` : ''}`);
-  }, [replaceThreadRoute]);
-
   const {
     helperNowMs,
     helperStopConfirmOpen,
@@ -599,11 +527,9 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   >(null);
   const commandNoticeTimerRef = useRef<number | null>(null);
 
-  // 时间线消息菜单：撤销此轮改动 / 编辑后重发 / 引用到回复 / 发回父会话。
+  // 时间线消息菜单：编辑后重发 / 引用到回复 / 发回父会话。
   // 引用要把引用块写进草稿并聚焦输入框，所以输入区要开一个命令式入口（insertDraft）。
-  const revertApi = useRemoteRevertApi();
   const composerRef = useRef<ThreadComposerHandle | null>(null);
-  const [revertTarget, setRevertTarget] = useState<{ messageID: string; turnID: string } | null>(null);
   const [editTarget, setEditTarget] = useState<{ messageID: string; text: string } | null>(null);
   // 这些操作都不产生新轮次，结果用一条提示条告知（不受子代理页限制）
   const [menuNotice, setMenuNotice] = useState<string | null>(null);
@@ -751,11 +677,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   const canSend =
     Boolean(capabilities?.methods.includes('threads.sendMessage') &&
       capabilities.methods.includes('threads.actionStatus'));
-  const prThreadStateSupported = !capabilities || capabilities.methods.includes('git.pr.threadState');
-  const isPRMerged =
-    prThreadStateSupported &&
-    !swarmState?.isBee &&
-    (isMergedThreadTitle(latestSummary.title) || prMergedThreadID === thread.id);
   const eventsSupported = Boolean(capabilities?.features?.includes('threads.events'));
   const requestsSupported = Boolean(
     capabilities?.methods.includes('requests.list') && capabilities.methods.includes('requests.respond')
@@ -783,11 +704,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   );
   const forwardSupported = Boolean(
     capabilities?.features?.includes('threads.continue') && capabilities.methods.includes('threads.continue')
-  );
-  const saveTaskSupported = Boolean(
-    capabilities?.features?.includes('kanban.createTaskFromThread') &&
-    capabilities.features.includes('kanban.linking') &&
-    capabilities.methods.includes('kanban.createTask')
   );
   // 撤回本轮：宿主要能收回最后一轮用户提示词
   const recallSupported = Boolean(capabilities?.methods.includes('threads.turn.recall'));
@@ -1304,12 +1220,10 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     setFindOpen(false);
     setFindQuery('');
     setFindCursor(0);
-    // 转发 / 存为任务的对话框与幂等 actionID 只属于打开它们的会话
+    // 转发的对话框与幂等 actionID 只属于打开它们的会话
     forwardActionRef.current = null;
     setForwardConfirmOpen(false);
     setForwardError(null);
-    setSaveTaskOpen(false);
-    setSaveTaskError(null);
   }, [thread.id]);
 
   // 队列编辑租借与撤回确认都只属于当前会话
@@ -1913,27 +1827,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   const projectName = useMemo(() => {
     return projects?.find((p) => p.id === latestSummary.projectID)?.name || t.projectFallback;
   }, [projects, latestSummary.projectID, t.projectFallback]);
-  // 时间线回合文件卡片只拿得到工具里的路径（相对工作目录或绝对路径），Web 端只有项目根目录可用
-  const projectPath = useMemo(() => {
-    return projects?.find((p) => p.id === latestSummary.projectID)?.path || '';
-  }, [projects, latestSummary.projectID]);
-  // 点击回合改动文件：相对路径直接开文件预览；绝对路径要先落在项目目录内，否则交给卡片展开行内差量
-  const handleOpenTimelineFile = useCallback(
-    (path: string): boolean => {
-      const trimmed = path.trim();
-      if (!trimmed) return false;
-      let relative = trimmed;
-      if (trimmed.startsWith('/')) {
-        const root = projectPath.replace(/\/+$/, '');
-        if (!root || !trimmed.startsWith(`${root}/`)) return false;
-        relative = trimmed.slice(root.length + 1);
-      }
-      if (!relative) return false;
-      replaceThreadRoute(`/files/${encodeURIComponent(relative)}`);
-      return true;
-    },
-    [projectPath, replaceThreadRoute]
-  );
   const branchOrWorkspace = (latestSummary as any).branch || (latestSummary as any).workspace;
   const subtitle = branchOrWorkspace ? `${projectName} · ${branchOrWorkspace}` : projectName;
   const quotaScope = useMemo(() => ({ threadID: thread.id }), [thread.id]);
@@ -2013,18 +1906,11 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
   // 路由 → 栈底：深链接、刷新、时间线入口进入详情页时，菜单以该页为栈底打开。
   // 菜单已打开时不干预（入栈由菜单自己同步 hash）；subview 变空也不关菜单（那是从详情页返回主菜单）。
   useEffect(() => {
-    const base = menuBaseForRoute(subview, filePath, {
-      reviewSupported,
-      gitSupported,
-      scriptsSupported,
-      filesSupported,
-      contextSupported,
-      logsSupported
-    });
+    const base = menuBaseForRoute(subview, { reviewSupported, scriptsSupported });
     if (!base || menuSheetOpenRef.current) return;
     setMenuInitialPage(base);
     setMenuSheetOpen(true);
-  }, [subview, filePath, reviewSupported, gitSupported, scriptsSupported, filesSupported, contextSupported, logsSupported]);
+  }, [subview, reviewSupported, scriptsSupported]);
 
   const shareActionsBlocked = !isConnected || isSyncing;
 
@@ -2040,29 +1926,14 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     forwardError,
     setForwardError,
     forwardActionRef,
-    saveTaskOpen,
-    setSaveTaskOpen,
-    saveTaskTitle,
-    setSaveTaskTitle,
-    saveTaskNotes,
-    setSaveTaskNotes,
-    isSavingTask,
-    saveTaskError,
-    setSaveTaskError,
     handleConfirmForward,
-    handleOpenSaveTask,
-    handleSubmitSaveTask,
     handleBranchMessage
   } = useThreadShareActions({
     threadID: thread.id,
     projectID: latestSummary.projectID,
-    threadTitle: latestSummary.title,
     shareActionsBlocked,
     branchThread,
     forwardThread,
-    createTask,
-    refreshBoard,
-    refreshThread,
     loadThreads
   });
   confirmForwardRef.current = handleConfirmForward;
@@ -2080,19 +1951,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     if (!message) return;
     setEditTarget({ messageID, text: message.text || '' });
   }, []);
-
-  // 撤销此轮改动：先弹预览，确认后才真正落盘（timeline_menu.go:55）
-  const handleRevertTurn = useCallback((messageID: string, turnID: string) => {
-    setRevertTarget({ messageID, turnID });
-  }, []);
-
-  const handleTurnReverted = useCallback(
-    (result: { restorableCount: number; keptCount: number }) => {
-      setMenuNotice(t.turnRevertedNotice(result.restorableCount, result.keptCount));
-      void refreshThread(thread.id);
-    },
-    [refreshThread, t, thread.id]
-  );
 
   // 编辑后重发：分支到该消息之前最近的助手最终答复，再在新会话里发改后的文本；
   // 之前没有助手答复时新建会话（timeline_menu.go:321 的 submitInlineEdit）。
@@ -2168,17 +2026,14 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     () => ({
       onQuote: handleQuoteMessage,
       onEdit: canSend ? handleEditMessage : undefined,
-      onRevertTurn: revertApi.supported ? handleRevertTurn : undefined,
       onSendToParent: parentThreadID ? handleSendToParent : undefined
     }),
     [
       canSend,
       handleEditMessage,
       handleQuoteMessage,
-      handleRevertTurn,
       handleSendToParent,
-      parentThreadID,
-      revertApi.supported
+      parentThreadID
     ]
   );
 
@@ -2336,17 +2191,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
             />
           </LazyBoundary>
         );
-      case 'git':
-        return (
-          <LazyBoundary label={t.loadingGit}>
-            <GitStatusSheetBody
-              ref={ref}
-              onClose={onClose}
-              threadID={thread.id}
-              threadTitle={latestSummary.title}
-            />
-          </LazyBoundary>
-        );
       case 'scripts':
         return (
           <LazyBoundary label={t.loadingScripts}>
@@ -2356,24 +2200,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
               threadID={thread.id}
               threadTitle={latestSummary.title}
               projectID={latestSummary.projectID}
-            />
-          </LazyBoundary>
-        );
-      case 'files':
-        return (
-          <LazyBoundary label={t.loadingFiles}>
-            <FileBrowserSheetBody
-              ref={ref}
-              onClose={onClose}
-              threadID={thread.id}
-              threadTitle={latestSummary.title}
-              initialPath={page.filePath ?? ''}
-              onPathChange={handleFilePathChange}
-              onReference={canSend && !swarmState?.isBee ? (path) => {
-                const current = draftRef.current;
-                updateDraft(`${current}${current && !/\s$/.test(current) ? ' ' : ''}@${path} `);
-                onClose();
-              } : undefined}
             />
           </LazyBoundary>
         );
@@ -2389,25 +2215,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
               setForwardError={setForwardError}
               handleConfirmForward={handleConfirmForward}
               onClose={onClose}
-            />
-          </LazyBoundary>
-        );
-      case 'save-task':
-        return (
-          <LazyBoundary label={t.loadingSaveTask}>
-            <SaveTaskPage
-              ref={ref}
-              saveTaskOpen={saveTaskOpen}
-              onDismiss={onClose}
-              saveTaskTitle={saveTaskTitle}
-              setSaveTaskTitle={setSaveTaskTitle}
-              saveTaskNotes={saveTaskNotes}
-              setSaveTaskNotes={setSaveTaskNotes}
-              saveTaskError={saveTaskError}
-              isSavingTask={isSavingTask}
-              shareActionsBlocked={shareActionsBlocked}
-              setSaveTaskOpen={setSaveTaskOpen}
-              handleSubmitSaveTask={handleSubmitSaveTask}
             />
           </LazyBoundary>
         );
@@ -2816,8 +2623,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
             findQuery={findQuery}
             findCaseSensitive={findCaseSensitive}
             isRunning={latestSummary.isRunning}
+            autoRetry={latestSummary.autoRetry}
             onContinue={handleContinueTurn}
-            onOpenFile={filesSupported ? handleOpenTimelineFile : undefined}
             bottomPadding={sendAnchor.bottomPadding}
             isSteward={isStewardThread}
             stewardTasks={isStewardThread ? board?.tasks : undefined}
@@ -2912,7 +2719,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         {!swarmState?.isBee && <TodoProgressPill messages={messages} isRunning={latestSummary.isRunning} />}
 
         {/* 继续胶囊：上一轮被中断或失败后，在输入框上方一键续跑（草稿非空、运行中、子代理页或已合并归档都不显示） */}
-        {!swarmState?.isBee && canSend && !isPRMerged && !latestSummary.isRunning && !composerHasContent && (
+        {!swarmState?.isBee && canSend && !latestSummary.isRunning && !composerHasContent && (
           <div className="w-full max-w-[880px] mx-auto px-4">
             <ContinueTurnPill
               lastStatus={latestSummary.lastStatus}
@@ -3124,26 +2931,11 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
               {c.retry}
             </button>
           </div>
-        ) : canSend || isPRMerged ? (
+        ) : canSend ? (
           <div className="w-full max-w-[880px] mx-auto">
-            {!isPRMerged && takeOverComposer && requestPanel}
-            <div hidden={!isPRMerged && takeOverComposer}>
-            {!swarmState?.isBee && (
-              <PRMergeBar
-                threadID={thread.id}
-                threadTitle={latestSummary.title}
-                projectID={latestSummary.projectID}
-                isRunning={latestSummary.isRunning}
-                merged={isPRMerged}
-                onMerged={() => {
-                  setPrMergedThreadID(thread.id);
-                  void refreshThread(thread.id);
-                  void loadThreads(latestSummary.projectID || null);
-                }}
-                onNewThread={onNewThread}
-              />
-            )}
-            {canSend && !isPRMerged && (
+            {takeOverComposer && requestPanel}
+            <div hidden={takeOverComposer}>
+            {canSend && (
             <ThreadComposer
               ref={composerRef}
               threadID={thread.id}
@@ -3275,8 +3067,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
             updateComposerOptions={updateComposerOptions}
             swarmSupported={swarmSupported}
             reviewSupported={reviewSupported}
-            gitSupported={gitSupported}
-            filesSupported={filesSupported}
             scriptsSupported={scriptsSupported}
             initialPage={menuInitialPage}
             onNavigateRoute={handleMenuNavigate}
@@ -3293,10 +3083,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
             handleToggleDormant={handleToggleDormant}
             handleArchive={handleArchive}
             handleUnarchive={handleUnarchive}
-            saveTaskSupported={saveTaskSupported}
             forwardSupported={forwardSupported}
             shareActionsBlocked={shareActionsBlocked}
-            handleOpenSaveTask={handleOpenSaveTask}
             unarchiveError={unarchiveError}
             setForwardError={setForwardError}
           />
@@ -3316,7 +3104,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         </LazyBoundary>
       )}
 
-      {/* 转发、存为任务与子代理/审阅/Git/脚本/文件页都由菜单页面栈的二级页承载（见 renderExternalPage） */}
+      {/* 转发与子代理/审阅/脚本页都由菜单页面栈的二级页承载（见 renderExternalPage） */}
 
       {/* 撤回本轮确认弹窗 */}
       <ConfirmDialog
@@ -3347,18 +3135,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
           }
         }}
       />
-
-      {/* 撤销此轮改动：先预览后确认（对应桌面 revert_dialog.go） */}
-      {revertTarget && (
-        <RevertTurnSheet
-          isOpen
-          threadID={thread.id}
-          turnID={revertTarget.turnID}
-          isRunning={latestSummary.isRunning}
-          onClose={() => setRevertTarget(null)}
-          onReverted={handleTurnReverted}
-        />
-      )}
 
       {/* 编辑用户消息后重发：提交后分支/新建会话再发送 */}
       {editTarget && (

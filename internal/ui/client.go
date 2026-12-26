@@ -109,6 +109,15 @@ type ProviderInfo struct {
 	Models            []ModelInfo
 }
 
+// AutoRetry 是满载/限流错误的自动重试进度，由宿主计时并重发；MessageID 为空表示没有。
+type AutoRetry struct {
+	MessageID string
+	// Attempt 在等待时是即将进行的第几次，次数用完后是已重试的次数。
+	Attempt int
+	// NextAt 是下一次重试的时间，零值表示次数已用完。
+	NextAt time.Time
+}
+
 // Thread 表示会话元数据。
 type Thread struct {
 	ID, ProjectID, Title         string
@@ -155,6 +164,9 @@ type Thread struct {
 
 	// LastStatus 是会话最近一轮的结束状态（completed/failed/interrupted 等），空表示未知。
 	LastStatus string
+
+	// AutoRetry 是最近一条满载/限流错误的自动重试进度。
+	AutoRetry AutoRetry
 
 	// ForkedFromThreadID / ForkedFromMessageID 记录会话由哪个会话的哪条消息分叉而来；
 	// 两个都为空表示不是分叉会话。源会话已删除时分叉会话仍保留这两个 ID。
@@ -1152,6 +1164,8 @@ type Client interface {
 	Send(ctx context.Context, threadID, text string) (delegated bool, err error)
 	// Interrupt 中断当前正在运行的这一轮，没有在运行时什么也不做；alreadyStopped 为 true 表示后端确认无运行轮次。
 	Interrupt(ctx context.Context, threadID string) (alreadyStopped bool, err error)
+	// CancelAutoRetry 取消指定错误消息的自动重试，没有在等待时什么也不做。
+	CancelAutoRetry(threadID, messageID string) error
 	// SplitSession 在指定会话里插一条分割线：成功表示后端已追加一条 system 消息（Kind 为
 	// split_session），从下一条消息起发给模型的上下文不再包含分割线以上的历史。
 	// 失败时错误消息已经是中文，可直接展示给用户

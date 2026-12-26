@@ -1009,6 +1009,7 @@ func (b *MemoryBackend) startTurnLocked(td *memoryThread, text string, kind ...s
 	}
 	// 新一轮开始也清掉上一轮的错误原文，避免旧的额度提示重复触发。
 	td.summary.LastErrorText = ""
+	td.autoRetry.stop()
 	td.summary.UpdatedAt = now
 	td.summary.LastUserMessageAt = &now
 	actText := "Thinking..."

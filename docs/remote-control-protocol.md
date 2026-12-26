@@ -78,6 +78,7 @@
 - `threads.revert.apply`：执行同一轮的回退，参数与结果字段同预览，额外带 `ok`，表示已按预览落地。
 - `files.write`：覆盖保存工作区里已存在的文本文件，参数 `threadID`、`path`（相对工作区）、`content` 与可选 `expectedHash`（64 位小写十六进制 SHA-256，取自 `files.read` 结果的 `hash`）；结果为 `{ "hash", "size" }`，`hash` 可直接作为下一次写入的 `expectedHash`。不创建新文件、不写二进制、内容上限 512 KiB；路径不存在回 `FileNotFound`（`-32004`），二进制、受保护文件或写入失败回 `OperationRejected`（`-32000`），`expectedHash` 与磁盘内容不一致回版本冲突（`-32009`）。
 - `threads.splitSession`：在会话里追加一条分割线，参数 `threadID`；结果为 `{ "threadID", "pending" }`，`pending` 恒为 `true`，表示从下一条消息起生效。之后发给模型的上下文不再包含分割线以上的历史，账本等交接内容照常带上。回合运行中或空会话返回业务错误 `OperationRejected`（`-32000`）。
+- `threads.autoRetry.cancel`：取消某条满载/限流错误的自动重试，参数 `threadID`、`messageID`，结果为 `{ "ok": true }`；没有在等待，或等待的是另一条错误时同样成功。会话不存在回 `ResourceNotFound`（`-32002`）。计时与重发都由宿主执行，进度随会话摘要的 `autoRetry` 下发：`messageID`、`attempt`、`maxAttempts` 与可选 `nextAt`，`nextAt` 缺省表示次数已用完，整个字段缺省表示没有安排重试。
 - `mcp.servers.list`：按会话或项目列出 MCP 服务器及本会话的开关状态。
 - `session.devices.list`：列出本机全部已授权设备，参数必须是空对象 `{}`；结果为 `{ "devices" }`，每项含 `deviceID`、`label`、`pairedAt`、`lastSeenAt`（从未活动时为空串）、可选的 `entry`（`lan` / `tls` / `tailscale`）、`platform`、`userAgent`、`lastAddress`，以及 `online`、`current`。按配对时间升序，不含任何凭据材料。
 - `session.devices.revoke`：按 `deviceID` 撤销一台设备，结果为 `{ "deviceID", "revoked" }`；撤销当前设备回 `InvalidParams`（`-32602`，提示改用 `session.revokeDevice`），未知设备回 `ResourceNotFound`（`-32002`）。成功后宿主广播 `session.devices.changed`。

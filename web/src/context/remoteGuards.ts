@@ -73,13 +73,14 @@ export function mergeThreadSummary(
   summary: RemoteThreadSummary,
   keepListOrder: boolean
 ): RemoteThreadSummary {
-  // account / swarmBeesAccount 在后端用 omitempty 序列化，切回「自动」时会省略字段，不能保留旧值。
+  // 这几个字段在后端用 omitempty 序列化，切回「自动」或重试结束时会省略，不能保留旧值。
   const merged: RemoteThreadSummary = keepListOrder
     ? {
         ...existing,
         ...summary,
         account: summary.account,
         swarmBeesAccount: summary.swarmBeesAccount,
+        autoRetry: summary.autoRetry,
         section: existing.section,
         orderKey: existing.orderKey
       }
@@ -87,7 +88,8 @@ export function mergeThreadSummary(
         ...existing,
         ...summary,
         account: summary.account,
-        swarmBeesAccount: summary.swarmBeesAccount
+        swarmBeesAccount: summary.swarmBeesAccount,
+        autoRetry: summary.autoRetry
       };
   const keys = Object.keys(merged) as Array<keyof RemoteThreadSummary>;
   return keys.every((key) => existing[key] === merged[key]) ? existing : merged;

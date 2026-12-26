@@ -11,15 +11,7 @@ import type {
   ReviewDecision,
   TaskStatus
 } from '../types/contract';
-import type {
-  KanbanDeleteTaskParams,
-  KanbanRescueTaskParams,
-  KanbanTaskMutationResult
-} from '../types/generated';
 import { makeActionID } from './remoteGuards';
-
-/** 救援菜单动作：interrupt 中断并重置为待办，nudge 提醒 Agent。 */
-export type KanbanRescueAction = KanbanRescueTaskParams['action'];
 
 interface Ref<T> {
   current: T;
@@ -118,30 +110,6 @@ export function useRemoteBoardActions({
     [clientRef, connectionStateRef]
   );
 
-  // threadID：把新任务关联到该会话（存为看板任务）；旧宿主不认该键，必须先有 kanban.createTaskFromThread。
-  const createTask = useCallback(async (projectID: string, title: string, notes?: string, threadID?: string) => {
-    requireFeature('kanban.linking');
-    if (threadID && !capabilities?.features.includes('kanban.createTaskFromThread')) {
-      throw new Error(msg(logicContextMessages).hostMissingCreateTaskFromThread);
-    }
-    await runAction(projectID, msg(logicContextMessages).creatingTask, () => clientRef.current!.createTask({
-      projectID,
-      title,
-      notes: notes?.trim() || null,
-      ...(threadID ? { threadID } : {}),
-      actionID: makeActionID()
-    }));
-  }, [capabilities, clientRef, requireFeature, runAction]);
-
-  const createGoal = useCallback(async (projectID: string, prompt: string) => {
-    requireFeature('kanban.goals');
-    await runAction(projectID, msg(logicContextMessages).creatingGoal, () => clientRef.current!.createGoal({
-      projectID,
-      prompt,
-      actionID: makeActionID()
-    }));
-  }, [clientRef, requireFeature, runAction]);
-
   const mutateGoal = useCallback(async (
     goalID: string,
     expectedRevision: number,
@@ -192,43 +160,16 @@ export function useRemoteBoardActions({
   const skipGoalTask = useCallback((taskID: string, expectedRevision: number) =>
     mutateGoalTask(taskID, expectedRevision, 'goals.skipTask', msg(logicContextMessages).skippingTask), [mutateGoalTask]);
 
-  /** 删除重试也传同一个 actionID：宿主按 actionID 做幂等，重放不会重复删除。 */
-  const deleteTask = useCallback(async (
-    taskID: string,
-    expectedRevision: number
-  ): Promise<KanbanTaskMutationResult> => {
-    return runAction(taskID, msg(logicContextMessages).deletingTask, () => {
-      const params: KanbanDeleteTaskParams = { taskID, expectedRevision, actionID: makeActionID() };
-      return clientRef.current!.call<KanbanTaskMutationResult>('kanban.deleteTask', params);
-    });
-  }, [clientRef, runAction]);
-
-  const rescueTask = useCallback(async (
-    taskID: string,
-    action: KanbanRescueAction,
-    expectedRevision: number
-  ): Promise<KanbanTaskMutationResult> => {
-    const loadingText = action === 'interrupt' ? msg(logicContextMessages).interruptingTask : msg(logicContextMessages).nudgingAgent;
-    return runAction(taskID, loadingText, () => {
-      const params: KanbanRescueTaskParams = { taskID, action, expectedRevision, actionID: makeActionID() };
-      return clientRef.current!.call<KanbanTaskMutationResult>('kanban.rescueTask', params);
-    });
-  }, [clientRef, runAction]);
-
   return {
     moveTask,
     startTask,
     reviewTask,
     getDiff,
-    createTask,
-    createGoal,
     startGoal,
     pauseGoal,
     cancelGoal,
     replanGoal,
     retryGoalTask,
-    skipGoalTask,
-    deleteTask,
-    rescueTask
+    skipGoalTask
   };
 }

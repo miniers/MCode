@@ -35,8 +35,6 @@ import type {
   RemoteFilesSearchResult,
   RemoteThreadsMediaReadParams,
   RemoteThreadsMediaReadResult,
-  RemoteGitStatusResult,
-  RemoteGitBranchesResult,
   RemoteThreadsCommandsResult
 } from '../types/contract';
 import type { RemoteThreadsSwarmFinalizeDesignParams } from '../types/generated';
@@ -52,21 +50,7 @@ import type {
   RemoteSwarmTier,
   RemoteSwarmTiersResult,
   RemoteThreadsTitleRegenerateResult,
-  RuntimeWorktreeExecuteParams,
-  RuntimeWorktreeExecuteResult,
-  RuntimeWorktreePreviewParams,
-  RuntimeWorktreePreviewResult,
   RuntimeLimitTextResult,
-  RemoteThreadsBulkPreviewParams,
-  RemoteThreadsBulkPreviewResult,
-  RemoteThreadsBulkArchiveParams,
-  RemoteThreadsBulkArchiveResult,
-  RemoteThreadsBulkMarkDormantParams,
-  RemoteThreadsBulkMarkDormantResult,
-  RemoteThreadsBulkMarkReadParams,
-  RemoteThreadsBulkMarkReadResult,
-  RemoteThreadsBulkUndoParams,
-  RemoteThreadsBulkUndoResult,
   RemoteThreadsKillRunningCommandParams,
   RemoteThreadsKillRunningCommandResult,
   RemoteThreadsQueueMoveParams
@@ -189,8 +173,6 @@ export interface RemoteContextType {
     turnID?: string,
     options?: { statOnly?: boolean }
   ) => Promise<ThreadsGetDiffResult>;
-  getThreadGitStatus: (threadID: string) => Promise<RemoteGitStatusResult>;
-  getThreadGitBranches: (threadID: string) => Promise<RemoteGitBranchesResult>;
   listThreadFiles: (threadID: string, subpath?: string) => Promise<RemoteFilesListResult>;
   readThreadFile: (
     threadID: string,
@@ -210,13 +192,6 @@ export interface RemoteContextType {
     scripts: RemoteScriptsSaveScript[],
     expectedRevision?: string
   ) => Promise<RemoteScriptsListResult>;
-  previewBulkThreads: (params: RemoteThreadsBulkPreviewParams) => Promise<RemoteThreadsBulkPreviewResult>;
-  archiveBulkThreads: (params: RemoteThreadsBulkArchiveParams) => Promise<RemoteThreadsBulkArchiveResult>;
-  markDormantBulkThreads: (params: RemoteThreadsBulkMarkDormantParams) => Promise<RemoteThreadsBulkMarkDormantResult>;
-  markBulkThreadsRead: (params: RemoteThreadsBulkMarkReadParams) => Promise<RemoteThreadsBulkMarkReadResult>;
-  undoBulkThreads: (params: RemoteThreadsBulkUndoParams) => Promise<RemoteThreadsBulkUndoResult>;
-  createTask: (projectID: string, title: string, notes?: string, threadID?: string) => Promise<void>;
-  createGoal: (projectID: string, prompt: string) => Promise<void>;
   startGoal: (goalID: string, expectedRevision: number) => Promise<void>;
   pauseGoal: (goalID: string, expectedRevision: number) => Promise<void>;
   cancelGoal: (goalID: string, expectedRevision: number) => Promise<void>;
@@ -356,8 +331,4 @@ export interface RemoteContextType {
   regenerateThreadTitle: (threadID: string) => Promise<RemoteThreadsTitleRegenerateResult>;
   /** 生成额度用尽时的精简交接提示词。 */
   limitProviderText: (threadID: string) => Promise<RuntimeLimitTextResult>;
-  /** 预览把会话移到 worktree 的条件、建议分支名与将转移的文件。 */
-  previewWorktreeMove: (params: RuntimeWorktreePreviewParams) => Promise<RuntimeWorktreePreviewResult>;
-  /** 新建 Worktree 并（可选）转移未提交改动。 */
-  executeWorktreeMove: (params: RuntimeWorktreeExecuteParams) => Promise<RuntimeWorktreeExecuteResult>;
 }

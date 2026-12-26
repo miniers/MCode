@@ -152,10 +152,9 @@ for (const [relPath, label] of switchFiles) {
   }
 }
 
-// 3. ThreadList.tsx 与 KanbanBoard.tsx 不再存在 <div role="button"> 或 <button> 内嵌套交互按钮
+// 3. ThreadList.tsx 不再存在 <div role="button"> 或 <button> 内嵌套交互按钮
 for (const [relPath, label] of [
-  ['./components/ThreadList.tsx', 'web/src/components/ThreadList.tsx'],
-  ['./components/KanbanBoard.tsx', 'web/src/components/KanbanBoard.tsx']
+  ['./components/ThreadList.tsx', 'web/src/components/ThreadList.tsx']
 ] as const) {
   const source = readText(relPath);
   assert(!/role\s*=\s*["']button["']/.test(source), `${label} 不应再使用 role="button" 模拟按钮容器`);

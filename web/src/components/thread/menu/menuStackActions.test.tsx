@@ -2,8 +2,8 @@
 import { routeAfterPop, shouldIgnoreMenuEscape } from './menuStackActions';
 import type { ThreadMenuPage, ThreadMenuPageKind } from './menuPages';
 
-function page(id: string, kind: ThreadMenuPageKind, filePath?: string): ThreadMenuPage {
-  return filePath === undefined ? { id, kind } : { id, kind, filePath };
+function page(id: string, kind: ThreadMenuPageKind): ThreadMenuPage {
+  return { id, kind };
 }
 
 function assertEqual(actual: string | null, expected: string | null, what: string): void {
@@ -31,9 +31,9 @@ assertEqual(
 );
 assertEqual(routeAfterPop([page('p1', 'review')]), null, 'review 单页出栈后的路由');
 assertEqual(
-  routeAfterPop([page('p1', 'main'), page('p2', 'files')]),
+  routeAfterPop([page('p1', 'main'), page('p2', 'scripts')]),
   null,
-  'main + files 出栈后的路由'
+  'main + scripts 出栈后的路由'
 );
 
 // Esc 判定：普通 Esc 才交给栈；已被处理、嵌套弹窗、非 Esc 都忽略。

@@ -5,8 +5,6 @@ import type {
   RemoteFilesListResult,
   RemoteFilesReadResult,
   RemoteFilesSearchResult,
-  RemoteGitBranchesResult,
-  RemoteGitStatusResult,
   RemoteThreadsMediaReadParams,
   RemoteThreadsMediaReadResult
 } from '../types/contract';
@@ -23,36 +21,9 @@ interface UseRemoteWorkspaceApiOptions {
 }
 
 /**
- * 工作区只读接口：Git 状态/分支、目录浏览、文件读取与搜索、消息图片读取。
+ * 工作区只读接口：目录浏览、文件读取与搜索、消息图片读取。
  */
 export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWorkspaceApiOptions) {
-  const getThreadGitStatus = useCallback(async (threadID: string): Promise<RemoteGitStatusResult> => {
-    const client = clientRef.current;
-    if (!client) throw new Error(msg(logicContextMessages).notConnectedGitStatus);
-    if (capabilities && (
-      !capabilities.methods.includes('git.status') ||
-      !capabilities.features?.includes('git.readonly')
-    )) {
-      throw new Error(msg(logicContextMessages).hostMissingGitReadonly);
-    }
-    const result = await client.getThreadGitStatus(threadID);
-    if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedConfirmGitStatus);
-    return result;
-  }, [capabilities, clientRef]);
-
-  const getThreadGitBranches = useCallback(async (threadID: string): Promise<RemoteGitBranchesResult> => {
-    const client = clientRef.current;
-    if (!client) throw new Error(msg(logicContextMessages).notConnectedGitBranches);
-    if (capabilities && (
-      !capabilities.methods.includes('git.branches') ||
-      !capabilities.features?.includes('git.readonly')
-    )) {
-      throw new Error(msg(logicContextMessages).hostMissingGitReadonly);
-    }
-    const result = await client.getThreadGitBranches(threadID);
-    if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedConfirmGitBranches);
-    return result;
-  }, [capabilities, clientRef]);
 
   const listThreadFiles = useCallback(async (threadID: string, subpath?: string): Promise<RemoteFilesListResult> => {
     const client = clientRef.current;
@@ -118,8 +89,6 @@ export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWork
   }, [capabilities, clientRef]);
 
   return {
-    getThreadGitStatus,
-    getThreadGitBranches,
     listThreadFiles,
     readThreadFile,
     searchThreadFiles,

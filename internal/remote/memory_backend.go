@@ -143,6 +143,8 @@ type memoryThread struct {
 	pending        map[string]*pendingRequest
 	alwaysAllow    map[string]bool
 	runTurnID      string
+	// autoRetry 是满载/限流错误的自动重试进度，由 b.mu 保护。
+	autoRetry capacityRetry
 	// activeTurn 记录当前尚未结束的回合状态（从 startTurnLocked 到 setIdleLocked），
 	// 供 TurnInteractionMode 等在回合运行及收尾钩子期间读取本轮固定偏好。
 	activeTurn *startedTurn
@@ -685,6 +687,7 @@ func (b *MemoryBackend) summaryForPublishLocked(td *memoryThread) wire.ThreadSum
 	s.SwarmBusy = b.swarmBusyLocked(td)
 	s.BackgroundTasks = b.backgroundTaskCountLocked(td)
 	s.IsSteward = b.stewardLocked(td)
+	s.AutoRetry = td.autoRetry.progress
 	b.usageSummaryLocked(&s)
 	return s
 }

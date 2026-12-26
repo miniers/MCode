@@ -75,6 +75,13 @@ func ptrStringEqual(a, b *string) bool {
 	return *a == *b
 }
 
+func autoRetryEqual(a, b *wire.ThreadAutoRetry) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // threadSummaryEqual 判断两份线程摘要是否等价（零反射手写比较）。
 func threadSummaryEqual(a, b wire.ThreadSummary) bool {
 	return a.ID == b.ID &&
@@ -92,6 +99,7 @@ func threadSummaryEqual(a, b wire.ThreadSummary) bool {
 		a.Attention == b.Attention &&
 		ptrStringEqual(a.LastActivityText, b.LastActivityText) &&
 		a.LastErrorText == b.LastErrorText &&
+		autoRetryEqual(a.AutoRetry, b.AutoRetry) &&
 		a.Section == b.Section &&
 		a.OrderKey == b.OrderKey &&
 		a.UpdatedAt == b.UpdatedAt &&

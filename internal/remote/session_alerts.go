@@ -209,7 +209,9 @@ func (d *SessionAlertDetector) Observe(threadID, method string, params any) (Ses
 		// 有效忙态：主线程自身在跑，或它名下的子线程还没全部落定/回报，
 		// 或回合结束后仍有后台任务在跑。Swarm 模式下主线程送完子线程会先结束本轮，
 		// 不能只看 IsRunning；后台任务结束时 CLI 会自动续跑，等续跑结束再发完成通知。
-		busy := summary.IsRunning || summary.SwarmBusy || summary.BackgroundTasks > 0
+		// 等待自动重试时也算忙：重试成功或次数用完后再提醒，避免每次重试都报一次失败。
+		retrying := summary.AutoRetry != nil && summary.AutoRetry.NextAt != ""
+		busy := summary.IsRunning || summary.SwarmBusy || summary.BackgroundTasks > 0 || retrying
 		wasBusy, exists := d.lastBusy[threadID]
 		d.lastRunning[threadID] = summary.IsRunning
 		d.lastBusy[threadID] = busy

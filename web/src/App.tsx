@@ -1,9 +1,7 @@
-import { CreateMenu } from './app/CreateMenu';
-import { CreateSheet } from './app/CreateSheet';
 import { useHashRoute } from './app/route';
 import { PairingScreen } from './app/PairingScreen';
 import { SheetFrame } from './components/sheet/SheetFrame';
-// mcode 移动首页：默认会话视图，保留看板作为同一首页的第二个视图。
+// mcode 移动首页：会话列表；任务与目标详情由收件箱和会话内的任务卡打开。
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RemoteProvider, useRemote } from './context/RemoteContext';
@@ -11,18 +9,16 @@ import { LanguageProvider, useMessages } from './i18n/LanguageProvider';
 import { logicMessages } from './i18n/messages/logic';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { useSheetDrag } from './hooks/useSheetDrag';
-import { Header, type HomeView } from './components/Header';
+import { Header } from './components/Header';
 import { ThreadList } from './components/ThreadList';
 import { SecureEntryHint } from './components/SecureEntryHint';
 import { PushEnableHint } from './components/PushEnableHint';
 import { LazyBoundary } from './components/LazyFallback';
 import { ExclamationTriangleIcon, PlusIcon, XMarkIcon } from './components/Icons';
-import { useRemoteCall, useRemoteNotification } from './context/useRemoteCall';
-import { PROJECTS_ADD_METHOD, PROJECTS_CHANGED_METHOD } from './context/remoteProjectApi';
+import { useRemoteNotification } from './context/useRemoteCall';
 import { MarkdownImageProvider } from './context/MarkdownImageContext';
 import { setPendingBadge } from './services/pushNotifications';
 import { loadThreadDraftView, loadThreadView, prefetchThreadViews } from './utils/lazyThreadViews';
-import { clearHomeQuery } from './utils/homeSearch';
 import { useIsWideSheet } from './components/thread/menu/useIsWideSheet';
 import { usesSplitLayout, threadOpenMode } from './utils/splitLayout';
 import { chatsProject, pickableProjects } from './utils/builtinProjects';
@@ -34,28 +30,13 @@ const ThreadDraftView = React.lazy(() =>
   loadThreadDraftView().then((module) => ({ default: module.ThreadDraftView }))
 );
 
-// 看板与任务/目标详情弹窗只在进入看板路由后才会用到，默认会话列表不需要它们，
-// 因此做成懒加载组件：打开首页时不下载，进入 #/board、#/task、#/goal 时才加载。
-const KanbanBoard = React.lazy(() =>
-  import('./components/KanbanBoard').then((module) => ({ default: module.KanbanBoard }))
-);
-const AutomationPanel = React.lazy(() =>
-  import('./components/AutomationSheet').then((module) => ({ default: module.AutomationPanel }))
-);
-const PRView = React.lazy(() =>
-  import('./components/PRView').then((module) => ({ default: module.PRView }))
-);
+// 任务与目标详情只在进入 #/task、#/goal 时才加载。
 const TaskDetailModal = React.lazy(() =>
   import('./components/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal }))
 );
 const GoalDetailModal = React.lazy(() =>
   import('./components/TaskDetailModal').then((module) => ({ default: module.GoalDetailModal }))
 );
-// 新建项目抽屉也只在首页点「添加项目」时才渲染，同样懒加载。
-const AddProjectSheet = React.lazy(() =>
-  import('./components/AddProjectSheet').then((module) => ({ default: module.AddProjectSheet }))
-);
-
 function getPageBuildID(): string {
   return document.querySelector('meta[name="mcode-build-id"]')?.getAttribute('content') || 'dev';
 }
@@ -81,8 +62,6 @@ const AppContent: React.FC = () => {
     openThread,
     openThreadByID,
     closeThread,
-    createTask,
-    createGoal,
     loadProjects,
     reconnect
   } = useRemote();
@@ -105,67 +84,21 @@ const AppContent: React.FC = () => {
   const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
   const [headerLeadingSlot, setHeaderLeadingSlot] = useState<HTMLDivElement | null>(null);
 
-  const [fabMenuOpen, setFabMenuOpen] = useState(false);
-  const [createKind, setCreateKind] = useState<'task' | 'goal' | 'thread' | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [createProjectID, setCreateProjectID] = useState(selectedProjectID ?? '');
-  const [createTitle, setCreateTitle] = useState('');
-  const [createNotes, setCreateNotes] = useState('');
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createBusy, setCreateBusy] = useState(false);
-  const [addProjectOpen, setAddProjectOpen] = useState(false);
-  const [appToast, setAppToast] = useState<string | null>(null);
-  const appToastTimerRef = useRef<number | null>(null);
-
-  const showAppToast = useCallback((message: string) => {
-    const trimmed = message.trim();
-    if (!trimmed) return;
-    if (appToastTimerRef.current !== null) {
-      window.clearTimeout(appToastTimerRef.current);
-    }
-    setAppToast(trimmed);
-    appToastTimerRef.current = window.setTimeout(() => {
-      appToastTimerRef.current = null;
-      setAppToast(null);
-    }, 6000);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (appToastTimerRef.current !== null) {
-        window.clearTimeout(appToastTimerRef.current);
-      }
-    };
-  }, []);
-  // 只有宿主声明了 projects.add 才给入口，避免在不支持的 Mac 端点了没反应。
-  const { supportsMethod } = useRemoteCall();
-  const canAddProject = supportsMethod(PROJECTS_ADD_METHOD);
-
   const showPairingScreen = pairingInProgress || connectionState === 'unpaired' || connectionState === 'auth_failed';
-  const boardRoute = route.kind === 'board' || route.kind === 'task' || route.kind === 'goal';
-  const automationsRoute = route.kind === 'automations';
-  const prRoute = route.kind === 'pr';
-  const activeView: HomeView = boardRoute ? 'board' : automationsRoute ? 'automations' : prRoute ? 'pr' : 'sessions';
   const settingsOpen = route.kind === 'settings';
   const settingsPageID = route.kind === 'settings' ? route.page ?? null : null;
-  const isHomeOrBoard = route.kind === 'home' || route.kind === 'board';
-  const isTopLevelTab = isHomeOrBoard || automationsRoute || prRoute;
 
   // 新建会话 sheet 只接管把手拖动关闭（W-4）；非首页启用左边缘右滑返回（W-8）。
   const createSheetRef = useRef<HTMLElement | null>(null);
   const createSheetHandleRef = useRef<HTMLDivElement | null>(null);
-  const closeCreateSheet = useCallback(() => setCreateKind(null), []);
-  useSheetDrag(createSheetRef, createSheetHandleRef, closeCreateSheet, createKind === 'thread');
+  const closeCreateSheet = useCallback(() => setCreateOpen(false), []);
+  useSheetDrag(createSheetRef, createSheetHandleRef, closeCreateSheet, createOpen);
   useEdgeSwipeBack({
-    enabled: !isTopLevelTab && !showPairingScreen && !split,
-    onCommit: () => goBack(boardRoute ? '#/board' : '#/', { skipTransition: true })
+    enabled: route.kind !== 'home' && !showPairingScreen && !split,
+    onCommit: () => goBack('#/', { skipTransition: true })
   });
-
-  const canLink = !capabilities || capabilities.features.includes('kanban.linking');
-  const canGoals = !capabilities || capabilities.features.includes('kanban.goals');
-  const canCreateTask = Boolean(canLink && (!capabilities || capabilities.methods.includes('kanban.createTask')));
-  const canCreateGoal = Boolean(canGoals && (!capabilities || capabilities.methods.includes('goals.create')));
-  // 看板写入与连接状态绑定：离线或同步中不允许提交，避免在状态未确认时重复创建。
-  const kanbanWritesBlocked = connectionState !== 'connected' || isSyncing;
 
   // 连上 Mac 后空闲预取会话页：从列表点进会话时通常已经下载完，只剩渲染。
   useEffect(() => {
@@ -176,31 +109,10 @@ const AppContent: React.FC = () => {
     setCreateProjectID(selectedProjectID ?? chatsProject(projects)?.id ?? projects[0]?.id ?? '');
   }, [projects, selectedProjectID]);
 
-  useEffect(() => {
-    if (!fabMenuOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFabMenuOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [fabMenuOpen]);
-
   // 宿主添加项目后会广播 projects.changed：静默刷新项目列表，断线时刷新失败直接忽略。
-  useRemoteNotification(
-    PROJECTS_CHANGED_METHOD,
-    () => {
-      void loadProjects().catch(() => undefined);
-    },
-    canAddProject
-  );
-
-  const handleProjectAdded = (projectID: string) => {
-    setAddProjectOpen(false);
-    // 先刷新列表再跳转：项目页按 ID 找项目，列表还没更新会停在加载态。
-    void loadProjects()
-      .catch(() => undefined)
-      .then(() => navigate(`#/new/${encodeURIComponent(projectID)}`, threadNavigationOptions));
-  };
+  useRemoteNotification('projects.changed', () => {
+    void loadProjects().catch(() => undefined);
+  });
 
   const handleNewThread = () => {
     prefetchThreadViews();
@@ -213,40 +125,7 @@ const AppContent: React.FC = () => {
       navigate(`#/new/${encodeURIComponent(projects[0].id)}`, threadNavigationOptions);
     } else {
       setCreateProjectID(chatsProject(projects)?.id ?? projects[0]?.id ?? '');
-      setCreateKind('thread');
-    }
-  };
-
-  const submitCreate = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!createKind || !createProjectID || createBusy) return;
-    if (kanbanWritesBlocked) {
-      setCreateError(t.cannotCreateOfflineOrSyncing);
-      return;
-    }
-    const value = createKind === 'task' ? createTitle.trim() : createNotes.trim();
-    if (!value) {
-      setCreateError(createKind === 'task' ? t.enterTaskTitle : t.enterGoalDescription);
-      return;
-    }
-    setCreateBusy(true);
-    setCreateError(null);
-    try {
-      if (createKind === 'task') {
-        await createTask(createProjectID, value, createNotes);
-      } else if (createKind === 'goal') {
-        await createGoal(createProjectID, value);
-      }
-      setCreateKind(null);
-      setCreateTitle('');
-      setCreateNotes('');
-      if (route.kind === 'home') {
-        navigate('#/board');
-      }
-    } catch (error) {
-      setCreateError(error instanceof Error ? error.message : t.createFailed);
-    } finally {
-      setCreateBusy(false);
+      setCreateOpen(true);
     }
   };
 
@@ -365,7 +244,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (route.kind === 'task') {
       setInspectedTask(board?.tasks.find((task) => task.id === route.taskID) ?? null);
-    } else if (route.kind !== 'board') {
+    } else {
       setInspectedTask(null);
     }
   }, [board, route, setInspectedTask]);
@@ -374,28 +253,6 @@ const AppContent: React.FC = () => {
     <div className="build-mismatch" role="alert">
       <span className="flex min-w-0 items-center gap-2"><ExclamationTriangleIcon className="h-4 w-4 shrink-0" />{t.buildMismatchText}</span>
       <button type="button" onClick={() => window.location.reload()}>{t.reload}</button>
-    </div>
-  ) : null;
-
-  const toastNode = appToast ? (
-    <div
-      className="fixed inset-x-0 z-[60] flex justify-center pointer-events-none px-4"
-      style={{ top: 'calc(var(--sat, 0px) + 12px)' }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="floating-status__pill floating-status__pill--warning pointer-events-auto gap-2 shadow-mc-elev-popover">
-        <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 break-words">{appToast}</span>
-        <button
-          type="button"
-          onClick={() => setAppToast(null)}
-          aria-label={t.dismissNotice}
-          className="touch-hit-44 inline-flex items-center justify-center rounded-full p-0.5 hover:bg-mc-overlay-hover"
-        >
-          <XMarkIcon className="h-3.5 w-3.5" />
-        </button>
-      </div>
     </div>
   ) : null;
 
@@ -422,18 +279,9 @@ const AppContent: React.FC = () => {
               thread={currentThread}
               onBack={split ? undefined : () => goBack('#/')}
               subview={route.subview}
-              filePath={route.filePath}
               designPath={route.design}
               jumpRequest={jumpRequest}
               onOpenTask={(taskID) => navigate(`#/task/${encodeURIComponent(taskID)}`)}
-              onNewThread={(projectID) => {
-                prefetchThreadViews();
-                if (projectID) {
-                  navigate(`#/new/${encodeURIComponent(projectID)}`, threadNavigationOptions);
-                } else {
-                  handleNewThread();
-                }
-              }}
             />
           </MarkdownImageProvider>
         </LazyBoundary>
@@ -478,50 +326,9 @@ const AppContent: React.FC = () => {
     );
   }
   if (!split && (route.kind === 'thread' || route.kind === 'draft')) {
-    return <div className="app-shell mobile-page">{toastNode}{buildNotice}{detailPane}</div>;
+    return <div className="app-shell mobile-page">{buildNotice}{detailPane}</div>;
   }
 
-  const boardScreen = (
-    <LazyBoundary label={t.loadingBoard}>
-      <KanbanBoard
-        onSelectTask={(task) => {
-          setInspectedTask(task);
-          navigate(`#/task/${encodeURIComponent(task.id)}`);
-        }}
-        onSelectGoal={(goal) => navigate(`#/goal/${encodeURIComponent(goal.id)}`)}
-      />
-    </LazyBoundary>
-  );
-  const automationsScreen = (
-    <LazyBoundary label={t.loadingAutomation}>
-      <AutomationPanel
-        projectID={selectedProjectID}
-        initialAutomationID={route.kind === 'automations' ? route.automationID ?? null : null}
-        onSelectAutomation={(id) =>
-          navigate(id ? '#/automations/' + encodeURIComponent(id) : '#/automations', { replace: true })
-        }
-        onOpenThread={(threadID) => {
-          prefetchThreadViews();
-          navigate(`#/t/${encodeURIComponent(threadID)}`);
-        }}
-      />
-    </LazyBoundary>
-  );
-  const prScreen = (
-    <LazyBoundary label={t.loadingPR}>
-      <PRView
-        initialNumber={route.kind === 'pr' ? route.number ?? null : null}
-        onSelectPR={(number, options) =>
-          navigate(number ? `#/pr/${number}` : '#/pr', options)
-        }
-        onOpenThread={(threadID, message) => {
-          prefetchThreadViews();
-          if (message?.trim()) showAppToast(message);
-          navigate(`#/t/${encodeURIComponent(threadID)}`);
-        }}
-      />
-    </LazyBoundary>
-  );
   const sessionsScreen = (
     <>
       <SecureEntryHint />
@@ -549,21 +356,6 @@ const AppContent: React.FC = () => {
       <Header
         actionsSlotRef={setHeaderActionsSlot}
         leadingSlotRef={setHeaderLeadingSlot}
-        activeView={activeView}
-        onSwitchView={(view) => {
-          if (view !== 'sessions') {
-            try { clearHomeQuery(window.sessionStorage); } catch { /* 存储不可用时忽略。 */ }
-          }
-          const target =
-            view === 'board'
-              ? '#/board'
-              : view === 'automations'
-                ? '#/automations'
-                : view === 'pr'
-                  ? '#/pr'
-                  : '#/';
-          navigate(target, { replace: true });
-        }}
         settingsOpen={settingsOpen}
         settingsPageID={settingsPageID}
         onSettingsPageChange={(pageID) => {
@@ -577,14 +369,13 @@ const AppContent: React.FC = () => {
       />
       {buildNotice}
       <main className={`app-main${split || settingsOpen ? '' : ' mobile-page'}`}>
-        {boardRoute ? boardScreen : automationsRoute ? automationsScreen : prRoute ? prScreen : sessionsScreen}
+        {sessionsScreen}
       </main>
 
-      {(isHomeOrBoard || split) && (
-        <CreateMenu split={split} fabMenuOpen={fabMenuOpen} setFabMenuOpen={setFabMenuOpen}
-          handleNewThread={handleNewThread} canCreateTask={canCreateTask} canCreateGoal={canCreateGoal}
-          kanbanWritesBlocked={kanbanWritesBlocked} setCreateKind={setCreateKind} setCreateTitle={setCreateTitle}
-          setCreateNotes={setCreateNotes} setCreateError={setCreateError} />
+      {(route.kind === 'home' || split) && (
+        <button type="button" className="fab-button" onClick={handleNewThread} aria-label={t.newChatTitle} title={t.newChatTitle}>
+          <PlusIcon className="h-6 w-6 text-white" />
+        </button>
       )}
 
     </>
@@ -592,44 +383,30 @@ const AppContent: React.FC = () => {
 
   return (
     <div className={split ? 'app-shell split-shell' : 'app-shell'}>
-      {toastNode}
       {split ? (
         <>
           <aside className="split-sidebar">{sidebar}</aside>
           <section className="split-detail">{detailPane}</section>
         </>
       ) : sidebar}
-      {createKind === 'thread' && (
-        <SheetFrame onRequestClose={() => setCreateKind(null)} size="bare" cardClassName="create-sheet" cardRef={createSheetRef} labelledBy="create-thread-title">
+      {createOpen && (
+        <SheetFrame onRequestClose={closeCreateSheet} size="bare" cardClassName="create-sheet" cardRef={createSheetRef} labelledBy="create-thread-title">
             <div ref={createSheetHandleRef} className="sheet-handle" aria-hidden="true" />
             <div className="flex items-center justify-between gap-3">
               <div><p className="eyebrow">{t.newEyebrow}</p><h2 id="create-thread-title" className="sheet-title">{t.newChatTitle}</h2></div>
-              <button type="button" className="icon-button" onClick={() => setCreateKind(null)} aria-label={t.closeNewChat} title={t.close}><XMarkIcon className="h-4 w-4" /></button>
+              <button type="button" className="icon-button" onClick={closeCreateSheet} aria-label={t.closeNewChat} title={t.close}><XMarkIcon className="h-4 w-4" /></button>
             </div>
             <label className="settings-label mt-4" htmlFor="app-new-thread-project">{t.projectLabel}</label>
             <select id="app-new-thread-project" value={createProjectID} onChange={(event) => setCreateProjectID(event.target.value)} className="sheet-select">
               <option value="">{t.selectProjectPlaceholder}</option>
               {pickableProjects(projects).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
-            {canAddProject && (
-              <button
-                type="button"
-                className="secondary-button mt-2 w-full"
-                onClick={() => {
-                  setCreateKind(null);
-                  setAddProjectOpen(true);
-                }}
-              >
-                <PlusIcon className="h-4 w-4" />
-                <span>{t.addProject}</span>
-              </button>
-            )}
             <button
               type="button"
               className="primary-button primary-button--wide mt-4"
               onClick={() => {
                 const targetProjectID = createProjectID;
-                setCreateKind(null);
+                setCreateOpen(false);
                 navigate(`#/new/${encodeURIComponent(targetProjectID)}`, threadNavigationOptions);
               }}
               disabled={!createProjectID}
@@ -639,17 +416,6 @@ const AppContent: React.FC = () => {
           </SheetFrame>
       )}
 
-      <CreateSheet createKind={createKind} setCreateKind={setCreateKind} createBusy={createBusy}
-        createProjectID={createProjectID} setCreateProjectID={setCreateProjectID} projects={board?.projects ?? projects}
-        createTitle={createTitle} setCreateTitle={setCreateTitle} createNotes={createNotes} setCreateNotes={setCreateNotes}
-        createError={createError} kanbanWritesBlocked={kanbanWritesBlocked} submitCreate={submitCreate} />
-
-      {addProjectOpen && canAddProject && (
-        <LazyBoundary>
-          <AddProjectSheet onClose={() => setAddProjectOpen(false)} onAdded={(project) => handleProjectAdded(project.id)} />
-        </LazyBoundary>
-      )}
-
       {route.kind === 'task' && (inspectedTask ? (
         <LazyBoundary label={t.loadingTaskDetails}>
           <TaskDetailModal
@@ -657,7 +423,7 @@ const AppContent: React.FC = () => {
             projectName={inspectedProjectName}
             onClose={() => {
               setInspectedTask(null);
-              goBack('#/board');
+              goBack('#/');
             }}
             onOpenThread={(threadID) => navigate(`#/t/${encodeURIComponent(threadID)}`)}
             onOpenReviewThread={(threadID) => navigate(`#/t/${encodeURIComponent(threadID)}`)}
@@ -668,7 +434,7 @@ const AppContent: React.FC = () => {
         <SheetFrame
           onRequestClose={() => {
             setInspectedTask(null);
-            goBack('#/board');
+            goBack('#/');
           }}
           size="bare"
           cardClassName="settings-sheet flex flex-col outline-none w-full max-w-full min-w-0 overflow-x-hidden"
@@ -686,7 +452,7 @@ const AppContent: React.FC = () => {
               type="button"
               onClick={() => {
                 setInspectedTask(null);
-                goBack('#/board');
+                goBack('#/');
               }}
               aria-label={t.close}
               title={t.close}
@@ -704,16 +470,6 @@ const AppContent: React.FC = () => {
             ) : (
               <p>{t.taskDeletedOrNotSynced}</p>
             )}
-            <button
-              type="button"
-              className="secondary-button mt-2"
-              onClick={() => {
-                setInspectedTask(null);
-                navigate('#/board');
-              }}
-            >
-              {t.backToBoard}
-            </button>
           </div>
         </SheetFrame>
       ))}
@@ -723,7 +479,7 @@ const AppContent: React.FC = () => {
             goal={inspectedGoal}
             projectName={board?.projects.find((project) => project.id === inspectedGoal.projectID)?.name}
             tasks={board?.tasks ?? []}
-            onClose={() => goBack('#/board')}
+            onClose={() => goBack('#/')}
             onOpenTask={(task) => {
               setInspectedTask(task);
               navigate(`#/task/${encodeURIComponent(task.id)}`);

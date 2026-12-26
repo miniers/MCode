@@ -112,15 +112,6 @@ export function getSettingsPages(lang: Lang = 'zh-Hans'): SettingsPageDef[] {
       ])
     },
     {
-      id: 'nowledge',
-      title: m.pageMemory,
-      group: 'ai',
-      icon: 'document',
-      keywords: bilingualKeywords('pageMemory', [
-        'nowledge', 'nmem', 'memory', 'working memory', 'threads', 'sync', '上下文'
-      ])
-    },
-    {
       id: 'skills',
       title: m.pageSkills,
       group: 'ai',
@@ -376,17 +367,6 @@ const SETTINGS_ITEM_SPECS: readonly SettingsItemSpec[] = [
     webOnly: true
   },
 
-  // ---- 记忆：记忆提议入口（Web 独有） ----
-  {
-    id: 'web-memory-proposals',
-    page: 'nowledge',
-    sectionKey: 'sectionMemory',
-    titleKey: 'memoryProposals',
-    aliases: ['记忆', '提案', 'Nowledge', 'memory', 'proposals'],
-    webOnly: true
-  },
-
-  // ---- 此设备：连接 ----
   {
     id: 'web-connection-refresh',
     page: 'device',

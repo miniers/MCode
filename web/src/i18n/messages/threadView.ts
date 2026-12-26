@@ -44,8 +44,6 @@ export const threadViewMessages = defineMessages({
     blockedUploadingImage: '正在上传图片',
     blockedSubmittingSend: '正在提交发送请求',
     projectFallback: '项目',
-    turnRevertedNotice: (restorableCount: number, keptCount: number) =>
-      `已还原 ${restorableCount} 个文件${keptCount > 0 ? `，保留 ${keptCount} 个文件` : ''}`,
     branchMissingThreadID: 'Mac 端未返回新会话 ID',
     editMissingProject: '未找到会话所属项目，无法新建会话',
     createThreadUnconfirmed: '新建会话结果待确认，请稍后重试',
@@ -55,11 +53,8 @@ export const threadViewMessages = defineMessages({
     unknownError: '未知错误',
     loadingAgents: '正在加载子代理…',
     loadingReview: '正在加载改动…',
-    loadingGit: '正在加载 Git 状态…',
     loadingScripts: '正在加载脚本…',
-    loadingFiles: '正在加载文件…',
     loadingForward: '正在加载转发…',
-    loadingSaveTask: '正在加载存为任务…',
     loadingFindBar: '正在加载查找条…',
     beeBannerPrefix: (name: string) => `子代理 ${name}`,
     beeBannerReadOnlySuffix: ' · 只读',
@@ -178,11 +173,6 @@ export const threadViewMessages = defineMessages({
     blockedUploadingImage: 'Uploading image',
     blockedSubmittingSend: 'Submitting message',
     projectFallback: 'Project',
-    turnRevertedNotice: (restorableCount: number, keptCount: number) => {
-      const restored = restorableCount === 1 ? '1 file' : `${restorableCount} files`;
-      const kept = keptCount === 1 ? '1 file' : `${keptCount} files`;
-      return `Restored ${restored}${keptCount > 0 ? `, kept ${kept}` : ''}`;
-    },
     branchMissingThreadID: 'Mac did not return a new chat ID',
     editMissingProject: 'Cannot create chat: missing project for this chat',
     createThreadUnconfirmed: 'New chat creation unconfirmed. Try again shortly.',
@@ -192,11 +182,8 @@ export const threadViewMessages = defineMessages({
     unknownError: 'Unknown error',
     loadingAgents: 'Loading Bees…',
     loadingReview: 'Loading changes…',
-    loadingGit: 'Loading Git status…',
     loadingScripts: 'Loading scripts…',
-    loadingFiles: 'Loading files…',
     loadingForward: 'Loading forward…',
-    loadingSaveTask: 'Loading save as task…',
     loadingFindBar: 'Loading find bar…',
     beeBannerPrefix: (name: string) => `Bee ${name}`,
     beeBannerReadOnlySuffix: ' · Read-only',

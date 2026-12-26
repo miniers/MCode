@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"math"
 	"mcode/internal/locale"
+	"mcode/internal/providernotice"
 	"strings"
 	"time"
 )
@@ -88,7 +89,7 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 	if m.Kind == autoCommitKind || m.Kind == autoCommitUndoneKind || m.Kind == autoLandConflictKind {
 		return renderAutoCommitNotice(s, m)
 	}
-	if providerKind, resetHint := classifyMessageNotice(m); providerKind != providerNoticeNone {
+	if providerKind, resetHint := providernotice.Classify(m.ErrKind, m.Text); providerKind != providernotice.None {
 		return renderProviderNoticeBanner(s, m, providerKind, resetHint)
 	}
 	kind := classifyNotice(m.Text)

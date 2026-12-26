@@ -14,9 +14,7 @@ function allocatePageId(): string {
 }
 
 export function createBasePage(spec: ThreadMenuPageSpec): ThreadMenuPage {
-  const page: ThreadMenuPage = { id: allocatePageId(), kind: spec.kind };
-  if (spec.filePath !== undefined) page.filePath = spec.filePath;
-  return page;
+  return { id: allocatePageId(), kind: spec.kind };
 }
 
 export function pushMenuPage(stack: ThreadMenuPage[], spec: ThreadMenuPageSpec): ThreadMenuPage[] {

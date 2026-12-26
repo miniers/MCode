@@ -329,6 +329,14 @@ func (c *Client) KillRunningCommand(ctx context.Context, threadID, messageID str
 	return c.backend.KillRunningCommand(ctx, threadID, messageID)
 }
 
+// CancelAutoRetry 取消指定错误消息的自动重试。
+func (c *Client) CancelAutoRetry(threadID, messageID string) error {
+	if c.backend == nil {
+		return errors.New(locale.T("appBackendUnavailable"))
+	}
+	return c.backend.CancelAutoRetry(threadID, messageID)
+}
+
 // RunningCommandActivity 返回按工具消息 ID 归集的命令进程快照。
 func (c *Client) RunningCommandActivity(ctx context.Context, threadID string) (map[string][]mcodeui.CommandProc, error) {
 	if c.backend == nil {

@@ -1,4 +1,4 @@
-// 分享动作：从回复分支、转发到新会话与存为看板任务。
+// 分享动作：从回复分支、转发到新会话。
 
 import { useCallback, useRef, useState } from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
@@ -10,26 +10,18 @@ import type { RemoteContextType } from '../../context/remoteTypes';
 interface UseThreadShareActionsParams {
   threadID: string;
   projectID: string;
-  threadTitle: string;
   shareActionsBlocked: boolean;
   branchThread: RemoteContextType['branchThread'];
   forwardThread: RemoteContextType['forwardThread'];
-  createTask: RemoteContextType['createTask'];
-  refreshBoard: RemoteContextType['refreshBoard'];
-  refreshThread: RemoteContextType['refreshThread'];
   loadThreads: RemoteContextType['loadThreads'];
 }
 
 export function useThreadShareActions({
   threadID,
   projectID,
-  threadTitle,
   shareActionsBlocked,
   branchThread,
   forwardThread,
-  createTask,
-  refreshBoard,
-  refreshThread,
   loadThreads
 }: UseThreadShareActionsParams) {
   const t = useMessages(threadMessages);
@@ -42,13 +34,6 @@ export function useThreadShareActions({
   const [isForwarding, setIsForwarding] = useState(false);
   const [forwardError, setForwardError] = useState<string | null>(null);
   const forwardActionRef = useRef<string | null>(null);
-  // 存为看板任务
-  const [saveTaskOpen, setSaveTaskOpen] = useState(false);
-  const [saveTaskTitle, setSaveTaskTitle] = useState('');
-  const [saveTaskNotes, setSaveTaskNotes] = useState('');
-  const [isSavingTask, setIsSavingTask] = useState(false);
-  const [saveTaskError, setSaveTaskError] = useState<string | null>(null);
-
   const handleConfirmBranch = useCallback(async () => {
     if (!branchConfirmMessageID || isBranching) return;
     setIsBranching(true);
@@ -102,31 +87,6 @@ export function useThreadShareActions({
     }
   }, [forwardThread, isForwarding, projectID, loadThreads, shareActionsBlocked, t, threadID]);
 
-  const handleOpenSaveTask = useCallback(() => {
-    setSaveTaskTitle(threadTitle || '');
-    setSaveTaskNotes('');
-    setSaveTaskError(null);
-    setSaveTaskOpen(true);
-  }, [threadTitle]);
-
-  const handleSubmitSaveTask = useCallback(async () => {
-    const title = saveTaskTitle.trim();
-    if (!title || isSavingTask || shareActionsBlocked) return;
-    setIsSavingTask(true);
-    setSaveTaskError(null);
-    try {
-      await createTask(projectID, title, saveTaskNotes, threadID);
-      setSaveTaskOpen(false);
-      // 任务与会话已在宿主关联：刷新看板与会话摘要，让关联任务条出现
-      void refreshBoard().catch(() => undefined);
-      void refreshThread(threadID);
-    } catch (err) {
-      setSaveTaskError(err instanceof Error ? err.message : t.saveTaskFailed);
-    } finally {
-      setIsSavingTask(false);
-    }
-  }, [createTask, isSavingTask, projectID, refreshBoard, refreshThread, saveTaskNotes, saveTaskTitle, shareActionsBlocked, t, threadID]);
-
   const handleBranchMessage = useCallback((messageID: string) => {
     setBranchError(null);
     setBranchConfirmMessageID(messageID);
@@ -146,17 +106,6 @@ export function useThreadShareActions({
     setForwardError,
     forwardActionRef,
     handleConfirmForward,
-    saveTaskOpen,
-    setSaveTaskOpen,
-    saveTaskTitle,
-    setSaveTaskTitle,
-    saveTaskNotes,
-    setSaveTaskNotes,
-    isSavingTask,
-    saveTaskError,
-    setSaveTaskError,
-    handleOpenSaveTask,
-    handleSubmitSaveTask,
     handleBranchMessage
   };
 }

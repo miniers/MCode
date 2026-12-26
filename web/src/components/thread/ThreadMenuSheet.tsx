@@ -1,6 +1,5 @@
 // 会话操作菜单 sheet：一个页面栈容器——快捷操作与分组是栈底主页，
-// 子代理、审阅、Git、脚本、文件、MCP 服务器、worktree、看板任务、转发，
-// 以及「编排」「工作区」「导出会话」都是栈内页面。
+// 子代理、审阅、脚本、转发，以及「编排」「工作区」都是栈内页面。
 // 整个栈只有一层遮罩：窄屏是底部抽屉，宽屏主页是锚定在 ⋯ 按钮下的 popover、详情页是右侧栏。
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -11,19 +10,8 @@ import type { RemoteComposerOptions, RemoteThreadSummary } from '../../types/con
 import type { RemoteSwarmState } from '../../types/swarm';
 import { useRemoteStatic } from '../../context/RemoteContext';
 import { makeActionID } from '../../context/remoteGuards';
-import { useThreadExportHistory } from '../../context/remoteThreadExportApi';
-import {
-  REMOTE_MCP_SERVERS_LIST_METHOD,
-  REMOTE_THREADS_MCP_DISABLED_SET_METHOD
-} from '../../context/remoteMCPServersApi';
-// 导出渲染器按需加载：只有点「导出会话」或「复制为 Markdown」时才拉这一份体积较大的模块
-import type { ThreadExportFormat } from '../../utils/threadExport';
 import type { ThreadSwarmMode } from './useThreadMetaActions';
 import { useRegenerateThreadTitle, useRemoteMethodSupport } from './useThreadMetaActions';
-import { WorktreeMoveSheetBody } from './WorktreeMoveSheet';
-import { ThreadMCPServersSheetBody } from './ThreadMCPServersSheet';
-import { ProjectContextSheet } from '../ProjectContextSheet';
-import { LiveLogsPanel } from '../LiveLogsPanel';
 import { SheetFrame, nextFocusIndex } from '../sheet/SheetFrame';
 import { MenuGroup, MenuRow } from './menu/MenuRow';
 import { MenuSheetHeader } from './menu/MenuSheetHeader';
@@ -46,16 +34,10 @@ import { useMenuPageStack } from './menu/useMenuPageStack';
 import { routeAfterPop, shouldIgnoreMenuEscape } from './menu/menuStackActions';
 import { ThreadMenuSwarmPanel } from './menu/ThreadMenuSwarmPanel';
 import { ThreadMenuWorkspacePanel } from './menu/ThreadMenuWorkspacePanel';
-import { ThreadMenuExportPanel } from './menu/ThreadMenuExportPanel';
+import { chatsProject } from '../../utils/builtinProjects';
 import {
-  REMOTE_THREADS_MOVE_TO_PROJECT_METHOD,
-  ThreadMenuMoveToProjectPanel
-} from './menu/ThreadMenuMoveToProjectPanel';
-import { chatsProject, moveTargetProjects } from '../../utils/builtinProjects';
-import {
-  ArchiveBoxIcon, ArrowDownIcon, ArrowPathIcon, ArrowUturnRightIcon, BookOpenIcon, CodeBracketIcon,
-  CommandLineIcon, DocumentTextIcon, EyeIcon, FolderIcon, GitBranchIcon, LayoutIcon, ListBulletIcon,
-  MoonIcon, PencilIcon, PinIcon, PlayIcon, ServerIcon, SparklesIcon
+  ArchiveBoxIcon, ArrowPathIcon, ArrowUturnRightIcon, CodeBracketIcon, EyeIcon,
+  ListBulletIcon, MoonIcon, PencilIcon, PinIcon, PlayIcon, SparklesIcon
 } from '../Icons';
 
 function menuPageTitle(kind: ThreadMenuPageKind, t: (typeof threadMessages)['zh-Hans']): string {
@@ -66,32 +48,14 @@ function menuPageTitle(kind: ThreadMenuPageKind, t: (typeof threadMessages)['zh-
       return t.pageTitleSwarm;
     case 'workspace':
       return t.pageTitleWorkspace;
-    case 'export':
-      return t.pageTitleExport;
     case 'agents':
       return t.pageTitleAgents;
     case 'review':
       return t.pageTitleReview;
-    case 'git':
-      return t.pageTitleGit;
     case 'scripts':
       return t.pageTitleScripts;
-    case 'files':
-      return t.pageTitleFiles;
-    case 'context':
-      return t.pageTitleContext;
-    case 'logs':
-      return t.pageTitleLogs;
-    case 'mcp':
-      return t.pageTitleMcp;
-    case 'worktree':
-      return t.pageTitleWorktree;
-    case 'save-task':
-      return t.pageTitleSaveTask;
     case 'forward':
       return t.pageTitleForward;
-    case 'move-to-project':
-      return t.pageTitleMoveToProject;
   }
 }
 
@@ -101,10 +65,6 @@ const QUICK_ACTION_CLASS =
 const QUICK_ACTION_ACTIVE_CLASS = 'border-[var(--primary)] bg-[var(--user-bubble)] text-[var(--primary)]';
 
 const NOTICE_CLASS = 'mt-1.5 text-mc-caption text-[var(--danger-foreground)]';
-const SUCCESS_NOTICE_CLASS = 'mt-1.5 text-mc-caption text-emerald-600 dark:text-emerald-400';
-
-/** 文件页的标题栏由 FileBrowserSheet 自带，外层 labelledBy 指向它的标题 id。 */
-const FILE_BROWSER_MENU_TITLE_ID = 'file-browser-title';
 
 const MENU_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -137,8 +97,6 @@ export interface ThreadMenuSheetProps {
   swarmSupported: boolean;
   /** 工作区入口的能力开关：原头部「工作区」下拉菜单已并入本 sheet */
   reviewSupported: boolean;
-  gitSupported: boolean;
-  filesSupported: boolean;
   scriptsSupported: boolean;
   swarmState: RemoteSwarmState | null;
   swarmAvailable: boolean;
@@ -150,10 +108,8 @@ export interface ThreadMenuSheetProps {
   handleToggleDormant: () => Promise<void>;
   handleArchive: () => Promise<void>;
   handleUnarchive: () => Promise<void>;
-  saveTaskSupported: boolean;
   forwardSupported: boolean;
   shareActionsBlocked: boolean;
-  handleOpenSaveTask: () => void;
   unarchiveError: string | null;
   setForwardError: React.Dispatch<React.SetStateAction<string | null>>;
   /** 栈底页：只在挂载时和 threadID 变化时使用，由 ThreadView 按路由 subview 计算 */
@@ -163,7 +119,7 @@ export interface ThreadMenuSheetProps {
   /** 关闭整个菜单：由 ThreadView 负责清路由并收起重命名 */
   onCloseMenu: () => void;
   menuButtonRef?: React.RefObject<HTMLButtonElement>;
-  /** agents/review/git/scripts/files/save-task/forward 的内容体由 ThreadView 提供 */
+  /** agents/review/scripts/forward 的内容体由 ThreadView 提供 */
   renderExternalPage: (args: {
     page: ThreadMenuPage;
     ref: React.Ref<ThreadMenuPageHandle>;
@@ -185,8 +141,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
   updateComposerOptions,
   swarmSupported,
   reviewSupported,
-  gitSupported,
-  filesSupported,
   scriptsSupported,
   swarmState,
   swarmAvailable,
@@ -198,10 +152,8 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
   handleToggleDormant,
   handleArchive,
   handleUnarchive,
-  saveTaskSupported,
   forwardSupported,
   shareActionsBlocked,
-  handleOpenSaveTask,
   unarchiveError,
   setForwardError,
   initialPage,
@@ -212,7 +164,7 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
 }: ThreadMenuSheetProps) {
   const t = useMessages(threadMessages);
   const c = useMessages(commonMessages);
-  const { projects, providers, setThreadSwarmMode: setSwarmModeRpc } = useRemoteStatic();
+  const { projects, setThreadSwarmMode: setSwarmModeRpc } = useRemoteStatic();
   const supportsMethod = useRemoteMethodSupport();
   const threadID = latestSummary.id;
   // 排队中的子代理也算未结束，与头部 ⋯ 上的角标口径一致
@@ -277,15 +229,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
       if (isRoutablePage(spec.kind) && route) onNavigateRoute(route);
     },
     [onNavigateRoute, push]
-  );
-
-  /** 工作区子页仍按旧的 Dispatch 签名调用，实际是入栈 worktree 页。 */
-  const openWorktreePage = useCallback<React.Dispatch<React.SetStateAction<boolean>>>(
-    (next) => {
-      const shouldOpen = typeof next === 'function' ? next(false) : next;
-      if (shouldOpen) pushPage({ kind: 'worktree' });
-    },
-    [pushPage]
   );
 
   // Esc 只出栈一层：嵌套确认框是第二层 aria-modal dialog，或已 preventDefault 时交给它
@@ -417,89 +360,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
   });
   const regenerateTitleSupported = supportsMethod('threads.title.regenerate');
 
-  // 移到 worktree：预览与确认在 worktree 页里完成，执行成功后的提示回主页显示
-  const worktreeSupported = supportsMethod('threads.worktree.preview');
-  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null);
-
-  // MCP 逐会话开关：列表与禁用名单两个能力都在才显示入口
-  const mcpServersSupported =
-    supportsMethod(REMOTE_MCP_SERVERS_LIST_METHOD) && supportsMethod(REMOTE_THREADS_MCP_DISABLED_SET_METHOD);
-
-  // 导出会话：先按 threads.history 翻页拉全量历史，再在本地渲染成 md / html / json
-  const { loadFullHistory } = useThreadExportHistory();
-  const [isExporting, setIsExporting] = useState(false);
-  const [isCopyingMarkdown, setIsCopyingMarkdown] = useState(false);
-  const [exportNotice, setExportNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-
-  /** 触发浏览器下载：Blob + 临时 a[download]；iOS Safari 不支持 download 属性时改为新窗口打开。 */
-  const downloadExportFile = useCallback((fileName: string, mimeType: string, content: string) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    // iOS Safari 上不支持 a.download，点链接只会跳转，直接开新窗口让用户自行「存储到文件」
-    const supportsDownload = 'download' in link;
-    if (supportsDownload) {
-      link.href = url;
-      link.download = fileName;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } else {
-      window.open(url, '_blank', 'noopener');
-    }
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }, []);
-
-  const handleExportThread = useCallback(
-    async (format: ThreadExportFormat) => {
-      if (isExporting) return;
-      setIsExporting(true);
-      setExportNotice(null);
-      try {
-        const messages = await loadFullHistory(threadID);
-        const { buildThreadExport } = await import('../../utils/threadExport');
-        const file = buildThreadExport(latestSummary, messages, format, new Date(), providers);
-        downloadExportFile(file.fileName, file.mimeType, file.text);
-        // 成功后回主页，提示落在分享组下方；失败则留在导出页显示错误
-        dismissTop();
-        setExportNotice({
-          kind: 'ok',
-          text: file.degraded ? t.exportSuccessDegraded(file.fileName) : t.exportSuccess(file.fileName)
-        });
-      } catch (err) {
-        setExportNotice({ kind: 'error', text: err instanceof Error ? err.message : t.exportFailed });
-      } finally {
-        setIsExporting(false);
-      }
-    },
-    [dismissTop, downloadExportFile, isExporting, latestSummary, loadFullHistory, providers, t, threadID]
-  );
-
-  const handleCopyThreadMarkdown = useCallback(async () => {
-    if (isCopyingMarkdown) return;
-    setIsCopyingMarkdown(true);
-    setExportNotice(null);
-    try {
-      const messages = await loadFullHistory(threadID);
-      // 与「导出 Markdown」走同一条渲染路径，保证剪贴板内容与导出文件一致
-      const { buildThreadExport } = await import('../../utils/threadExport');
-      const file = buildThreadExport(latestSummary, messages, 'md', new Date(), providers);
-      if (!navigator.clipboard?.writeText) {
-        throw new Error(t.clipboardUnsupported);
-      }
-      await navigator.clipboard.writeText(file.text);
-      setExportNotice({
-        kind: 'ok',
-        text: file.degraded ? t.copyMarkdownDegraded : t.copyMarkdownSuccess
-      });
-    } catch (err) {
-      setExportNotice({ kind: 'error', text: err instanceof Error ? err.message : t.copyMarkdownFailed });
-    } finally {
-      setIsCopyingMarkdown(false);
-    }
-  }, [isCopyingMarkdown, latestSummary, loadFullHistory, providers, t, threadID]);
-
   // 分组可见性：分组内没有任何条目时整组不渲染
   const workspaceLabel =
     (composerOptions.workspaceMode ?? (latestSummary.worktreeRequested ? 'worktree' : 'local')) === 'worktree'
@@ -507,21 +367,10 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
       : t.workspaceLocal;
   const chatsProjectID = chatsProject(projects)?.id;
   const isChatsThread = Boolean(chatsProjectID && latestSummary.projectID === chatsProjectID);
-  const showGitRow = gitSupported && !isChatsThread;
   const showWorkspaceRow = !isChatsThread;
-  const contextSupported = supportsMethod('context.listDocs') && Boolean(latestSummary.projectID);
-  const logsSupported = supportsMethod('logs.subscribe');
-  const showOpenGroup =
-    swarmSupported || reviewSupported || showGitRow || scriptsSupported || filesSupported || contextSupported || logsSupported;
+  const showOpenGroup = swarmSupported || reviewSupported || scriptsSupported;
   const showSwarmRow = swarmSupported && !swarmState?.isBee;
-  const showMcpRow = mcpServersSupported && !latestSummary.isArchived;
-  const showSaveTaskRow =
-    saveTaskSupported && !latestSummary.taskID && !latestSummary.isArchived && (!swarmSupported || swarmState);
   const showForwardRow = forwardSupported && !latestSummary.isArchived && (!swarmSupported || swarmState);
-  const showMoveToProjectRow =
-    isChatsThread &&
-    supportsMethod(REMOTE_THREADS_MOVE_TO_PROJECT_METHOD) &&
-    moveTargetProjects(projects).length > 0;
   const swarmModeShortLabel: Record<ThreadSwarmMode, string> = {
     inherited: t.swarmModeShortInherited,
     collaborative: t.swarmModeShortCollaborative,
@@ -529,7 +378,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
     alwaysBees: t.swarmModeShortAlwaysBees
   };
   const swarmModeLabel = !swarmAvailable ? t.unavailable : !swarmEnabled ? t.disabled : swarmModeShortLabel[swarmMode];
-  const busyExport = isExporting || isCopyingMarkdown;
 
   /** 栈内每页：注入页头上下文，渲染共享标题栏 + 页面内容。 */
   const renderPageNode = (page: ThreadMenuPage): React.ReactNode => {
@@ -648,74 +496,27 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
                     {reviewSupported && (
                       <MenuRow icon={<EyeIcon className="h-4 w-4" />} label={t.menuReview} chevron onClick={() => pushPage({ kind: 'review' })} />
                     )}
-                    {showGitRow && (
-                      <MenuRow icon={<GitBranchIcon className="h-4 w-4" />} label={t.menuGit} chevron onClick={() => pushPage({ kind: 'git' })} />
-                    )}
                     {scriptsSupported && (
                       <MenuRow icon={<PlayIcon className="h-4 w-4" />} label={t.menuScripts} chevron onClick={() => pushPage({ kind: 'scripts' })} />
-                    )}
-                    {filesSupported && (
-                      <MenuRow icon={<FolderIcon className="h-4 w-4" />} label={t.menuFiles} chevron onClick={() => pushPage({ kind: 'files' })} />
-                    )}
-                    {contextSupported && (
-                      <MenuRow icon={<BookOpenIcon className="h-4 w-4" />} label={t.menuProjectDocs} chevron onClick={() => pushPage({ kind: 'context' })} />
-                    )}
-                    {logsSupported && (
-                      <MenuRow icon={<CommandLineIcon className="h-4 w-4" />} label={t.menuLiveLogs} chevron onClick={() => pushPage({ kind: 'logs' })} />
                     )}
                   </MenuGroup>
                 )}
 
-                {/* 本会话设置：编排与工作区各占一个子页，MCP 服务器也是栈内一页 */}
-                {(showSwarmRow || showWorkspaceRow || showMcpRow) && (
-                <MenuGroup
-                  title={t.groupChatSettings}
-                  footer={
-                    worktreeNotice ? (
-                      <p className={SUCCESS_NOTICE_CLASS} role="status">
-                        {worktreeNotice}
-                      </p>
-                    ) : null
-                  }
-                >
+                {/* 本会话设置：编排与工作区各占一个子页 */}
+                {(showSwarmRow || showWorkspaceRow) && (
+                <MenuGroup title={t.groupChatSettings}>
                   {showSwarmRow && (
                     <MenuRow icon={<SparklesIcon className="h-4 w-4" />} label={t.menuSwarm} value={swarmModeLabel} chevron onClick={() => pushPage({ kind: 'swarm' })} />
                   )}
                   {showWorkspaceRow && (
                     <MenuRow icon={<CodeBracketIcon className="h-4 w-4" />} label={t.menuWorkspace} value={workspaceLabel} chevron onClick={() => pushPage({ kind: 'workspace' })} />
                   )}
-                  {showMcpRow && (
-                    <MenuRow icon={<ServerIcon className="h-4 w-4" />} label={t.mcpServersTitle} chevron disabled={isUpdatingThread} onClick={() => pushPage({ kind: 'mcp' })} />
-                  )}
                 </MenuGroup>
                 )}
 
-                {/* 分享：把会话内容搬成看板任务、转发到新会话，或导出/复制 */}
-                <MenuGroup
-                  title={t.groupShare}
-                  footer={
-                    exportNotice ? (
-                      <p
-                        className={exportNotice.kind === 'ok' ? SUCCESS_NOTICE_CLASS : NOTICE_CLASS}
-                        role={exportNotice.kind === 'ok' ? 'status' : 'alert'}
-                      >
-                        {exportNotice.text}
-                      </p>
-                    ) : null
-                  }
-                >
-                  {showSaveTaskRow && (
-                    <MenuRow
-                      icon={<LayoutIcon className="h-4 w-4" />}
-                      label={t.menuSaveAsTask}
-                      disabled={isUpdatingThread || shareActionsBlocked}
-                      onClick={() => {
-                        handleOpenSaveTask();
-                        pushPage({ kind: 'save-task' });
-                      }}
-                    />
-                  )}
-                  {showForwardRow && (
+                {/* 分享：把会话转发到新会话 */}
+                {showForwardRow && (
+                  <MenuGroup title={t.groupShare}>
                     <MenuRow
                       icon={<ArrowUturnRightIcon className="h-4 w-4" />}
                       label={t.menuForwardToNewChat}
@@ -725,30 +526,8 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
                         pushPage({ kind: 'forward' });
                       }}
                     />
-                  )}
-                  {showMoveToProjectRow && (
-                    <MenuRow
-                      icon={<FolderIcon className="h-4 w-4" />}
-                      label={t.menuMoveToProject}
-                      chevron
-                      disabled={isUpdatingThread}
-                      onClick={() => pushPage({ kind: 'move-to-project' })}
-                    />
-                  )}
-                  <MenuRow
-                    icon={<ArrowDownIcon className="h-4 w-4" />}
-                    label={isExporting ? t.exporting : t.exportChat}
-                    chevron
-                    disabled={busyExport}
-                    onClick={() => pushPage({ kind: 'export' })}
-                  />
-                  <MenuRow
-                    icon={<DocumentTextIcon className="h-4 w-4" />}
-                    label={isCopyingMarkdown ? t.copying : t.copyAsMarkdown}
-                    disabled={busyExport}
-                    onClick={() => void handleCopyThreadMarkdown()}
-                  />
-                </MenuGroup>
+                  </MenuGroup>
+                )}
 
                 {/* 归档：归档后会话离开列表，取消归档在同一行切换 */}
                 <MenuGroup
@@ -800,85 +579,8 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
               composerOptions={composerOptions}
               composerOptionsSupported={composerOptionsSupported}
               updateComposerOptions={updateComposerOptions}
-              isUpdatingThread={isUpdatingThread}
-              shareActionsBlocked={shareActionsBlocked}
-              worktreeSupported={worktreeSupported}
-              setWorktreeOpen={openWorktreePage}
-              worktreeNotice={worktreeNotice}
-              setWorktreeNotice={setWorktreeNotice}
             />
           </div>
-        );
-        break;
-      case 'export':
-        body = (
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-            <ThreadMenuExportPanel
-              isExporting={isExporting}
-              isCopyingMarkdown={isCopyingMarkdown}
-              handleExportThread={handleExportThread}
-              exportNotice={exportNotice}
-            />
-          </div>
-        );
-        break;
-      case 'move-to-project':
-        body = (
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-            <ThreadMenuMoveToProjectPanel
-              ref={handleRefFor(page.id)}
-              threadID={threadID}
-              projects={projects}
-              onCloseMenu={onCloseMenu}
-            />
-          </div>
-        );
-        break;
-      case 'mcp':
-        body = (
-          <ThreadMCPServersSheetBody
-            ref={handleRefFor(page.id)}
-            threadID={threadID}
-            projectID={latestSummary.projectID}
-            threadTitle={displayTitle || t.unnamedChat}
-            onClose={dismissTop}
-          />
-        );
-        break;
-      case 'worktree':
-        body = (
-          <WorktreeMoveSheetBody
-            ref={handleRefFor(page.id)}
-            threadID={threadID}
-            threadTitle={displayTitle || t.unnamedChat}
-            onClose={dismissTop}
-            onExecuted={(result, transferred) => {
-              dismissTop();
-              setWorktreeNotice(
-                t.worktreeMovedNotice(result.branch, transferred, result.transferredFiles)
-              );
-            }}
-          />
-        );
-        break;
-      case 'context':
-        body = (
-          <ProjectContextSheet
-            ref={handleRefFor(page.id)}
-            projectID={latestSummary.projectID || null}
-            embedded
-            onClose={dismissTop}
-          />
-        );
-        break;
-      case 'logs':
-        body = (
-          <LiveLogsPanel
-            ref={handleRefFor(page.id)}
-            threadID={threadID}
-            embedded
-            onClose={dismissTop}
-          />
         );
         break;
       default:
@@ -889,8 +591,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
     return (
       <MenuPageChromeContext.Provider key={page.id} value={chrome}>
         <div className="flex flex-1 flex-col min-h-0 min-w-0">
-          {/* 文件页的标题栏由 FileBrowserSheet 自带，避免出现两份 */}
-          {page.kind !== 'files' && (
             <MenuSheetHeader
               eyebrow={
                 isMain
@@ -905,7 +605,6 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
               trailing={trailingByPage[page.id] ?? null}
               showHandle={!wide}
             />
-          )}
           {body}
         </div>
       </MenuPageChromeContext.Provider>
@@ -913,8 +612,7 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
   };
 
   const pages = stack.map((page) => ({ id: page.id, node: renderPageNode(page) }));
-  const labelledBy =
-    topPage.kind === 'files' ? FILE_BROWSER_MENU_TITLE_ID : `thread-menu-title-${topPage.id}`;
+  const labelledBy = `thread-menu-title-${topPage.id}`;
 
   return (
     <>

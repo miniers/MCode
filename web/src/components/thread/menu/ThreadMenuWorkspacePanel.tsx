@@ -1,12 +1,8 @@
-// 会话更多操作面板的「工作区」子页：本地/Worktree 模式切换、移到 worktree 入口与执行结果提示。
-// worktreeOpen / worktreeNotice 由 ThreadMenuSheet 持有，因为 WorktreeMoveSheet 挂在外壳里。
+// 会话更多操作面板的「工作区」子页：本地/Worktree 模式切换。
 
-import React from 'react';
 import { useMessages } from '../../../i18n/LanguageProvider';
 import { threadMessages } from '../../../i18n/messages/thread';
 import type { RemoteComposerOptions, RemoteThreadSummary } from '../../../types/contract';
-import { GitBranchIcon } from '../../Icons';
-import { MenuRow } from './MenuRow';
 
 export interface ThreadMenuWorkspacePanelProps {
   latestSummary: RemoteThreadSummary;
@@ -15,25 +11,13 @@ export interface ThreadMenuWorkspacePanelProps {
   updateComposerOptions: (
     next: RemoteComposerOptions | ((previous: RemoteComposerOptions) => RemoteComposerOptions)
   ) => void;
-  isUpdatingThread: boolean;
-  shareActionsBlocked: boolean;
-  worktreeSupported: boolean;
-  setWorktreeOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  worktreeNotice: string | null;
-  setWorktreeNotice: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 export function ThreadMenuWorkspacePanel({
   latestSummary,
   composerOptions,
   composerOptionsSupported,
-  updateComposerOptions,
-  isUpdatingThread,
-  shareActionsBlocked,
-  worktreeSupported,
-  setWorktreeOpen,
-  worktreeNotice,
-  setWorktreeNotice
+  updateComposerOptions
 }: ThreadMenuWorkspacePanelProps) {
   const t = useMessages(threadMessages);
   // 工作区模式只在首条消息发出前可改，已开始的会话只能看当前模式
@@ -67,26 +51,6 @@ export function ThreadMenuWorkspacePanel({
             );
           })}
         </div>
-      )}
-
-      {worktreeSupported && !latestSummary.isArchived && (
-        <div className="sheet-actions !mt-2">
-          <MenuRow
-            icon={<GitBranchIcon className="h-4 w-4" />}
-            label={t.moveToWorktree}
-            onClick={() => {
-              setWorktreeNotice(null);
-              setWorktreeOpen(true);
-            }}
-            disabled={isUpdatingThread || shareActionsBlocked}
-          />
-        </div>
-      )}
-
-      {worktreeNotice && (
-        <p className="mt-1.5 text-mc-caption text-emerald-600 dark:text-emerald-400" role="status">
-          {worktreeNotice}
-        </p>
       )}
     </div>
   );

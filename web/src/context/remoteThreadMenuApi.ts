@@ -1,4 +1,4 @@
-// 会话菜单扩展 RPC：会话级编排模式/只规划/子代理档位、标题重生成与移到 worktree。
+// 会话菜单扩展 RPC：会话级编排模式/只规划/子代理档位、标题重生成。
 // 与 remoteSwarmApi 同构：连接更换后立即作废在途结果，宿主未声明能力时给中文报错。
 
 import { useCallback } from 'react';
@@ -7,10 +7,6 @@ import type { RemoteCapabilityDeclaration, RemoteThreadSummary } from '../types/
 import type { RemoteSwarmState } from '../types/swarm';
 import type {
   RemoteThreadsTitleRegenerateResult,
-  RuntimeWorktreeExecuteParams,
-  RuntimeWorktreeExecuteResult,
-  RuntimeWorktreePreviewParams,
-  RuntimeWorktreePreviewResult,
   RuntimeLimitTextResult
 } from '../types/generated';
 import { msg } from '../i18n';
@@ -35,7 +31,7 @@ function assertMethod(capabilities: RemoteCapabilityDeclaration | null, method: 
 }
 
 /**
- * 会话菜单（编排模式、只规划覆盖、子代理档位覆盖、标题重生成、Worktree 移到 worktree）的 RPC 集合。
+ * 会话菜单（编排模式、只规划覆盖、子代理档位覆盖、标题重生成）的 RPC 集合。
  */
 export function useRemoteThreadMenuApi({ clientRef, capabilities }: UseRemoteThreadMenuApiOptions) {
   const setThreadSwarmMode = useCallback(
@@ -110,37 +106,11 @@ export function useRemoteThreadMenuApi({ clientRef, capabilities }: UseRemoteThr
     [capabilities, clientRef]
   );
 
-  const previewWorktreeMove = useCallback(
-    async (params: RuntimeWorktreePreviewParams): Promise<RuntimeWorktreePreviewResult> => {
-      const client = clientRef.current;
-      if (!client) throw new Error(msg(logicContextMessages).notConnectedPreviewMoveWorktree);
-      assertMethod(capabilities, 'threads.worktree.preview');
-      const result = await client.previewWorktreeMove(params);
-      if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedPreviewMoveWorktree);
-      return result;
-    },
-    [capabilities, clientRef]
-  );
-
-  const executeWorktreeMove = useCallback(
-    async (params: RuntimeWorktreeExecuteParams): Promise<RuntimeWorktreeExecuteResult> => {
-      const client = clientRef.current;
-      if (!client) throw new Error(msg(logicContextMessages).notConnectedMoveWorktree);
-      assertMethod(capabilities, 'threads.worktree.execute');
-      const result = await client.executeWorktreeMove(params);
-      if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedConfirmMoveWorktree);
-      return result;
-    },
-    [capabilities, clientRef]
-  );
-
   return {
     setThreadSwarmMode,
     setThreadSwarmPlansOnly,
     setThreadSwarmBeeTiers,
     regenerateThreadTitle,
-    limitProviderText,
-    previewWorktreeMove,
-    executeWorktreeMove
+    limitProviderText
   };
 }

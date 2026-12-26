@@ -15,16 +15,12 @@ assertEqual(
   '#/goal/goal%2F1'
 );
 assertEqual(
-  resolveAttentionTargetHash({ subjectType: 'automation', subjectID: 'auto 1', threadID: '' }),
-  '#/automations/auto%201'
-);
-assertEqual(
   resolveAttentionTargetHash({ subjectType: 'automation_run', subjectID: 'run-1', threadID: 'thread 1' }),
   '#/t/thread%201'
 );
 assertEqual(
   resolveAttentionTargetHash({ subjectType: 'automation_run', subjectID: 'run-1', threadID: '' }),
-  '#/automations'
+  null
 );
 assertEqual(
   resolveAttentionTargetHash({ subjectType: 'thread', subjectID: 'thread-2', threadID: 'thread 2' }),

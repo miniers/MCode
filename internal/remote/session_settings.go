@@ -295,6 +295,9 @@ func (b *MemoryBackend) cancelAutoContinueLocked(threadID string) {
 		wait.cancel()
 		delete(b.autoContinueWaits, threadID)
 	}
+	if td, ok := b.threads[threadID]; ok && td.autoRetry.waiting() {
+		td.autoRetry.stop()
+	}
 }
 
 // cancelAutoContinue 取消指定会话的自动续跑等待。

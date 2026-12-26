@@ -20,7 +20,7 @@ It brings multi-tool sessions, cross-agent orchestration, Kanban goals, schedule
 | MoCo Steward & Attention Inbox | Steward schedules tasks and gates risky operations while all pending approvals land in one inbox |
 | Kanban Goals & Scheduled Automation | Break large goals into dependency-ordered tasks with isolated execution, and run scheduled jobs with sleep prevention |
 | Native Desktop Workbench | Smooth rendering for long threads and concurrent sessions, with Git review, artifacts, terminal, and full-text search |
-| Mobile Remote Control | Operate sessions and Kanban boards from your phone with offline push notifications and inline approval replies |
+| Mobile Remote Control | Check progress and continue chats from your phone, with offline push notifications and inline approval replies |
 
 ## Cross-Agent Orchestration
 
@@ -108,9 +108,10 @@ Connect directly from a mobile browser over LAN, TLS, or Tailscale.
 Operate the following features from mobile in sync with desktop:
 
 - Sessions and orchestration
+- Approvals, questions, and Kanban task review
 - Mockup preview and finalization
-- Kanban boards and Git
-- Live logs
+- Code change review
+- Running scripts
 
 With offline push enabled, you can reply to approval requests directly from notifications.
 

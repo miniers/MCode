@@ -7,16 +7,11 @@ import type { ThreadMenuPageSpec, ThreadSubview } from './menuPages';
 
 export interface MenuRouteCaps {
   reviewSupported: boolean;
-  gitSupported: boolean;
   scriptsSupported: boolean;
-  filesSupported: boolean;
-  contextSupported?: boolean;
-  logsSupported?: boolean;
 }
 
 export function menuBaseForRoute(
   subview: ThreadSubview | null | undefined,
-  filePath: string | undefined,
   caps: MenuRouteCaps
 ): ThreadMenuPageSpec | null {
   if (!subview) return null;
@@ -24,23 +19,11 @@ export function menuBaseForRoute(
     case 'review':
       if (!caps.reviewSupported) return null;
       break;
-    case 'git':
-      if (!caps.gitSupported) return null;
-      break;
     case 'scripts':
       if (!caps.scriptsSupported) return null;
-      break;
-    case 'files':
-      if (!caps.filesSupported) return null;
-      break;
-    case 'context':
-      if (!caps.contextSupported) return null;
-      break;
-    case 'logs':
-      if (!caps.logsSupported) return null;
       break;
     default:
       break;
   }
-  return pageFromRoute(subview, filePath);
+  return pageFromRoute(subview);
 }

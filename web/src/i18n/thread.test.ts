@@ -133,8 +133,6 @@ assert.ok(!enPlanHtml.includes('已批准'), '英文计划决策不应包含 已
 // 4. 英文复数函数在 1 和 2 时的输出断言
 assert.equal(threadMessages.en.earlierMessages(1), '1 earlier message');
 assert.equal(threadMessages.en.earlierMessages(2), '2 earlier messages');
-assert.equal(threadMessages.en.moreFiles(1), '1 more file…');
-assert.equal(threadMessages.en.moreFiles(2), '2 more files…');
 assert.equal(timelineMessages.en.turnFilesChanged(1), '1 file changed this turn');
 assert.equal(timelineMessages.en.turnFilesChanged(2), '2 files changed this turn');
 assert.equal(timelineMessages.en.backgroundTaskCount(1), '1 task');
