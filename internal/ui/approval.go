@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -386,6 +387,36 @@ func approvalRiskBadge(a Approval) (label string, tone Tone, highRisk bool) {
 	}
 	return "", ToneNeutral, false
 }
+
+// ApprovalNotificationOptions 返回可以直接在系统通知里答复的允许与拒绝选项 ID。
+// 通知只显示命令首行或文件名：高风险、多行或过长的命令，以及计划、提问、提交和授权类请求必须回到应用里看全再答复，此时 ok 为 false。
+func ApprovalNotificationOptions(a Approval) (approve, decline string, ok bool) {
+	switch a.Kind {
+	case ApprovalKindCommand:
+		detail := strings.TrimSpace(a.Detail)
+		if detail == "" || strings.ContainsAny(detail, "\r\n") || utf8.RuneCountInString(detail) > approvalNotificationMaxRunes {
+			return "", "", false
+		}
+	case ApprovalKindFileChange, ApprovalKindTool:
+	default:
+		return "", "", false
+	}
+	if _, _, highRisk := approvalRiskBadge(a); highRisk {
+		return "", "", false
+	}
+	for _, opt := range a.Options {
+		switch opt.Role {
+		case "approve":
+			approve = opt.ID
+		case "decline":
+			decline = opt.ID
+		}
+	}
+	return approve, decline, approve != "" && decline != ""
+}
+
+// approvalNotificationMaxRunes 是通知里能看全的命令长度上限。
+const approvalNotificationMaxRunes = 120
 
 // commitApprovalPrompt 是提交类审批的说明文字。
 const commitApprovalPrompt = "修改已完成，是否提交代码并将任务标记为已完成？"

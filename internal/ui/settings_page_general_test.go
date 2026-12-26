@@ -78,7 +78,7 @@ func TestUIReview14_GeneralGlobalShortcutStackedLayout(t *testing.T) {
 	if swRect.Y <= titleRect.Y || inputRect.Y <= titleRect.Y {
 		t.Fatalf("全局快捷键行应上下堆叠: title=%+v sw=%+v input=%+v", titleRect, swRect, inputRect)
 	}
-	wantInputW := settingsTextFieldWidth - 2*Space3 - 2
+	wantInputW := settingsTextFieldWidth
 	if inputRect.W != wantInputW {
 		t.Fatalf("全局快捷键输入框宽度 = %v，期望 %v", inputRect.W, wantInputW)
 	}

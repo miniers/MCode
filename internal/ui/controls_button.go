@@ -185,8 +185,6 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 		label = p.Text
 	}
 	disabled := func() bool { return isOn(p.Disabled) || isOn(p.Loading) }
-	// mygo 的 Tooltip 会跳过禁用的元素；可能被禁用的按钮带 Tooltip 时，包一层未禁用容器承载它，布局尺寸仍跟随按钮。
-	wrapTooltip := p.Disabled != nil && p.Tooltip != ""
 	fg := func() style.Color {
 		return buttonForeground(
 			p.Variant, p.Muted, isOn(p.Disabled),
@@ -196,116 +194,97 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 	}
 	// 布局尺寸等于视觉尺寸：底框自身就是绘制矩形，也不再撑大所在行。
 	// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
-	build := func() ui.Element {
-		winActive := ui.Current().WindowActive()
-		bgFn := func() style.Color {
-			colors := buttonColors{
-				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
-				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
-				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
-			}
-			return buttonBackground(p.Variant, isOn(active), winActive.Get(), 0, 0, colors)
+	winActive := ui.Current().WindowActive()
+	bgFn := func() style.Color {
+		colors := buttonColors{
+			accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+			tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+			overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 		}
-		base := style.Of(
-			style.Height(size), style.Radius(radius), style.Gap(Space2),
-			style.TextColor(fg), style.Background(bgFn),
-		)
-		if iconOnly {
-			base = style.Of(base, style.Width(size))
-		} else {
-			base = style.Of(base, style.Padding(0, pad))
-		}
-		if p.Variant == ButtonSecondary {
-			base = style.Of(base, style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-		}
-		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(
-			base,
-			style.When(func() bool { return !reduceMotion() }, buttonMotionStyle, style.Pose(style.Transform{Scale: 1})),
-		)
-		enabledFn := func() bool { return !disabled() }
-		switch p.Variant {
-		case ButtonPrimary:
-			b.Style(style.When(func() bool { return !disabled() && winActive.Get() },
-				style.Hover(style.Background(style.Palette.AccentHover)),
-				style.Pressed(style.Background(style.Palette.AccentPressed)),
-			))
-		case ButtonDanger:
+		return buttonBackground(p.Variant, isOn(active), winActive.Get(), 0, 0, colors)
+	}
+	base := style.Of(
+		style.Height(size), style.Radius(radius), style.Gap(Space2),
+		style.TextColor(fg), style.Background(bgFn),
+	)
+	if iconOnly {
+		base = style.Of(base, style.Width(size))
+	} else {
+		base = style.Of(base, style.Padding(0, pad))
+	}
+	if p.Variant == ButtonSecondary {
+		base = style.Of(base, style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+	}
+	b := ui.ButtonBase().Label(label).Disabled(disabled).Style(
+		base,
+		style.When(func() bool { return !reduceMotion() }, buttonMotionStyle, style.Pose(style.Transform{Scale: 1})),
+	)
+	enabledFn := func() bool { return !disabled() }
+	switch p.Variant {
+	case ButtonPrimary:
+		b.Style(style.When(func() bool { return !disabled() && winActive.Get() },
+			style.Hover(style.Background(style.Palette.AccentHover)),
+			style.Pressed(style.Background(style.Palette.AccentPressed)),
+		))
+	case ButtonDanger:
+		b.Style(style.When(enabledFn,
+			style.Hover(style.Background(style.Palette.Danger.Alpha(dangerHoverAlpha))),
+			style.Pressed(style.Background(style.Palette.Danger.Alpha(dangerPressAlpha))),
+		))
+	default:
+		if active == nil {
 			b.Style(style.When(enabledFn,
-				style.Hover(style.Background(style.Palette.Danger.Alpha(dangerHoverAlpha))),
-				style.Pressed(style.Background(style.Palette.Danger.Alpha(dangerPressAlpha))),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
+				style.Pressed(style.Background(style.Palette.SurfacePressed)),
 			))
-		default:
-			if active == nil {
-				b.Style(style.When(enabledFn,
+		} else {
+			b.Style(
+				style.When(func() bool { return !disabled() && !isOn(active) },
 					style.Hover(style.Background(style.Palette.SurfaceHover)),
 					style.Pressed(style.Background(style.Palette.SurfacePressed)),
-				))
-			} else {
-				b.Style(
-					style.When(func() bool { return !disabled() && !isOn(active) },
-						style.Hover(style.Background(style.Palette.SurfaceHover)),
-						style.Pressed(style.Background(style.Palette.SurfacePressed)),
-					),
-					style.When(func() bool { return !disabled() && isOn(active) },
-						style.Hover(style.Background(style.Palette.Text.Alpha(0.145))),
-						style.Pressed(style.Background(style.Palette.Text.Alpha(0.226))),
-					),
-				)
-			}
+				),
+				style.When(func() bool { return !disabled() && isOn(active) },
+					style.Hover(style.Background(style.Palette.Text.Alpha(0.145))),
+					style.Pressed(style.Background(style.Palette.Text.Alpha(0.226))),
+				),
+			)
 		}
-		b.Style(style.When(func() bool { return !disabled() && !reduceMotion() }, style.Pressed(style.Scale(buttonPressScale))))
-		switch {
-		case wrapTooltip:
-			b.Description(func() string {
-				if disabled() {
-					return p.Tooltip
-				}
-				return ""
-			})
-		case p.Tooltip != "":
-			b.Tooltip(p.Tooltip)
-		case iconOnly:
-			b.Tooltip(label)
-		}
-		if p.OnClick != nil {
-			b.OnClick(p.OnClick)
-		}
-		focusRing(b)
-		b.Children(func() {
-			icon := func() {
-				if p.Icon != nil {
-					ui.Icon(p.Icon).Style(style.Width(iconSize), style.Height(iconSize))
-				}
-			}
-			if p.Loading != nil {
-				ui.Show(p.Loading, func() {
-					ui.Dynamic(func() { LoadingIndicator(nil, "", iconSize, fg()) })
-				}, icon)
-			} else {
-				icon()
-			}
-			if p.Text != "" {
-				ui.Text(p.Text).Style(style.FontSize(font))
-			}
-		})
-		return b
 	}
-	if !wrapTooltip {
-		b := build()
-		if p.Key != nil {
-			b.Key(p.Key)
+	b.Style(style.When(func() bool { return !disabled() && !reduceMotion() }, style.Pressed(style.Scale(buttonPressScale))))
+	switch {
+	case p.Tooltip != "":
+		b.Tooltip(p.Tooltip)
+	case iconOnly:
+		b.Tooltip(label)
+	}
+	if p.OnClick != nil {
+		b.OnClick(p.OnClick)
+	}
+	focusRing(b)
+	b.Children(func() {
+		icon := func() {
+			if p.Icon != nil {
+				ui.Icon(p.Icon).Style(style.Width(iconSize), style.Height(iconSize))
+			}
 		}
-		return b
+		if p.Loading != nil {
+			ui.Show(p.Loading, func() {
+				ui.Dynamic(func() { LoadingIndicator(nil, "", iconSize, fg()) })
+			}, icon)
+		} else {
+			icon()
+		}
+		if p.Text != "" {
+			ui.Text(p.Text).Style(style.FontSize(font))
+		}
+	})
+	if p.Disabled != nil && p.Tooltip != "" {
+		b.Style(style.NoShrink(true))
 	}
-	wrapStyle := style.NoShrink(true)
-	if iconOnly {
-		wrapStyle = style.Of(wrapStyle, style.Width(size))
-	}
-	wrap := ui.Box().Style(wrapStyle).Tooltip(p.Tooltip)
 	if p.Key != nil {
-		wrap.Key(p.Key)
+		b.Key(p.Key)
 	}
-	return wrap.Children(func() { build() })
+	return b
 }
 
 // focusRing 让元素的键盘焦点环用强调色；环本身由引擎在键盘聚焦时绘制。

@@ -53,6 +53,8 @@ type SessionAlert struct {
 	// Detail 是不含会话标题的具体内容，供已有独立标题的收件箱条目使用。
 	Detail string
 	Tag    string
+	// Request 是审批提醒对应的请求，供桌面通知直接答复；其它提醒为 nil。
+	Request *wire.RemoteRequest
 }
 
 // SessionAlertDetector 负责对会话流式事件进行有状态判定，检测审批与完成提醒。
@@ -169,7 +171,8 @@ func (d *SessionAlertDetector) Observe(threadID, method string, params any) (Ses
 		d.mu.Unlock()
 
 		if newReq != nil {
-			title, detail := approvalAlertContent(*newReq)
+			req := *newReq
+			title, detail := approvalAlertContent(req)
 			return SessionAlert{
 				Kind:     SessionAlertApproval,
 				ThreadID: threadID,
@@ -177,6 +180,7 @@ func (d *SessionAlertDetector) Observe(threadID, method string, params any) (Ses
 				Body:     joinAlertBody(threadTitle, detail),
 				Detail:   detail,
 				Tag:      "approval:" + threadID,
+				Request:  &req,
 			}, true
 		}
 

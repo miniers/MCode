@@ -233,12 +233,8 @@ type SettingsState struct {
 	textSaveDue              time.Time
 	globalInstructions       globalInstructionsState
 	globalInstructionsEditor globalInstructionsEditorState
-	// globalShortcutDraft 是全局快捷键输入框的草稿指针（由 cfgMu 保护）：控件只改这里，
-	// 改动再在锁内写回 cfg，落盘交给设置页统一的文本防抖（E-06）。
-	// 用指针而不是 string，是为了让输入框每帧拿到的地址固定（textInput 按指针回写）。
-	globalShortcutDraft *string
 
-	// 快捷键输入框同样先写草稿再落盘：shortcutDirtyIDs 是防抖窗口内改过的快捷键 id，
+	// 快捷键输入框先写草稿再落盘：shortcutDirtyIDs 是防抖窗口内改过的快捷键 id，
 	// shortcutSaveDue 是这次防抖的到期时间（与文本输入一样由界面线程到期后落盘），
 	// shortcutInputFocus 记录上一帧哪些输入框有焦点，用于识别失焦（三项都由 mu 保护）。
 	shortcutDirtyIDs   map[string]bool
@@ -350,11 +346,6 @@ func NewSettingsState(dataDir string, lockedKeys map[string]bool, chat *chatStat
 		mcpStaticAuth:   make(map[string]bool),
 	}
 
-	// 草稿单独一份，不指向 cfg，避免输入框不经锁直接写 cfg 字段；
-	// 用稳定指针是为了让 textInput 每帧拿到同一个地址。
-	shortcutDraft := globalShortcutDraftText(cfg.Shortcuts.GlobalShortcut)
-	st.globalShortcutDraft = &shortcutDraft
-
 	// 订阅配置变更：Web 端 settings.set 写完后要让这里跟着刷新，否则不重启看不到新值。
 	st.watchConfigChanges(chat)
 
@@ -410,9 +401,6 @@ func (s *SettingsState) applyAppearance(appearance config.AppearanceConfig, sync
 // 调用方必须按 mu → cfgMu 顺序同时持有两把锁。
 func (s *SettingsState) resyncTextDraftsLocked() {
 	s.remoteHostsText = strings.Join(s.cfg.Remote.ExtraHosts, ", ")
-	if s.globalShortcutDraft != nil {
-		*s.globalShortcutDraft = globalShortcutDraftText(s.cfg.Shortcuts.GlobalShortcut)
-	}
 	s.remote.portInit = false
 	s.remote.tlsFieldsInit = false
 	s.remote.tailscaleHostInit = false

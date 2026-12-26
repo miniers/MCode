@@ -71,6 +71,9 @@ func TestSessionAlertDetector_ApprovalOnce(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected alert for second new approval request")
 	}
+	if alert2.Request == nil || alert2.Request.RequestID != "req-2" {
+		t.Fatalf("alert should carry the new request, got %+v", alert2.Request)
+	}
 	wantBody := "代码重构任务 · " + reqTitle2
 	if alert2.Body != wantBody {
 		t.Errorf("expected body %s, got %s", wantBody, alert2.Body)

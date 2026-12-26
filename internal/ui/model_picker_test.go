@@ -2097,8 +2097,8 @@ func TestModelPickerGroupNameExtractionAndStripPrefix(t *testing.T) {
 			if !ok {
 				t.Fatalf("未找到行 %q: %v", tc.model.Name, tt.AccessAll())
 			}
-			if acc.Description != tc.wantTip {
-				t.Fatalf("Tooltip = %q, want %q", acc.Description, tc.wantTip)
+			if got := hoverTooltip(t, tt, acc.Name); got != tc.wantTip {
+				t.Fatalf("Tooltip = %q, want %q", got, tc.wantTip)
 			}
 		})
 	}

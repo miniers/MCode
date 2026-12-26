@@ -1,6 +1,9 @@
 {
   "miscAddAttachment": "添加附件",
   "miscAddProjectFirst": "请先添加项目",
+  "miscAlertActionAllow": "允许",
+  "miscAlertActionDeny": "拒绝",
+  "miscAlertActionView": "查看",
   "miscAlertApprovalNeeded": "需要你的审批",
   "miscAlertBackgroundLingerDetail": "回合已结束，{count, number, ::group-off} 个后台任务仍在运行",
   "miscAlertBackgroundLingerTitle": "后台任务仍在运行",

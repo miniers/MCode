@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -739,7 +740,13 @@ func renderBadge(key string, text string) {
 		})
 }
 
-// renderGlobalShortcutControl 渲染全局快捷键的开关与组合输入框（「通用」页的一行）。
+// globalShortcutRecording 在开始与结束录制全局快捷键时调用；未注册时为 nil。
+var globalShortcutRecording func(recording bool)
+
+// OnGlobalShortcutRecording 登记录制回调：录制期间要停用已注册的全局快捷键，否则系统会先截走按键，录不到同一组合。
+func OnGlobalShortcutRecording(fn func(recording bool)) { globalShortcutRecording = fn }
+
+// renderGlobalShortcutControl 渲染全局快捷键的开关与录制框（「通用」页的一行）。
 func renderGlobalShortcutControl(st *SettingsState) {
 	st.bindUI(ui.Current())
 	ui.Row().Key("global-shortcut-control").
@@ -748,69 +755,45 @@ func renderGlobalShortcutControl(st *SettingsState) {
 			toggle(val(func(cfg *config.Config) *bool { return &cfg.Shortcuts.GlobalShortcutEnabled }, false)).
 				render(st, setting{ID: "sw-global-shortcut", Title: locale.T("setExtGlobalShortcut")})
 
-			// 输入框只绑稳定的草稿指针，不直接绑 st.cfg 字段；改动在锁内写回 cfg，落盘走文本防抖。
-			st.cfgMu.Lock()
-			draft := st.globalShortcutDraft
-			var initText string
-			if draft != nil {
-				initText = *draft
-			}
-			st.cfgMu.Unlock()
-			if draft == nil {
-				return
-			}
-			sig := ui.NewSignal(initText)
-			ui.Watch(func() string {
+			current := func() ui.KeyShortcut {
 				st.domainSignal(settingsDomainSave).Get()
+				st.domainSignal(settingsDomainCfg).Get()
 				st.cfgMu.Lock()
-				v := *draft
+				spec := st.cfg.Shortcuts.GlobalShortcut
 				st.cfgMu.Unlock()
-				return v
-			}, func(v, _ string) {
-				sig.Set(v)
-			})
-			TextField(TextFieldProps{
-				Key:         "input-global-shortcut",
-				Value:       sig,
-				Label:       locale.T("setExtGlobalShortcutInputA11y"),
-				Placeholder: globalShortcutPlaceholder(),
-				Width:       settingsTextFieldWidth,
-				Keyboard:    ui.KeyboardASCII,
-				Disabled: func() bool {
+				// 手改配置写错时显示为未设置，录制新组合前不改动原值。
+				k, _ := ui.ParseKeyShortcut(spec)
+				return k
+			}
+			sig := ui.NewSignal(ui.Untrack(current))
+			ui.Watch(current, func(k, _ ui.KeyShortcut) { sig.Set(k) })
+			ui.ShortcutRecorder(sig).
+				Label(locale.T("setExtGlobalShortcutInputA11y")).
+				Validate(func(k ui.KeyShortcut) error {
+					if isReservedShortcut(k.Mods, k.Key) {
+						return errors.New(shortcutReservedMessage())
+					}
+					return nil
+				}).
+				OnRecording(func(recording bool) {
+					if globalShortcutRecording != nil {
+						globalShortcutRecording(recording)
+					}
+				}).
+				Key("input-global-shortcut").
+				Style(style.Width(settingsTextFieldWidth)).
+				Disabled(func() bool {
 					st.domainSignal(settingsDomainSave).Get()
 					st.domainSignal(settingsDomainCfg).Get()
 					st.cfgMu.Lock()
-					off := !st.cfg.Shortcuts.GlobalShortcutEnabled
-					st.cfgMu.Unlock()
-					return off
-				},
-				OnChange: func(text string) {
-					st.setGlobalShortcutDraft(text)
-				},
-			})
+					defer st.cfgMu.Unlock()
+					return !st.cfg.Shortcuts.GlobalShortcutEnabled
+				}).
+				OnChange(func() {
+					spec := sig.Peek().Accelerator()
+					commitSettingsControl(st, func(cfg *config.Config) { cfg.Shortcuts.GlobalShortcut = spec })
+				})
 		})
-}
-
-// globalShortcutPlaceholder 按当前平台返回全局快捷键示例，避免向 Windows 用户展示 CmdOrCtrl。
-func globalShortcutPlaceholder() string {
-	if shortcutGOOS == "darwin" {
-		return "Cmd+Shift+Space"
-	}
-	return "Ctrl+Shift+Space"
-}
-
-// globalShortcutDraftText 在非 macOS 上把 CmdOrCtrl 显示为 Ctrl，只改显示。
-func globalShortcutDraftText(spec string) string {
-	if shortcutGOOS == "darwin" {
-		return spec
-	}
-	parts := strings.Split(spec, "+")
-	for i, part := range parts {
-		if strings.EqualFold(strings.TrimSpace(part), "CmdOrCtrl") {
-			parts[i] = "Ctrl"
-		}
-	}
-	return strings.Join(parts, "+")
 }
 
 // groupAppShortcuts 按分组归并快捷键，分组顺序沿用默认表里的出现顺序。
@@ -1098,24 +1081,6 @@ func syncShortcutDrafts(overrides map[string]string) {
 		}
 		*p = overrides[sc.id]
 	}
-}
-
-// setGlobalShortcutDraft 把全局快捷键输入框的草稿写回配置：只在锁内改内存，
-// 落盘走设置页统一的文本防抖，避免每按一个键就在界面线程 fsync 一次（E-06）。
-func (st *SettingsState) setGlobalShortcutDraft(text string) {
-	st.mu.Lock()
-	st.cfgMu.Lock()
-	changed := st.cfg.Shortcuts.GlobalShortcut != text
-	st.cfg.Shortcuts.GlobalShortcut = text
-	if st.globalShortcutDraft != nil {
-		*st.globalShortcutDraft = text
-	}
-	st.cfgMu.Unlock()
-	st.mu.Unlock()
-	if changed {
-		st.noteTextEdit()
-	}
-	st.publish(settingsDomainSave, settingsDomainCfg)
 }
 
 // shortcutOverrideError 返回输入文本的提示：解析失败或属于系统保留组合时给出原因，

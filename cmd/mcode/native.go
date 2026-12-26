@@ -41,7 +41,7 @@ func setupNative(hub *remote.StreamHub, client *app.Client, dataDir string, cfg 
 	notifier := native.NewNotifier()
 	// 总管通知的累积由发送函数维护，清理函数在下面赋值；点击汇总通知即视为已读。
 	var resetStewardNotifications func()
-	offClick := notifier.OnClick(func(tag string) {
+	openNotification := func(tag string) {
 		showWindow()
 		if tag == stewardNotificationID && resetStewardNotifications != nil {
 			resetStewardNotifications()
@@ -53,6 +53,23 @@ func setupNative(hub *remote.StreamHub, client *app.Client, dataDir string, cfg 
 				activateThread(id)
 			}
 		}
+	}
+	offClick := notifier.OnClick(openNotification)
+	var approvals *approvalNotifications
+	if client != nil {
+		approvals = &approvalNotifications{
+			send:    notifier.NotifyActions,
+			respond: client.Respond,
+			open:    func(tag string) { mygo.RunOnMain(func() { openNotification(tag) }) },
+		}
+	}
+	offAction := notifier.OnAction(func(tag, action string) {
+		if approvals == nil {
+			openNotification(tag)
+			return
+		}
+		// 答复要等 CLI 确认送达，不能占住主线程。
+		go approvals.handle(tag, action)
 	})
 	startuptrace.Mark("notifier ready")
 
@@ -126,11 +143,21 @@ func setupNative(hub *remote.StreamHub, client *app.Client, dataDir string, cfg 
 
 	var unregisterShortcut func()
 	if cfg.Shortcuts.GlobalShortcutEnabled && cfg.Shortcuts.GlobalShortcut != "" {
-		var err error
-		unregisterShortcut, err = native.RegisterGlobalShortcut(cfg.Shortcuts.GlobalShortcut, showWindow)
-		if err != nil {
-			log.Printf("failed to register global shortcut %q: %v", cfg.Shortcuts.GlobalShortcut, err)
+		register := func() {
+			var err error
+			unregisterShortcut, err = native.RegisterGlobalShortcut(cfg.Shortcuts.GlobalShortcut, showWindow)
+			if err != nil {
+				log.Printf("failed to register global shortcut %q: %v", cfg.Shortcuts.GlobalShortcut, err)
+			}
 		}
+		register()
+		mcodeui.OnGlobalShortcutRecording(func(recording bool) {
+			if !recording {
+				register()
+			} else if unregisterShortcut != nil {
+				unregisterShortcut()
+			}
+		})
 	}
 	startuptrace.Mark("global shortcut ready")
 
@@ -167,7 +194,12 @@ func setupNative(hub *remote.StreamHub, client *app.Client, dataDir string, cfg 
 		return latestCfg.Notifications.StalledAlertAfter()
 	}, func(alert remote.SessionAlert) {
 		// 系统通知可能等待用户授权，不能阻塞审批事件下发或会话结束流程。
-		go handleDesktopAlert(dataDir, cfg, alert, notifier.Notify, native.PlayFinishChime, native.PlayAttentionChime, isForeground)
+		notify := notifier.Notify
+		if approvals != nil && alert.Request != nil {
+			approval := app.RemoteRequestToUI(*alert.Request)
+			notify = func(id, title, body string) error { return approvals.notify(id, title, body, approval) }
+		}
+		go handleDesktopAlert(dataDir, cfg, alert, notify, native.PlayFinishChime, native.PlayAttentionChime, isForeground)
 	}, func(n int) {
 		if tray != nil {
 			tray.SetRunningCount(n)
@@ -245,6 +277,9 @@ func setupNative(hub *remote.StreamHub, client *app.Client, dataDir string, cfg 
 		}
 		if offClick != nil {
 			offClick()
+		}
+		if offAction != nil {
+			offAction()
 		}
 		offLocale()
 		if offActivate != nil {

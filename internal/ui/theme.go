@@ -580,6 +580,9 @@ func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 	base.Danger, base.Warning, base.Success = colors.Danger, colors.Warning, colors.Success
 	base.Selection, base.Focus = colors.Selection, colors.Focus
 	base.Inverse, base.InverseText = colors.Inverse, colors.InverseText
+	// 与 menuRow 的高亮一致；mygo 按不透明色判断对比度，这里先把 8% 文字色混进菜单底色。
+	base.MenuHighlight, base.MenuHighlightText = colors.Background.Mix(colors.Text, 0.08), colors.Text
+	base.MenuHighlight.A = 255
 	base.Scrollbar, base.ScrollbarWidth = colors.Scrollbar, 8
 	base.ScrollbarStyle = ui.ScrollbarStyle{
 		Thumb:  colors.Scrollbar,

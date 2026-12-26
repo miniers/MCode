@@ -305,20 +305,12 @@ func TestSettingsSaveSyncsDefaultProvider(t *testing.T) {
 	dir := settingsTestDir(t)
 	client := &syncDefaultProviderSettingsClient{FakeClient: NewFakeClient()}
 	st := NewSettingsState(dir, nil, newChatState(client))
-	if st.globalShortcutDraft == nil {
-		t.Fatal("globalShortcutDraft 未初始化")
-	}
-	const draftText = "ctrl+shift+k"
-	*st.globalShortcutDraft = draftText
 	commitSettingsControl(st, func(cfg *config.Config) {
 		cfg.Models.Provider = "claude"
 		cfg.Models.ProviderSelected = true
 	})
 	if client.calls != 1 || len(client.providers) != 1 || client.providers[0] != "claude" {
 		t.Fatalf("保存后未同步默认供应商：次数 %d，providers %v", client.calls, client.providers)
-	}
-	if *st.globalShortcutDraft != draftText {
-		t.Fatalf("保存后输入草稿被重设：%q，期望 %q", *st.globalShortcutDraft, draftText)
 	}
 	st.cfg.Models.Provider = "unknown-provider"
 	if st.save() {

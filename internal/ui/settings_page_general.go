@@ -221,7 +221,7 @@ var pageGeneral = settingsPage{
 					ID:       "row-global-shortcut",
 					TitleKey: "setPageGenGlobalShortcut",
 					Aliases:  []string{"快捷键组合", "唤起窗口", "全局热键", "重启"},
-					// 开关与组合输入框是一个整体，输入框的防抖草稿在 settings_extra.go 里维护。
+					// 开关与录制框是一个整体。
 					Control: customFullWidth(renderGlobalShortcutControl),
 				},
 				{

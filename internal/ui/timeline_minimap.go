@@ -621,8 +621,7 @@ func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig ui.Re
 
 	index := entry.Index
 	el.OnClick(func() {
-		// 跳到目标块时把目标带到顶部。mygo 的 List 只有按行滚动
-		// （ScrollTo / ScrollToEnd），没有带像素偏移的滚动 API。
+		// 跳到目标块时把目标带到顶部。
 		s.chatList.ScrollTo(index, style.Start)
 	})
 	return el

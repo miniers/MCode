@@ -377,69 +377,7 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	}
 }
 
-// TestAnchorPadTarget 验证垫高目标：正常值、几何量缺失、已在顶部附近、超过一屏时封顶。
-func TestAnchorPadTarget(t *testing.T) {
-	cases := []struct {
-		name string
-		geom anchorGeometry
-		want float32
-	}{
-		{"普通密度", anchorGeometry{rowTop: 600, listTop: 100, padTop: 16}, 484},
-		{"紧凑密度", anchorGeometry{rowTop: 600, listTop: 100, padTop: 10}, 490},
-		{"锚点行还没排过版", anchorGeometry{listTop: 100, padTop: 16}, 0},
-		{"列表还没排过版", anchorGeometry{rowTop: 600, padTop: 16}, 0},
-		{"两个都没排过版", anchorGeometry{}, 0},
-		{"锚点行已在顶部附近", anchorGeometry{rowTop: 108, listTop: 100, padTop: 16}, 0},
-		{"正好顶到顶", anchorGeometry{rowTop: 116, listTop: 100, padTop: 16}, 0},
-		{"超过一屏时封顶", anchorGeometry{rowTop: 2000, listTop: 100, padTop: 16}, chatAnchorBottomPad},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := anchorPadTarget(tc.geom); got != tc.want {
-				t.Fatalf("anchorPadTarget(%+v) = %v, want %v", tc.geom, got, tc.want)
-			}
-		})
-	}
-}
-
-// TestAnchorGlideActionFor 验证“还没贴顶”这一帧的分派：退化即时跳转、收口、推进、
-// 等几何量、等待超限转即时、目标不大于 0、启动。
-func TestAnchorGlideActionFor(t *testing.T) {
-	ready := anchorGeometry{rowTop: 600, listTop: 100, padTop: 16}
-	reduced := ready
-	reduced.reduceMotion = true
-	settled := ready
-	settled.padSettled = true
-	missing := anchorGeometry{padTop: 16}
-	cases := []struct {
-		name     string
-		a        chatAnchor
-		geom     anchorGeometry
-		sameList bool
-		want     anchorGlideAction
-	}{
-		{"减少动态效果走即时跳转", chatAnchor{}, reduced, true, anchorGlideInstant},
-		{"垫高已到位就收口", chatAnchor{padHeld: true}, ready, true, anchorGlideSettle},
-		{"动画推进中继续推进", chatAnchor{padAnimating: true}, ready, true, anchorGlideHold},
-		{"动画停稳后收口", chatAnchor{padAnimating: true}, settled, true, anchorGlideSettle},
-		{"动画中条目数变了提前收口", chatAnchor{padAnimating: true, padItems: 3}, ready, false, anchorGlideSettle},
-		{"动画中用户滚走提前收口", chatAnchor{padAnimating: true, padItems: 5}, ready, false, anchorGlideSettle},
-		{"几何量缺失先等", chatAnchor{}, missing, false, anchorGlideWait},
-		{"等到上限转即时", chatAnchor{tries: anchorGlideWaitFrames}, missing, false, anchorGlideInstant},
-		{"目标不大于 0 直接跳", chatAnchor{}, anchorGeometry{rowTop: 110, listTop: 100, padTop: 16}, false, anchorGlideInstant},
-		{"几何量齐了就启动", chatAnchor{}, ready, false, anchorGlideStart},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			a := tc.a
-			if got := anchorGlideActionFor(&a, tc.geom, tc.sameList); got != tc.want {
-				t.Fatalf("anchorGlideActionFor() = %d, want %d", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestChatAnchorReleaseClearsPad 验证解除锚定时把垫高动画的状态全部清零：留着 padHeld
+// TestChatAnchorReleaseClearsPad 验证解除锚定时清掉垫高与滑动状态：留着 padded
 // 下一帧列表底部还会垫一屏空白。
 func TestChatAnchorReleaseClearsPad(t *testing.T) {
 	s := &chatState{selectedThreadID: "t1"}
@@ -453,20 +391,14 @@ func TestChatAnchorReleaseClearsPad(t *testing.T) {
 	a := getChatAnchorState(s)
 	a.threadID = "t1"
 	a.holding = true
-	a.padAnimating = true
-	a.padHeld = true
-	a.padTarget = chatAnchorBottomPad
-	a.padItems = 7
+	a.padded = true
+	a.gliding = true
 	a.release()
 	got := *a
 	chatAnchorMu.Unlock()
 
-	if got.padAnimating || got.padHeld {
-		t.Fatalf("解除锚定后垫高状态应清零: animating=%v held=%v",
-			got.padAnimating, got.padHeld)
-	}
-	if got.padTarget != 0 || got.padItems != 0 {
-		t.Fatalf("解除锚定后垫高目标与条目数应清零: target=%v items=%d", got.padTarget, got.padItems)
+	if got.padded || got.gliding {
+		t.Fatalf("解除锚定后垫高与滑动状态应清零: padded=%v gliding=%v", got.padded, got.gliding)
 	}
 }
 

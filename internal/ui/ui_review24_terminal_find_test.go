@@ -22,19 +22,32 @@ func setupTerminalFindTester(t *testing.T) (*ui.Tester, *chatState, *terminalSta
 	return tt, state, getTerminalState(state)
 }
 
+// trackTerminalView 返回读取最近挂载的终端视图的函数；视图的默认名称「终端」与顶栏按钮同名，不能按名称查找。
+func trackTerminalView(t *testing.T) func() ui.Element {
+	t.Helper()
+	var view ui.Element
+	prev := terminalViewMounted
+	terminalViewMounted = func(el ui.Element) { view = el }
+	t.Cleanup(func() { terminalViewMounted = prev })
+	return func() ui.Element { return view }
+}
+
 // openAndFocusTerminalTab 展开终端 dock，等待活动终端视图完成布局并点击聚焦。
 func openAndFocusTerminalTab(t *testing.T, tt *ui.Tester, state *chatState, st *terminalState) int {
 	t.Helper()
+	view := trackTerminalView(t)
 	toggleTerminal(state)
 	waitFor(t, tt, func() bool {
-		r, ok := tt.Find("Terminal")
-		return ok && r.W > 0 && r.H > 0
+		if !view().Valid() {
+			return false
+		}
+		r := view().Bounds()
+		return r.W > 0 && r.H > 0
 	})
-	if err := tt.Click("Terminal"); err != nil {
-		t.Fatalf("点击终端视图失败: %v", err)
-	}
+	r := view().Bounds()
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	if !tt.Focused("Terminal") {
+	if !view().Focused() {
 		t.Fatal("点击后终端视图应获得焦点")
 	}
 	terminalMu.Lock()

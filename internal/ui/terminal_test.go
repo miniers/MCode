@@ -710,6 +710,7 @@ func TestTerminal_NewTabFailureKeepsActiveTerminalVisible(t *testing.T) {
 	t.Cleanup(func() { closeTerminals(s) })
 	st := getTerminalState(s)
 	st.visible = true
+	view := trackTerminalView(t)
 	tt := ui.NewTester(func() { renderTerminalDock(s) }, 800, 600)
 	waitFor(t, tt, func() bool {
 		terminalMu.Lock()
@@ -730,7 +731,7 @@ func TestTerminal_NewTabFailureKeepsActiveTerminalVisible(t *testing.T) {
 	if err := tt.Click("新建终端"); err != nil {
 		t.Fatal(err)
 	}
-	if !hasText(tt, "新建终端失败: start failed") || !hasText(tt, "Terminal") || st.active["t1"] != first.id {
+	if !hasText(tt, "新建终端失败: start failed") || !view().Valid() || view().Bounds().H <= 0 || st.active["t1"] != first.id {
 		t.Fatal("failed creation must show its error without hiding the active terminal")
 	}
 	newTerminal = func(terminal.Options) (*terminal.Terminal, error) {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -56,6 +57,25 @@ func elementID(tt *ui.Tester, label string) uint64 {
 		}
 	})
 	return out
+}
+
+// hoverTooltip 悬停名为 name 的元素并返回弹出的提示文字；提示与名称相同时 mygo 不设 Description，只能这样核对。
+func hoverTooltip(t *testing.T, tt *ui.Tester, name string) string {
+	t.Helper()
+	if err := tt.Hover(name); err != nil {
+		t.Fatalf("悬停 %q 失败: %v", name, err)
+	}
+	tt.Advance(time.Second)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		return ""
+	}
+	for _, node := range tt.AccessAll() {
+		if node.ParentID == tip.ID && node.Role == ui.RoleText {
+			return node.Name
+		}
+	}
+	return tip.Name
 }
 
 func countVisibleTextContaining(texts []string, want string) int {

@@ -529,7 +529,7 @@ func TestUIReview14_GlobalShortcutInputWidth(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到全局快捷键输入框")
 	}
-	wantInputW := settingsTextFieldWidth - 2*Space3 - 2
+	wantInputW := settingsTextFieldWidth
 	if inputRect.W != wantInputW {
 		t.Fatalf("全局快捷键输入框宽度 = %v，期望 %v", inputRect.W, wantInputW)
 	}

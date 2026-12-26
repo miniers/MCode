@@ -113,38 +113,3 @@ func TestSettingsExtra_ShortcutOverridePersistsImmediately(t *testing.T) {
 		t.Fatalf("显式覆盖应立即落盘为最后一次值，磁盘上是 %q", got)
 	}
 }
-
-// TestSettingsExtra_GlobalShortcutInputDebounced 验证全局快捷键输入框只写锁内的草稿与配置，
-// 输入过程不落盘，强制防抖后才写入磁盘。
-func TestSettingsExtra_GlobalShortcutInputDebounced(t *testing.T) {
-	dataDir := settingsTestDir(t)
-	st := NewSettingsState(dataDir, nil, nil)
-	st.cfg.Shortcuts.GlobalShortcutEnabled = true
-
-	// 全局快捷键已搬到「通用」页的快捷键分节。
-	tt := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 3000)
-	tt.Frame()
-	if err := tt.Click("全局快捷键输入"); err != nil {
-		t.Fatalf("focus global shortcut input failed: %v", err)
-	}
-	tt.Command("selectAll")
-	tt.Type("CmdOrCtrl+Alt+K")
-	waitFor(t, tt, func() bool {
-		st.cfgMu.Lock()
-		defer st.cfgMu.Unlock()
-		return st.cfg.Shortcuts.GlobalShortcut == "CmdOrCtrl+Alt+K"
-	})
-
-	if cfg, err := config.Load(dataDir); err == nil && cfg.Shortcuts.GlobalShortcut != "CmdOrCtrl+Shift+Space" {
-		t.Fatalf("输入过程中每次都写盘了，磁盘上已是 %q", cfg.Shortcuts.GlobalShortcut)
-	}
-
-	st.flushTextSave(true)
-	cfg, err := config.Load(dataDir)
-	if err != nil {
-		t.Fatalf("load saved config failed: %v", err)
-	}
-	if cfg.Shortcuts.GlobalShortcut != "CmdOrCtrl+Alt+K" {
-		t.Fatalf("强制落盘后全局快捷键 = %q, want %q", cfg.Shortcuts.GlobalShortcut, "CmdOrCtrl+Alt+K")
-	}
-}

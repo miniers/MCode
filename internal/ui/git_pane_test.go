@@ -164,7 +164,7 @@ func TestGitPaneSyncButtonLabels(t *testing.T) {
 			if tc.action == "fetch" {
 				btnLabel = "刷新"
 			}
-			if node, ok := tt.AccessNamed(btnLabel); !ok || node.Disabled || node.Description != btnLabel {
+			if node, ok := tt.AccessNamed(btnLabel); !ok || node.Disabled || hoverTooltip(t, tt, btnLabel) != btnLabel {
 				t.Fatalf("同步按钮 = %+v，%v", node, ok)
 			}
 			if tc.action != "fetch" && !hasText(tt, tc.label) {
@@ -208,7 +208,7 @@ func TestGitPaneDetachedAndNarrowToolbar(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
 	ps.state = GitState{WorkDir: "/repo", Detached: true, Head: "0123456789", HasUpstream: true, Ahead: 1}
 	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(350))) }, 350, 100)
-	if node, ok := tt.AccessNamed("刷新"); !ok || node.Disabled || node.Description != "刷新" {
+	if node, ok := tt.AccessNamed("刷新"); !ok || node.Disabled || hoverTooltip(t, tt, "刷新") != "刷新" {
 		t.Fatalf("分离 HEAD 按钮 = %+v，%v", node, ok)
 	}
 	if hasText(tt, "推送 ↑1") || !hasText(tt, "0123456") {
@@ -1538,7 +1538,7 @@ func TestGitPaneHeaderDetachedOnlyRefreshesLocally(t *testing.T) {
 	waitFor(t, tt, func() bool { return hasText(tt, "0123456") })
 
 	node, ok := tt.AccessNamed("刷新")
-	if !ok || node.Disabled || node.Description != "刷新" {
+	if !ok || node.Disabled || hoverTooltip(t, tt, "刷新") != "刷新" {
 		t.Fatalf("分离 HEAD 刷新按钮状态错误: %+v ok=%v", node, ok)
 	}
 	beforeReview := len(client.ReviewGetCalls())

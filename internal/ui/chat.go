@@ -1573,7 +1573,6 @@ func renderChatActive(s *chatState) {
 							Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Align(style.Stretch), timelineEnter)
 						timelineEl = timeline
 
-						anchorPadAnim := ui.NewAnimated(0, ui.Smooth)
 						anchorPad := ui.NewSignal(float32(0))
 						var listEl *ui.ListElement[string, string]
 
@@ -1604,7 +1603,7 @@ func renderChatActive(s *chatState) {
 									)
 								})
 							})
-							listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
+							listEl.EstimatedRowHeight(timelineEstimatedRowHeight).FollowEnd().HoldRow(func() (int, float32, bool) {
 								if s != nil && s.chatHoldPlace.Swap(false) {
 									listEl.HoldPlace()
 								}
@@ -1616,6 +1615,13 @@ func renderChatActive(s *chatState) {
 									return first + 1, 0, true
 								}
 								return first, 0, true
+							})
+							// 垫高在末行里：末行在视口外时也要挂载并测量，否则列表量不到这段空白。
+							listEl.Keep(func() []int {
+								if n := len(rowIDsSig.Peek()); n > 0 && anchorPad.Peek() > 0 {
+									return []int{n - 1}
+								}
+								return nil
 							})
 							listEl.Key("message-list").
 								TrackScroll(s.chatScroll).
@@ -1638,6 +1644,10 @@ func renderChatActive(s *chatState) {
 								if s.chatScroll == nil || !s.chatScroll.Scrolling() {
 									return
 								}
+								// 发送后锚定的滑动停在锚点行，不续到底部。
+								if s.chatAnchorHolding(ui.Untrack(timelineViewSig.Get).selectedID) {
+									return
+								}
 								y, maxY := s.chatScroll.Y(), s.chatScroll.MaxY()
 								if reduceMotion() || listEl.AtEnd() || maxY-y <= chatJumpEndTolerance {
 									// 取消滚动动画，并让虚拟列表按末行的实测高度落位。
@@ -1648,48 +1658,31 @@ func renderChatActive(s *chatState) {
 								}
 							})
 
-							// 每帧只用上一帧的布局判定一次。收口时在本帧布局前一起更新垫高和滚动请求。
+							// 每帧只用上一帧的布局判定一次，垫高与滚动请求在本帧布局前生效。
 							anchorLoop := ui.OnFrame(func(ui.Frame) bool {
 								tv := timelineViewSig.Peek()
-								var anchorRowTop float32
-								if anchorID := s.chatAnchorRowID(); anchorID != "" {
-									if el, ok := rowEls[anchorID]; ok && el.Valid() {
-										if b := el.LayoutBounds(); b.H > 0 {
-											anchorRowTop = b.Y
-										}
+								wasHolding := s.chatAnchorHolding(tv.selectedID)
+								scrolling := s.chatScroll != nil && ui.Untrack(s.chatScroll.Scrolling)
+								padReady := false
+								if ids := rowIDsSig.Peek(); len(ids) > 0 {
+									if el, ok := rowEls[ids[len(ids)-1]]; ok && el.Valid() {
+										padReady = el.LayoutBounds().H >= chatAnchorBottomPad
 									}
 								}
-								padTop := currentDensity(s).PadY
-								chatAnchorMu.Lock()
-								aBefore := getChatAnchorState(s)
-								wasHolding, wasAnimating := aBefore.holding, aBefore.padAnimating
-								chatAnchorMu.Unlock()
-								s.applyChatAnchor(tv.selectedID, tv.items, anchorGeometry{
-									rowTop:       anchorRowTop,
-									listTop:      listEl.LayoutBounds().Y,
-									padTop:       padTop,
-									reduceMotion: reduceMotionPeek(),
-									padSettled:   anchorPadAnim.Settled(),
-								})
+								s.applyChatAnchor(tv.selectedID, tv.items, scrolling, padReady, reduceMotionPeek())
 								chatAnchorMu.Lock()
 								a := *getChatAnchorState(s)
 								chatAnchorMu.Unlock()
-								switch {
-								case a.threadID == tv.selectedID && a.padHeld:
+								holding := a.threadID == tv.selectedID && a.holding
+								if holding && a.padded {
 									anchorPad.Set(chatAnchorBottomPad)
-								case a.threadID == tv.selectedID && a.padAnimating:
-									if !wasAnimating {
-										anchorPadAnim.Jump(0)
-										anchorPadAnim.Set(a.padTarget)
-									}
-									anchorPad.Set(anchorPadAnim.Get())
-								default:
+								} else {
 									anchorPad.Set(0)
 								}
-								if a.holding != wasHolding {
+								if holding != wasHolding {
 									s.bumpChatAnchorSignal()
 								}
-								return a.threadID == tv.selectedID && a.holding && a.row >= 0 && !a.pinned
+								return holding && a.row >= 0 && !a.pinned
 							})
 							// 贴顶后帧循环会停止，滚动或时间线更新时要重新检查锚点。
 							type anchorLoopState struct {

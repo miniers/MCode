@@ -1,6 +1,9 @@
 {
   "miscAddAttachment": "Add Attachment",
   "miscAddProjectFirst": "Add a project first",
+  "miscAlertActionAllow": "Allow",
+  "miscAlertActionDeny": "Deny",
+  "miscAlertActionView": "View",
   "miscAlertApprovalNeeded": "Approval Needed",
   "miscAlertBackgroundLingerDetail": "{count, plural, one {Turn ended, # background task still running} other {Turn ended, # background tasks still running}}",
   "miscAlertBackgroundLingerTitle": "Background Tasks Still Running",

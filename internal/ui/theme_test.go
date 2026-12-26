@@ -108,6 +108,9 @@ func TestNativeTheme(t *testing.T) {
 			got.Radius != RadiusSM || got.Spacing != Space1 || got.FontSize != base.FontSize {
 			t.Errorf("dark=%v: 主题映射或文字缩放不正确", base.Dark)
 		}
+		if got.MenuHighlight.A != 255 || got.MenuHighlight == got.Accent || got.MenuHighlight == got.Background || got.MenuHighlightText != colors.Text {
+			t.Errorf("dark=%v: 菜单高亮应为不透明的中性色，得到 %+v / %+v", base.Dark, got.MenuHighlight, got.MenuHighlightText)
+		}
 		if nativeTheme(*base, colors, true).Focus.A != 255 {
 			t.Errorf("dark=%v: 高对比度焦点应不透明", base.Dark)
 		}

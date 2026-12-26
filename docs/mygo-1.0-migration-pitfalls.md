@@ -202,6 +202,20 @@
 - **正确写法**：调用 `tt.SetLocale(...)` 的测试必须在 `t.Cleanup` 中复位：`t.Cleanup(func() { tt.SetLocale("") })`。
 - **怎么验证/防回归**：`CGO_ENABLED=0 go test ./internal/ui -shuffle=on -count=1`。
 
+## 22. 提示与控件同名时不再写入 `Description`，内置控件名称随界面语言变化
+
+- **现象**：升级到 `8ef5d0eb835d` 后，断言 `node.Description == 按钮名` 的测试拿到空串；按 `"Terminal"` 查找终端视图的测试超时。
+- **根因**：上游 `#4434` 规定 `Tooltip` 文字与元素名称相同时不设无障碍描述，避免读屏重复朗读；`#4446` 把终端等内置控件的英文默认名称改为按界面语言翻译，中文下为「终端」，与顶栏按钮同名。
+- **正确写法**：核对同名提示用 `hoverTooltip(t, tt, name)`（`internal/ui/tester_text_test.go`）；定位终端视图用 `trackTerminalView(t)`（`internal/ui/ui_review24_terminal_find_test.go`），不按名称查找。
+- **怎么验证/防回归**：`TestGitPaneSyncButtonLabels`、`TestUIReview24_CmdFFocusTerminalOpensTerminalSearch`。
+
+## 23. 虚拟列表平滑 `ScrollTo` 的终点依赖已测量的行高
+
+- **现象**：时间线末行垫高后立即 `ScrollTo(row, style.Start, ui.Smooth)`，滑动途中画面变空，或停在半路再跳到位。
+- **根因**：未设置 `EstimatedRowHeight` 时，未测量行取已测量行的平均高度，垫高的末行会拉高平均值，滑动坐标随之漂移；末行在视口外时不会被测量，终点按不含垫高的内容高度截断。
+- **正确写法**：列表显式设置 `EstimatedRowHeight`，垫高期间用 `Keep` 挂载末行，并等末行量到垫高后再下发滑动（`internal/ui/chat.go` 的 `anchorLoop` 与 `internal/ui/chat_anchor.go` 的 `applyChatAnchor`）。
+- **怎么验证/防回归**：`internal/ui/chat_list_move_test.go` 的 `TestChatListAnimatesSentMessageAnchor`、`TestChatAnchorPinsInShortChat`。
+
 ---
 
 ## 升级与验证流程
