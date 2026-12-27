@@ -62,7 +62,7 @@ func LeanLeadPolicy(plansOnly bool, reviewMode string, delegateTool bool, check 
 	if reviewed {
 		merge = reviewMergeRule
 	}
-	parts = append(parts, merge+"\n"+reportStyleRule)
+	parts = append(parts, merge+"\n"+reportStyleRule+"\n"+finishRule)
 	if plansOnly {
 		parts = append(parts, `[Swarm · planning-only lead] You never edit code, config or tests yourself, not even a one-line fix a review turns up: every change goes to a bee. Reading, answering, builds and checks stay yours. For work of more than one dispatch round, keep the steps in your native todo tool and mark each done as its bee merges.`)
 	}

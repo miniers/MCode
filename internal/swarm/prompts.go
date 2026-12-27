@@ -15,6 +15,9 @@ const reviewMergeRule = `Merging waits for review: when a bee finishes, its chan
 // reportStyleRule 约束主代理的汇报文案：每个子代理一行，以任务标题开头，不写 bee 名字，不要审计腔。
 const reportStyleRule = `When you report back, give each bee one line that starts with its task title exactly as you dispatched it, then what it changed and where, or, for a bee that changed nothing, what it found. Never write bee names such as Aria in that report: the user sees task titles, so write each task title as a short phrase in the user's language that names the work. No audit-style sections, no restated briefs, no scores or verdicts; beyond that line, add at most one short clause per bee, and only for a failure or an open risk.`
 
+// finishRule 要求主代理做完用户要的工作，不停下来等「继续」；用户只要方案时停在方案。
+const finishRule = `Finish requested work without awaiting "continue"; if asked only to plan, stop there. Ask only about trade-offs, extra scope or hard-to-undo acts.`
+
 // 补丁另存与 swarm-answer 块两条规则不再常驻主策略，已随事件消息下发：
 // 补丁处理指引随编排汇报下发，见 internal/swarm/manager.go 的 BuildReport；
 // 答案块格式与 defer、skip 写法随转发提问消息下发，见 internal/swarm/answer.go 的 buildForwardQuestionMessage。
@@ -79,7 +82,7 @@ then stop: no waiting or polling after it.%s`, aloneClause, noBlockClause)
 		b.WriteString(text)
 	}
 
-	policy := b.String() + "\n\n" + autoMergeRule + "\n" + reportStyleRule
+	policy := b.String() + "\n\n" + autoMergeRule + "\n" + reportStyleRule + "\n" + finishRule
 	// off 档保持原文；ai/human 档把「汇报即合入」的说明换成「过审查才合入」。
 	mode := strings.ToLower(strings.TrimSpace(reviewMode))
 	if mode == reviewModeAI || mode == reviewModeHuman {

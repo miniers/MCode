@@ -15,10 +15,13 @@ func TestLeanLeadPolicyVariants(t *testing.T) {
 				if len(got) > 4500 {
 					t.Errorf("plansOnly=%v mode=%s tool=%v: 精简策略 %d 字节，超出预算", plansOnly, mode, tool, len(got))
 				}
-				for _, want := range []string{"do them yourself with read-only tools", "Stop and report if:", reportStyleRule} {
+				for _, want := range []string{"do them yourself with read-only tools", "Stop and report if:", reportStyleRule, finishRule} {
 					if !strings.Contains(got, want) {
 						t.Errorf("plansOnly=%v mode=%s tool=%v: 缺少 %q", plansOnly, mode, tool, want)
 					}
+				}
+				if !strings.Contains(LeadPolicy(plansOnly, mode, tool), finishRule) {
+					t.Errorf("plansOnly=%v mode=%s tool=%v: 标准策略缺少做完再停规则", plansOnly, mode, tool)
 				}
 				if tool != strings.Contains(got, "call swarm_delegate") {
 					t.Errorf("tool=%v: swarm_delegate 说明不匹配", tool)
