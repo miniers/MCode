@@ -273,11 +273,10 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
     </nav>
   );
 
-  // 窄屏分类 tab：按页面顺序排列，不显示分组标题，只有它自己能横向滑动。
+  // 窄屏分类 tab：按页面顺序排列，不显示分组标题与图标，中文一屏放得下；放不下时只有它自己能横向滑动。
   const tabs = (
     <div className="settings-tabs" role="tablist" aria-label={t.settingsCategories}>
       {pages.map((entry) => {
-        const Icon = entry.icon ? PAGE_ICONS[entry.icon] : null;
         const active = entry.id === effectivePageID;
         return (
           <button
@@ -291,8 +290,7 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
             className={`settings-tab${active ? ' is-active' : ''}`}
             onClick={() => openPage(entry.id)}
           >
-            {Icon ? <Icon className="w-4 h-4 settings-tab__icon" /> : null}
-            <span className="settings-tab__label">{entry.title}</span>
+            {entry.title}
           </button>
         );
       })}

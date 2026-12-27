@@ -1,7 +1,8 @@
-// 跟进队列（输入区上方）：按 bundleID 分组的编辑组 / 撤回组 / 立即发送，以及插入到当前轮次、上移、下移。
+// 跟进队列（输入区上方）：平时是一枚胶囊，与待办进度同一行；点开后按 bundleID 分组编辑、撤回、立即发送，
+// 以及插入到当前轮次、上移、下移。
 // 数据来自宿主的 threads.queue.* 快照与队列变更事件；RPC 由组件自己从 useRemote 取，接线只传少量 props。
 
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { commonMessages } from '../../i18n/messages/common';
 import { threadMessages } from '../../i18n/messages/thread';
@@ -10,6 +11,7 @@ import { steerThreadQueue } from '../../context/remoteQueueApi';
 import type { RemoteFollowUp } from '../../types/contract';
 import { queueGroupID } from './threadHelpers';
 import { followUpScrollTop } from './queuedFollowUpScroll';
+import { COMPOSER_PILL_CLASS, COMPOSER_POPOVER_CLASS } from './TodoProgressPill';
 
 /** 能在轮次执行中安全插话的 provider，取值与桌面端 internal/ui/composer_queue.go 的 steerableProviders 一致。 */
 const STEERABLE_PROVIDERS = ['claude', 'codex', 'omp', 'pi'];
@@ -35,7 +37,12 @@ export interface QueuedFollowUpSectionProps {
   composerDraft: { text: string; attachmentIDs: string[] };
   /** 插话发送失败时把文本还回输入框，避免消息丢失。 */
   onRestoreDraft?: (text: string) => void;
+  /** 清单是否展开：与待办清单互斥，由会话页统一管理。 */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
 }
+
+const ACTION_CLASS = 'min-h-[44px] text-caption font-medium disabled:opacity-45';
 
 export const QueuedFollowUpSection: React.FC<QueuedFollowUpSectionProps> = ({
   threadID,
@@ -44,7 +51,9 @@ export const QueuedFollowUpSection: React.FC<QueuedFollowUpSectionProps> = ({
   isRunning,
   provider,
   composerDraft,
-  onRestoreDraft
+  onRestoreDraft,
+  expanded,
+  onExpandedChange
 }) => {
   const t = useMessages(threadMessages);
   const c = useMessages(commonMessages);
@@ -77,7 +86,7 @@ export const QueuedFollowUpSection: React.FC<QueuedFollowUpSectionProps> = ({
   // 队列条目编辑租借（begin/save/cancel）；不声明时沿用 threads.queue.update
   const queueEditSupported = Boolean(capabilities?.methods.includes('threads.queue.edit'));
   const moveSupported = Boolean(capabilities?.methods.includes('threads.queue.move'));
-  const scrollRef = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLUListElement | null>(null);
   const revealedNonceRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
@@ -94,7 +103,7 @@ export const QueuedFollowUpSection: React.FC<QueuedFollowUpSectionProps> = ({
     });
     if (top !== null) container.scrollTop = top;
     revealedNonceRef.current = revealRequest.nonce;
-  }, [revealRequest, followUps, queueSupported]);
+  }, [expanded, revealRequest, followUps, queueSupported]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, RemoteFollowUp[]>();
@@ -277,164 +286,183 @@ export const QueuedFollowUpSection: React.FC<QueuedFollowUpSectionProps> = ({
     }
   }, [actionKey, removeThreadQueue, t, threadID]);
 
-  if (!queueSupported || groups.length === 0) return null;
+  const visible = queueSupported && groups.length > 0;
+  // 队列清空时顺带收起，避免下次排队时突然弹开
+  useEffect(() => {
+    if (!visible && expanded) onExpandedChange(false);
+  }, [expanded, onExpandedChange, visible]);
+
+  if (!visible) return null;
 
   // 插话只在会话运行中、provider 支持、且这一条没有附件时提供（后端无法把附件注入当前轮）
   const steerAvailable = isRunning && providerSupportsSteer(provider);
+  const actionDisabled = Boolean(actionKey) || !isConnected;
 
   return (
-    <section
-      ref={scrollRef}
-      className="shrink-0 max-h-[30dvh] overflow-y-auto overflow-x-hidden border-t border-[var(--border)] bg-[var(--card-alt,var(--card))] px-4 py-2.5"
-      aria-label={t.followUpQueueAria}
-    >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[var(--foreground)]">
-          {t.followUpQueueCount(followUps.length)}
-        </span>
-        {queueError && (
-          <span className="min-w-0 truncate text-mc-caption text-[var(--danger-foreground)]" role="alert">
-            {queueError}
-          </span>
-        )}
-      </div>
-      <div className="space-y-1.5">
-        {groups.map(([groupID, group]) => {
-          // 系统条目（priority：子代理汇报、提问转交与通知）整组只读，不提供编辑与撤回。
-          const isSystem = group.some((followUp) => followUp.system);
-          const editing = !isSystem && editingGroupID === groupID;
-          return (
-            <div key={groupID} className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-mc-caption text-[var(--foreground-muted)]">
-                  {group.length > 1 ? t.followUpGroupCount(group.length) : t.followUpSingle}
-                </span>
-                {isSystem ? (
-                  <span className="rounded-lg border border-[var(--border)] px-2 py-1 text-mc-caption text-[var(--foreground-muted)]">
-                    {t.systemMessageBadge}
-                  </span>
-                ) : (
-                  <div className="flex shrink-0 gap-1">
+    <>
+      <button
+        type="button"
+        onClick={() => onExpandedChange(!expanded)}
+        aria-expanded={expanded}
+        className={`${COMPOSER_PILL_CLASS} shrink-0 ${queueError ? 'text-[var(--danger-foreground)]' : 'text-foreground'}`}
+      >
+        {t.followUpQueueCount(followUps.length)}
+      </button>
+
+      {expanded && (
+        <div role="dialog" aria-label={t.followUpQueueAria} className={COMPOSER_POPOVER_CLASS}>
+          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-caption text-muted">
+            <span className="shrink-0 font-medium">{t.followUpQueueAria}</span>
+            {queueError ? (
+              <span className="min-w-0 break-words text-[var(--danger-foreground)]" role="alert">{queueError}</span>
+            ) : (
+              <span>{followUps.length}</span>
+            )}
+          </div>
+          <ul ref={scrollRef} className="max-h-[45dvh] divide-y divide-border-subtle overflow-y-auto overflow-x-hidden px-3">
+            {groups.map(([groupID, group]) => {
+              // 系统条目（priority：子代理汇报、提问转交与通知）整组只读，不提供编辑与撤回。
+              const isSystem = group.some((followUp) => followUp.system);
+              const editing = !isSystem && editingGroupID === groupID;
+              const grouped = group.length > 1;
+              const editActions = !isSystem && (
+                <>
+                  <button
+                    type="button"
+                    disabled={actionDisabled}
+                    onClick={() => void (editing ? handleSaveGroup(group) : handleBeginGroupEdit(group))}
+                    className={`${ACTION_CLASS} ${editing ? 'text-[var(--primary)]' : 'text-muted'}`}
+                  >
+                    {actionKey === `edit-begin:${groupID}`
+                      ? t.preparing
+                      : actionKey === `edit:${groupID}`
+                      ? t.savingShort
+                      : editing
+                      ? grouped ? t.saveGroup : c.save
+                      : grouped ? t.editGroup : t.editFollowUp}
+                  </button>
+                  {editing && (
                     <button
                       type="button"
-                      disabled={Boolean(actionKey) || !isConnected}
-                      onClick={() => {
-                        if (editing) {
-                          void handleSaveGroup(group);
-                        } else {
-                          void handleBeginGroupEdit(group);
-                        }
-                      }}
-                      className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--foreground)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
+                      disabled={actionDisabled}
+                      onClick={() => void handleCancelGroupEdit()}
+                      className={`${ACTION_CLASS} text-muted`}
                     >
-                      {actionKey === `edit-begin:${groupID}`
-                        ? t.preparing
-                        : actionKey === `edit:${groupID}`
-                        ? t.savingShort
-                        : editing
-                        ? t.saveGroup
-                        : t.editGroup}
+                      {actionKey?.startsWith('edit-cancel:') ? t.cancelingShort : c.cancel}
                     </button>
-                    {editing && (
-                      <button
-                        type="button"
-                        disabled={Boolean(actionKey) || !isConnected}
-                        onClick={() => void handleCancelGroupEdit()}
-                        className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--foreground-muted)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                      >
-                        {actionKey?.startsWith('edit-cancel:') ? t.cancelingShort : c.cancel}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={Boolean(actionKey) || !isConnected}
-                      onClick={() => void handleRemoveGroup(group)}
-                      className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--danger-foreground)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                    >
-                      {actionKey === `remove-group:${groupID}` ? t.removingShort : t.removeGroup}
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                {group.map((followUp) => {
-                  const index = orderIndex.get(followUp.id);
-                  const isFirst = index === 0;
-                  const isLast = index !== undefined && index === followUps.length - 1;
-                  return (
-                    <div key={followUp.id} data-follow-up-id={followUp.id} className="flex items-center gap-2">
-                      {editing ? (
-                        <input
-                          value={editDrafts[followUp.id] ?? followUp.text}
-                          onChange={(event) =>
-                            setEditDrafts((previous) => ({ ...previous, [followUp.id]: event.target.value }))
-                          }
-                          aria-label={t.editFollowUpAria(followUp.id)}
-                          className="min-h-[32px] min-w-0 flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--screen)] px-2 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
-                        />
-                      ) : (
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs text-[var(--foreground)]">{followUp.text || t.imageFollowUpFallback}</div>
-                          {followUp.attachments.length > 0 && (
-                            <div className="mt-0.5 text-mc-caption text-[var(--foreground-muted)]">
-                              {t.imageCount(followUp.attachments.length)}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {!editing && (
-                        <div className="flex shrink-0 items-center gap-1">
-                          {!isSystem && steerAvailable && followUp.attachments.length === 0 && (
-                            <button
-                              type="button"
-                              disabled={Boolean(actionKey) || !isConnected}
-                              onClick={() => void handleSteer(followUp)}
-                              aria-label={t.steerFollowUpAria(followUp.text)}
-                              className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--primary)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                            >
-                              {actionKey === `steer:${followUp.id}` ? t.inserting : t.submitInsert}
-                            </button>
-                          )}
-                          {moveSupported && !isFirst && (
-                            <button
-                              type="button"
-                              disabled={Boolean(actionKey) || !isConnected}
-                              onClick={() => void handleMove(followUp, 'up')}
-                              aria-label={t.moveUpAria(followUp.text)}
-                              className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--foreground)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                            >
-                              {actionKey === `move:${followUp.id}` ? t.moving : t.moveUp}
-                            </button>
-                          )}
-                          {moveSupported && !isLast && (
-                            <button
-                              type="button"
-                              disabled={Boolean(actionKey) || !isConnected}
-                              onClick={() => void handleMove(followUp, 'down')}
-                              aria-label={t.moveDownAria(followUp.text)}
-                              className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--foreground)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                            >
-                              {actionKey === `move:${followUp.id}` ? t.moving : t.moveDown}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={Boolean(actionKey) || !isConnected}
-                            onClick={() => void handleSendNow(followUp.id)}
-                            className="min-h-[28px] rounded-lg border border-[var(--border)] px-2 text-mc-caption text-[var(--primary)] hover:bg-[var(--user-bubble)] disabled:opacity-45"
-                          >
-                            {actionKey === `send:${followUp.id}` ? t.sendingShort : t.sendNow}
-                          </button>
-                        </div>
-                      )}
+                  )}
+                </>
+              );
+              const removeAction = !isSystem && (
+                <button
+                  type="button"
+                  disabled={actionDisabled}
+                  onClick={() => void handleRemoveGroup(group)}
+                  className={`${ACTION_CLASS} ml-auto text-[var(--danger-foreground)]`}
+                >
+                  {actionKey === `remove-group:${groupID}`
+                    ? t.removingShort
+                    : grouped ? t.removeGroup : t.removeFollowUp}
+                </button>
+              );
+              return (
+                <li key={groupID} className="pt-2.5">
+                  {(grouped || isSystem) && (
+                    <p className="pb-1 text-mc-caption text-muted">
+                      {isSystem ? t.systemMessageBadge : t.followUpGroupCount(group.length)}
+                    </p>
+                  )}
+                  {group.map((followUp) => {
+                    const index = orderIndex.get(followUp.id);
+                    const isFirst = index === 0;
+                    const isLast = index !== undefined && index === followUps.length - 1;
+                    return (
+                      <div key={followUp.id} data-follow-up-id={followUp.id}>
+                        {editing ? (
+                          <input
+                            value={editDrafts[followUp.id] ?? followUp.text}
+                            onChange={(event) =>
+                              setEditDrafts((previous) => ({ ...previous, [followUp.id]: event.target.value }))
+                            }
+                            aria-label={t.editFollowUpAria(followUp.id)}
+                            className="mb-1 min-h-[44px] w-full rounded-lg border border-[var(--input-border)] bg-[var(--screen)] px-2 text-[16px] text-foreground outline-none focus:border-[var(--primary)]"
+                          />
+                        ) : (
+                          <>
+                            <p className="whitespace-pre-wrap break-words text-caption text-foreground">
+                              {followUp.text || t.imageFollowUpFallback}
+                            </p>
+                            {followUp.attachments.length > 0 && (
+                              <p className="mt-0.5 text-mc-caption text-muted">
+                                {t.imageCount(followUp.attachments.length)}
+                              </p>
+                            )}
+                          </>
+                        )}
+                        {(!editing || !grouped) && (
+                          <div className="flex flex-wrap items-center gap-x-5">
+                            {!editing && (
+                              <button
+                                type="button"
+                                disabled={actionDisabled}
+                                onClick={() => void handleSendNow(followUp.id)}
+                                className={`${ACTION_CLASS} text-[var(--primary)]`}
+                              >
+                                {actionKey === `send:${followUp.id}` ? t.sendingShort : t.sendNow}
+                              </button>
+                            )}
+                            {!editing && !isSystem && steerAvailable && followUp.attachments.length === 0 && (
+                              <button
+                                type="button"
+                                disabled={actionDisabled}
+                                onClick={() => void handleSteer(followUp)}
+                                aria-label={t.steerFollowUpAria(followUp.text)}
+                                className={`${ACTION_CLASS} text-[var(--primary)]`}
+                              >
+                                {actionKey === `steer:${followUp.id}` ? t.inserting : t.submitInsert}
+                              </button>
+                            )}
+                            {!grouped && editActions}
+                            {!editing && moveSupported && !isFirst && (
+                              <button
+                                type="button"
+                                disabled={actionDisabled}
+                                onClick={() => void handleMove(followUp, 'up')}
+                                aria-label={t.moveUpAria(followUp.text)}
+                                className={`${ACTION_CLASS} text-muted`}
+                              >
+                                {actionKey === `move:${followUp.id}` ? t.moving : t.moveUp}
+                              </button>
+                            )}
+                            {!editing && moveSupported && !isLast && (
+                              <button
+                                type="button"
+                                disabled={actionDisabled}
+                                onClick={() => void handleMove(followUp, 'down')}
+                                aria-label={t.moveDownAria(followUp.text)}
+                                className={`${ACTION_CLASS} text-muted`}
+                              >
+                                {actionKey === `move:${followUp.id}` ? t.moving : t.moveDown}
+                              </button>
+                            )}
+                            {!grouped && removeAction}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {grouped && !isSystem && (
+                    <div className="flex flex-wrap items-center gap-x-5">
+                      {editActions}
+                      {removeAction}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </>
   );
 };

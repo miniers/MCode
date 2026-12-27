@@ -109,6 +109,13 @@ assertIncludes(backHtml, 'id="agents-page-title"');
 assertIncludes(closeHtml, 'id="git-sheet-title"');
 assertIncludes(closeHtml, 'Git 工作区');
 
+// 省略 eyebrow 时只剩标题，不留空的小字行。
+const plainHtml = renderToStaticMarkup(
+  <MenuSheetHeader title="会话标题" labelledBy="thread-menu-title" leading="close" onLeading={() => {}} />
+);
+assertIncludes(plainHtml, '会话标题');
+assertEqual(countOccurrences(plainHtml, 'eyebrow'), 0, '省略 eyebrow 时的小字行数量');
+
 // trailing：出现在标题右侧（同一 header 行内）。
 const trailingHtml = renderToStaticMarkup(
   <MenuSheetHeader

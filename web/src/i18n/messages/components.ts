@@ -42,21 +42,11 @@ export const componentsMessages = defineMessages({
 
     // AttentionSheet
     otherGroup: '其他',
-    currentProjectLabel: (name: string) => `当前项目：${name}`,
-    allProjects: '全部项目',
     resolveAttentionFailed: '标记已处理失败，请稍后重试',
     confirmSuggestionFailed: '确认建议失败，请稍后重试',
-    inboxEyebrow: '收件箱',
     pendingAttentionTitle: '待处理',
-    pendingAttentionSummary: (scopeText: string, count: number) =>
-      `${scopeText} · 共 ${count} 条未处理，标记后不再出现在这里。`,
     noPendingAttention: '没有待处理事项',
     groupCountTitle: (label: string, count: number) => `${label}（${count}）`,
-    noTargetHint: '无关联对象',
-    viewTaskHint: '点此查看任务',
-    viewGoalHint: '点此查看目标',
-    viewMergeReviewHint: '点此查看合并审阅',
-    openChatHint: '点此打开会话',
     untitledItem: '（无标题）',
     stewardSuggestsAllow: '总管建议允许',
     stewardSuggestsReject: '总管建议拒绝',
@@ -219,7 +209,7 @@ export const componentsMessages = defineMessages({
     // TaskDetailModal
     actionFailed: '操作失败',
     statusPendingConfirm: (message: string) => `请求超时，结果待确认。${message}`,
-    versionConflict: (message: string) => `两端状态已变化，已刷新看板。${message}`,
+    versionConflict: (message: string) => `两端状态已变化，已刷新。${message}`,
     rejectWithFeedbackTitle: '退回并留下反馈',
     rejectWithFeedbackMessage:
       '退回会把任务交还给执行流程。若两端状态冲突，反馈会保留，刷新后可重新提交。',
@@ -499,21 +489,11 @@ export const componentsMessages = defineMessages({
 
     // AttentionSheet
     otherGroup: 'Other',
-    currentProjectLabel: (name: string) => `Project: ${name}`,
-    allProjects: 'All Projects',
     resolveAttentionFailed: 'Failed to mark resolved; try again later',
     confirmSuggestionFailed: 'Failed to confirm suggestion; try again later',
-    inboxEyebrow: 'Inbox',
     pendingAttentionTitle: 'Pending',
-    pendingAttentionSummary: (scopeText: string, count: number) =>
-      `${scopeText} · ${count} unresolved. Marked items will be removed from this list.`,
     noPendingAttention: 'Nothing pending',
     groupCountTitle: (label: string, count: number) => `${label} (${count})`,
-    noTargetHint: 'No linked item',
-    viewTaskHint: 'Click to view task',
-    viewGoalHint: 'Click to view goal',
-    viewMergeReviewHint: 'Click to view merge review',
-    openChatHint: 'Click to open Chat',
     untitledItem: '(Untitled)',
     stewardSuggestsAllow: 'Steward suggests Allow',
     stewardSuggestsReject: 'Steward suggests Reject',
@@ -685,7 +665,7 @@ export const componentsMessages = defineMessages({
     // TaskDetailModal
     actionFailed: 'Action failed',
     statusPendingConfirm: (message: string) => `Request timed out; result pending. ${message}`,
-    versionConflict: (message: string) => `State changed; Board refreshed. ${message}`,
+    versionConflict: (message: string) => `State changed; refreshed. ${message}`,
     rejectWithFeedbackTitle: 'Return with feedback',
     rejectWithFeedbackMessage:
       'Returning hands the task back to execution. If state conflicts occur, feedback is preserved and can be resubmitted after refresh.',

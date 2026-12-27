@@ -3,6 +3,7 @@
 import type { RemoteThreadSummary } from '../types/contract';
 import {
   threadBackgroundWaitCount,
+  threadListSection,
   threadRowStatus,
   threadRowStatusAriaLabel
 } from './threadRowStatus';
@@ -88,3 +89,9 @@ if (!ariaLabel.includes('等待 2 个后台任务')) {
 if (!ariaLabel.includes('未读')) {
   throw new Error(`threadRowStatusAriaLabel 应保留「未读」，实际 ${ariaLabel}`);
 }
+
+// (g) 首页分组只看会话自身状态：待处理优先于置顶，宿主下发的 section 不参与。
+assertEqual(threadListSection(thread({ section: 'recent', attention: 'approval', isPinned: true })), 'attention', '待审批的分组');
+assertEqual(threadListSection(thread({ section: 'recent', attention: 'input' })), 'attention', '待回答的分组');
+assertEqual(threadListSection(thread({ section: 'recent', isPinned: true })), 'pinned', '置顶的分组');
+assertEqual(threadListSection(thread({ section: 'recent' })), 'recent', '普通会话的分组');

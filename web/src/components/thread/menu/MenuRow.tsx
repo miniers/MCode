@@ -1,17 +1,8 @@
 // 会话更多操作面板的通用行与分组：主页面和各子页面共用同一套外观，
-// 保证分组标题、行高、右侧取值/角标/箭头在视觉上完全一致
+// 保证行高、右侧取值/角标/箭头在视觉上完全一致
 
 import React from 'react';
 import { ChevronRightIcon } from '../../Icons';
-
-// 分组标题：字号与间距沿用 sheet 里的 eyebrow
-export function MenuGroupTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-mc-caption font-semibold uppercase tracking-wide text-[var(--foreground-muted)] px-1">
-      {children}
-    </p>
-  );
-}
 
 export interface MenuRowProps {
   /** 行首线框图标，可选；传入后自动套一层固定尺寸的容器 */
@@ -60,18 +51,15 @@ export function MenuRow({ icon, label, value, badge, chevron, danger, disabled, 
 }
 
 export interface MenuGroupProps {
-  /** 省略时不渲染分组标题 */
-  title?: string;
   children: React.ReactNode;
   /** 分组下方的提示或错误，例如导出结果、worktree 提示 */
   footer?: React.ReactNode;
 }
 
-export function MenuGroup({ title, children, footer }: MenuGroupProps) {
+export function MenuGroup({ children, footer }: MenuGroupProps) {
   return (
-    <div className="mt-4 pt-2">
-      {title && <MenuGroupTitle>{title}</MenuGroupTitle>}
-      <div className="sheet-actions !mt-1">{children}</div>
+    <div className="mt-4">
+      <div className="sheet-actions !mt-0">{children}</div>
       {footer}
     </div>
   );

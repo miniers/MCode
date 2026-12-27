@@ -41,8 +41,8 @@ export const logicContextMessages = defineMessages({
     unsupportedStopBackgroundTask: '不支持停止后台任务',
 
     // remoteBoard.ts
-    syncingBoardDisabled: '正在同步最新看板状态，操作已禁用，请稍候重试',
-    hostMissingBoardFeature: '当前 Mac 未声明此看板能力',
+    syncingBoardDisabled: '正在同步最新状态，操作已禁用，请稍候重试',
+    hostMissingBoardFeature: '当前 Mac 不支持此操作',
     movingTask: '正在移动任务...',
     startingTask: '正在向 Mac 发起启动请求...',
     acceptingTask: '正在验收完成...',
@@ -67,7 +67,7 @@ export const logicContextMessages = defineMessages({
     pairingAuthFailedPrompt: '配对凭据已失效，请在 Mac 端重新扫码配对',
     unpairedQrPrompt: '未检测到配对凭据，请在 Mac 端扫描二维码配对',
     noValidMacConnectionRetrying: '未与 Mac 建立有效连接，正在尝试重新连接...',
-    refreshBoardFailedPrefix: '刷新看板失败：',
+    refreshBoardFailedPrefix: '刷新失败：',
     refreshBoardFailedReasonDefault: '连接异常',
     refreshBoardFailedSuffix: '，正在重新连接...',
     exitedCurrentPage: '已退出当前页面。',
@@ -297,8 +297,8 @@ export const logicContextMessages = defineMessages({
     unsupportedStopBackgroundTask: 'Stopping background tasks is not supported',
 
     // remoteBoard.ts
-    syncingBoardDisabled: 'Syncing latest Board state. Action disabled; please try again shortly.',
-    hostMissingBoardFeature: 'This Mac does not support this Board capability',
+    syncingBoardDisabled: 'Syncing latest state. Action disabled; please try again shortly.',
+    hostMissingBoardFeature: 'This Mac does not support this action',
     movingTask: 'Moving task…',
     startingTask: 'Requesting Mac to start task…',
     acceptingTask: 'Accepting task…',
@@ -323,7 +323,7 @@ export const logicContextMessages = defineMessages({
     pairingAuthFailedPrompt: 'Pairing credentials expired. Scan the QR code again on Mac.',
     unpairedQrPrompt: 'No pairing credentials found. Scan the QR code on Mac to pair.',
     noValidMacConnectionRetrying: 'No valid connection to Mac. Trying to reconnect…',
-    refreshBoardFailedPrefix: 'Failed to refresh Board: ',
+    refreshBoardFailedPrefix: 'Failed to refresh: ',
     refreshBoardFailedReasonDefault: 'connection error',
     refreshBoardFailedSuffix: '. Reconnecting…',
     exitedCurrentPage: 'Signed out of this page.',

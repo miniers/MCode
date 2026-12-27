@@ -967,6 +967,34 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     thread, latestSummary, queueSupported, isConnected, mountedRef, draft, attachments
   });
 
+  // 输入框上方的待办 / 跟进队列清单：同一时刻只开一个，点到外面或按 Esc 收起
+  const composerPillsRef = useRef<HTMLDivElement | null>(null);
+  const [composerPanel, setComposerPanel] = useState<'todo' | 'queue' | null>(null);
+  const setTodoExpanded = useCallback(
+    (open: boolean) => setComposerPanel((current) => (open ? 'todo' : current === 'todo' ? null : current)),
+    []
+  );
+  const setQueueExpanded = useCallback(
+    (open: boolean) => setComposerPanel((current) => (open ? 'queue' : current === 'queue' ? null : current)),
+    []
+  );
+  useEffect(() => setComposerPanel(null), [thread.id]);
+  useEffect(() => {
+    if (!composerPanel) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!composerPillsRef.current?.contains(event.target as Node)) setComposerPanel(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing) setComposerPanel(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [composerPanel]);
+
   // 卸载时清掉复制反馈定时器
   useEffect(() => {
     return () => {
@@ -2699,24 +2727,34 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         {/* 待处理授权与提问卡片 */}
         {!takeOverComposer && requestPanel}
 
-        {/* 跟进队列（位于输入区上方、RemoteRequestPanel 下方）：分组编辑、撤回、立即发送、插话与上下移都在组件内 */}
+        {/* 待办进度与跟进队列：各一枚胶囊并排，点开在上方展开清单，同一时刻只开一个 */}
         {!swarmState?.isBee && (
           <>
-            <QueuedFollowUpSection
-              key={thread.id}
-              {...queueSectionProps}
-              onRestoreDraft={updateDraft}
-            />
             {queuePollError && (
               <div className="w-full max-w-[880px] mx-auto px-4 py-1 text-xs text-[var(--danger-foreground)] break-words">
                 {queuePollError}
               </div>
             )}
+            <div
+              ref={composerPillsRef}
+              className="relative mx-auto flex w-full max-w-[880px] items-center gap-1.5 px-4 pb-1 empty:hidden"
+            >
+              <TodoProgressPill
+                messages={messages}
+                isRunning={latestSummary.isRunning}
+                expanded={composerPanel === 'todo'}
+                onExpandedChange={setTodoExpanded}
+              />
+              <QueuedFollowUpSection
+                key={thread.id}
+                {...queueSectionProps}
+                onRestoreDraft={updateDraft}
+                expanded={composerPanel === 'queue'}
+                onExpandedChange={setQueueExpanded}
+              />
+            </div>
           </>
         )}
-
-        {/* 待办进度胶囊：最新一份待办清单没做完时常驻在输入框上方，点开展开完整清单 */}
-        {!swarmState?.isBee && <TodoProgressPill messages={messages} isRunning={latestSummary.isRunning} />}
 
         {/* 继续胶囊：上一轮被中断或失败后，在输入框上方一键续跑（草稿非空、运行中、子代理页或已合并归档都不显示） */}
         {!swarmState?.isBee && canSend && !latestSummary.isRunning && !composerHasContent && (
@@ -3055,7 +3093,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
         <LazyBoundary label={t.loadingMenu} variant="sheet" sheetSize="menu">
           <ThreadMenuSheet
             latestSummary={latestSummary}
-            branchOrWorkspace={branchOrWorkspace}
             isRenaming={isRenaming}
             setIsRenaming={setIsRenaming}
             renameDraft={renameDraft}

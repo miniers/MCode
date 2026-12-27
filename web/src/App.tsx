@@ -79,7 +79,6 @@ const AppContent: React.FC = () => {
   const previousRouteKindRef = useRef(route.kind);
   const previousConnectionStateRef = useRef(connectionState);
   const [pageBuildID] = useState(getPageBuildID);
-  const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
   const [headerLeadingSlot, setHeaderLeadingSlot] = useState<HTMLDivElement | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -327,7 +326,6 @@ const AppContent: React.FC = () => {
       <SecureEntryHint />
       <PushEnableHint />
       <ThreadList
-        headerActionsSlot={headerActionsSlot}
         headerLeadingSlot={headerLeadingSlot}
         projectID={selectedProjectID}
         selectedThreadID={split && route.kind === 'thread' ? route.threadID : null}
@@ -347,7 +345,6 @@ const AppContent: React.FC = () => {
   const sidebar = (
     <>
       <Header
-        actionsSlotRef={setHeaderActionsSlot}
         leadingSlotRef={setHeaderLeadingSlot}
         settingsOpen={settingsOpen}
         settingsPageID={settingsPageID}

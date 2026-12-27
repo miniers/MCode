@@ -1145,7 +1145,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       for (let page = 0; page < 10; page++) {
         const res = await client.listThreads({ projectID, includeArchived: true, cursor });
         for (const thread of Array.isArray(res.threads) ? res.threads : []) {
-          if (thread.section === 'archived' && !seen.has(thread.id)) {
+          if (thread.isArchived && !seen.has(thread.id)) {
             seen.add(thread.id);
             archived.push(thread);
           }

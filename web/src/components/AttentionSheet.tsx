@@ -21,8 +21,6 @@ export interface AttentionSheetProps {
   onClose: () => void;
   /** 当前选中项目；为空（全部项目）时列全部项目的待处理事项。 */
   projectID: string | null;
-  /** 项目名，仅用于说明当前列的是哪个项目。 */
-  projectName?: string;
 }
 
 const ACTION_BASE =
@@ -71,32 +69,23 @@ function groupItems(
 export const AttentionSheet: React.FC<AttentionSheetProps> = ({
   isOpen,
   onClose,
-  projectID,
-  projectName
+  projectID
 }) => {
   // 关闭时不渲染正文，避免抽屉收起后仍在拉取待处理列表。
   if (!isOpen) return null;
-  return (
-    <AttentionSheetBody
-      isOpen={isOpen}
-      onClose={onClose}
-      projectID={projectID}
-      projectName={projectName}
-    />
-  );
+  return <AttentionSheetBody isOpen={isOpen} onClose={onClose} projectID={projectID} />;
 };
 
-const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID, projectName }) => {
+const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID }) => {
   const t = useMessages(componentsMessages);
   const tc = useMessages(commonMessages);
-  const { supported, items, unresolvedCount, loading, error, resolve, canConfirmSuggestion, confirmSuggestion } =
+  const { supported, items, loading, error, resolve, canConfirmSuggestion, confirmSuggestion } =
     useAttentionInbox(projectID);
   const [busyID, setBusyID] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
 
   if (!supported) return null;
 
-  const scopeText = projectName ? t.currentProjectLabel(projectName) : t.allProjects;
   const shownError = actionError || error;
   const groups = groupItems(items, t.otherGroup);
 
@@ -140,21 +129,14 @@ const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID,
         <div className="sheet-handle" aria-hidden="true" />
 
         {/* 标题栏 */}
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div>
-            <p className="eyebrow">{t.inboxEyebrow}</p>
-            <h2 id="attention-sheet-title" className="sheet-title">
-              {t.pendingAttentionTitle}
-            </h2>
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="attention-sheet-title" className="sheet-title">
+            {t.pendingAttentionTitle}
+          </h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label={tc.close} title={tc.close}>
             <XMarkIcon className="h-4 w-4" />
           </button>
         </div>
-
-        <p className="text-xs text-[var(--foreground-muted)]">
-          {t.pendingAttentionSummary(scopeText, unresolvedCount)}
-        </p>
 
         {shownError && (
           <p className="settings-error" role="alert">
@@ -178,15 +160,6 @@ const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID,
                 const targetHash = resolveAttentionTargetHash(item);
                 const canOpen = Boolean(targetHash);
                 const isBusy = busyID === item.id;
-                const openHint = !targetHash
-                  ? t.noTargetHint
-                  : targetHash.startsWith('#/task/')
-                    ? t.viewTaskHint
-                    : targetHash.startsWith('#/goal/')
-                      ? t.viewGoalHint
-                      : targetHash.endsWith('/agents')
-                        ? t.viewMergeReviewHint
-                        : t.openChatHint;
                 return (
                   <article
                     key={item.id}
@@ -216,14 +189,25 @@ const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID,
                       </span>
                     </div>
 
-                    {item.detail && (
+                    <div className="flex items-center justify-between gap-2">
                       <p
-                        className="truncate text-xs text-slate-600 dark:text-slate-300"
-                        title={item.detail}
+                        className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300"
+                        title={item.detail || undefined}
                       >
                         {item.detail}
                       </p>
-                    )}
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleResolve(item);
+                        }}
+                        disabled={busyID !== null}
+                        className={`${ACTION_BASE} touch-hit-44 border-emerald-200 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-950/20 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400`}
+                      >
+                        {isBusy ? t.processingEllipsis : t.markResolved}
+                      </button>
+                    </div>
 
                     {/* 总管的审批建议：详情完整展示，滚动区域不截断。 */}
                     {item.suggestions && item.suggestions.length > 0 && (
@@ -281,21 +265,6 @@ const AttentionSheetBody: React.FC<AttentionSheetProps> = ({ onClose, projectID,
                         })}
                       </div>
                     )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-mc-caption text-slate-500 dark:text-zinc-400">
-                      <span className="min-w-0 break-words">{openHint}</span>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void handleResolve(item);
-                        }}
-                        disabled={busyID !== null}
-                        className={`${ACTION_BASE} border-emerald-200 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-950/20 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400`}
-                      >
-                        {isBusy ? t.processingEllipsis : t.markResolved}
-                      </button>
-                    </div>
                   </article>
                 );
               })}

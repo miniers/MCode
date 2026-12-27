@@ -35,7 +35,6 @@ export const threadListMessages = defineMessages({
     openStewardReplying: '打开总管会话（正在回复）',
     openSteward: '打开总管会话',
     openDecisionsAria: (n: number) => `未答决策 ${n} 张`,
-    unresolvedAttentionAria: (n: number) => `${n} 条待处理`,
     dormantAction: '休眠',
     undormantAction: '取消休眠',
     chatFallback: '会话',
@@ -139,8 +138,6 @@ export const threadListMessages = defineMessages({
     openSteward: 'Open Steward chat',
     openDecisionsAria: (n: number) =>
       n === 1 ? '1 open decision' : `${n} open decisions`,
-    unresolvedAttentionAria: (n: number) =>
-      n === 1 ? '1 item needing attention' : `${n} items needing attention`,
     dormantAction: 'Dormant',
     undormantAction: 'Wake',
     chatFallback: 'Chat',

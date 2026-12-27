@@ -3,8 +3,7 @@ import { SheetFrame } from './sheet/SheetFrame';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import type { RemoteProvider, RemoteThreadSummary } from '../types/contract';
-import { providerDisplayName } from '../utils/modelLabel';
+import type { RemoteThreadSummary } from '../types/contract';
 import { useRemote } from '../context/RemoteContext';
 import { useRemoteCall } from '../context/useRemoteCall';
 import { formatHitCount, MESSAGE_SEARCH_LIMIT, searchMessages, type RemoteMessageSearchHit } from '../context/remoteMessageSearchApi';
@@ -26,13 +25,14 @@ import {
   SearchIcon,
   XMarkIcon
 } from './Icons';
-import { useAttentionInbox } from '../context/remoteAttentionApi';
 import { useOpenDecisionCount } from '../hooks/useOpenDecisionCount';
 import {
   stewardActionErrorText,
   useRemoteStewardApi
 } from '../context/remoteStewardApi';
 import {
+  isAttention,
+  threadListSection,
   threadRowStatus,
   threadRowStatusAriaLabel,
   type ThreadRowStatus
@@ -66,7 +66,6 @@ export function threadRowSurfaceClass(isSelected?: boolean): string {
 
 interface ThreadListProps {
   selectedThreadID?: string | null;
-  headerActionsSlot?: HTMLElement | null;
   headerLeadingSlot?: HTMLElement | null;
   projectID: string | null;
   onSelectThread: (thread: RemoteThreadSummary) => void;
@@ -77,7 +76,6 @@ interface ThreadRowProps {
   tabStop: boolean;
   isSelected?: boolean;
   thread: RemoteThreadSummary;
-  providers?: RemoteProvider[];
   projectName?: string;
   projectScoped: boolean;
   onOpen: (thread: RemoteThreadSummary) => void;
@@ -183,10 +181,6 @@ function threadActivityTime(thread: RemoteThreadSummary): number {
 // sortByActivityDesc 按用户活跃时间倒序排列；时间相同保持传入顺序（稳定排序）。
 function sortByActivityDesc(threads: RemoteThreadSummary[]): RemoteThreadSummary[] {
   return threads.sort((first, second) => threadActivityTime(second) - threadActivityTime(first));
-}
-
-function isAttention(thread: RemoteThreadSummary): boolean {
-  return thread.attention === 'approval' || thread.attention === 'input';
 }
 
 function matchesFilter(thread: RemoteThreadSummary, filter: ThreadFilter): boolean {
@@ -340,16 +334,14 @@ function messageHitThreadStub(hit: RemoteMessageSearchHit, projectID: string): R
 
 // 总管固定行：放在列表最上面，点了打开总管主会话。
 // 行上没有归档 / 置顶等会话操作（桌面端的总管行同样只是一行入口），徽标口径同 internal/ui/sidebar_steward.go：
-// 显示未答决策与待处理事项数。只有在存在可用总管入口且宿主声明 steward.open 时才会挂载，不会多出轮询。
+// 但只显示未答决策数，待处理事项数由顶栏铃铛显示。只有在存在可用总管入口且宿主声明 steward.open 时才会挂载，不会多出轮询。
 const StewardFixedRow = React.memo(function StewardFixedRow({
-  projectID,
   label,
   avatar,
   opening,
   running,
   onOpen
 }: {
-  projectID: string | null;
   label: string;
   avatar: string;
   /** 正在打开总管会话：按钮禁用并转圈。 */
@@ -365,7 +357,6 @@ const StewardFixedRow = React.memo(function StewardFixedRow({
     : running
       ? t.openStewardReplying
       : t.openSteward;
-  const { unresolvedCount } = useAttentionInbox(projectID);
   const decisionCount = useOpenDecisionCount();
   return (
     <section className="gutter-x pt-2 pb-1" aria-label={t.stewardLabel}>
@@ -390,14 +381,6 @@ const StewardFixedRow = React.memo(function StewardFixedRow({
               aria-label={t.openDecisionsAria(decisionCount)}
             >
               {decisionCount > 99 ? '99+' : decisionCount}
-            </span>
-          )}
-          {unresolvedCount > 0 && (
-            <span
-              className="shrink-0 rounded-full bg-danger px-1.5 text-mc-caption font-semibold leading-[18px] text-white"
-              aria-label={t.unresolvedAttentionAria(unresolvedCount)}
-            >
-              {unresolvedCount > 99 ? '99+' : unresolvedCount}
             </span>
           )}
         </button>
@@ -432,7 +415,6 @@ const ThreadRow = React.memo(function ThreadRow({
   tabStop,
   isSelected,
   thread,
-  providers,
   projectName,
   onOpen,
   onMenu,
@@ -554,9 +536,6 @@ const ThreadRow = React.memo(function ThreadRow({
   const status = getThreadStatus(thread, t);
   const rowStatus = threadRowStatus(thread);
   const rowStatusLabel = threadRowStatusAriaLabel(thread);
-  const branch = (thread as { branch?: string }).branch;
-  const modelOrProvider = thread.model || providerDisplayName(providers, thread.provider);
-  const hasLine3 = Boolean(branch || modelOrProvider || thread.taskID || thread.goalID);
   const displayTitle = thread.title || t.untitledChat;
 
   return (
@@ -579,7 +558,7 @@ const ThreadRow = React.memo(function ThreadRow({
         <span>{thread.isDormant ? t.undormantAction : t.dormantAction}</span>
       </button>
       <div
-        className={`relative z-10 min-h-[76px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y${isDragging ? ' thread-row--dragging' : ''}`}
+        className={`relative z-10 min-h-[64px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y${isDragging ? ' thread-row--dragging' : ''}`}
         style={{
           transform: `translateX(${offset}px)`,
           transition: isDragging ? 'none' : 'transform 280ms cubic-bezier(.22,1,.36,1)'
@@ -599,7 +578,7 @@ const ThreadRow = React.memo(function ThreadRow({
           tabIndex={tabStop ? 0 : -1}
           aria-label={t.openChatAria(displayTitle, rowStatusLabel)}
           aria-current={isSelected ? 'true' : undefined}
-          className="block w-full min-h-[76px] bg-transparent gutter-x py-2.5 [@media(hover:none)]:pr-11 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]"
+          className="block w-full min-h-[64px] bg-transparent gutter-x py-2.5 [@media(hover:none)]:pr-11 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]"
           onClick={() => {
             if (suppressNextClickRef.current) {
               suppressNextClickRef.current = false;
@@ -626,7 +605,7 @@ const ThreadRow = React.memo(function ThreadRow({
             }
           }}
         >
-          {/* Line 1: 左侧项目名 + 行首状态（运行中/待授权/待回答/失败，对应桌面端的行首图标位）；
+          {/* Line 1: 左侧项目名 + 行首状态（运行中/待授权/待回答/失败，对应桌面端的行首图标位）+ 任务/目标标记；
               行尾只保留 threadRowStatus 选出的一个状态位：待审批 > 未读 > 置顶 > 最近活动。 */}
           <span className="flex items-center justify-between gap-2 min-w-0">
             <span className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -636,6 +615,16 @@ const ThreadRow = React.memo(function ThreadRow({
               {status && (
                 <span className={`shrink-0 text-label tabular-nums ${status.className}`}>
                   {status.label}
+                </span>
+              )}
+              {thread.taskID && (
+                <span className="shrink-0 rounded bg-subtle-strong px-1.5 py-0.5 text-micro font-medium text-muted">
+                  {t.taskBadge}
+                </span>
+              )}
+              {thread.goalID && (
+                <span className="shrink-0 rounded bg-subtle-strong px-1.5 py-0.5 text-micro font-medium text-muted">
+                  {t.goalBadge}
                 </span>
               )}
             </span>
@@ -648,29 +637,6 @@ const ThreadRow = React.memo(function ThreadRow({
           <span className="mt-1 block text-body font-medium text-foreground line-clamp-2 text-left">
             {displayTitle}
           </span>
-
-          {/* Line 3: model/provider and task/goal badges, branch in monospace */}
-          {hasLine3 && (
-            <span className="mt-1 flex flex-wrap items-center gap-2 text-label text-muted">
-              {branch && (
-                <span className="font-mono text-label text-muted">{branch}</span>
-              )}
-              {branch && modelOrProvider && <span aria-hidden="true">·</span>}
-              {modelOrProvider && (
-                <span>{modelOrProvider}</span>
-              )}
-              {thread.taskID && (
-                <span className="rounded bg-subtle-strong px-1.5 py-0.5 text-micro font-medium text-muted">
-                  {t.taskBadge}
-                </span>
-              )}
-              {thread.goalID && (
-                <span className="rounded bg-subtle-strong px-1.5 py-0.5 text-micro font-medium text-muted">
-                  {t.goalBadge}
-                </span>
-              )}
-            </span>
-          )}
         </button>
         <ThreadMenuButton onClick={() => onMenu(thread)} />
       </div>
@@ -919,50 +885,6 @@ function FilterChip({
   );
 }
 
-function HomeMoreMenu({
-  filter,
-  onFilterChange
-}: {
-  filter: ThreadFilter;
-  onFilterChange: (filter: ThreadFilter) => void;
-}) {
-  const t = useMessages(threadListMessages);
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className="relative">
-      <button type="button" className="icon-button relative" aria-label={t.more} title={t.more} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <EllipsisHorizontalIcon className="h-4 w-4" />
-      </button>
-      {open && (
-        <div className="scope-menu scope-menu--end animate-fadeIn" role="menu">
-          <button type="button" className="scope-menu__item" role="menuitemradio" aria-checked={filter === 'archived'} onClick={() => { setOpen(false); onFilterChange(filter === 'archived' ? 'all' : 'archived'); }}>
-            <span className="scope-menu__title">{t.filterArchived}</span>
-            {filter === 'archived' && <span className="scope-menu__check">✓</span>}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // 底部哨兵：滚到距列表底部约 200px 时自动加载下一页。
 // 内容不够长、哨兵仍停在视口内时，revision 变化会重建观察器继续触发下一页；
 // 若同一 revision 下反复触发（服务端没有返回新数据），最多重试 SENTINEL_MAX_RETRY 次后停手，避免空转。
@@ -1127,7 +1049,6 @@ const HomeSearch: React.FC<{
 
 export const ThreadList: React.FC<ThreadListProps> = ({
   selectedThreadID,
-  headerActionsSlot,
   headerLeadingSlot,
   projectID,
   onSelectThread,
@@ -1146,7 +1067,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     listArchivedThreads,
     resyncThreads,
     projects,
-    providers,
     capabilities,
     connectionState,
     isSyncing,
@@ -1416,10 +1336,10 @@ export const ThreadList: React.FC<ThreadListProps> = ({
   const activeLimitKey = projectID ?? 'all';
   const activeLimit = activeLimits[activeLimitKey] ?? recallThreadListWindow(windowKey).activeLimit;
   const activeWindow = useMemo(() => {
-    const pinned = activeThreads.filter((thread) => thread.section === 'pinned');
-    const attention = activeThreads.filter((thread) => thread.section === 'attention');
+    const pinned = activeThreads.filter((thread) => threadListSection(thread) === 'pinned');
+    const attention = activeThreads.filter((thread) => threadListSection(thread) === 'attention');
     const rest = activeThreads.filter(
-      (thread) => thread.section !== 'pinned' && thread.section !== 'attention'
+      (thread) => threadListSection(thread) === 'recent'
     );
     if (query.trim() !== '' || rest.length <= activeLimit) {
       return { threads: activeThreads, hidden: 0 };
@@ -1456,20 +1376,20 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     const visibleActive = activeWindow.threads;
     if (projectID) {
       return [
-        { title: t.sectionPinned, rows: visibleActive.filter((thread) => thread.section === 'pinned') },
-        { title: t.sectionActive, rows: visibleActive.filter((thread) => thread.section !== 'pinned') }
+        { title: t.sectionPinned, rows: visibleActive.filter((thread) => thread.isPinned) },
+        { title: t.sectionActive, rows: visibleActive.filter((thread) => !thread.isPinned) }
       ].filter((section) => section.rows.length > 0);
     }
 
     const sections: Array<{ title: string; rows: RemoteThreadSummary[] }> = [];
-    const attention = visibleActive.filter((thread) => thread.section === 'attention');
-    const pinned = visibleActive.filter((thread) => thread.section === 'pinned');
+    const attention = visibleActive.filter((thread) => threadListSection(thread) === 'attention');
+    const pinned = visibleActive.filter((thread) => threadListSection(thread) === 'pinned');
     if (attention.length > 0) sections.push({ title: t.sectionWaiting, rows: attention });
     if (pinned.length > 0) sections.push({ title: t.sectionPinned, rows: pinned });
 
     const byDate = new Map<string, RemoteThreadSummary[]>();
     for (const thread of visibleActive.filter(
-      (candidate) => candidate.section !== 'attention' && candidate.section !== 'pinned'
+      (candidate) => threadListSection(candidate) === 'recent'
     )) {
       const title = activeDateLabel(thread.lastUserMessageAt ?? thread.updatedAt, t);
       const rows = byDate.get(title) ?? [];
@@ -1583,13 +1503,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
 
   return (
     <div className="home-list">
-      {headerActionsSlot && createPortal(
-        <HomeMoreMenu
-          filter={filter}
-          onFilterChange={setFilter}
-        />,
-        headerActionsSlot
-      )}
       {headerLeadingSlot && headerLeadingSlot.closest('.app-header__inner') && createPortal(
         <HomeSearch query={query} onQueryChange={setQuery} listScrollRef={scrollRef} header={headerLeadingSlot.closest('.app-header__inner')!} />,
         headerLeadingSlot
@@ -1640,7 +1553,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
       <div ref={scrollRef} className="home-list__scroll">
         {showStewardRow && (
           <StewardFixedRow
-            projectID={projectID}
             label={stewardDisplayLabel}
             avatar={stewardDisplayAvatar}
             opening={stewardOpenBusy}
@@ -1775,7 +1687,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
                       <ThreadRow
                         key={thread.id}
                         thread={thread}
-                        providers={providers}
                         tabStop={thread.id === tabStopID}
                         isSelected={thread.id === selectedThreadID}
                         projectName={!projectID ? projects.find((project) => project.id === thread.projectID)?.name : undefined}
@@ -1842,6 +1753,13 @@ export const ThreadList: React.FC<ThreadListProps> = ({
                 )}
               </>
             )}
+          </div>
+        )}
+        {filter !== 'archived' && (
+          <div className="archived-entry gutter-x">
+            <button type="button" className="dormant-toggle" onClick={() => setFilter('archived')}>
+              <span className="dormant-toggle__label"><ChevronDownIcon className="h-3.5 w-3.5 -rotate-90" />{t.filterArchived}</span>
+            </button>
           </div>
         )}
       </div>

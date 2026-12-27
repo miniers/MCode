@@ -75,7 +75,6 @@ function issuedPairingToken(value: string): string | null {
 }
 
 interface HeaderProps {
-  actionsSlotRef?: (el: HTMLDivElement | null) => void;
   leadingSlotRef?: (el: HTMLDivElement | null) => void;
   settingsOpen: boolean;
   // 当前设置页（#/settings/<id>）；窄屏直接用它选中的 tab。
@@ -142,7 +141,6 @@ const AttentionSettingsRow: React.FC<AttentionSettingsRowProps> = ({ unresolvedC
 };
 
 export const Header: React.FC<HeaderProps> = ({
-  actionsSlotRef,
   leadingSlotRef,
   settingsOpen,
   settingsPageID,
@@ -563,7 +561,6 @@ export const Header: React.FC<HeaderProps> = ({
                 {noticeText && <span className="truncate">{noticeText}</span>}
               </button>
             )}
-            <div ref={actionsSlotRef} className="contents" />
             {isAttentionSupported && (
               <button
                 type="button"
@@ -927,7 +924,6 @@ export const Header: React.FC<HeaderProps> = ({
         isOpen={attentionOpen}
         onClose={() => setAttentionOpen(false)}
         projectID={selectedProjectID}
-        projectName={projectName}
       />
 
       <ConfirmDialog

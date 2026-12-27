@@ -41,7 +41,10 @@ export function useThreadQueue({
     [attachments, draft]
   );
 
-  const queueSectionProps: Omit<QueuedFollowUpSectionProps, 'onRestoreDraft'> = {
+  const queueSectionProps: Omit<
+    QueuedFollowUpSectionProps,
+    'onRestoreDraft' | 'expanded' | 'onExpandedChange'
+  > = {
     threadID: thread.id,
     followUps: queueSnapshot?.followUps ?? [],
     revealRequest: queueRevealRequest,

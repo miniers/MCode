@@ -82,7 +82,6 @@ export function threadMenuDrawerFrameProps(_topKind: ThreadMenuPageKind): {
 
 export interface ThreadMenuSheetProps {
   latestSummary: RemoteThreadSummary;
-  branchOrWorkspace?: string;
   isRenaming: boolean;
   setIsRenaming: React.Dispatch<React.SetStateAction<boolean>>;
   renameDraft: string;
@@ -129,7 +128,6 @@ export interface ThreadMenuSheetProps {
 
 export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
   latestSummary,
-  branchOrWorkspace,
   isRenaming,
   setIsRenaming,
   renameDraft,
@@ -489,7 +487,7 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
 
                 {/* 打开：工作区内的各个面板入口，全部入栈 */}
                 {showOpenGroup && (
-                  <MenuGroup title={t.groupOpen}>
+                  <MenuGroup>
                     {swarmSupported && (
                       <MenuRow icon={<ListBulletIcon className="h-4 w-4" />} label={t.menuBees} badge={activeBeeCount} chevron onClick={() => pushPage({ kind: 'agents' })} />
                     )}
@@ -502,21 +500,16 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
                   </MenuGroup>
                 )}
 
-                {/* 本会话设置：编排与工作区各占一个子页 */}
-                {(showSwarmRow || showWorkspaceRow) && (
-                <MenuGroup title={t.groupChatSettings}>
+                {/* 本会话设置：编排与工作区各占一个子页；转发到新会话也放在这组 */}
+                {(showSwarmRow || showWorkspaceRow || showForwardRow) && (
+                <MenuGroup>
                   {showSwarmRow && (
                     <MenuRow icon={<SparklesIcon className="h-4 w-4" />} label={t.menuSwarm} value={swarmModeLabel} chevron onClick={() => pushPage({ kind: 'swarm' })} />
                   )}
                   {showWorkspaceRow && (
                     <MenuRow icon={<CodeBracketIcon className="h-4 w-4" />} label={t.menuWorkspace} value={workspaceLabel} chevron onClick={() => pushPage({ kind: 'workspace' })} />
                   )}
-                </MenuGroup>
-                )}
-
-                {/* 分享：把会话转发到新会话 */}
-                {showForwardRow && (
-                  <MenuGroup title={t.groupShare}>
+                  {showForwardRow && (
                     <MenuRow
                       icon={<ArrowUturnRightIcon className="h-4 w-4" />}
                       label={t.menuForwardToNewChat}
@@ -526,7 +519,8 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
                         pushPage({ kind: 'forward' });
                       }}
                     />
-                  </MenuGroup>
+                  )}
+                </MenuGroup>
                 )}
 
                 {/* 归档：归档后会话离开列表，取消归档在同一行切换 */}
@@ -592,11 +586,7 @@ export const ThreadMenuSheet = React.memo(function ThreadMenuSheet({
       <MenuPageChromeContext.Provider key={page.id} value={chrome}>
         <div className="flex flex-1 flex-col min-h-0 min-w-0">
             <MenuSheetHeader
-              eyebrow={
-                isMain
-                  ? `${branchOrWorkspace || t.currentWorkspaceFallback} · ${workspaceLabel}`
-                  : displayTitle || t.unnamedChat
-              }
+              eyebrow={isMain ? undefined : displayTitle || t.unnamedChat}
               title={isMain ? displayTitle || t.unnamedChat : menuPageTitle(page.kind, t)}
               labelledBy={`thread-menu-title-${page.id}`}
               leading={chrome.leading}

@@ -15,7 +15,16 @@ export interface TodoProgressPillProps {
   messages: readonly Pick<RemoteThreadMessage, 'role' | 'tool'>[];
   /** 会话是否正在运行：决定隐藏条件与进度环是否呼吸 */
   isRunning: boolean;
+  /** 清单是否展开：与跟进队列互斥，由会话页统一管理 */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
 }
+
+/** 输入框上方胶囊与其弹出清单的共用外观；弹层相对胶囊所在的整行定位。 */
+export const COMPOSER_PILL_CLASS =
+  'touch-hit-44 after:w-full inline-flex min-h-[26px] items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-[3px] text-caption transition hover:bg-user active:scale-95';
+export const COMPOSER_POPOVER_CLASS =
+  'absolute bottom-full left-4 right-4 z-30 mb-2 max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card shadow-xl';
 
 const RING_SIZE = 16;
 const RING_STROKE = 2;
@@ -100,15 +109,19 @@ const TodoRow: React.FC<{ item: RemoteTodoItem; index: number; running: boolean 
   );
 };
 
-export const TodoProgressPill: React.FC<TodoProgressPillProps> = ({ messages, isRunning }) => {
+export const TodoProgressPill: React.FC<TodoProgressPillProps> = ({
+  messages,
+  isRunning,
+  expanded,
+  onExpandedChange
+}) => {
   const t = useMessages(threadMessages);
   const progress = React.useMemo(() => shouldShowTodoProgress(messages, isRunning), [messages, isRunning]);
-  const [expanded, setExpanded] = React.useState(false);
 
   // 胶囊消失时顺带收起清单，避免下次出现时突然弹开
   React.useEffect(() => {
-    if (!progress) setExpanded(false);
-  }, [progress]);
+    if (!progress && expanded) onExpandedChange(false);
+  }, [expanded, onExpandedChange, progress]);
 
   if (!progress) return null;
 
@@ -116,14 +129,14 @@ export const TodoProgressPill: React.FC<TodoProgressPillProps> = ({ messages, is
   const ringOffset = RING_CIRCUMFERENCE * (1 - fraction);
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[880px] items-center px-4 pb-1">
+    <>
       <button
         type="button"
-        onClick={() => setExpanded((open) => !open)}
+        onClick={() => onExpandedChange(!expanded)}
         aria-expanded={expanded}
         aria-label={t.todoProgressAria(progress.done, progress.items.length)}
         title={expanded ? t.collapseTodoList : t.viewTodoList}
-        className="inline-flex min-h-[26px] max-w-[min(420px,100%)] items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-[3px] text-caption text-foreground transition hover:bg-user active:scale-95"
+        className={`${COMPOSER_PILL_CLASS} min-w-0 max-w-[420px] text-foreground`}
       >
         <svg
           aria-hidden="true"
@@ -150,7 +163,7 @@ export const TodoProgressPill: React.FC<TodoProgressPillProps> = ({ messages, is
         <div
           role="dialog"
           aria-label={t.todoListTitle}
-          className="absolute bottom-full left-0 z-30 mb-2 w-[min(360px,calc(100vw-32px))] overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+          className={COMPOSER_POPOVER_CLASS}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-caption text-muted">
             <span className="font-medium">{t.todoListTitle}</span>
@@ -165,7 +178,7 @@ export const TodoProgressPill: React.FC<TodoProgressPillProps> = ({ messages, is
           </ul>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

@@ -59,6 +59,16 @@ export function threadBackgroundWaitCount(thread: RemoteThreadSummary): number {
   return Math.max(0, thread.backgroundTasks ?? 0);
 }
 
+export function isAttention(thread: RemoteThreadSummary): boolean {
+  return thread.attention === 'approval' || thread.attention === 'input';
+}
+
+// 首页分组按会话自身状态判断：宿主下发的 section 恒为 recent，不能用来分组。
+export function threadListSection(thread: RemoteThreadSummary): 'attention' | 'pinned' | 'recent' {
+  if (isAttention(thread)) return 'attention';
+  return thread.isPinned ? 'pinned' : 'recent';
+}
+
 export function threadRowStatus(
   thread: RemoteThreadSummary,
   now: number | Date = Date.now()

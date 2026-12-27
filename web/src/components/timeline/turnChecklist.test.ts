@@ -240,7 +240,9 @@ assert(fiveStateCardHtml.includes('line-through'), 'skipped row uses line-throug
 const pillHtml = renderToStaticMarkup(
   React.createElement(TodoProgressPill, {
     messages: [msg('u1', 'user', t0, { kind: 'user', text: 'start' }), updateStepsEntry],
-    isRunning: true
+    isRunning: true,
+    expanded: false,
+    onExpandedChange: () => {}
   })
 );
 assert(pillHtml.includes('2/5 · 进行中项'), 'pill shows done/total and current in_progress step');

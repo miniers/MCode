@@ -142,7 +142,6 @@ html[data-mobile-direction] .settings-sheet { animation: none; }
 .scope-menu__title { font-weight: 600; }
 .scope-menu__meta { margin-top: 2px; color: var(--foreground-muted); font-size: 12px; }
 .scope-menu__check { width: 18px; color: var(--primary); font-weight: 700; text-align: center; }
-.scope-menu--end { left: auto; right: 0; width: min(220px, calc(100vw - 24px)); }
 
 .connection-capsule { display: inline-flex; max-width: 200px; min-height: 32px; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--foreground-muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
 .connection-capsule__dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
@@ -225,6 +224,7 @@ html[data-mobile-direction] .settings-sheet { animation: none; }
 .thread-row__swipe-action { position: absolute; top: 0; right: 0; bottom: 0; display: flex; width: 94px; align-items: center; justify-content: center; gap: 5px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 650; }
 .dormant-section { margin-top: 18px; border-top: 1px solid var(--border); }
 .dormant-toggle { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; padding: 0; background: transparent; color: var(--foreground-muted); font-size: 12px; font-weight: 650; }
+.thread-list + .archived-entry { margin-top: -20px; }
 .dormant-toggle__label { display: inline-flex; align-items: center; gap: 7px; }
 .dormant-toggle__count { color: var(--foreground-muted); font-weight: 500; }
 .load-more-button { display: block; min-height: 36px; margin: 4px auto 8px; padding: 0 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--primary); font-size: 12px; font-weight: 650; }
@@ -381,10 +381,8 @@ html[data-keyboard-open] .settings-sheet.model-sheet { padding-bottom: 0; }
 /* 窄屏分类 tab：唯一允许横向滚动的元素，滚动不能带动整页。 */
 .settings-tabs { display: flex; min-width: 0; gap: 6px; margin-top: 8px; padding: 0 0 8px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .settings-tabs::-webkit-scrollbar { display: none; }
-.settings-tab { display: inline-flex; flex: 0 0 auto; min-height: 34px; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.settings-tab { display: inline-flex; flex: 1 0 auto; min-height: 34px; align-items: center; justify-content: center; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .settings-tab.is-active { border-color: transparent; background: var(--primary); color: #fff; }
-.settings-tab__icon { flex: 0 0 auto; }
-.settings-tab__label { flex: 0 0 auto; }
 
 .settings-results { display: grid; margin-top: 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
 .settings-result { display: grid; gap: 2px; width: 100%; max-width: 100%; padding: 10px 12px; border: 0; background: var(--card); color: var(--foreground); text-align: left; }
@@ -566,6 +564,8 @@ html[data-keyboard-open] .settings-sheet.model-sheet { padding-bottom: 0; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+/* 一次只出一条提示：前一条关掉后，后一条才显示。 */
+.entry-hint + .entry-hint { display: none; }
 .entry-hint {
   display: flex;
   align-items: flex-start;

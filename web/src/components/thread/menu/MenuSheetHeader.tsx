@@ -9,7 +9,8 @@ import { ChevronRightIcon, XMarkIcon } from '../../Icons';
 import type { MenuPageLeading } from './menuPageChrome';
 
 export interface MenuSheetHeaderProps {
-  eyebrow: string;
+  /** 省略时只显示标题 */
+  eyebrow?: string;
   title: string;
   /** 标题 h2 的 id，供外层 SheetFrame 的 aria-labelledby 引用 */
   labelledBy: string;
@@ -46,8 +47,8 @@ export function MenuSheetHeader({
   return (
     <>
       {showHandle && <div className="sheet-handle" aria-hidden="true" />}
-      <div className="menu-sheet-header flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-1">
+      <div className={`menu-sheet-header flex ${eyebrow ? 'items-start' : 'items-center'} justify-between gap-3`}>
+        <div className={`flex min-w-0 ${eyebrow ? 'items-start' : 'items-center'} gap-1`}>
           {leading === 'back' && (
             <button
               type="button"
@@ -71,7 +72,7 @@ export function MenuSheetHeader({
             </button>
           )}
           <div className="min-w-0">
-            <p className="eyebrow truncate">{eyebrow}</p>
+            {eyebrow && <p className="eyebrow truncate">{eyebrow}</p>}
             <h2 id={labelledBy} className="sheet-title truncate">
               {title}
             </h2>
