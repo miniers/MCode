@@ -1480,8 +1480,8 @@ type Client interface {
 	BulkArchive(ctx context.Context, projectID string, threadIDs []string) (string, error)
 	// UndoBulkOperation 根据 token 撤销上一次的批量操作。
 	UndoBulkOperation(ctx context.Context, projectID, token string) error
-	// RecallTurn 收回指定会话最近一轮消息，返回收回的提示词文本。
-	RecallTurn(ctx context.Context, threadID string) (string, error)
+	// RecallTurn 收回指定会话末尾尚未产生回复的用户消息 messageID，返回收回的提示词文本。
+	RecallTurn(ctx context.Context, threadID, messageID string) (string, error)
 	// PreviewRevert 预览撤销指定会话中某一轮代码变更的效果。
 	PreviewRevert(ctx context.Context, threadID, turnID string) (*RevertPreview, error)
 	// ExecuteRevert 执行撤销指定会话中某一轮代码变更。

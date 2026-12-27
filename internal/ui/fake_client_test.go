@@ -4691,7 +4691,7 @@ func (f *FakeClient) UndoBulkOpCalls() []UndoBulkOpCall {
 	return res
 }
 
-func (f *FakeClient) RecallTurn(ctx context.Context, threadID string) (string, error) {
+func (f *FakeClient) RecallTurn(ctx context.Context, threadID, messageID string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.recallTurnCalls = append(f.recallTurnCalls, threadID)

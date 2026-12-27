@@ -550,10 +550,11 @@ func (b *MemoryBackend) StopBackgroundTask(ctx context.Context, threadID, messag
 
 // RecallTurn 收回指定会话正在运行的一轮：打断并等待空闲，从消息与数据库中删除该轮消息，将 turns 状态改为 taken_back，返回原 Prompt。
 func (b *MemoryBackend) RecallTurn(ctx context.Context, threadID string) (wire.TurnRecallResult, error) {
-	return b.recallTurn(ctx, threadID, false)
+	return b.recallTurn(ctx, threadID, "")
 }
 
-func (b *MemoryBackend) recallTurn(ctx context.Context, threadID string, draftOnly bool) (wire.TurnRecallResult, error) {
+// recallTurn 的 draftMessageID 非空时，只在它仍是末尾的用户消息时撤回。
+func (b *MemoryBackend) recallTurn(ctx context.Context, threadID, draftMessageID string) (wire.TurnRecallResult, error) {
 	if err := ctx.Err(); err != nil {
 		return wire.TurnRecallResult{}, err
 	}
@@ -577,18 +578,16 @@ func (b *MemoryBackend) recallTurn(ctx context.Context, threadID string, draftOn
 		}
 	}
 
-	var draftMessageID string
-	if draftOnly {
+	if draftMessageID != "" {
 		if len(td.messages) == 0 || td.pendingSend != nil || len(td.pending) > 0 {
 			b.mu.Unlock()
 			return wire.TurnRecallResult{}, errors.New(locale.T("rpcTurnNotRecallable"))
 		}
 		last := td.messages[len(td.messages)-1]
-		if last.Role != "user" || last.TurnID == nil || *last.TurnID != td.runTurnID || len(last.Media) > 0 {
+		if last.ID != draftMessageID || last.Role != "user" || last.TurnID == nil || *last.TurnID != td.runTurnID {
 			b.mu.Unlock()
-			return wire.TurnRecallResult{}, errors.New(locale.T("rpcTurnRecallHasOutputOrMedia"))
+			return wire.TurnRecallResult{}, errors.New(locale.T("rpcTurnRecallHasOutput"))
 		}
-		draftMessageID = last.ID
 	}
 
 	if hasBees {
@@ -695,7 +694,7 @@ func (b *MemoryBackend) recallTurn(ctx context.Context, threadID string, draftOn
 		b.mu.Unlock()
 		return wire.TurnRecallResult{}, store.ErrNotFound
 	}
-	if draftOnly && (len(td.messages) == 0 || td.messages[len(td.messages)-1].ID != draftMessageID) {
+	if draftMessageID != "" && (len(td.messages) == 0 || td.messages[len(td.messages)-1].ID != draftMessageID) {
 		b.mu.Unlock()
 		return wire.TurnRecallResult{}, errors.New(locale.T("rpcTurnRecallHasOutput"))
 	}

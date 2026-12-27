@@ -1,7 +1,9 @@
 package remote
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,7 +51,7 @@ func TestRecallTurn_PersistsRemovalAndRebuildsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-started
-	prompt, err := b.RecallDraft(ctx, "t")
+	prompt, err := b.RecallDraft(ctx, "t", lastMessageID(t, b))
 	if err != nil || prompt != "withdraw this" {
 		t.Fatalf("take back: prompt=%q err=%v", prompt, err)
 	}
@@ -102,11 +104,13 @@ func TestRecallTurn_RejectsOutputAndCancellationRace(t *testing.T) {
 				return ctx.Err()
 			}})
 			b.AddThread(wire.ThreadSummary{ID: "t", Provider: "mock"}, nil)
-			if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: "t", Text: "keep me"}); err != nil {
+			sent, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: "t", Text: "keep me"})
+			if err != nil {
 				t.Fatal(err)
 			}
+			messageID := *sent.MessageID
 			<-ready
-			if _, err := b.RecallDraft(ctx, "t"); err == nil {
+			if _, err := b.RecallDraft(ctx, "t", messageID); err == nil {
 				t.Fatal("must not retract a turn with output")
 			}
 			history, err := b.ThreadHistory(ctx, wire.HistoryParams{ThreadID: "t"})
@@ -114,5 +118,56 @@ func TestRecallTurn_RejectsOutputAndCancellationRace(t *testing.T) {
 				t.Fatalf("turn lost on rejected take back: %+v, %v", history, err)
 			}
 		})
+	}
+}
+
+func lastMessageID(t *testing.T, b *MemoryBackend) string {
+	t.Helper()
+	history, err := b.ThreadHistory(context.Background(), wire.HistoryParams{ThreadID: "t"})
+	if err != nil || len(history.Messages) == 0 {
+		t.Fatalf("history: %+v, %v", history, err)
+	}
+	return history.Messages[len(history.Messages)-1].ID
+}
+
+// TestRecallDraft_AcceptsAttachmentsAndGuardsMessageID 验证带附件的消息可以撤回，但只能撤回界面指定的那条。
+func TestRecallDraft_AcceptsAttachmentsAndGuardsMessageID(t *testing.T) {
+	testenv.TempHome(t)
+	ctx := context.Background()
+	hub := NewStreamHub(StreamHubOptions{})
+	defer hub.Close()
+	b := NewMemoryBackend(hub)
+	defer b.Close()
+	ready := make(chan struct{})
+	b.RegisterHarness(&mockHarness{kind: "mock", runFunc: func(ctx context.Context, _ harness.Turn, _ func(harness.Event)) error {
+		close(ready)
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	b.AddThread(wire.ThreadSummary{ID: "t", Provider: "mock"}, nil)
+	// 9 MiB 超过远程读取上限，本机撤回仍要能完整读回。
+	data := bytes.Repeat([]byte{7}, 9<<20)
+	local := WithLocalUpload(ctx)
+	att, err := b.AttachmentsUpload(local, wire.AttachmentsUploadParams{Name: "big.bin", Data: base64.StdEncoding.EncodeToString(data)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: "t", Text: "看图", Attachments: []string{att.AttachmentID}}); err != nil {
+		t.Fatal(err)
+	}
+	<-ready
+	id := lastMessageID(t, b)
+	read := wire.ThreadsMediaReadParams{ThreadID: "t", MessageID: id, MediaID: att.AttachmentID, Variant: wire.MediaVariantFull}
+	if res, err := b.ThreadsMediaRead(local, read); err != nil || res.TotalBytes != int64(len(data)) {
+		t.Fatalf("local read: total=%d err=%v", res.TotalBytes, err)
+	}
+	if _, err := b.ThreadsMediaRead(ctx, read); err == nil {
+		t.Fatal("remote read must keep the 8 MiB limit")
+	}
+	if _, err := b.RecallDraft(ctx, "t", "other"); err == nil {
+		t.Fatal("must not recall a message the UI did not ask for")
+	}
+	if prompt, err := b.RecallDraft(ctx, "t", id); err != nil || prompt != "看图" {
+		t.Fatalf("recall with attachment: prompt=%q err=%v", prompt, err)
 	}
 }

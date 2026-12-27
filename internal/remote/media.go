@@ -1030,7 +1030,12 @@ func (b *MemoryBackend) ThreadsMediaRead(ctx context.Context, params wire.Thread
 
 	switch params.Variant {
 	case wire.MediaVariantFull:
-		if fi.Size() > maxFullBytes {
+		limit := maxFullBytes
+		if isLocalUpload(ctx) {
+			// 撤回和编辑要把本机上传的原图完整读回来，上限与上传一致。
+			limit = maxLocalAttachmentBytes
+		}
+		if fi.Size() > limit {
 			return wire.ThreadsMediaReadResult{}, &wire.RPCError{
 				Code:    wire.ErrCodeMediaTooLarge,
 				Message: locale.T("rpcMediaFullImageTooLarge"),

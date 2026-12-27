@@ -402,7 +402,7 @@ func cancelInlineEdit(s *chatState) {
 }
 
 // submitInlineEdit 提交就地编辑：分支到该消息之前最近的助手最终答复（没有则新建会话），
-// 并把编辑后的文本直接发送到新会话。
+// 并把编辑后的文本连同原消息的附件直接发送到新会话。
 func (s *chatState) submitInlineEdit(msgID, text string) {
 	text = strings.TrimSpace(text)
 	if msgID == "" || text == "" {
@@ -414,6 +414,13 @@ func (s *chatState) submitInlineEdit(msgID, text string) {
 	tid := s.selectedThreadID
 	seq := s.watchSeq
 	busy := s.sending || s.sentDraft != nil
+	var source Message
+	for _, msg := range s.messages {
+		if msg.ID == msgID {
+			source = msg
+			break
+		}
+	}
 	var projectID, provider string
 	for _, th := range s.threads {
 		if th.ID == tid {
@@ -444,12 +451,23 @@ func (s *chatState) submitInlineEdit(msgID, text string) {
 	go func() {
 		defer s.endMessageBranch(msgID)
 		ctx := context.Background()
+		// 先备好附件再建会话：附件失败时停在编辑态，不留下空会话。
+		attachmentIDs, err := s.reuploadMessageAttachments(ctx, tid, source)
+		if err != nil {
+			s.setToast(locale.T("tlSendErr", "err", err.Error()))
+			return
+		}
 		newThreadID, err := s.branchOrCreateThread(ctx, tid, projectID, provider, anchorID)
 		if err != nil {
 			s.setToast(locale.T("tlBranchErr", "err", err.Error()))
 			return
 		}
-		if _, err := s.client.Send(ctx, newThreadID, text); err != nil {
+		if len(attachmentIDs) > 0 {
+			_, err = s.client.SendWithAttachments(ctx, newThreadID, text, attachmentIDs)
+		} else {
+			_, err = s.client.Send(ctx, newThreadID, text)
+		}
+		if err != nil {
 			s.setToast(locale.T("tlSendErr", "err", err.Error()))
 			return
 		}

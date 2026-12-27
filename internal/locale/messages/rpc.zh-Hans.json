@@ -242,7 +242,6 @@
   "rpcTurnErrorPrefix": "出错：",
   "rpcTurnNotRecallable": "当前轮次不可撤回",
   "rpcTurnRecallHasOutput": "当前轮次已有输出，不能撤回",
-  "rpcTurnRecallHasOutputOrMedia": "当前轮次已有输出或附件，不能撤回",
   "rpcUndoAutoCommitHeadMoved": "HEAD 已前进到其他提交，无法直接撤销",
   "rpcUndoAutoCommitNoParent": "根提交或合并提交无法直接撤销",
   "rpcUndoAutoCommitNotFound": "未找到对应的自动提交记录",

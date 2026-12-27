@@ -635,6 +635,7 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 	return ui.Row().Key("msg-user-edit-"+m.ID).Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 		ui.Spacer()
 		ui.Column().Key("msg-user-edit-box-"+m.ID).Style(style.Align(style.End), style.Gap(Space2), style.Width(style.Fill), style.MaxWidth(userBubbleMaxWidth(s))).Children(func() {
+			renderUserMessageAttachments(s, m)
 			ui.TextArea(draftSig).
 				OnTextKey(func(k ui.TextKey) bool {
 					st.draft = k.Text()

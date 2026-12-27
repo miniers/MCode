@@ -11,6 +11,7 @@ import { useRemote } from '../context/RemoteContext';
 import { useRemoteNotification } from '../context/useRemoteCall';
 import { makeActionID, mergeThreadSummary } from '../context/remoteGuards';
 import { isPreviewableImageFile } from '../context/remoteImages';
+import { decodeBase64ToBytes, readMediaAsDataUrl } from '../utils/mediaChunks';
 import { RpcError } from '../services/rpc';
 import type {
   RemoteThreadAction
@@ -646,6 +647,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
 
   isConnectedRef.current = isConnected;
   attachmentsRef.current = attachments;
+  const threadIDRef = useRef(thread.id);
+  threadIDRef.current = thread.id;
 
   // 恢复/重连后的同步失败按 1s、2s、4s 退避重试；成功后归零，用完才保留 pollError。
   const clearRefreshRetry = useCallback(() => {
@@ -1381,9 +1384,28 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     setIsTakingBack(true);
     setThreadActionError(null);
     try {
+      // 撤回会删掉消息，附件必须先读回并重新上传；失败就不撤回，消息和附件都还在
+      const restored: { file: File; upload: RemoteAttachmentUploadResult }[] = [];
+      const source = messages.find((message) => message.id === recallMessageID);
+      for (const media of source?.media ?? []) {
+        const { dataUrl, mimeType } = await readMediaAsDataUrl(readThreadMedia, {
+          threadID: thread.id, messageID: source!.id, mediaID: media.id, variant: 'full'
+        });
+        const bytes = decodeBase64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1));
+        const file = new File([bytes as BlobPart], media.name, { type: mimeType });
+        restored.push({ file, upload: await uploadAttachment(file) });
+      }
+      if (!mountedRef.current || threadIDRef.current !== thread.id) return;
       const result = await recallTurn(thread.id);
       if (!mountedRef.current) return;
       if (result.prompt && !draftRef.current.trim()) updateDraft(result.prompt);
+      if (restored.length > 0 && threadIDRef.current === thread.id) {
+        for (const { file, upload } of restored) {
+          if (isPreviewableImageFile(file)) setAttachmentPreview(upload.attachmentID, URL.createObjectURL(file));
+        }
+        setAttachments((previous) => [...previous, ...restored.map(({ upload }) => upload)]);
+        draftVersionRef.current += 1;
+      }
       await refreshThread(thread.id);
       await loadPage(null, false);
     } catch (err) {
@@ -1393,7 +1415,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
     } finally {
       if (mountedRef.current) setIsTakingBack(false);
     }
-  }, [isConnected, isRecalling, loadPage, refreshThread, recallSupported, recallTurn, t, thread.id, updateDraft]);
+  }, [isConnected, isRecalling, loadPage, messages, readThreadMedia, recallMessageID, refreshThread, recallSupported, recallTurn, setAttachmentPreview, t, thread.id, updateDraft, uploadAttachment]);
 
   const openRecallConfirm = useCallback(() => setRecallConfirmOpen(true), []);
 

@@ -72,7 +72,7 @@ func TestClientRecallTurn_DelegatesToBackend(t *testing.T) {
 	backend := remote.NewMemoryBackend(hub)
 	defer backend.Close()
 	for _, client := range []*Client{{}, {backend: backend}} {
-		if _, err := client.RecallTurn(ctx, "missing"); err == nil {
+		if _, err := client.RecallTurn(ctx, "missing", "m"); err == nil {
 			t.Fatal("missing backend or thread must not report a successful take back")
 		}
 	}

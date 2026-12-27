@@ -242,7 +242,6 @@
   "rpcTurnErrorPrefix": "Error: ",
   "rpcTurnNotRecallable": "Current turn cannot be recalled",
   "rpcTurnRecallHasOutput": "Current turn already has output and cannot be recalled",
-  "rpcTurnRecallHasOutputOrMedia": "Current turn already has output or attachments and cannot be recalled",
   "rpcUndoAutoCommitHeadMoved": "HEAD has moved to another commit; cannot undo directly",
   "rpcUndoAutoCommitNoParent": "Cannot undo a root or merge commit directly",
   "rpcUndoAutoCommitNotFound": "Auto-commit record not found",

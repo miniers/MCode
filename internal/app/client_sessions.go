@@ -1120,12 +1120,12 @@ func (c *Client) UndoBulkOperation(ctx context.Context, projectID, token string)
 	return c.backend.UndoBulkOperation(ctx, projectID, token)
 }
 
-// RecallTurn 收回指定会话最近一轮消息。
-func (c *Client) RecallTurn(ctx context.Context, threadID string) (string, error) {
+// RecallTurn 收回指定会话末尾尚未产生回复的用户消息 messageID。
+func (c *Client) RecallTurn(ctx context.Context, threadID, messageID string) (string, error) {
 	if c.backend == nil {
 		return "", errors.New(locale.T("appBackendUnavailable"))
 	}
-	return c.backend.RecallDraft(ctx, threadID)
+	return c.backend.RecallDraft(ctx, threadID, messageID)
 }
 
 // PreviewRevert 预览撤销指定会话中某一轮代码变更的效果。

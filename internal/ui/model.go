@@ -3139,6 +3139,33 @@ type pendingAttachmentUploadSpec struct {
 	existingID string
 }
 
+// uploadAttachmentSpec 上传或登记一个附件并返回后端 ID。
+func uploadAttachmentSpec(ctx context.Context, client Client, spec pendingAttachmentUploadSpec) (string, error) {
+	uploadCtx := context.WithValue(ctx, "local_upload", true)
+	uploadCtx, cancel := context.WithTimeout(uploadCtx, attachmentUploadTimeout)
+	defer cancel()
+
+	var (
+		res Attachment
+		err error
+	)
+	if spec.byPath {
+		if spec.sourcePath == "" {
+			return "", errors.New(locale.T("cmpErrAttachMissingPath"))
+		}
+		res, err = client.AttachPath(uploadCtx, spec.sourcePath, spec.name)
+	} else {
+		res, err = client.UploadAttachment(uploadCtx, spec.name, spec.mimeType, spec.data)
+	}
+	if err != nil {
+		return "", err
+	}
+	if res.ID == "" {
+		return "", errors.New(locale.T("cmpErrAttachNoID"))
+	}
+	return res.ID, nil
+}
+
 // uploadPendingAttachments 按 localIDs 顺序在发送时上传或登记本地附件并返回后端 ID 列表，不回写 composerAttachment.ID。
 func (s *chatState) uploadPendingAttachments(ctx context.Context, tid string, localIDs []string) ([]string, error) {
 	if len(localIDs) == 0 {
@@ -3215,32 +3242,6 @@ func (s *chatState) uploadPendingAttachments(ctx context.Context, tid string, lo
 		}
 	}
 
-	uploadOne := func(spec pendingAttachmentUploadSpec) (string, error) {
-		uploadCtx := context.WithValue(ctx, "local_upload", true)
-		uploadCtx, cancel := context.WithTimeout(uploadCtx, attachmentUploadTimeout)
-		defer cancel()
-
-		var (
-			res Attachment
-			err error
-		)
-		if spec.byPath {
-			if spec.sourcePath == "" {
-				return "", errors.New(locale.T("cmpErrAttachMissingPath"))
-			}
-			res, err = client.AttachPath(uploadCtx, spec.sourcePath, spec.name)
-		} else {
-			res, err = client.UploadAttachment(uploadCtx, spec.name, spec.mimeType, spec.data)
-		}
-		if err != nil {
-			return "", err
-		}
-		if res.ID == "" {
-			return "", errors.New(locale.T("cmpErrAttachNoID"))
-		}
-		return res.ID, nil
-	}
-
 	ids := make([]string, len(specs))
 	for i, spec := range specs {
 		if !spec.found {
@@ -3258,7 +3259,7 @@ func (s *chatState) uploadPendingAttachments(ctx context.Context, tid string, lo
 			setErr(spec.localID, locale.T("cmpErrAttachMissingData"))
 			return nil, errors.New(locale.T("cmpErrAttachUploadMissingData", "name", spec.name))
 		}
-		id, err := uploadOne(spec)
+		id, err := uploadAttachmentSpec(ctx, client, spec)
 		if err != nil {
 			setErr(spec.localID, err.Error())
 			return nil, fmt.Errorf("%s: %w", locale.T("cmpErrAttachUploadPrefix"), err)
@@ -3729,6 +3730,14 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 	}
 	seq := s.watchSeq
 	recall := tryRecall && canRecallTurn(s.messages)
+	var recallMsg Message
+	if recall {
+		recallMsg = s.messages[len(s.messages)-1]
+		// 输入框已有内容时放不回原文，带附件的消息改为只停止，留在时间线里可再编辑。
+		if len(recallMsg.Media) > 0 && (strings.TrimSpace(s.draft) != "" || len(s.attachments) > 0) {
+			recall = false
+		}
+	}
 	s.scheduleStoppingTimeoutLocked(s.stoppingSince)
 	s.mu.Unlock()
 	s.publishComposerInput()
@@ -3752,15 +3761,20 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 		var err error
 		retracted := false
 		alreadyStopped := false
+		var attachments []composerAttachment
 		if recall {
-			prompt, err = s.client.RecallTurn(ctx, tid)
-			retracted = err == nil
+			// 撤回会删掉消息，附件必须先读出来；读不到就只停止，消息和附件都还在。
+			attachments, err = s.loadMessageAttachments(ctx, tid, recallMsg)
+			if err == nil {
+				prompt, err = s.client.RecallTurn(ctx, tid, recallMsg.ID)
+				retracted = err == nil
+			}
 		}
 		if !retracted {
 			alreadyStopped, err = s.client.Interrupt(ctx, tid)
 		}
 		s.mu.Lock()
-		if s.selectedThreadID == tid && s.watchSeq == seq {
+		if s.selectedThreadID == tid && (s.watchSeq == seq || retracted) {
 			if err != nil || retracted || alreadyStopped {
 				s.stopping = false
 				s.stoppingSince = time.Time{}
@@ -3771,10 +3785,14 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 				delete(s.interrupted, tid)
 				s.pendingDraftFill = &prompt
 				s.pendingDraftFillIfEmpty = true
+				s.attachments = append(s.attachments, attachments...)
 			} else if alreadyStopped {
 				// 后端确认没有在运行的轮次：本地撤销运行中，避免按钮继续停在“停止”。
 				s.markThreadIdleLocked(tid)
 			}
+		} else if retracted {
+			// 撤回期间切走了会话：原文和附件并入该会话草稿，不能随消息一起消失。
+			s.restoreRecalledDraftLocked(tid, prompt, attachments)
 		}
 		if err == nil && !retracted && !alreadyStopped {
 			if s.interrupted == nil {
