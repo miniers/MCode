@@ -120,8 +120,11 @@ func TestCodexAppServerProcess(t *testing.T) {
 				result["userAgent"] = "codex-mock/0.165.0"
 			}
 			response(id, result)
-		case "thread/start", "thread/resume":
+		case "thread/start":
 			response(id, map[string]any{"thread": map[string]any{"id": "th_mock_123"}})
+		case "thread/resume":
+			params, _ := msg["params"].(map[string]any)
+			response(id, map[string]any{"thread": map[string]any{"id": params["threadId"]}})
 		case "thread/compact/start":
 			response(id, map[string]any{})
 			noStarted := cfg.Mode == appServerCompactWithoutStart

@@ -5,8 +5,9 @@
 //
 // 性能优化与架构设计：
 //  1. 常驻子进程池：每个 Harness 实例按 (workDir, sandbox, 路由指纹, transient) 维护一组常驻的 `codex app-server` 子进程，
-//     跨会话与跨轮次复用，消除每轮 fork/exec 进程冷启动与 initialize/initialized 握手开销；
-//     不同项目的会话各持独立进程（切换项目不再杀进程重起），同一项目的并发会话也互不阻塞。
+//     同一会话跨轮次复用，消除每轮 fork/exec 进程冷启动与 initialize/initialized 握手开销；
+//     一个进程只归一个会话：app-server 加载线程后会独占写入直到进程退出（thread/unsubscribe 也不释放），
+//     进程若再借给别的会话，原会话换进程 resume 会报 already has an active writer。
 //  2. 会话级线程缓存：按 threadId 缓存活跃线程，后续轮次直接发起 turn/start，免去重复 session 加载。
 //  3. 增量恢复轻量化：对于未缓存线程调用 thread/resume 时注入 `excludeTurns: true`，
 //     避免反序列化与传输庞大的全量历史 turns，将 resume 耗时由秒级降至毫秒级。
@@ -431,6 +432,13 @@ type residentProcess struct {
 	activeTurn *activeTurnContext
 }
 
+// holdsThread 判断该进程是否已加载过任意线程；加载过的进程不能再给别的会话用。
+func (p *residentProcess) holdsThread() bool {
+	p.cachedMu.Lock()
+	defer p.cachedMu.Unlock()
+	return len(p.cachedThreads) > 0
+}
+
 // hasCachedThread 判断该进程是否已缓存指定会话线程；空 ID 不匹配任何进程。
 func (p *residentProcess) hasCachedThread(sessionID string) bool {
 	if sessionID == "" {
@@ -635,7 +643,7 @@ func hardLockedPermission(mode harness.PermissionMode, hardLocked bool, override
 
 // acquireProcess 从进程池里取一个可用的常驻 app-server 进程并标记为 busy；池中没有可用进程时新起一个。
 // 取用规则：在 (workDir, sandbox, 路由指纹, transient) 相同、存活且空闲的进程中，优先选已缓存 turn.SessionID 的那个，
-// 其次选任意一个；取用时顺手把已死的进程移出池并回收。
+// 其次选还没加载过线程的；取用时顺手回收已死的进程，以及 key 已变但仍占着该线程的旧进程。
 func (h *Harness) acquireProcess(ctx context.Context, turn harness.Turn, route *MagpieRoute) (*residentProcess, error) {
 	h.mu.Lock()
 	proc, dead := h.pickLocked(turn, magpieRouteKey(route))
@@ -655,7 +663,7 @@ func (h *Harness) acquireProcess(ctx context.Context, turn harness.Turn, route *
 	return proc, nil
 }
 
-// pickLocked 在 h.mu 保护下挑选可复用的空闲进程，并返回顺带清出的已死进程；调用方负责标记 busy。
+// pickLocked 在 h.mu 保护下挑选可复用的空闲进程，并返回顺带清出、待回收的进程；调用方负责标记 busy。
 // 已死且空闲的进程会被清出池并回收；已死但 busy 的进程仍留在池里（不可被选中），由持有它的轮次在放回时清理。
 func (h *Harness) pickLocked(turn harness.Turn, routeKey string) (*residentProcess, []*residentProcess) {
 	live := make([]*residentProcess, 0, len(h.procs))
@@ -672,6 +680,11 @@ func (h *Harness) pickLocked(turn harness.Turn, routeKey string) (*residentProce
 			}
 			continue
 		}
+		// 工作目录、网关等变化后要换进程，旧进程不退出新进程就无法 resume 该线程。
+		if !p.busy && p.hasCachedThread(turn.SessionID) && !p.sameKey(turn, routeKey) {
+			dead = append(dead, p)
+			continue
+		}
 		live = append(live, p)
 	}
 	h.procs = live
@@ -684,18 +697,18 @@ func (h *Harness) pickLocked(turn harness.Turn, routeKey string) (*residentProce
 		if p.hasCachedThread(turn.SessionID) {
 			return p, dead
 		}
-		if fallback == nil {
+		if fallback == nil && !p.holdsThread() {
 			fallback = p
 		}
 	}
 	return fallback, dead
 }
 
-// reapProcesses 回收已死进程（在 h.mu 之外调用，避免持锁等待子进程退出）。
+// reapProcesses 关闭并等待清出池的进程退出（在 h.mu 之外调用，避免持锁等待子进程退出）。
 func reapProcesses(procs []*residentProcess) {
 	for _, p := range procs {
 		if p != nil {
-			p.kill()
+			_ = p.close()
 		}
 	}
 }

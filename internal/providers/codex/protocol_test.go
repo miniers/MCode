@@ -1283,7 +1283,7 @@ func TestHarnessProcessPoolSeparatesWorkDirs(t *testing.T) {
 	}
 	pidA := procs[0].cmd.Process.Pid
 
-	if err := h.Run(ctx, harness.Turn{WorkDir: dirB, Mode: harness.ModeAgent, Prompt: "Ping B", Sandbox: sb}, noopEmit); err != nil {
+	if err := h.Run(ctx, harness.Turn{WorkDir: dirB, Mode: harness.ModeAgent, Prompt: "Ping B", SessionID: "th_b", Sandbox: sb}, noopEmit); err != nil {
 		t.Fatalf("round in workDir B failed: %v", err)
 	}
 
@@ -1314,7 +1314,7 @@ func TestHarnessProcessPoolSeparatesWorkDirs(t *testing.T) {
 	}
 
 	// 回到 workDir A：应复用原进程，而不是新起一个
-	if err := h.Run(ctx, harness.Turn{WorkDir: dirA, Mode: harness.ModeAgent, Prompt: "Ping A2", Sandbox: sb}, noopEmit); err != nil {
+	if err := h.Run(ctx, harness.Turn{WorkDir: dirA, Mode: harness.ModeAgent, Prompt: "Ping A2", SessionID: "th_mock_123", Sandbox: sb}, noopEmit); err != nil {
 		t.Fatalf("second round in workDir A failed: %v", err)
 	}
 
@@ -1381,6 +1381,41 @@ func TestHarnessProcessPoolConcurrentTurns(t *testing.T) {
 
 	if err := <-slowDone; err != nil {
 		t.Fatalf("first round failed: %v", err)
+	}
+}
+
+// TestHarnessProcessPoolKeepsThreadOwner 验证空闲进程不会借给别的会话：
+// 线程由加载它的进程独占写入，借出去后原会话换进程 resume 会报 already has an active writer。
+func TestHarnessProcessPoolKeepsThreadOwner(t *testing.T) {
+	h := newEvictHarness(t)
+	sb := evictSandbox(appServerSlow)
+	workDir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	turnA := harness.Turn{WorkDir: workDir, Mode: harness.ModeAgent, Prompt: "A1", Sandbox: sb}
+	if err := h.Run(ctx, turnA, nil); err != nil {
+		t.Fatalf("会话 A 首轮失败: %v", err)
+	}
+	owner := h.poolProcs()[0]
+
+	doneB := make(chan error, 1)
+	go func() {
+		doneB <- h.Run(ctx, harness.Turn{WorkDir: workDir, Mode: harness.ModeAgent, Prompt: "SLOW B1", Sandbox: sb}, nil)
+	}()
+	for h.busyProcCount() == 0 && ctx.Err() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	turnA.SessionID = "th_mock_123"
+	h.mu.Lock()
+	picked, _ := h.pickLocked(turnA, "")
+	h.mu.Unlock()
+	if picked != owner {
+		t.Error("会话 B 运行时，会话 A 应仍能用自己的进程")
+	}
+	if err := <-doneB; err != nil {
+		t.Fatalf("会话 B 失败: %v", err)
 	}
 }
 

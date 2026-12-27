@@ -112,6 +112,9 @@ func TestMagpieProcessRoutingAndResume(t *testing.T) {
 	if gateway == native || run() != gateway {
 		t.Fatal("route change must start a new process and the same route must reuse it")
 	}
+	if !native.isDead() {
+		t.Fatal("route change must close the old process holding the thread")
+	}
 	if len(sandbox.args) != 2 || !reflect.DeepEqual(sandbox.args[1], append([]string{"app-server", "--stdio"}, magpieArgs(routes[0])...)) {
 		t.Fatalf("unexpected sandbox arguments: %q", sandbox.args)
 	}
@@ -124,8 +127,9 @@ func TestMagpieProcessRoutingAndResume(t *testing.T) {
 		t.Fatal("changed key must start a new process")
 	}
 	turn.Model = "native"
-	if run() != native {
-		t.Fatal("returning to the native route must reuse its process")
+	run()
+	if procs := h.poolProcs(); len(procs) != 1 {
+		t.Fatalf("only one process may hold the thread, got %d", len(procs))
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
