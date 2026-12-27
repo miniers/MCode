@@ -988,3 +988,102 @@ func TestMemoryBackend_GetDiffReusesTurnPaths(t *testing.T) {
 		t.Fatalf("missing turns in result: %v", wantHasChanges)
 	}
 }
+
+// TestMemoryBackend_TurnRecordsCommandChangedFiles 验证同一轮既用写文件工具又用命令改文件时，
+// 命令期间的改动（含移动与删除）计入本轮；命令之外的手改、后台命令期间的手改、其他会话上报的改动不计入。
+func TestMemoryBackend_TurnRecordsCommandChangedFiles(t *testing.T) {
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git 可执行文件在 PATH 中未找到，跳过测试")
+	}
+	root := t.TempDir()
+	write := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name+"\n"), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	write("gone.txt")
+	write("old.txt")
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "old.txt"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init"}, {"add", "."},
+		{"-c", "user.name=test-user", "-c", "user.email=test@localhost", "commit", "-m", "initial commit"},
+	} {
+		if out, err := exec.Command(gitBin, append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+
+	// 手改与命令之间留出间隔，大于命令起点的容差。
+	gap := func() { time.Sleep(2 * commandSpanSlack) }
+	var b *MemoryBackend
+	var peerID string
+	b = runtimeBackend(t, &customRunHarness{runFn: func(_ context.Context, _ harness.Turn, emit func(harness.Event)) error {
+		write("edited.txt")
+		emit(harness.Event{Type: harness.EventToolStart, ToolID: "edit", ToolName: "Write", Input: json.RawMessage(`{"file_path":"edited.txt"}`)})
+		emit(harness.Event{Type: harness.EventToolEnd, ToolID: "edit", ToolName: "Write"})
+		write("user-before.txt")
+		gap()
+
+		emit(harness.Event{Type: harness.EventToolStart, ToolID: "cmd", ToolName: "bash", Input: json.RawMessage(`{"command":"make"}`)})
+		write("generated.txt")
+		if err := os.Rename(filepath.Join(root, "old.txt"), filepath.Join(root, "moved.txt")); err != nil {
+			return err
+		}
+		if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
+			return err
+		}
+		write("other-session.txt")
+		b.mu.Lock()
+		b.threads[peerID].touchedPaths = []string{"other-session.txt"}
+		b.threads[peerID].lastFileChangeAt = time.Now()
+		b.mu.Unlock()
+		emit(harness.Event{Type: harness.EventToolEnd, ToolID: "cmd", ToolName: "bash"})
+
+		gap()
+		emit(harness.Event{Type: harness.EventToolStart, ToolID: "bg", ToolName: "Bash", Input: json.RawMessage(`{"command":"npm run dev"}`)})
+		emit(harness.Event{Type: harness.EventBackgroundTaskStart, ToolID: "bg", TaskID: "task"})
+		emit(harness.Event{Type: harness.EventToolEnd, ToolID: "bg", ToolName: "Bash"})
+		gap()
+		write("user-after.txt")
+		return nil
+	}})
+	s, err := store.OpenTestPath(filepath.Join(t.TempDir(), "turns.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	ctx := context.Background()
+	if err := b.AttachStore(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	b.SetGitRunner(git.NewRunner(gitBin, 2))
+	project := newUUID()
+	b.AddProject(wire.ProjectSummary{ID: project, Name: "command-files", Path: root})
+	peer, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	peerID = peer.ThreadID
+	thread, err := b.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := b.SendMessage(ctx, wire.SendMessageParams{ThreadID: thread.ThreadID, Text: "modify"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitThreadIdle(t, b, ctx, thread.ThreadID)
+	record, err := s.GetTurn(ctx, *sent.TurnID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "edited.txt generated.txt gone.txt moved.txt old.txt"
+	if got := strings.Join(record.TouchedFiles, " "); got != want {
+		t.Fatalf("TouchedFiles = %q, want %q", got, want)
+	}
+}

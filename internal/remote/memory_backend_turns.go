@@ -11,6 +11,9 @@ import (
 	"mcode/internal/remote/wire"
 	"mcode/internal/store"
 	"mcode/internal/swarm"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -1156,6 +1159,66 @@ func (b *MemoryBackend) enrichTurnMessagesLocked(td *memoryThread, messages []wi
 	}
 }
 
+// commandSpanSlack 是命令起点的容差：外部引擎的开始事件经管道送达，会略晚于命令真正启动。
+const commandSpanSlack = 200 * time.Millisecond
+
+// turnCommandSpansLocked 返回该轮各条命令的执行时段；调用方必须持有 b.mu。
+// 仍在后台运行的命令（如 dev server）不计，否则之后的手改都会算进本轮。
+func (td *memoryThread) turnCommandSpansLocked(turnID string, now time.Time) []store.Interval {
+	var spans []store.Interval
+	for _, m := range td.messages {
+		if derefString(m.TurnID) != turnID || derefString(m.ToolStatus) == "background" || !activityCommandTool(m) {
+			continue
+		}
+		start, err := parseTime(m.CreatedAt)
+		if err != nil {
+			continue
+		}
+		end := now
+		if at := parseOptionalTime(m.ToolCompletedAt); at != nil {
+			end = *at
+		}
+		spans = append(spans, store.Interval{Start: start.Add(-commandSpanSlack), End: end})
+	}
+	return spans
+}
+
+// peerTouchedPathsLocked 返回其他会话自 since 以来由工具上报的改动文件的绝对路径；调用方必须持有 b.mu。
+func (b *MemoryBackend) peerTouchedPathsLocked(threadID string, since time.Time) []string {
+	var paths []string
+	for id, td := range b.threads {
+		if id == threadID || td.lastFileChangeAt.Before(since) {
+			continue
+		}
+		for _, p := range td.touchedPaths {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(b.turnWorkDirLocked(td), p)
+			}
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+// commandChangedFiles 从本轮前后有差异的文件里挑出命令改动的部分：
+// 最后修改时间落在本轮内、却不在任何命令时段里的，是用户手改，排除。
+// shortcut: 已删除的文件与保留旧修改时间的移动无从判断时刻，一律算命令改动；命令运行期间的手改也分不开，需要精确归因时改为逐条命令打检查点。
+func commandChangedFiles(root string, changed []string, spans []store.Interval, turnStart time.Time) []string {
+	var files []string
+	for _, name := range changed {
+		if info, err := os.Lstat(filepath.Join(root, name)); err == nil {
+			at := info.ModTime()
+			if !at.Before(turnStart) && !slices.ContainsFunc(spans, func(s store.Interval) bool {
+				return !at.Before(s.Start) && !at.After(s.End)
+			}) {
+				continue
+			}
+		}
+		files = append(files, name)
+	}
+	return files
+}
+
 func (b *MemoryBackend) updateTurnFinish(threadID, turnID string, turnIndex int, status, errMsg string) {
 	b.turnPersistMu.Lock()
 	defer b.turnPersistMu.Unlock()
@@ -1267,6 +1330,7 @@ func (b *MemoryBackend) updateTurnFinish(threadID, turnID string, turnIndex int,
 	td, ok := b.threads[threadID]
 	workDir := b.harnessWorkDir
 	var touchedPaths []string
+	var commandSpans []store.Interval
 	if ok {
 		if td.workDir != "" {
 			workDir = td.workDir
@@ -1274,6 +1338,7 @@ func (b *MemoryBackend) updateTurnFinish(threadID, turnID string, turnIndex int,
 			workDir = dir
 		}
 		touchedPaths = append([]string(nil), td.touchedPaths...)
+		commandSpans = td.turnCommandSpansLocked(turnID, completedAt)
 	}
 	gitRunner := b.git
 	var inTokens, outTokens int64
@@ -1301,9 +1366,25 @@ func (b *MemoryBackend) updateTurnFinish(threadID, turnID string, turnIndex int,
 			if end, err := gitRunner.RevParse(gitCtx, root, ref+"/end"); err == nil {
 				existing.FinishCheckpoint = end
 			}
-			// 优先记录本会话工具实际触碰的路径；provider 未上报路径（touchedPaths 为空）时，
+			// 优先记录本会话工具实际触碰的路径，并补上命令改动的文件；provider 未上报路径（touchedPaths 为空）时，
 			// 保留按 start→finish 全库差异反推的回退逻辑。
 			if files := normalizeTouchedFiles(workDir, root, touchedPaths); len(files) > 0 {
+				if len(commandSpans) > 0 && existing.BaseCheckpoint != "" {
+					changed, err := gitRunner.DiffNames(gitCtx, root, existing.BaseCheckpoint, existing.FinishCheckpoint, nil)
+					if err != nil {
+						log.Printf("diff command changes for turn %s: %v", turnID, err)
+					}
+					b.mu.Lock()
+					peerPaths := b.peerTouchedPathsLocked(threadID, existing.StartedAt)
+					b.mu.Unlock()
+					peerFiles := normalizeTouchedFiles(root, root, peerPaths)
+					for _, name := range commandChangedFiles(root, changed, commandSpans, existing.StartedAt) {
+						if !slices.Contains(peerFiles, name) {
+							files = append(files, name)
+						}
+					}
+					files = normalizeTouchedFiles(root, root, files)
+				}
 				existing.TouchedFiles = files
 			} else if existing.BaseCheckpoint != "" {
 				diffs, err := gitRunner.Diff(gitCtx, root, existing.BaseCheckpoint, existing.FinishCheckpoint, nil)
