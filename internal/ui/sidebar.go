@@ -4602,6 +4602,8 @@ type worktreeUIState struct {
 	moveToProjectOpen     bool
 	moveToProjectThreadID string
 	moveToProjectList     searchListState
+	moveToProjectRelated  []searchListItem // 同一派生链上可一起移动的其他会话
+	moveToProjectExcluded map[string]bool  // 用户取消勾选的派生会话
 	movingToProject       bool
 
 	rev    uint64
@@ -5214,11 +5216,32 @@ func (s *chatState) openMoveToProjectModal(threadID string) {
 	ws.mu.Lock()
 	ws.moveToProjectOpen = true
 	ws.moveToProjectThreadID = threadID
+	ws.moveToProjectRelated = nil
+	ws.moveToProjectExcluded = make(map[string]bool)
 	ws.movingToProject = false
 	ws.mu.Unlock()
 	ws.moveToProjectList.reset()
 	ws.publish(s)
 	s.invalidate()
+
+	go func() {
+		family, err := s.client.ForkFamily(context.Background(), threadID)
+		if err != nil {
+			s.setToast(err.Error())
+			return
+		}
+		related := make([]searchListItem, 0, len(family))
+		for _, th := range family {
+			related = append(related, searchListItem{ID: th.ID, Title: th.Title})
+		}
+		ws.mu.Lock()
+		if ws.moveToProjectThreadID == threadID {
+			ws.moveToProjectRelated = related
+		}
+		ws.mu.Unlock()
+		ws.publish(s)
+		s.invalidate()
+	}()
 }
 
 func (s *chatState) closeMoveToProjectModal() {
@@ -5231,63 +5254,99 @@ func (s *chatState) closeMoveToProjectModal() {
 	s.invalidate()
 }
 
-func (s *chatState) submitMoveToProject(projectID string) {
+// beginMoveToProject 标记移动开始，返回右键的会话与仍勾选的派生会话；已在移动时返回 nil。
+func (s *chatState) beginMoveToProject() []string {
 	ws := getWorktreeUIState(s)
 	ws.mu.Lock()
 	if ws.movingToProject || ws.moveToProjectThreadID == "" {
 		ws.mu.Unlock()
-		return
+		return nil
 	}
 	ws.movingToProject = true
-	threadID := ws.moveToProjectThreadID
+	ids := []string{ws.moveToProjectThreadID}
+	for _, item := range ws.moveToProjectRelated {
+		if !ws.moveToProjectExcluded[item.ID] {
+			ids = append(ids, item.ID)
+		}
+	}
 	ws.mu.Unlock()
 	ws.publish(s)
 	s.invalidate()
+	return ids
+}
 
-	oldProjectID := s.chatsProjectID()
+func (s *chatState) submitMoveToProject(projectID string) {
+	ids := s.beginMoveToProject()
+	if len(ids) == 0 {
+		return
+	}
 	go func() {
-		err := s.client.MoveThreadToProject(threadID, projectID)
+		done := s.moveThreadsToProject(ids, projectID)
+		ws := getWorktreeUIState(s)
 		ws.mu.Lock()
 		ws.movingToProject = false
 		ws.mu.Unlock()
 		ws.publish(s)
-		if err != nil {
-			s.setToast(err.Error())
-			s.invalidate()
+		if done {
+			s.closeMoveToProjectModal()
+		}
+	}()
+}
+
+// submitMoveToNewProject 选择文件夹新建项目，再把勾选的会话移进去；取消选择时不做任何改动。
+func (s *chatState) submitMoveToNewProject() {
+	ids := s.beginMoveToProject()
+	if len(ids) == 0 {
+		return
+	}
+	s.closeMoveToProjectModal()
+	go func() {
+		path, ok := s.pickProjectFolder()
+		if !ok {
 			return
 		}
-		s.closeMoveToProjectModal()
-		s.mu.Lock()
-		for i := range s.threads {
-			if s.threads[i].ID == threadID {
-				s.threads[i].ProjectID = projectID
-			}
+		proj, err := s.client.AddProject(context.Background(), path)
+		if err != nil {
+			s.setToast(locale.T("cmpErrAddProject", "err", err.Error()))
+			return
 		}
-		if oldProjectID != "" {
-			oldList := s.threadsByProj[oldProjectID]
-			for i := range oldList {
-				if oldList[i].ID == threadID {
-					moved := oldList[i]
-					moved.ProjectID = projectID
-					s.threadsByProj[oldProjectID] = append(oldList[:i], oldList[i+1:]...)
-					s.threadsByProj[projectID] = append([]Thread{moved}, s.threadsByProj[projectID]...)
-					break
-				}
-			}
-		}
-		if s.collapsedProj == nil {
-			s.collapsedProj = make(map[string]bool)
-		}
-		s.collapsedProj[projectID] = false
-		s.mu.Unlock()
-		s.publishCatalog()
-		s.publishSidebarLayout()
-		s.selectThread(threadID)
-		if oldProjectID != "" {
-			s.loadThreads(oldProjectID, false)
-		}
-		s.loadThreads(projectID, false)
+		s.moveThreadsToProject(ids, proj.ID)
+		s.loadProjects()
 	}()
+}
+
+// moveThreadsToProject 移动一组会话并更新侧栏，ids[0] 移走后保持选中；全部失败时返回 false。
+func (s *chatState) moveThreadsToProject(ids []string, projectID string) bool {
+	oldProjectID := s.chatsProjectID()
+	moved, pending, err := s.client.MoveThreadsToProject(ids, projectID)
+	if err != nil {
+		s.setToast(err.Error())
+	} else if len(pending) > 0 {
+		s.setToast(locale.T("sideThreadMovePending", "count", len(pending)))
+	}
+	if len(moved) == 0 {
+		s.invalidate()
+		return len(pending) > 0
+	}
+	s.mu.Lock()
+	for _, id := range moved {
+		s.relocateThreadLocked(id, projectID)
+	}
+	if s.collapsedProj == nil {
+		s.collapsedProj = make(map[string]bool)
+	}
+	s.collapsedProj[projectID] = false
+	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishSidebarLayout()
+	if slices.Contains(moved, ids[0]) {
+		s.selectThread(ids[0])
+	}
+	if oldProjectID != "" {
+		s.loadThreads(oldProjectID, false)
+	}
+	s.loadThreads(projectID, false)
+	return true
 }
 
 func renderMoveToProjectPopover(s *chatState, threadID string, anchor ui.Element) {
@@ -5331,6 +5390,14 @@ func renderMoveToProjectPopover(s *chatState, threadID string, anchor ui.Element
 			Label(locale.T("sideThreadMoveToProject")).
 			Style(style.Width(320), style.Padding(Space2), style.Gap(Space1)).
 			Children(func() {
+				renderMoveToProjectRelated(s, ws)
+				menuRow(menuRowProps{
+					Key:      "move-to-project-new",
+					Icon:     IconPlus(),
+					Title:    locale.T("sideThreadMoveToNewProject"),
+					Disabled: moving,
+					OnClick:  s.submitMoveToNewProject,
+				})
 				searchList(searchListProps{
 					Key:         "move-to-project",
 					Label:       locale.T("sideThreadSearchProject"),
@@ -5341,6 +5408,42 @@ func renderMoveToProjectPopover(s *chatState, threadID string, anchor ui.Element
 					Disabled:    moving,
 					OnSelect:    s.submitMoveToProject,
 					OnDismiss:   s.closeMoveToProjectModal,
+				})
+			})
+	})
+}
+
+// renderMoveToProjectRelated 列出同一派生链上的其他会话，默认全选，可逐个取消；没有时不显示。
+func renderMoveToProjectRelated(s *chatState, ws *worktreeUIState) {
+	wsSig := ws.signal()
+	related := ui.NewMemoFunc(func() []searchListItem {
+		_ = wsSig.Get()
+		ws.mu.Lock()
+		defer ws.mu.Unlock()
+		return ws.moveToProjectRelated
+	}, slices.Equal[[]searchListItem])
+	ui.Show(func() bool { return len(related.Get()) > 0 }, func() {
+		ui.Column().Key("move-to-project-related").
+			Style(style.Width(style.Fill), style.Gap(Space2), style.Padding(Space2, Space3)).
+			Children(func() {
+				ui.Text(locale.T("sideThreadMoveRelated")).
+					Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(style.Palette.TextMuted))
+				ui.ScrollView().Key("move-to-project-related-scroll").Style(style.Width(style.Fill), style.MaxHeight(160)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
+						ui.For(related, func(item searchListItem) string { return item.ID }, func(item searchListItem) {
+							sidebarCheckRow("move-related-"+item.ID, item.Title, func() bool {
+								_ = wsSig.Get()
+								ws.mu.Lock()
+								defer ws.mu.Unlock()
+								return !ws.moveToProjectExcluded[item.ID]
+							}, func() {
+								ws.mu.Lock()
+								ws.moveToProjectExcluded[item.ID] = !ws.moveToProjectExcluded[item.ID]
+								ws.mu.Unlock()
+								ws.publish(s)
+							})
+						})
+					})
 				})
 			})
 	})

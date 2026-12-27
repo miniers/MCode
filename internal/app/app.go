@@ -946,6 +946,21 @@ func Open(opts Options) (*App, error) {
 			}
 			return mcodeui.OpenPreviewForThread(threadID, target)
 		},
+		MoveSessions: func(ctx context.Context, path string, threadIDs []string) (mcp.SessionMoveResult, error) {
+			proj, err := backend.AddProjectPath(ctx, path)
+			if err != nil {
+				return mcp.SessionMoveResult{}, err
+			}
+			out := backend.MoveThreadsToProject(ctx, proj.ID, threadIDs)
+			res := mcp.SessionMoveResult{ProjectID: proj.ID, ProjectName: proj.Name, Moved: out.Moved, Pending: out.Pending}
+			for id, err := range out.Failed {
+				if res.Failed == nil {
+					res.Failed = make(map[string]string, len(out.Failed))
+				}
+				res.Failed[id] = err.Error()
+			}
+			return res, nil
+		},
 	}
 	// 记忆工具只读项目空间与全局空间；用户明确要求记住时 memory_propose 经 MemoryCommit 直接写入。
 	if localDocs != nil {

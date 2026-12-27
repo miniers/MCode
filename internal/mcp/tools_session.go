@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 func (r *Registry) registerSessionTools(s *Server) {
 	r.Register(ToolDefinition{
 		Name:        "session_get",
-		Description: "Read session metadata and messages using the mcode session ID copied from the sidebar. Returns the latest page by default; use before_seq to page backwards.",
+		Description: "Read session metadata and messages using the mcode session ID copied from the sidebar. Returns the latest page by default; use before_seq to page backwards. session.related_sessions lists the other sessions of the same project on the same fork chain (forked or carried over from each other).",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -26,6 +27,65 @@ func (r *Registry) registerSessionTools(s *Server) {
 		IsWrite: false,
 		Handler: handleSessionGet,
 	})
+	r.Register(ToolDefinition{
+		Name: "session_move",
+		Description: "Move temporary chats (sessions in the built-in chats project) into a project, creating the project when the folder is not one yet. Use it only when the user asks to turn temporary chats into a project or move them. " +
+			"Sessions cannot be moved back. Check session_get's related_sessions first and pass only the sessions that belong to the topic. " +
+			"A running session, including this one, moves automatically when its turn ends. Files are not moved; move them yourself.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"project_path": map[string]any{"type": "string", "description": "Absolute path of the existing project folder. Create the folder first if needed."},
+				"session_ids":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "mcode session IDs to move."},
+			},
+			"required": []string{"project_path", "session_ids"},
+		},
+		IsWrite: true,
+		Handler: handleSessionMove,
+	})
+}
+
+// SessionMoveResult 是 session_move 的结果：pending 为运行中、待本轮结束后移动的会话，failed 为会话 ID 到原因。
+type SessionMoveResult struct {
+	ProjectID   string            `json:"project_id"`
+	ProjectName string            `json:"project_name"`
+	Moved       []string          `json:"moved,omitempty"`
+	Pending     []string          `json:"pending,omitempty"`
+	Failed      map[string]string `json:"failed,omitempty"`
+}
+
+func handleSessionMove(tc ToolContext, args map[string]any) ToolResult {
+	path, _ := args["project_path"].(string)
+	path = strings.TrimSpace(path)
+	if !filepath.IsAbs(path) {
+		return toolError(CodeInvalidArguments, "'project_path' must be an absolute path.", false)
+	}
+	raw, _ := args["session_ids"].([]any)
+	ids := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if id, _ := v.(string); strings.TrimSpace(id) != "" {
+			ids = append(ids, strings.TrimSpace(id))
+		}
+	}
+	if len(ids) == 0 {
+		return toolError(CodeInvalidArguments, "'session_ids' must contain at least one session ID.", false)
+	}
+	if tc.Server == nil || tc.Server.opts.Store == nil || tc.Server.opts.MoveSessions == nil {
+		return toolError(CodeInternal, "Moving sessions is unavailable.", false)
+	}
+	// 先确认会话都存在，避免写错 ID 时留下一个空项目。
+	for _, id := range ids {
+		if _, err := tc.Server.opts.Store.GetThread(tc.Context, id); errors.Is(err, store.ErrNotFound) {
+			return toolError(CodeNotFound, fmt.Sprintf("Session %q not found.", id), false)
+		} else if err != nil {
+			return toolError(CodeInternal, "Failed to read session: "+err.Error(), false)
+		}
+	}
+	result, err := tc.Server.opts.MoveSessions(tc.Context, path, ids)
+	if err != nil {
+		return toolError(CodeInvalidArguments, err.Error(), false)
+	}
+	return toolSuccess(result)
 }
 
 func handleSessionGet(tc ToolContext, args map[string]any) ToolResult {
@@ -90,6 +150,13 @@ func handleSessionGet(tc ToolContext, args map[string]any) ToolResult {
 				break
 			}
 		}
+	}
+	related, err := st.ListForkFamily(ctx, id)
+	if err != nil {
+		return toolError(CodeInternal, "Failed to read related sessions: "+err.Error(), false)
+	}
+	if len(related) > 0 {
+		session["related_sessions"] = related
 	}
 	items := make([]map[string]any, 0, len(messages))
 	for _, message := range messages {

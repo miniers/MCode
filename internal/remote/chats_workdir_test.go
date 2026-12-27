@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -351,18 +352,7 @@ func TestMoveThreadToProjectRejects(t *testing.T) {
 	if _, err := backend.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{ThreadID: chatsRes.ThreadID, ProjectID: stewardProjID}); err == nil {
 		t.Fatal("目标是总管项目应被拒绝")
 	}
-	// 6. 会话运行中
-	backend.mu.Lock()
-	backend.threads[chatsRes.ThreadID].runTurnID = "turn-running"
-	backend.mu.Unlock()
-	if _, err := backend.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{ThreadID: chatsRes.ThreadID, ProjectID: normalProjID}); err == nil {
-		t.Fatal("运行中的会话应被拒绝")
-	}
-	backend.mu.Lock()
-	backend.threads[chatsRes.ThreadID].runTurnID = ""
-	backend.mu.Unlock()
-
-	// 7. 已绑定 workDir
+	// 6. 已绑定 workDir
 	backend.mu.Lock()
 	backend.threads[chatsRes.ThreadID].workDir = "/some/wt"
 	backend.mu.Unlock()
@@ -373,7 +363,7 @@ func TestMoveThreadToProjectRejects(t *testing.T) {
 	backend.threads[chatsRes.ThreadID].workDir = ""
 	backend.mu.Unlock()
 
-	// 8. 自身是子会话
+	// 7. 自身是子会话
 	childID := newUUID()
 	backend.AddThread(wire.ThreadSummary{ID: childID, ProjectID: chatsProjID, ParentThreadID: &chatsRes.ThreadID, IsHelper: true}, nil)
 	if _, err := backend.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{ThreadID: childID, ProjectID: normalProjID}); err == nil {
@@ -404,7 +394,7 @@ func TestMoveThreadToProjectWithChildren(t *testing.T) {
 	backend.AddProject(wire.ProjectSummary{ID: targetProjID, Name: "目标项目", Path: t.TempDir()})
 	backend.SetChatsProjectID(chatsProjID)
 
-	// (c) 后代运行中时移动被拒绝，且父会话与后代的 ProjectID 都没有变化。
+	// (c) 后代运行中时只登记移动，父会话与后代的 ProjectID 都没有变化。
 	runningParentRes, err := backend.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: chatsProjID, ActionID: newUUID()})
 	if err != nil {
 		t.Fatalf("CreateThread(runningParent): %v", err)
@@ -420,8 +410,8 @@ func TestMoveThreadToProjectWithChildren(t *testing.T) {
 	if _, err := backend.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{
 		ThreadID:  runningParentRes.ThreadID,
 		ProjectID: targetProjID,
-	}); err == nil {
-		t.Fatal("后代运行中时移动父会话应被拒绝")
+	}); err != nil {
+		t.Fatalf("后代运行中时移动父会话应登记: %v", err)
 	}
 	for _, id := range []string{runningParentRes.ThreadID, runningChildID} {
 		got, err := backend.GetThread(ctx, id)
@@ -429,14 +419,14 @@ func TestMoveThreadToProjectWithChildren(t *testing.T) {
 			t.Fatalf("GetThread(%s): %v", id, err)
 		}
 		if got.ProjectID != chatsProjID {
-			t.Fatalf("拒绝移动后会话 %s ProjectID = %q, want %q", id, got.ProjectID, chatsProjID)
+			t.Fatalf("登记移动后会话 %s ProjectID = %q, want %q", id, got.ProjectID, chatsProjID)
 		}
 		st, err := s.GetThread(ctx, id)
 		if err != nil {
 			t.Fatalf("store.GetThread(%s): %v", id, err)
 		}
 		if st.ProjectID != chatsProjID {
-			t.Fatalf("拒绝移动后 store 中会话 %s ProjectID = %q, want %q", id, st.ProjectID, chatsProjID)
+			t.Fatalf("登记移动后 store 中会话 %s ProjectID = %q, want %q", id, st.ProjectID, chatsProjID)
 		}
 	}
 
@@ -702,5 +692,95 @@ func TestFilesChatsDayWorkDir(t *testing.T) {
 	}
 	if len(normalList.Entries) != 1 || normalList.Entries[0].Name != "readme.txt" {
 		t.Fatalf("普通项目 FilesList 期望列出 readme.txt，got %+v", normalList.Entries)
+	}
+}
+
+// TestMoveThreadsToProjectGroup 验证成组移动：空闲的立即移并保持先后，运行中的在本轮结束后自动移，单个失败不影响其余。
+func TestMoveThreadsToProjectGroup(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.OpenTestPath(filepath.Join(t.TempDir(), "move_group.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer s.Close()
+	hub := NewStreamHub(StreamHubOptions{Interval: 10 * time.Millisecond})
+	defer hub.Close()
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+	started, release := make(chan struct{}), make(chan struct{})
+	backend.RegisterHarness(&mockHarness{
+		kind: "mock",
+		runFunc: func(ctx context.Context, turn harness.Turn, emit func(harness.Event)) error {
+			close(started)
+			<-release
+			emit(harness.Event{Type: harness.EventText, Text: "reply"})
+			return nil
+		},
+	})
+	if err := backend.AttachStore(ctx, s); err != nil {
+		t.Fatalf("AttachStore: %v", err)
+	}
+	chatsProjID, targetProjID := newUUID(), newUUID()
+	backend.AddProject(wire.ProjectSummary{ID: chatsProjID, Name: "对话", Path: t.TempDir()})
+	backend.AddProject(wire.ProjectSummary{ID: targetProjID, Name: "目标项目", Path: t.TempDir()})
+	backend.SetChatsProjectID(chatsProjID)
+
+	var ids []string
+	for range 3 {
+		res, err := backend.CreateThread(ctx, wire.ThreadCreateParams{ProjectID: chatsProjID, ActionID: newUUID()})
+		if err != nil {
+			t.Fatalf("CreateThread: %v", err)
+		}
+		ids = append(ids, res.ThreadID)
+	}
+	listIDs := func(projectID string) []string {
+		list, err := backend.ListThreads(ctx, wire.ThreadListParams{ProjectID: &projectID})
+		if err != nil {
+			t.Fatalf("ListThreads: %v", err)
+		}
+		var out []string
+		for _, th := range list.Threads {
+			out = append(out, th.ID)
+		}
+		return out
+	}
+	running := ids[2]
+	var want []string
+	for _, id := range listIDs(chatsProjID) {
+		if id != running {
+			want = append(want, id)
+		}
+	}
+	if _, err := backend.SendMessage(ctx, wire.SendMessageParams{ThreadID: running, Text: "运行中", ActionID: newUUID()}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	<-started
+
+	missing := newUUID()
+	out := backend.MoveThreadsToProject(ctx, targetProjID, []string{ids[0], running, missing, ids[1], ids[0]})
+	if len(out.Moved) != 2 || !slices.Equal(out.Pending, []string{running}) || len(out.Failed) != 1 || out.Failed[missing] == nil {
+		t.Fatalf("成组移动结果不符: %+v", out)
+	}
+	if got := listIDs(targetProjID); !slices.Equal(got, want) {
+		t.Fatalf("移动后顺序 = %v, want %v", got, want)
+	}
+
+	close(release)
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		th, err := backend.GetThread(ctx, running)
+		if err != nil {
+			t.Fatalf("GetThread: %v", err)
+		}
+		if th.ProjectID == targetProjID {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("本轮结束后会话未自动移入目标项目")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st, err := s.GetThread(ctx, running); err != nil || st.ProjectID != targetProjID {
+		t.Fatalf("store 未更新: %+v, %v", st, err)
 	}
 }

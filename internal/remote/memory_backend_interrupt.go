@@ -188,6 +188,7 @@ func (b *MemoryBackend) forceInterruptFinishLocked(td *memoryThread, turnID stri
 	b.wg.Add(1)
 	go func() {
 		defer b.wg.Done()
+		defer b.runPendingMoves()
 		if noticeText != "" {
 			if stopper, ok := h.(harness.TurnStopper); ok {
 				stopper.ForceStopTurn(turnID)

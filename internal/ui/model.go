@@ -488,6 +488,8 @@ type chatState struct {
 	stopThreadsChangedWatch func()
 	// stopSummaryWatch 注销全局会话运行态监听（见 startThreadSummaryWatch）。
 	stopSummaryWatch func()
+	// relocateReload 合并一批会话换项目后的列表重拉（见 scheduleRelocateReloadLocked）。
+	relocateReload *time.Timer
 	// summaryRefreshSeen 记录已因推送摘要触发过列表刷新的键（见 threadListStaleLocked）：
 	// 流式期间同一会话会连推很多条摘要，靠它只重拉一次列表。
 	summaryRefreshSeen map[string]bool
@@ -2727,35 +2729,37 @@ var pickFolderDialog func() (string, bool, error) = defaultPickFolder
 // promptAddProject 弹出选择文件夹对话框并在后台调用 client.AddProject 添加项目。
 func (s *chatState) promptAddProject() {
 	go func() {
-		var pickFn func() (string, bool)
-		s.mu.Lock()
-		pickFn = s.pickFolder
-		s.mu.Unlock()
-
-		var (
-			path string
-			ok   bool
-			err  error
-		)
-
-		if pickFn != nil {
-			path, ok = pickFn()
-		} else if pickFolderDialog != nil {
-			path, ok, err = pickFolderDialog()
-		} else {
-			path, ok, err = defaultPickFolder()
+		if path, ok := s.pickProjectFolder(); ok {
+			s.addProject(path)
 		}
-
-		if err != nil {
-			s.setToast(locale.T("cmpErrOpenFolderPicker", "err", err.Error()))
-			return
-		}
-		if !ok || path == "" {
-			return
-		}
-
-		s.addProject(path)
 	}()
+}
+
+// pickProjectFolder 弹出选择文件夹对话框并等待结果，出错时提示；调用方须在后台 goroutine 中调用。
+func (s *chatState) pickProjectFolder() (string, bool) {
+	s.mu.Lock()
+	pickFn := s.pickFolder
+	s.mu.Unlock()
+
+	var (
+		path string
+		ok   bool
+		err  error
+	)
+
+	if pickFn != nil {
+		path, ok = pickFn()
+	} else if pickFolderDialog != nil {
+		path, ok, err = pickFolderDialog()
+	} else {
+		path, ok, err = defaultPickFolder()
+	}
+
+	if err != nil {
+		s.setToast(locale.T("cmpErrOpenFolderPicker", "err", err.Error()))
+		return "", false
+	}
+	return path, ok && path != ""
 }
 
 // addProject 在后台调用 client.AddProject 添加项目，成功后刷新项目列表、展开新项目，

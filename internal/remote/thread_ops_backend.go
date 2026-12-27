@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -307,7 +308,71 @@ func (b *MemoryBackend) MoveThread(ctx context.Context, threadID, direction stri
 	}, nil
 }
 
+// ThreadMoveOutcome 记录成组移动的结果：Pending 为运行中、待本轮结束后移动的会话。
+type ThreadMoveOutcome struct {
+	Moved   []string
+	Pending []string
+	Failed  map[string]error
+}
+
+// MoveThreadsToProject 把一组会话移入指定项目，单个失败不影响其余会话。
+// 每次移动都排到目标项目最前，因此从列表末尾的会话开始移，保持原有先后顺序。
+func (b *MemoryBackend) MoveThreadsToProject(ctx context.Context, projectID string, threadIDs []string) ThreadMoveOutcome {
+	ids := slices.Clone(threadIDs)
+	b.mu.Lock()
+	order := make(map[string]int64, len(ids))
+	for _, id := range ids {
+		if td := b.threads[id]; td != nil {
+			order[id] = td.sortOrder
+		}
+	}
+	b.mu.Unlock()
+	sort.Slice(ids, func(i, j int) bool {
+		if order[ids[i]] != order[ids[j]] {
+			return order[ids[i]] > order[ids[j]]
+		}
+		return ids[i] < ids[j]
+	})
+
+	out := ThreadMoveOutcome{Failed: make(map[string]error)}
+	for _, id := range slices.Compact(ids) {
+		summary, err := b.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{ThreadID: id, ProjectID: projectID})
+		switch {
+		case err != nil:
+			out.Failed[id] = err
+		case summary.ProjectID != projectID:
+			out.Pending = append(out.Pending, id)
+		default:
+			out.Moved = append(out.Moved, id)
+		}
+	}
+	return out
+}
+
+// runPendingMoves 在轮次结束后移动登记过的会话；仍在运行的会由 MoveThreadToProject 重新登记。
+func (b *MemoryBackend) runPendingMoves() {
+	b.mu.Lock()
+	pending := b.pendingMoves
+	if len(pending) == 0 || b.ctx.Err() != nil {
+		b.mu.Unlock()
+		return
+	}
+	b.pendingMoves = nil
+	b.mu.Unlock()
+
+	for threadID, projectID := range pending {
+		ctx, cancel := persistCtx()
+		_, err := b.MoveThreadToProject(ctx, wire.ThreadsMoveToProjectParams{ThreadID: threadID, ProjectID: projectID})
+		cancel()
+		if err != nil {
+			log.Printf("pending move thread %s to project %s failed: %v", threadID, projectID, err)
+			_ = b.AppendNotice(threadID, locale.T("rpcMoveThreadPendingFailed", "err", err.Error()))
+		}
+	}
+}
+
 // MoveThreadToProject 将内置「对话」项目中的会话移入指定的普通项目。
+// 会话或其子会话运行中时只登记，本轮结束后自动移动；此时返回的摘要仍属于原项目。
 func (b *MemoryBackend) MoveThreadToProject(ctx context.Context, p wire.ThreadsMoveToProjectParams) (wire.ThreadSummary, error) {
 	b.mu.Lock()
 	td, ok := b.threads[p.ThreadID]
@@ -352,13 +417,6 @@ func (b *MemoryBackend) MoveThreadToProject(ctx context.Context, p wire.ThreadsM
 			Message: locale.T("rpcMoveThreadCannotToSteward"),
 		}
 	}
-	if td.summary.IsRunning || td.runTurnID != "" || td.runCancel != nil || td.stewardBusy {
-		b.mu.Unlock()
-		return wire.ThreadSummary{}, &wire.RPCError{
-			Code:    wire.ErrCodeOperationRejected,
-			Message: locale.T("rpcMoveThreadRunning"),
-		}
-	}
 	if td.workDir != "" {
 		b.mu.Unlock()
 		return wire.ThreadSummary{}, &wire.RPCError{
@@ -399,14 +457,18 @@ func (b *MemoryBackend) MoveThreadToProject(ctx context.Context, p wire.ThreadsM
 		return descendants[i].id < descendants[j].id
 	})
 
-	for _, desc := range descendants {
-		if desc.td.summary.IsRunning || desc.td.runTurnID != "" || desc.td.runCancel != nil || desc.td.stewardBusy {
-			b.mu.Unlock()
-			return wire.ThreadSummary{}, &wire.RPCError{
-				Code:    wire.ErrCodeOperationRejected,
-				Message: locale.T("rpcMoveThreadSubthreadRunning"),
-			}
+	busy := func(t *memoryThread) bool {
+		return t.summary.IsRunning || t.runTurnID != "" || t.runCancel != nil || t.stewardBusy
+	}
+	if busy(td) || slices.ContainsFunc(descendants, func(d descendantEntry) bool { return busy(d.td) }) {
+		// shortcut: 登记只在内存里，退出应用后会话留在「对话」项目；需要跨重启时再落库。
+		if b.pendingMoves == nil {
+			b.pendingMoves = make(map[string]string)
 		}
+		b.pendingMoves[p.ThreadID] = p.ProjectID
+		summary := b.summaryForPublishLocked(td)
+		b.mu.Unlock()
+		return summary, nil
 	}
 
 	if err := b.ensureMessagesLocked(td, p.ThreadID); err != nil {
@@ -457,6 +519,7 @@ func (b *MemoryBackend) MoveThreadToProject(ctx context.Context, p wire.ThreadsM
 		}
 	}
 
+	delete(b.pendingMoves, p.ThreadID)
 	now := b.nowLocked().Format(time.RFC3339Nano)
 	td.summary.ProjectID = p.ProjectID
 	td.summary.WorktreeRequested = false

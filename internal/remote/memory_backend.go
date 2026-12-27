@@ -373,6 +373,7 @@ type MemoryBackend struct {
 	stewardFeedLoaded      bool
 	stewardDesk            StewardDesk
 	chatsProjectID         string
+	pendingMoves           map[string]string // 运行中会话登记的移动目标：会话 ID → 项目 ID
 	queuePersistMu         sync.Mutex
 	branchActionMu         sync.Mutex
 	turnPersistMu          sync.Mutex

@@ -444,6 +444,10 @@ func (s *chatState) close() {
 	s.stopThreadsChangedWatch = nil
 	stopSummary := s.stopSummaryWatch
 	s.stopSummaryWatch = nil
+	if s.relocateReload != nil {
+		s.relocateReload.Stop()
+		s.relocateReload = nil
+	}
 	stopQuota := s.stopQuotaWatch
 	s.stopQuotaWatch = nil
 	if s.quotaReloadTimer != nil {

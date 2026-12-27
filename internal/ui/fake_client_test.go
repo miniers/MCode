@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -553,6 +554,8 @@ type FakeClient struct {
 	moveToWorktreeErr        error
 	moveThreadToProjectCalls [][2]string
 	moveThreadToProjectErr   error
+	moveThreadPending        []string
+	forkFamily               map[string][]Thread
 
 	bulkMarkReadCalls []BulkMarkReadCall
 	bulkMarkReadErr   error
@@ -4579,9 +4582,28 @@ func (f *FakeClient) MoveToWorktree(ctx context.Context, threadID, branch string
 	return f.moveToWorktreeErr
 }
 
-func (f *FakeClient) MoveThreadToProject(threadID, projectID string) error {
+func (f *FakeClient) MoveThreadsToProject(threadIDs []string, projectID string) (moved, pending []string, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for _, id := range threadIDs {
+		if slices.Contains(f.moveThreadPending, id) {
+			pending = append(pending, id)
+		} else if moveErr := f.moveThreadToProjectLocked(id, projectID); moveErr != nil {
+			err = errors.Join(err, moveErr)
+		} else {
+			moved = append(moved, id)
+		}
+	}
+	return moved, pending, err
+}
+
+func (f *FakeClient) ForkFamily(ctx context.Context, threadID string) ([]Thread, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.forkFamily[threadID]), nil
+}
+
+func (f *FakeClient) moveThreadToProjectLocked(threadID, projectID string) error {
 	f.moveThreadToProjectCalls = append(f.moveThreadToProjectCalls, [2]string{threadID, projectID})
 	if f.moveThreadToProjectErr != nil {
 		return f.moveThreadToProjectErr

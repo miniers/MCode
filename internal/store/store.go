@@ -1582,6 +1582,40 @@ func (s *Store) ListThreads(ctx context.Context, projectID string, includeArchiv
 	return threads, nil
 }
 
+// ForkRelative 是派生链上的一个会话。
+type ForkRelative struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Archived bool   `json:"archived,omitempty"`
+}
+
+// ListForkFamily 返回与 id 同属一条派生链（上下游及旁支）且仍在同一项目的其他会话，按创建时间升序。
+// 中间会话已删除或已移走时，两侧仍按记录的来源 ID 相连。
+func (s *Store) ListForkFamily(ctx context.Context, id string) ([]ForkRelative, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		WITH RECURSIVE
+		fork(a, b) AS (SELECT id, forked_from_thread_id FROM threads WHERE forked_from_thread_id <> ''),
+		edge(a, b) AS (SELECT a, b FROM fork UNION ALL SELECT b, a FROM fork),
+		family(id) AS (SELECT ?1 UNION SELECT edge.b FROM edge JOIN family ON edge.a = family.id)
+		SELECT id, title, archived FROM threads
+		WHERE id IN (SELECT id FROM family) AND id <> ?1 AND is_helper = 0
+			AND project_id = (SELECT project_id FROM threads WHERE id = ?1)
+		ORDER BY created_at`, id)
+	if err != nil {
+		return nil, fmt.Errorf("list fork family %s: %w", id, err)
+	}
+	defer rows.Close()
+	var out []ForkRelative
+	for rows.Next() {
+		var r ForkRelative
+		if err := rows.Scan(&r.ID, &r.Title, &r.Archived); err != nil {
+			return nil, fmt.Errorf("scan fork family %s: %w", id, err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ListThreadsTolerant 查询全部线程（含归档），语义与 ListThreads(ctx, "", true) 相同。
 // 单个线程行解码失败时不会中止：能读出 id 的记入第二个返回值（损坏会话 ID），其余线程照常返回。
 // 只有 SQL 查询本身失败才返回 error。

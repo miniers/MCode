@@ -978,16 +978,34 @@ func (c *Client) ForwardThread(ctx context.Context, threadID string) (string, er
 	return res.ThreadID, nil
 }
 
-// MoveThreadToProject 调用 backend.MoveThreadToProject 将内置「对话」项目中的会话移入指定的普通项目。
-func (c *Client) MoveThreadToProject(threadID, projectID string) error {
+// MoveThreadsToProject 将内置「对话」项目中的一组会话移入指定的普通项目，单个失败不影响其余。
+func (c *Client) MoveThreadsToProject(threadIDs []string, projectID string) (moved, pending []string, err error) {
 	if c == nil || c.backend == nil {
-		return errors.New(locale.T("appBackendUnavailable"))
+		return nil, nil, errors.New(locale.T("appBackendUnavailable"))
 	}
-	_, err := c.backend.MoveThreadToProject(context.Background(), wire.ThreadsMoveToProjectParams{
-		ThreadID:  threadID,
-		ProjectID: projectID,
-	})
-	return err
+	out := c.backend.MoveThreadsToProject(context.Background(), projectID, threadIDs)
+	for _, failure := range out.Failed {
+		err = errors.Join(err, failure)
+	}
+	return out.Moved, out.Pending, err
+}
+
+// ForkFamily 返回与指定会话同属一条派生链且在同一项目的其他未归档会话（只含 ID 与标题）。
+func (c *Client) ForkFamily(ctx context.Context, threadID string) ([]mcodeui.Thread, error) {
+	if c == nil || c.backend == nil || c.backend.Store() == nil {
+		return nil, nil
+	}
+	relatives, err := c.backend.Store().ListForkFamily(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	var out []mcodeui.Thread
+	for _, r := range relatives {
+		if !r.Archived {
+			out = append(out, mcodeui.Thread{ID: r.ID, Title: r.Title})
+		}
+	}
+	return out, nil
 }
 
 // ThreadForwardedContext 调用 backend.ThreadForwardedContext 读取转发会话带入的历史上下文。

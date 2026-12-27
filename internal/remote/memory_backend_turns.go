@@ -1085,6 +1085,7 @@ func (b *MemoryBackend) launchTurnRun(threadID string, st *startedTurn, text str
 	b.wg.Add(1)
 	go func() {
 		defer b.wg.Done()
+		defer b.runPendingMoves()
 
 		// 步骤 2: C-RT-01 历史等待锁
 		b.mu.Lock()

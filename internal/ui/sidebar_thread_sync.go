@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -71,6 +72,62 @@ func (s *chatState) threadListStaleLocked(update Thread) (projectID string, relo
 		}
 	}
 	return "", true
+}
+
+// relocateReloadDelay 等一批会话都推送完再重拉，避免先发出的请求带着旧列表后返回。
+const relocateReloadDelay = 200 * time.Millisecond
+
+// relocateThreadLocked 把本地列表里的会话挪到新的所属项目；
+// 不在列表里或所属项目未变时返回 false。调用方必须持有 s.mu。
+func (s *chatState) relocateThreadLocked(id, projectID string) bool {
+	if projectID == "" {
+		return false
+	}
+	isThread := func(th Thread) bool { return th.ID == id }
+	for pid, list := range s.threadsByProj {
+		i := slices.IndexFunc(list, isThread)
+		if pid == projectID || i < 0 {
+			continue
+		}
+		moved := list[i]
+		moved.ProjectID = projectID
+		s.threadsByProj[pid] = slices.Delete(slices.Clone(list), i, i+1)
+		if target := s.threadsByProj[projectID]; !slices.ContainsFunc(target, isThread) {
+			s.threadsByProj[projectID] = append([]Thread{moved}, target...)
+		}
+		for j := range s.threads {
+			if s.threads[j].ID == id {
+				s.threads[j].ProjectID = projectID
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// scheduleRelocateReloadLocked 在一批会话换项目后重拉一次列表；本地还不认识新项目时整表重载。
+// 调用方必须持有 s.mu。
+func (s *chatState) scheduleRelocateReloadLocked(projectID string) {
+	if s.relocateReload != nil {
+		s.relocateReload.Stop()
+	}
+	s.relocateReload = time.AfterFunc(relocateReloadDelay, func() {
+		s.mu.Lock()
+		if s.closed || s.client == nil {
+			s.mu.Unlock()
+			return
+		}
+		unknown := false
+		for pid := range s.threadsByProj {
+			unknown = unknown || !slices.ContainsFunc(s.projects, func(p Project) bool { return p.ID == pid })
+		}
+		s.mu.Unlock()
+		if unknown {
+			s.loadProjects()
+		} else {
+			s.loadThreads(projectID, false)
+		}
+	})
 }
 
 // applyThreadSummary 用后端推送的会话摘要刷新侧栏里的运行标记。
@@ -151,6 +208,11 @@ func (s *chatState) applyThreadSummary(update Thread) {
 		for i := range list {
 			apply(&list[i])
 		}
+	}
+	// 会话由 agent 或延后移动换了项目：先从原项目的列表里挪走，再重拉。
+	if s.relocateThreadLocked(update.ID, update.ProjectID) {
+		changed = true
+		s.scheduleRelocateReloadLocked(update.ProjectID)
 	}
 	s.syncThreadRunStartsLocked(prevBusy, time.Now(), true)
 	// 检查当前 Swarm 面板状态中是否有该 bee：若子代理落定，

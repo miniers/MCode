@@ -72,6 +72,8 @@ type Options struct {
 	SwarmBees func(leadThreadID string) []SwarmBeeSummary
 	// OpenPreview 在桌面端右侧浏览器打开工作区内 HTML 文件或本机开发服务地址；nil 时表示桌面预览不可用。
 	OpenPreview func(threadID, target string) error
+	// MoveSessions 把临时会话移入 path 对应的项目，项目不存在时新建；nil 表示不可用。
+	MoveSessions func(ctx context.Context, path string, threadIDs []string) (SessionMoveResult, error)
 	// RepoCache 维护外部仓库共享 bare mirror，供 repo_git 工具执行只读 git 查询；nil 时不注册该工具。
 	RepoCache *repocache.Cache
 }

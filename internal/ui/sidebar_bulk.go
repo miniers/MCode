@@ -67,6 +67,49 @@ func bulkThreadsSnapshotLocked(s *chatState, projectID string) []Thread {
 	return slices.Clone(s.threadsByProj[projectID])
 }
 
+// sidebarCheckRow 渲染侧栏浮层里的一行复选项。
+func sidebarCheckRow(key, label string, checked func() bool, toggle func()) {
+	checkRow := ui.Row().Key(key).
+		Style(
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Radius(RadiusXS),
+			style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.2))),
+		).
+		Label(label).
+		Role(ui.RoleCheckBox).
+		Checked(checked).
+		Focusable()
+	focusRing(checkRow)
+	checkRow.OnClick(func() {
+		toggle()
+	})
+	checkRow.Children(func() {
+		ui.Box().Key(key+"-box").
+			Style(
+				style.Width(IconSM),
+				style.Height(IconSM),
+				style.Radius(RadiusXS),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.When(checked, style.Background(style.Palette.Accent)),
+				style.When(func() bool { return !checked() }, style.Of(
+					style.BorderWidth(1),
+					style.BorderColor(style.Palette.Border),
+					style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.1)),
+				)),
+			).
+			Children(func() {
+				ui.Show(checked, func() {
+					ui.Icon(IconCheck()).
+						Style(style.Width(sidebarBulkCheckIconSize), style.Height(sidebarBulkCheckIconSize), style.TextColor(style.Palette.AccentText))
+				})
+			})
+		ui.Text(label).
+			Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+	})
+}
+
 // renderBulkPopover 渲染整理会话浮窗，外观按性能模式无毛玻璃设计。
 func renderBulkPopover(s *chatState, projectID string) {
 	layoutSig := s.sidebarLayoutSignal()
@@ -150,49 +193,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 			ui.Column().Key("bulk-checkboxes").
 				Style(style.Gap(Space2), style.Padding(Space0, 0)).
 				Children(func() {
-					renderBulkCheckRow := func(key, label string, checked func() bool, toggle func()) {
-						checkRow := ui.Row().Key(key).
-							Style(
-								style.Gap(Space3),
-								style.Align(style.Center),
-								style.Radius(RadiusXS),
-								style.Hover(style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.2))),
-							).
-							Label(label).
-							Role(ui.RoleCheckBox).
-							Checked(checked).
-							Focusable()
-						focusRing(checkRow)
-						checkRow.OnClick(func() {
-							toggle()
-						})
-						checkRow.Children(func() {
-							ui.Box().Key(key+"-box").
-								Style(
-									style.Width(IconSM),
-									style.Height(IconSM),
-									style.Radius(RadiusXS),
-									style.Align(style.Center),
-									style.Justify(style.Center),
-									style.When(checked, style.Background(style.Palette.Accent)),
-									style.When(func() bool { return !checked() }, style.Of(
-										style.BorderWidth(1),
-										style.BorderColor(style.Palette.Border),
-										style.Background(style.Palette.Text.Alpha(0.08).Alpha(0.1)),
-									)),
-								).
-								Children(func() {
-									ui.Show(checked, func() {
-										ui.Icon(IconCheck()).
-											Style(style.Width(sidebarBulkCheckIconSize), style.Height(sidebarBulkCheckIconSize), style.TextColor(style.Palette.AccentText))
-									})
-								})
-							ui.Text(label).
-								Style(style.FontSize(sidebarFontBind(TypeFootnote)), style.TextColor(primaryText))
-						})
-					}
-
-					renderBulkCheckRow("bulk-check-pinned", locale.T("sideBulkIncludePinned"), func() bool {
+					sidebarCheckRow("bulk-check-pinned", locale.T("sideBulkIncludePinned"), func() bool {
 						_ = layoutSig.Get()
 						s.mu.Lock()
 						v := s.bulkIncludePinned
@@ -206,7 +207,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 						s.invalidate()
 					})
 
-					renderBulkCheckRow("bulk-check-dormant", locale.T("sideBulkIncludeDormant"), func() bool {
+					sidebarCheckRow("bulk-check-dormant", locale.T("sideBulkIncludeDormant"), func() bool {
 						_ = layoutSig.Get()
 						s.mu.Lock()
 						v := s.bulkIncludeDormant
