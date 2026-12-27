@@ -2097,6 +2097,9 @@ const VirtualTimeline: React.FC<VirtualTimelineProps> = ({
     overscan: 6,
     gap: 12,
     scrollMargin,
+    // 前面插入更早历史时按当前条目保持阅读位置；贴底跟随归 useInitialPinToLatest 管，这里关掉。
+    anchorTo: 'end',
+    scrollEndThreshold: Number.NEGATIVE_INFINITY,
     getItemKey: (index) => {
       if (index >= items.length) return 'background-tasks';
       const item = items[index];

@@ -8,6 +8,8 @@ import type { RemoteForwardedContext, RemoteThreadProjectionPayload, RemoteThrea
 import { isEndedStatus, mergeLatestHistoryPage, mergeThreadMessages } from '../ThreadTimeline';
 import type { ThreadMessage } from '../ThreadTimeline';
 import { createFrameCoalescer } from '../../utils/frameCoalescer';
+import { trackScrollIdle } from '../../utils/scrollIdle';
+import type { ScrollIdleTracker } from '../../utils/scrollIdle';
 
 type Remote = ReturnType<typeof useRemote>;
 type Ref<T> = MutableRefObject<T>;
@@ -34,8 +36,7 @@ export function useThreadStream() {
     frameCoalescerRef.current = createFrameCoalescer(() => setMessages(messagesRef.current));
   }
   const frameCoalescer = frameCoalescerRef.current;
-  const pendingHistoryScrollRef = useRef<{ scrollHeight: number; scrollTop: number; key: string | null; offset: number } | null>(null);
-  const historySyncFrameRef = useRef(0);
+  const pendingHistoryScrollRef = useRef<{ key: string; offset: number } | null>(null);
   const lastFailedRequestRef = useRef<{ cursor: string | null; append: boolean } | null>(null);
   const requestIdRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -53,7 +54,7 @@ export function useThreadStream() {
     isLoading, setIsLoading, isLoadingMore, setIsLoadingMore,
     errorMessage, setErrorMessage, historyInitialDone, setHistoryInitialDone,
     streamError, setStreamError, streamState, setStreamState, messagesRef, frameCoalescer,
-    pendingHistoryScrollRef, historySyncFrameRef, lastFailedRequestRef, requestIdRef,
+    pendingHistoryScrollRef, lastFailedRequestRef, requestIdRef,
     loadingMoreRef, streamStateRef, streamThreadIDRef, streamRunIDRef, streamSequenceRef,
     streamedMessageSequenceRef, removedStreamMessageIDsRef, subscriptionHandleRef
   };
@@ -92,12 +93,23 @@ interface HistoryOptions {
 export function useThreadStreamHistory({ stream, thread, endPin, getThreadHistory, scrollRef, mountedRef, setPollError, setLatestSummary }: HistoryOptions) {
   const t = useMessages(threadMessages);
   const {
-    messages, messagesRef, frameCoalescer, pendingHistoryScrollRef, historySyncFrameRef,
+    messages, messagesRef, frameCoalescer, pendingHistoryScrollRef,
     lastFailedRequestRef, requestIdRef, loadingMoreRef, streamThreadIDRef, streamRunIDRef,
     streamSequenceRef, streamedMessageSequenceRef, removedStreamMessageIDsRef, setMessages,
     setNextCursor, setHasMore, setTruncated, setForwardedContext, setErrorMessage,
     setHistoryInitialDone, setIsLoading, setIsLoadingMore
   } = stream;
+  const scrollIdleRef = useRef<ScrollIdleTracker | null>(null);
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    const tracker = trackScrollIdle(scrollRef.current);
+    scrollIdleRef.current = tracker;
+    return () => {
+      scrollIdleRef.current = null;
+      tracker.dispose();
+    };
+  }, [scrollRef, thread.id]);
+
   const loadPage = useCallback(
     async (cursor: string | null, append: boolean) => {
       const requestId = ++requestIdRef.current;
@@ -110,6 +122,8 @@ export function useThreadStreamHistory({ stream, thread, endPin, getThreadHistor
 
       try {
         const page = await getThreadHistory(thread.id, cursor, PAGE_SIZE);
+        // 手指按着或惯性未停时插入历史，定位会和用户的滚动互相拉扯，画面上下抖；停下来再插。
+        if (append) await scrollIdleRef.current?.whenIdle();
         if (requestId !== requestIdRef.current) return;
 
         lastFailedRequestRef.current = null;
@@ -129,12 +143,9 @@ export function useThreadStreamHistory({ stream, thread, endPin, getThreadHistor
             const bounds = element.getBoundingClientRect();
             return bounds.height > 0 && bounds.bottom > viewportTop && bounds.top < viewportBottom;
           });
-          pendingHistoryScrollRef.current = {
-            scrollHeight: scrollRef.current.scrollHeight,
-            scrollTop: scrollRef.current.scrollTop,
-            key: anchor?.dataset.itemKey ?? null,
-            offset: anchor ? anchor.getBoundingClientRect().top - viewportTop : 0
-          };
+          pendingHistoryScrollRef.current = anchor?.dataset.itemKey
+            ? { key: anchor.dataset.itemKey, offset: anchor.getBoundingClientRect().top - viewportTop }
+            : null;
         }
         messagesRef.current = merged;
         frameCoalescer.cancel();
@@ -170,37 +181,16 @@ export function useThreadStreamHistory({ stream, thread, endPin, getThreadHistor
     pendingHistoryScrollRef.current = null;
     const container = scrollRef.current;
     if (!pending || !container) return;
-    container.scrollTop = pending.scrollTop + (container.scrollHeight - pending.scrollHeight);
-    if (!pending.key) return;
-    // 虚拟列表对新插入的行先用估算高度，实测后总高度会变；接下来几帧按锚点行把阅读位置校正回来。
-    // 循环不随 messages 变化取消：加载完成后紧跟着的流式更新不应打断校正。
-    let frames = 40;
-    window.clearTimeout(historySyncFrameRef.current);
-    // 用户一旦开始滑动就停止校正，避免把手指拉回去。
-    const stop = () => { frames = 0; };
-    container.addEventListener('touchstart', stop, { passive: true, once: true });
-    container.addEventListener('wheel', stop, { passive: true, once: true });
-    const syncAnchor = () => {
-      if (frames <= 0) return;
+    // 虚拟列表插入时已按锚点条目定位（VirtualTimeline 的 anchorTo），这里只在首次绘制前补一次
+    // 列表上方内容（转发历史等）的高度变化。之后不再改写滚动位置，避免和用户滚动抢。
+    window.requestAnimationFrame(() => {
       const node = Array.from(container.querySelectorAll<HTMLElement>('[data-item-key]'))
         .find((element) => element.dataset.itemKey === pending.key);
-      if (node) {
-        const diff = node.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.offset;
-        if (Math.abs(diff) > 1) container.scrollTop += diff;
-      }
-      frames -= 1;
-      if (frames > 0) {
-        historySyncFrameRef.current = window.setTimeout(syncAnchor, 16);
-      } else {
-        historySyncFrameRef.current = 0;
-        container.removeEventListener('touchstart', stop);
-        container.removeEventListener('wheel', stop);
-      }
-    };
-    historySyncFrameRef.current = window.setTimeout(syncAnchor, 16);
+      if (!node) return;
+      const diff = node.getBoundingClientRect().top - container.getBoundingClientRect().top - pending.offset;
+      if (Math.abs(diff) > 1) container.scrollTop += diff;
+    });
   }, [messages]);
-
-  useEffect(() => () => window.clearTimeout(historySyncFrameRef.current), [thread.id]);
 
   const refreshLatestPage = useCallback(
     async (reportError = true): Promise<ThreadMessage[] | null> => {

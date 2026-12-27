@@ -31,7 +31,8 @@ const history = (id, older = false) => ({threadID: id, messages: messages(id, ol
   nextCursor: older ? null : 'old', hasMore: !older, truncated: false});
 const handlers = new Map(), readyAt = new Map(), streamReady = new Set();
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const noop = async () => {};
+// 订阅类方法会被当成 effect 的清理函数，所以既可调用也可 await。
+const noop = () => {const p = Promise.resolve(); return Object.assign(() => {}, {then:p.then.bind(p), catch:p.catch.bind(p), finally:p.finally.bind(p)});};
 const rig = window.rig = {moreDelay: 500, summaries, handlers,
   snapshot(id, empty = false) {
     streamReady.add(id);
@@ -44,7 +45,7 @@ const rig = window.rig = {moreDelay: 500, summaries, handlers,
       payload: {thread: summaries[id], messages: [{...messages(id).at(-1),
         text: '流式消息 ' + '新增正文 '.repeat(sequence * 30)}], removedMessageIDs: []}});
   },
-  scroller: () => document.querySelector('div.relative.flex-1.min-h-0.overflow-y-auto'),
+  scroller: () => document.querySelector('div.relative.flex-1.min-w-0.overflow-y-auto'),
   grow() {
     const el = rig.scroller()?.firstElementChild;
     if (el) { const child = document.createElement('div'); child.style.height = '700px'; el.appendChild(child); }
@@ -104,7 +105,7 @@ const server = await createServer({configFile: false, root,
     configureServer(server) {
       server.middlewares.use('/__scroll_check', async (_req, res) => {
         res.setHeader('Content-Type', 'text/html');
-        res.end(await server.transformIndexHtml('/__scroll_check', '<html><bee><meta name="viewport" content="width=device-width,initial-scale=1"></bee><body><div id="root" style="height:844px;display:flex;flex-direction:column"></div><script type="module" src="/__scroll_fixture.tsx"></script></body></html>'));
+        res.end(await server.transformIndexHtml('/__scroll_check', '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root" style="height:844px;display:flex;flex-direction:column"></div><script type="module" src="/__scroll_fixture.tsx"></script></body></html>'));
       });
     }
   }], server: {host: '127.0.0.1', port: 0}});
@@ -113,7 +114,8 @@ const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/__scroll_
 
 async function regression(url, space) {
   const assert = (await import('node:assert/strict')).default;
-  const task = await taskSpace(space), page = task.page('p1');
+  const existing = (await listTaskSpaces()).find(entry => entry.name === space);
+  const task = existing ? await useTaskSpace(space) : await createTaskSpace(space), page = task.page('p1');
   let checks = 0;
   const pass = label => { checks++; console.log('PASS ' + label); };
   const metrics = () => page.evaluate(() => window.rig.metrics());
@@ -208,15 +210,17 @@ async function regression(url, space) {
       const el = window.rig.scroller();
       if (!enabled) el.style.overflowAnchor = 'none';
       window.rig.moreDelay = 3000;
-      Array.from(el.querySelectorAll('button')).find(n => n.textContent.includes('加载更早的消息')).click();
-      el.scrollTop = 4500;
+      el.scrollTop = 0;
     }, native);
     await page.waitForFunction(() => document.body.textContent.includes('正在加载更早的消息'));
+    await page.evaluate(() => { window.rig.scroller().scrollTop = 4500; });
     // The wheel must land while the page is still loading; a wheel after the load is the reader's own
     // scroll, which the anchor correction deliberately leaves alone.
+    // Let the rows around the new position get measured first; that also moves scrollTop.
+    await page.waitForTimeout(600);
     const beforeWheel = (await metrics()).top;
     await page.mouse.move(195,350); await page.mouse.wheel(0,-200);
-    await page.waitForFunction(top => !window.rig.beforeOlderResult && Math.abs(window.rig.metrics().top - top) > 100, beforeWheel);
+    await page.waitForFunction(top => !window.rig.beforeOlderResult && Math.abs(window.rig.metrics().top - top) > 20, beforeWheel);
     await page.waitForFunction(() => Boolean(window.rig.beforeOlderResult) &&
       !document.body.textContent.includes('正在加载更早的消息'));
     await page.waitForTimeout(1000);
@@ -234,6 +238,44 @@ async function regression(url, space) {
     pass('older page anchor and reading, native anchoring ' + native);
   }
 
+  // 手指一直按着拖动时返回更早历史：松手前不插入，插入后画面不能上下抖。
+  await page.cdp('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await fresh(); await page.evaluate(() => window.rig.open('A')); await latest('A');
+  const touch = (type, y) => page.cdp('Input.dispatchTouchEvent', {type, touchPoints: y === undefined ? [] : [{x:195,y}]});
+  await page.evaluate(() => { window.rig.moreDelay = 300; window.rig.scroller().scrollTop = 300; });
+  await page.waitForTimeout(400);
+  // The first visit measures the top rows and pushes scrollTop down; position again once they are measured.
+  await page.evaluate(() => { window.rig.scroller().scrollTop = 300; });
+  await page.waitForTimeout(400);
+  await touch('touchStart', 200);
+  for (let y = 240; y <= 700; y += 40) await touch('touchMove', y);
+  for (let i = 0; i < 10; i++) { await touch('touchMove', 700 - (i % 2) * 30); await page.waitForTimeout(80); }
+  assert.ok(await page.evaluate(() => Boolean(window.rig.beforeOlderResult) && document.body.textContent.includes('正在加载更早的消息')), '历史已返回，但按住时不应插入');
+  await page.evaluate(() => {
+    const el = window.rig.scroller();
+    window.rig.maxMove = 0;
+    let last = null;
+    const tick = () => {
+      const viewport = el.getBoundingClientRect(), now = new Map();
+      for (const node of el.querySelectorAll('[data-item-key]')) {
+        const box = node.getBoundingClientRect();
+        if (box.bottom > viewport.top && box.top < viewport.bottom) now.set(node.dataset.itemKey, box.top);
+      }
+      const key = last && [...now.keys()].find(k => last.has(k));
+      if (last) window.rig.maxMove = Math.max(window.rig.maxMove, key ? Math.abs(now.get(key) - last.get(key)) : Infinity);
+      last = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await touch('touchEnd');
+  await page.waitForFunction(() => window.rig.metrics().top > 1000);
+  await page.waitForTimeout(1000);
+  const maxMove = await page.evaluate(() => window.rig.maxMove);
+  assert.ok(maxMove < 2, '插入历史后画面移动了 ' + maxMove + 'px');
+  pass('older page while finger is down does not jitter');
+  await page.cdp('Emulation.setTouchEmulationEnabled', {enabled:false});
+
   await fresh(); await page.evaluate(() => window.rig.open('A')); await latest('A');
   await page.evaluate(() => {window.rig.snapshot('A');window.rig.handlers.get('A').onEvent({threadID:'A',runID:'A',sequence:10,kind:'projection',
     payload:{thread:window.rig.summaries.A,removedMessageIDs:[],messages:[{id:'work',role:'tool',kind:'tool',
@@ -250,7 +292,7 @@ async function regression(url, space) {
 }
 
 try {
-  const space = process.argv[2] ? Number(process.argv[2]) : 'mcode scroll regression';
+  const space = process.argv[2] ?? 'mcode scroll regression';
   await new Promise((resolve, reject) => {
     const child = execFile('ego-browser', ['nodejs'],
       {cwd:root,timeout:120000,maxBuffer:1024*1024}, error => error ? reject(error) : resolve());

@@ -2597,31 +2597,36 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
           )}
 
           {/* 更早历史入口：历史按最新页优先，翻页向上取更早的消息 */}
-          {hasMore && <div ref={olderSentinelRef} className="h-px" aria-hidden="true" />}
-          {hasMore && (isLoadingMore || olderFailed || typeof IntersectionObserver === 'undefined') && (
-            <button
-              type="button"
-              disabled={isLoadingMore || !nextCursor}
-              onClick={() => void loadEarlierHistory()}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--card-alt,var(--card))] text-[var(--foreground)] transition flex items-center justify-center gap-2 disabled:opacity-40"
-            >
-              {isLoadingMore ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
-                  <span>{t.loadingOlderMessages}</span>
-                </>
-              ) : (
-                <>
-                  <ArrowPathIcon className="w-4 h-4" />
-                  <span>{olderFailed ? c.retry : t.loadOlderMessages}</span>
-                </>
+          {hasMore && (
+            // 高度固定：加载提示出现和消失都不推动下面的内容
+            <div className="relative min-h-[44px]">
+              <div ref={olderSentinelRef} className="absolute inset-x-0 top-0 h-px" aria-hidden="true" />
+              {(isLoadingMore || olderFailed || typeof IntersectionObserver === 'undefined') && (
+                <button
+                  type="button"
+                  disabled={isLoadingMore || !nextCursor}
+                  onClick={() => void loadEarlierHistory()}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--card-alt,var(--card))] text-[var(--foreground)] transition flex items-center justify-center gap-2 disabled:opacity-40"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+                      <span>{t.loadingOlderMessages}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ArrowPathIcon className="w-4 h-4" />
+                      <span>{olderFailed ? c.retry : t.loadOlderMessages}</span>
+                    </>
+                  )}
+                </button>
               )}
-            </button>
+            </div>
           )}
 
-          {/* 已到会话开头（已有转发历史分隔线时不再重复显示） */}
+          {/* 已到会话开头（已有转发历史分隔线时不再重复显示）；与上面的加载行等高，换过来时内容不动 */}
           {!hasMore && timelineItems.length > 0 && !(forwardedContext && forwardedContext.content.trim()) && (
-            <div className="text-center text-mc-caption text-[var(--foreground-muted)] pb-1">
+            <div className="flex min-h-[44px] items-center justify-center text-mc-caption text-[var(--foreground-muted)]">
               {t.historyStartReached}
             </div>
           )}
