@@ -18,7 +18,8 @@ export const composerPartsMessages = defineMessages({
     chatGroup: '会话',
     filesGroup: '文件',
     loadingCommands: 'Mac 正在读取命令列表，稍后会自动补全',
-    loadCommandsFailed: '命令列表读取失败，仅显示内置命令'
+    loadCommandsFailed: '命令列表读取失败，仅显示内置命令',
+    loadSkillsFailed: '技能列表读取失败'
   },
   en: {
     imagePreviewAria: (name: string) => `Image preview: ${name}`,
@@ -37,6 +38,7 @@ export const composerPartsMessages = defineMessages({
     chatGroup: 'Chat',
     filesGroup: 'Files',
     loadingCommands: 'Mac is loading commands; completions will appear shortly',
-    loadCommandsFailed: 'Failed to load commands; showing built-in commands only'
+    loadCommandsFailed: 'Failed to load commands; showing built-in commands only',
+    loadSkillsFailed: 'Failed to load skills'
   }
 });

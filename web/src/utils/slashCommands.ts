@@ -1,7 +1,7 @@
 // 输入区的 `/` 命令、`$技能` 与 `#模型` 补全辅助：纯函数，不依赖 React 与连接状态。
 
 import type { RemoteCommand, RemoteFileEntry, RemoteProvider } from '../types/contract';
-import type { RemoteArtifactType } from '../types/generated';
+import type { RemoteArtifactType, RemoteSkillSummary } from '../types/generated';
 import { msg } from '../i18n';
 import { logicUtilsMessages } from '../i18n/messages/logicUtils';
 
@@ -239,6 +239,61 @@ export function skillCommandToSuggestion(command: RemoteCommand): SuggestionItem
     insertText: `$${command.name.replace(/ /g, '-')} `,
     kind: 'command'
   };
+}
+
+/**
+ * `$技能` 候选过滤（基于宿主 `skills.list` 返回的跨 Agent 全部技能，与桌面端一致）：
+ * 排除已停用项；同名技能去重（project 优先于 global/external，同优先级优先保留带描述的项）；
+ * 排序优先级：名称前缀 > 名称包含 > 描述包含 > 名称字典序。
+ */
+export function filterSkillSummaries(
+  skills: RemoteSkillSummary[],
+  query: string,
+  limit = 30
+): SuggestionItem[] {
+  const deduped = new Map<string, RemoteSkillSummary>();
+  for (const skill of skills) {
+    if (skill.disabled) continue;
+    const name = skill.name.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const existing = deduped.get(key);
+    if (!existing) {
+      deduped.set(key, { ...skill, name });
+      continue;
+    }
+    const existingIsProject = existing.scope === 'project';
+    const nextIsProject = skill.scope === 'project';
+    if ((!existingIsProject && nextIsProject) || (existingIsProject === nextIsProject && !existing.description.trim() && skill.description.trim())) {
+      deduped.set(key, { ...skill, name });
+    }
+  }
+
+  const needle = query.trim().toLowerCase();
+  const ranked: Array<{ skill: RemoteSkillSummary; lowerName: string; score: number }> = [];
+  for (const skill of deduped.values()) {
+    const lowerName = skill.name.toLowerCase();
+    let score = 0;
+    if (needle.length > 0) {
+      if (lowerName.startsWith(needle)) score = 0;
+      else if (lowerName.includes(needle)) score = 1;
+      else if (skill.description.toLowerCase().includes(needle)) score = 2;
+      else continue;
+    }
+    ranked.push({ skill, lowerName, score });
+  }
+  ranked.sort((lhs, rhs) => {
+    if (lhs.score !== rhs.score) return lhs.score - rhs.score;
+    return lhs.lowerName < rhs.lowerName ? -1 : lhs.lowerName > rhs.lowerName ? 1 : 0;
+  });
+  return ranked.slice(0, limit).map(({ skill }) => ({
+    key: `skill:${skill.name}`,
+    title: `$${skill.name}`,
+    detail: skill.description,
+    icon: 'skill',
+    insertText: `$${skill.name.replace(/ /g, '-')} `,
+    kind: 'command'
+  }));
 }
 
 export function commandToSuggestion(command: RemoteCommand, grouped = false): SuggestionItem {

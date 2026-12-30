@@ -486,6 +486,23 @@ func isPluginSkill(resolvedProvider string, sk agentconf.Skill) bool {
 	return resolvedProvider == "claude" && sk.Scope == "external" && sk.Plugin != ""
 }
 
+// skillMatchesProvider 判断扫描到的技能来源 Agent 是否归属当前 provider。
+// agentconf 的目录来源名（antigravity/gemini、factory、pi）与部分 provider ID（agy、droid、mu）不同。
+func skillMatchesProvider(resolvedProvider, skillAgent string) bool {
+	if skillAgent == resolvedProvider {
+		return true
+	}
+	switch resolvedProvider {
+	case "agy", "antigravity":
+		return skillAgent == "antigravity" || skillAgent == "gemini"
+	case "droid":
+		return skillAgent == "factory"
+	case "mu":
+		return skillAgent == "pi"
+	}
+	return false
+}
+
 // ThreadCommandsFromOps 根据 ThreadOpsBackend 查询并组装可用命令列表（内置命令、Provider 专有命令与技能）。
 func ThreadCommandsFromOps(ctx context.Context, ops ThreadOpsBackend, p wire.ThreadsCommandsParams) (wire.ThreadsCommandsResult, error) {
 	var thID, prjID, prov string
@@ -548,7 +565,7 @@ func ThreadCommandsFromOps(ctx context.Context, ops ThreadOpsBackend, p wire.Thr
 		pluginSkill := isPluginSkill(resolvedProvider, sk)
 		if pluginSkill {
 			cmdName = sk.Plugin + ":" + sk.Name
-		} else if sk.Agent != resolvedProvider {
+		} else if !skillMatchesProvider(resolvedProvider, sk.Agent) {
 			continue
 		}
 		if seenNames[cmdName] {

@@ -3,12 +3,17 @@ import type { MutableRefObject } from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { composerPartsMessages } from '../../i18n/messages/composerParts';
 import type { RemoteFileEntry } from '../../types/contract';
+import type { RemoteSkillsListResult, RemoteSkillSummary } from '../../types/generated';
 import type { RemoteProviderListWithCatalog } from '../../context/remoteTypes';
 import type { DraftThreadMention } from '../../utils/threadMention';
 import type { CommandScope, CompletionToken, SuggestionItem, TriggerQueryInfo } from '../../utils/slashCommands';
-import { artifactLabel, commandScopeKey, commandToSuggestion, deleteCompletionToken, extractTriggerQuery, fileEntryToSuggestion, fileSearchScope, filterSkillCommands, filterSlashCommands, modelSuggestions, OPEN_ARTIFACT, rebaseCompletionTokens, skillCommandToSuggestion } from '../../utils/slashCommands';
+import { artifactLabel, commandScopeKey, commandToSuggestion, deleteCompletionToken, extractTriggerQuery, fileEntryToSuggestion, fileSearchScope, filterSkillCommands, filterSkillSummaries, filterSlashCommands, modelSuggestions, OPEN_ARTIFACT, rebaseCompletionTokens, skillCommandToSuggestion } from '../../utils/slashCommands';
 import { useThreadMentionCandidates } from '../../hooks/useThreadMentionCandidates';
 import { useRemoteStatic } from '../../context/RemoteContext';
+import { useRemoteCall } from '../../context/useRemoteCall';
+
+// 技能列表缓存有效期（与桌面端 skillCacheTTL 一致，60 秒）。
+const SKILLS_FRESH_MS = 60 * 1000;
 
 export interface ComposerCompletionsArgs {
   draft: string;
@@ -29,6 +34,7 @@ export function useComposerCompletions({
 }: ComposerCompletionsArgs) {
   const t = useMessages(composerPartsMessages);
   const { capabilities, commandSnapshots, searchThreadFiles, listThreadFiles, loadThreadCommands } = useRemoteStatic();
+  const { call } = useRemoteCall();
   const canMention = Boolean(
     threadID &&
     capabilities?.features?.includes('files.read') &&
@@ -40,12 +46,14 @@ export function useComposerCompletions({
     capabilities.methods.includes('threads.commands')
   );
   const canSlash = commandsSupported && Boolean(commandScope) && !artifactSelected;
-  // `$` 技能候选同样来自 threads.commands，取数范围与 `/` 相同（草稿页用项目 + Provider）。
-  const canSkill = commandsSupported && Boolean(commandScope);
+  // `$` 技能候选优先走 `skills.list`（跨 Agent 全部技能，与桌面端一致）；旧宿主回退到 `threads.commands`。
+  const skillsListSupported = Boolean(capabilities?.methods?.includes('skills.list'));
+  const canSkill = skillsListSupported || (commandsSupported && Boolean(commandScope));
   // 委派只对已有会话有意义；运行中宿主拒绝委派，不弹候选（发送侧另有提示）。
   const canDelegate = commandsSupported && Boolean(commandScope && 'threadID' in commandScope) && !isRunning;
   const scopeKey = commandScope ? commandScopeKey(commandScope) : null;
   const commandSnapshot = scopeKey ? commandSnapshots[scopeKey] : undefined;
+  const skillsProjectKey = selectedProjectID ?? '';
 
   const scopeRef = useRef(commandScope);
   scopeRef.current = commandScope;
@@ -107,15 +115,73 @@ export function useComposerCompletions({
   }, [loadThreadCommands]);
   // 每个 scope 进入时请求一次；快照被清掉（重连重置）后再补拉一次，已有快照时不重复请求。
   const requestedScopeKeyRef = useRef<string | null>(null);
+  const needCommands = canSlash || (canSkill && !skillsListSupported);
   useEffect(() => {
-    if (!canSlash) {
+    if (!needCommands) {
       requestedScopeKeyRef.current = null;
       return;
     }
     if (requestedScopeKeyRef.current === scopeKey && hasCommandSnapshot) return;
     requestedScopeKeyRef.current = scopeKey;
     requestCommands();
-  }, [canSlash, hasCommandSnapshot, requestCommands, scopeKey]);
+  }, [hasCommandSnapshot, needCommands, requestCommands, scopeKey]);
+
+  // `$` 技能清单：走 `skills.list`（按项目缓存 60 秒）；重连（capabilities 变化）时作废缓存。
+  const [skillsCache, setSkillsCache] = useState<{
+    key: string;
+    skills: RemoteSkillSummary[];
+    loadedAt: number;
+  } | null>(null);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsFailed, setSkillsFailed] = useState(false);
+  const skillsCacheRef = useRef(skillsCache);
+  skillsCacheRef.current = skillsCache;
+  const skillsInflightRef = useRef<string | null>(null);
+  const skillsGenRef = useRef(0);
+  const skillsProjectKeyRef = useRef(skillsProjectKey);
+  skillsProjectKeyRef.current = skillsProjectKey;
+  const skillsCapRef = useRef(capabilities);
+
+  const requestSkills = useCallback(() => {
+    if (!skillsListSupported) return;
+    const key = skillsProjectKeyRef.current;
+    const cached = skillsCacheRef.current;
+    if (cached && cached.key === key && Date.now() - cached.loadedAt < SKILLS_FRESH_MS) return;
+    if (skillsInflightRef.current === key) return;
+    const gen = ++skillsGenRef.current;
+    skillsInflightRef.current = key;
+    setSkillsLoading(true);
+    setSkillsFailed(false);
+    void call<RemoteSkillsListResult>('skills.list', key ? { projectID: key } : {})
+      .then((result) => {
+        if (skillsGenRef.current !== gen) return;
+        skillsInflightRef.current = null;
+        const next = { key, skills: result.skills ?? [], loadedAt: Date.now() };
+        skillsCacheRef.current = next;
+        setSkillsCache(next);
+        setSkillsLoading(false);
+        setSkillsFailed(false);
+      })
+      .catch(() => {
+        if (skillsGenRef.current !== gen) return;
+        skillsInflightRef.current = null;
+        setSkillsLoading(false);
+        setSkillsFailed(true);
+      });
+  }, [call, skillsListSupported]);
+
+  useEffect(() => {
+    if (skillsCapRef.current !== capabilities) {
+      skillsCapRef.current = capabilities;
+      skillsGenRef.current++;
+      skillsInflightRef.current = null;
+      skillsCacheRef.current = null;
+      setSkillsCache(null);
+      setSkillsLoading(false);
+      setSkillsFailed(false);
+    }
+    if (skillsListSupported) requestSkills();
+  }, [capabilities, requestSkills, skillsListSupported, skillsProjectKey]);
 
   const resetTrigger = useCallback(() => {
     setArtifactPicker(false);
@@ -164,7 +230,11 @@ export function useComposerCompletions({
       }
       triggerInfoRef.current = info;
       setTriggerInfo(info);
-      if ((info.trigger === '/' || info.trigger === '$') && !hasCommandSnapshotRef.current) requestCommands();
+      if (info.trigger === '/' && !hasCommandSnapshotRef.current) requestCommands();
+      if (info.trigger === '$') {
+        if (skillsListSupported) requestSkills();
+        else if (!hasCommandSnapshotRef.current) requestCommands();
+      }
       if (info.trigger !== '@') {
         // 本地过滤：丢弃在途的文件搜索
         if (mentionDebounceTimerRef.current) {
@@ -220,7 +290,7 @@ export function useComposerCompletions({
         }
       }, 180);
     },
-    [canDelegate, canMention, canSkill, canSlash, capabilities, listThreadFiles, requestCommands, resetTrigger, searchThreadFiles, t, threadID]
+    [canDelegate, canMention, canSkill, canSlash, capabilities, listThreadFiles, requestCommands, requestSkills, resetTrigger, searchThreadFiles, skillsListSupported, t, threadID]
   );
 
   // 清理补全定时器及在途代际
@@ -231,6 +301,7 @@ export function useComposerCompletions({
         mentionDebounceTimerRef.current = null;
       }
       mentionGenRef.current++;
+      skillsGenRef.current++;
     };
   }, []);
 
@@ -249,15 +320,24 @@ export function useComposerCompletions({
     completed.current.tokens = [];
   }, [resetTrigger, scopeKey, threadID]);
 
-  // `/` 与 `$` 共用同一份命令快照，未就绪时弹层显示加载中
+  // `/` 走命令快照，`$` 优先走 `skills.list`（旧宿主回退命令快照），未就绪时弹层显示加载中
+  const skillsReady = Boolean(skillsCache && skillsCache.key === skillsProjectKey);
   const commandTriggerLoading =
-    (triggerInfo?.trigger === '/' || triggerInfo?.trigger === '$') &&
-    !commandsFailed &&
-    (!commandSnapshot || commandSnapshot.loading);
+    triggerInfo?.trigger === '/'
+      ? !commandsFailed && (!commandSnapshot || commandSnapshot.loading)
+      : triggerInfo?.trigger === '$'
+      ? skillsListSupported
+        ? skillsLoading || (!skillsFailed && !skillsReady)
+        : !commandsFailed && (!commandSnapshot || commandSnapshot.loading)
+      : false;
   const suggestionItems = useMemo<SuggestionItem[]>(() => {
     if (!triggerInfo) return [];
     if (triggerInfo.trigger === '@') return [...threadMentionPicks.map((pick) => pick.item), ...fileSuggestions];
     if (triggerInfo.trigger === '$') {
+      if (skillsListSupported) {
+        if (!skillsCache || skillsCache.key !== skillsProjectKey) return [];
+        return filterSkillSummaries(skillsCache.skills, triggerInfo.query);
+      }
       if (!commandSnapshot) return [];
       return filterSkillCommands(commandSnapshot.commands, triggerInfo.query).slice(0, 30).map(skillCommandToSuggestion);
     }
@@ -278,16 +358,25 @@ export function useComposerCompletions({
         .map((command) => commandToSuggestion(command, triggerInfo.query === ''));
     }
     return modelSuggestions(providers, triggerInfo.query);
-  }, [artifactPicker, artifactTypes, commandSnapshot, fileSuggestions, providers, threadMentionPicks, triggerInfo]);
+  }, [artifactPicker, artifactTypes, commandSnapshot, fileSuggestions, providers, skillsCache, skillsListSupported, skillsProjectKey, threadMentionPicks, triggerInfo]);
   const suggestionIndex = Math.min(selectedSuggestionIndex, Math.max(suggestionItems.length - 1, 0));
-  const showSuggestions = Boolean(triggerInfo) && (suggestionItems.length > 0 || Boolean(commandTriggerLoading));
-  const suggestionFootnote = (triggerInfo?.trigger === '/' || triggerInfo?.trigger === '$') && commandSnapshot
-    ? commandSnapshot.loading
-      ? t.loadingCommands
-      : commandSnapshot.error
-      ? t.loadCommandsFailed
-      : suggestionItems[suggestionIndex]?.hint ?? null
-    : null;
+  const showSuggestions = Boolean(triggerInfo) && (
+    suggestionItems.length > 0 ||
+    Boolean(commandTriggerLoading) ||
+    (triggerInfo?.trigger === '$' && triggerInfo.query === '' && skillsListSupported && skillsFailed)
+  );
+  const suggestionFootnote =
+    triggerInfo?.trigger === '$' && skillsListSupported
+      ? skillsFailed
+        ? t.loadSkillsFailed
+        : null
+      : (triggerInfo?.trigger === '/' || triggerInfo?.trigger === '$') && commandSnapshot
+      ? commandSnapshot.loading
+        ? t.loadingCommands
+        : commandSnapshot.error
+        ? t.loadCommandsFailed
+        : suggestionItems[suggestionIndex]?.hint ?? null
+      : null;
 
   // 选择建议项，精准替换触发片段，保留光标前后内容
   const handleSelectSuggestion = useCallback(

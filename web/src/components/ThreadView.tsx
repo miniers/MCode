@@ -3004,6 +3004,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({ thread, onBack, subview,
             <ThreadComposer
               ref={composerRef}
               threadID={thread.id}
+              selectedProjectID={thread.projectID}
               commandScope={composerCommandScope}
               quotaScope={quotaScope}
               account={latestSummary.account}

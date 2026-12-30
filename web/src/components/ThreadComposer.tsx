@@ -1371,8 +1371,9 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
             changeVisibleDraft(inserted.text);
           }}
           onSelect={(event) => {
-            const cursor = event.currentTarget.selectionStart ?? visibleDraft.length;
-            checkTrigger(visibleDraft, cursor);
+            const value = event.currentTarget.value;
+            const cursor = event.currentTarget.selectionStart ?? value.length;
+            checkTrigger(value, cursor);
           }}
           onKeyUp={(event) => {
             if (
@@ -1381,13 +1382,15 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
               event.key === 'Home' ||
               event.key === 'End'
             ) {
-              const cursor = event.currentTarget.selectionStart ?? visibleDraft.length;
-              checkTrigger(visibleDraft, cursor);
+              const value = event.currentTarget.value;
+              const cursor = event.currentTarget.selectionStart ?? value.length;
+              checkTrigger(value, cursor);
             }
           }}
           onClick={(event) => {
-            const cursor = event.currentTarget.selectionStart ?? visibleDraft.length;
-            checkTrigger(visibleDraft, cursor);
+            const value = event.currentTarget.value;
+            const cursor = event.currentTarget.selectionStart ?? value.length;
+            checkTrigger(value, cursor);
           }}
           onKeyDown={(event) => {
             const { selectionStart, selectionEnd } = event.currentTarget;

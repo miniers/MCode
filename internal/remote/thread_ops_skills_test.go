@@ -175,3 +175,80 @@ func TestThreadCommandsSkills_ScanOptionsCarryDataDir(t *testing.T) {
 		t.Fatalf("扫描技能应带上项目目录")
 	}
 }
+
+// TestThreadCommandsSkills_ProviderAgentAliases 覆盖：provider ID 与 agentconf 来源名不一致时
+// （如 agy -> antigravity/gemini、droid -> factory、mu -> pi），仍能匹配到对应技能。
+func TestThreadCommandsSkills_ProviderAgentAliases(t *testing.T) {
+	mockSkills := []agentconf.Skill{
+		{Agent: "antigravity", Scope: "global", Name: "ag-skill", Description: "Antigravity 技能", Enabled: true},
+		{Agent: "gemini", Scope: "global", Name: "gemini-skill", Description: "Gemini 技能", Enabled: true},
+		{Agent: "factory", Scope: "global", Name: "factory-skill", Description: "Factory 技能", Enabled: true},
+		{Agent: "pi", Scope: "global", Name: "pi-skill", Description: "Pi 技能", Enabled: true},
+		{Agent: "claude", Scope: "global", Name: "claude-skill", Description: "Claude 技能", Enabled: true},
+	}
+
+	agyRes := commandsForSkills(t, "agy", mockSkills)
+	if commandByName(agyRes, "ag-skill") == nil || commandByName(agyRes, "gemini-skill") == nil {
+		t.Fatalf("agy 应包含 antigravity 与 gemini 技能，实际 %v", commandNames(agyRes))
+	}
+	if commandByName(agyRes, "claude-skill") != nil {
+		t.Fatalf("agy 不应包含 claude 技能，实际 %v", commandNames(agyRes))
+	}
+
+	droidRes := commandsForSkills(t, "droid", mockSkills)
+	if commandByName(droidRes, "factory-skill") == nil {
+		t.Fatalf("droid 应包含 factory 技能，实际 %v", commandNames(droidRes))
+	}
+
+	muRes := commandsForSkills(t, "mu", mockSkills)
+	if commandByName(muRes, "pi-skill") == nil {
+		t.Fatalf("mu 应包含 pi 技能，实际 %v", commandNames(muRes))
+	}
+}
+
+// TestSkillsList_ReturnsAllAgents 覆盖：skills.list 返回全部来源的技能，供 Web 端 $ 补全跨 provider 使用。
+func TestSkillsList_ReturnsAllAgents(t *testing.T) {
+	testenv.TempHome(t)
+
+	fake, hub := newTestFakeThreadOps()
+	defer hub.Close()
+	defer fake.Close()
+
+	auth := &fakeAuth{}
+	d := NewDispatcher(auth, fake)
+	conn := &threadOpsRecordConn{fakeConn: fakeConn{info: ClientInfo{Authenticated: true}}}
+	d.addAuthedConn(conn)
+
+	origScanSkills := scanSkills
+	defer func() { scanSkills = origScanSkills }()
+	scanSkills = func(opts agentconf.Options) ([]agentconf.Skill, error) {
+		return []agentconf.Skill{
+			{Agent: "claude", Scope: "global", Name: "s-claude", Description: "Claude 技能", Enabled: true},
+			{Agent: "codex", Scope: "global", Name: "s-codex", Description: "Codex 技能", Enabled: true},
+			{Agent: "antigravity", Scope: "global", Name: "s-agy", Description: "Antigravity 技能", Enabled: true},
+			{Agent: "claude", Scope: "global", Name: "s-disabled", Description: "停用技能", Disabled: true},
+		}, nil
+	}
+
+	resp := execThreadOpsRPC(t, d, conn, `{"jsonrpc":"2.0","method":"skills.list","params":{},"id":902}`)
+	if resp.Error != nil {
+		t.Fatalf("skills.list failed: %v", resp.Error.Message)
+	}
+	data, err := json.Marshal(resp.Result)
+	if err != nil {
+		t.Fatalf("marshal skills.list result: %v", err)
+	}
+	var res struct {
+		Skills []struct {
+			Name     string `json:"name"`
+			Agent    string `json:"agent"`
+			Disabled bool   `json:"disabled"`
+		} `json:"skills"`
+	}
+	if err := json.Unmarshal(data, &res); err != nil {
+		t.Fatalf("unmarshal skills.list result: %v", err)
+	}
+	if len(res.Skills) != 4 {
+		t.Fatalf("期望返回 4 条技能，实际 %d: %+v", len(res.Skills), res.Skills)
+	}
+}

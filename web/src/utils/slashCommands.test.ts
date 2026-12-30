@@ -1,7 +1,8 @@
 // @ts-expect-error web/ 未安装 @types/node，测试运行时由 node 提供 node:assert
 import assert from 'node:assert/strict';
 import type { RemoteCommand } from '../types/contract';
-import { artifactDraft, commandToSuggestion, deleteCompletionToken, fileSearchScope, filterSlashCommands, rebaseCompletionTokens } from './slashCommands';
+import type { RemoteSkillSummary } from '../types/generated';
+import { artifactDraft, commandToSuggestion, deleteCompletionToken, extractTriggerQuery, fileSearchScope, filterSkillSummaries, filterSlashCommands, rebaseCompletionTokens } from './slashCommands';
 
 const commands: RemoteCommand[] = [
   { name: 'compact', kind: 'builtin', isBuiltIn: true, detail: '' },
@@ -30,3 +31,22 @@ assert.deepEqual(deleteCompletionToken(after, shifted[0].end + 1, 'Backspace', s
 });
 assert.equal(deleteCompletionToken(after, after.lastIndexOf('@'), 'Delete', shifted), null);
 assert.deepEqual(rebaseCompletionTokens(before, before.replace('file.go', 'fil.go'), selected), []);
+
+// `$` 触发与跨 Agent 技能候选过滤
+assert.deepEqual(extractTriggerQuery('$', 1, '$'), { trigger: '$', query: '', startIndex: 0, endIndex: 1 });
+assert.deepEqual(extractTriggerQuery('帮我用 $pon', 8, '$'), { trigger: '$', query: 'pon', startIndex: 4, endIndex: 8 });
+assert.equal(extractTriggerQuery('价格100$', 6, '$'), null);
+
+const skillSummaries: RemoteSkillSummary[] = [
+  { name: 'ponytail', description: '全局版本', agent: 'codex', scope: 'global', disabled: false },
+  { name: 'ponytail', description: '项目版本', agent: 'claude', scope: 'project', disabled: false },
+  { name: 'my skill', description: '包含空格的技能', agent: 'antigravity', scope: 'global', disabled: false },
+  { name: 'audit-helper', description: '用于 ponytail 审查', agent: 'gemini', scope: 'global', disabled: false },
+  { name: 'disabled-skill', description: '已停用', agent: 'claude', scope: 'global', disabled: true }
+];
+const allSkills = filterSkillSummaries(skillSummaries, '');
+assert.deepEqual(allSkills.map((item) => item.title), ['$audit-helper', '$my skill', '$ponytail']);
+assert.equal(allSkills.find((item) => item.title === '$ponytail')?.detail, '项目版本');
+assert.equal(allSkills.find((item) => item.title === '$my skill')?.insertText, '$my-skill ');
+// 匹配优先级：名称前缀 > 描述包含
+assert.deepEqual(filterSkillSummaries(skillSummaries, 'ponytail').map((item) => item.title), ['$ponytail', '$audit-helper']);
