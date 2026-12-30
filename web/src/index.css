@@ -156,18 +156,10 @@ html[data-mobile-direction] .settings-sheet { animation: none; }
 .icon-button:hover, .row-action-button:hover { background: var(--mc-overlay-hover); color: var(--foreground); }
 @media (pointer: coarse), (max-width: 767px) {
   .icon-button, .row-action-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .sheet-layer input:not([type='checkbox']):not([type='radio']):not([type='range']),
-  .sheet-layer select,
-  .sheet-layer textarea,
-  dialog input:not([type='checkbox']):not([type='radio']):not([type='range']),
-  dialog select,
-  dialog textarea,
-  .menu-popover input:not([type='checkbox']):not([type='radio']):not([type='range']),
-  .menu-popover select,
-  .menu-popover textarea,
-  .menu-side-panel input:not([type='checkbox']):not([type='radio']):not([type='range']),
-  .menu-side-panel select,
-  .menu-side-panel textarea { font-size: 16px; }
+  /* 移动端表单输入统一 16px，避免 iOS 聚焦（如配对码、搜索框）时自动放大整页。 */
+  :root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']):not([type='file']):not([type='hidden']),
+  :root select,
+  :root textarea { font-size: 16px; }
 }
 
 .gutter-x { padding-left: max(16px, calc(16px + var(--sal))); padding-right: max(16px, calc(16px + var(--sar))); }
@@ -203,7 +195,7 @@ html[data-mobile-direction] .settings-sheet { animation: none; }
 .section-heading__line { height: 1px; flex: 1; background: var(--border); }
 .section-heading__count { font-size: 11px; font-weight: 500; }
 .thread-row-wrap { position: relative; overflow: hidden; }
-.thread-row { position: relative; z-index: 1; min-height: 76px; background: var(--screen); transition: transform .28s cubic-bezier(.22, 1, .36, 1); touch-action: pan-y; }
+.thread-row { position: relative; z-index: 1; min-height: 76px; background: var(--screen); transition: transform .28s cubic-bezier(.22, 1, .36, 1); touch-action: pan-y pinch-zoom; }
 /* 拖动中直接跟手：关掉吸附过渡（行内样式同样会写 transition: none）。 */
 .thread-row--dragging { transition: none; }
 .thread-row__main { display: grid; min-height: 76px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 0; }

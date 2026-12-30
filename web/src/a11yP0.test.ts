@@ -126,6 +126,23 @@ assert(!mainTsx.includes('gesturestart'), 'web/src/main.tsx 不得拦截 gesture
 assert(!mainTsx.includes("touchAction = 'pan-x pan-y'"), 'web/src/main.tsx 不得全局写入 touchAction = pan-x pan-y');
 assert(!/event\.touches\.length\s*>\s*1/.test(mainTsx), 'web/src/main.tsx 不得全局拦截多指 touchmove');
 
+const indexCss = readText('./index.css');
+const threadRowCss = indexCss.match(/\.thread-row\s*\{[^}]*\}/)?.[0] ?? '';
+assert(
+  /touch-action:\s*pan-y\s+pinch-zoom\b/.test(threadRowCss),
+  'web/src/index.css 中 .thread-row 的 touch-action 必须包含 pinch-zoom，避免列表页无法缩回'
+);
+assert(
+  /:root\s+input:not\(\[type='checkbox'\]\)[\s\S]*?:\s*16px;/.test(indexCss),
+  'web/src/index.css 应在移动端将非勾选类表单输入统一设为 16px，避免配对页等输入框聚焦自动放大'
+);
+
+const threadListTsx = readText('./components/ThreadList.tsx');
+assert(
+  !/\btouch-pan-y\b(?![^\n`'"]*?\btouch-pinch-zoom\b)/.test(threadListTsx),
+  'web/src/components/ThreadList.tsx 使用 touch-pan-y 时必须同时带 touch-pinch-zoom'
+);
+
 // 2. ThreadComposer.tsx 与 ThreadMenuSwarmPanel.tsx 所有 role="switch" 具备 aria-label 与 focus-visible:ring-2
 const switchFiles = [
   ['./components/ThreadComposer.tsx', 'web/src/components/ThreadComposer.tsx'],

@@ -428,7 +428,7 @@ const ThreadRow = React.memo(function ThreadRow({
   const [isDragging, setIsDragging] = useState(false);
   // offset 是渲染状态，pointermove 需要同步的上一帧值来判断是否刚越过吸附阈值。
   const offsetRef = useRef(0);
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const suppressNextClickRef = useRef(false);
@@ -438,6 +438,13 @@ const ThreadRow = React.memo(function ThreadRow({
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+  };
+
+  const cancelPointerGesture = () => {
+    clearLongPress();
+    pointerStartRef.current = null;
+    setIsDragging(false);
+    setOffset(isOpen ? -84 : 0);
   };
 
   useEffect(() => clearLongPress, []);
@@ -456,8 +463,14 @@ const ThreadRow = React.memo(function ThreadRow({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!event.isPrimary) {
+      // 多指触控（如双指缩放）时中止行内左滑与长按，把事件交还给浏览器。
+      suppressNextClickRef.current = true;
+      cancelPointerGesture();
+      return;
+    }
     suppressNextClickRef.current = false;
-    pointerStartRef.current = { x: event.clientX, y: event.clientY };
+    pointerStartRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     longPressTriggeredRef.current = false;
     setIsDragging(false);
     clearLongPress();
@@ -469,7 +482,7 @@ const ThreadRow = React.memo(function ThreadRow({
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
-    if (!start) return;
+    if (!start || event.pointerId !== start.id) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
@@ -491,12 +504,12 @@ const ThreadRow = React.memo(function ThreadRow({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    clearLongPress();
     const start = pointerStartRef.current;
+    if (!start || event.pointerId !== start.id) return;
+    clearLongPress();
     pointerStartRef.current = null;
     setIsDragging(false);
 
-    if (!start) return;
     suppressNextClickRef.current = true;
     const dx = event.clientX - start.x;
     const wasDrag = Math.abs(dx) > 6;
@@ -525,11 +538,10 @@ const ThreadRow = React.memo(function ThreadRow({
     }
   };
 
-  const handlePointerCancel = () => {
-    clearLongPress();
-    pointerStartRef.current = null;
-    setIsDragging(false);
-    setOffset(isOpen ? -84 : 0);
+  const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (start && event.pointerId !== start.id) return;
+    cancelPointerGesture();
   };
 
   const t = useMessages(threadListMessages);
@@ -558,7 +570,7 @@ const ThreadRow = React.memo(function ThreadRow({
         <span>{thread.isDormant ? t.undormantAction : t.dormantAction}</span>
       </button>
       <div
-        className={`relative z-10 min-h-[64px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y${isDragging ? ' thread-row--dragging' : ''}`}
+        className={`relative z-10 min-h-[64px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y touch-pinch-zoom${isDragging ? ' thread-row--dragging' : ''}`}
         style={{
           transform: `translateX(${offset}px)`,
           transition: isDragging ? 'none' : 'transform 280ms cubic-bezier(.22,1,.36,1)'
@@ -664,7 +676,7 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
   const [isDragging, setIsDragging] = useState(false);
   // offset 是渲染状态，pointermove 需要同步的上一帧值来判断是否刚越过吸附阈值。
   const offsetRef = useRef(0);
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const suppressNextClickRef = useRef(false);
@@ -674,6 +686,13 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+  };
+
+  const cancelPointerGesture = () => {
+    clearLongPress();
+    pointerStartRef.current = null;
+    setIsDragging(false);
+    setOffset(isOpen ? -84 : 0);
   };
 
   useEffect(() => clearLongPress, []);
@@ -692,8 +711,13 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!event.isPrimary) {
+      suppressNextClickRef.current = true;
+      cancelPointerGesture();
+      return;
+    }
     suppressNextClickRef.current = false;
-    pointerStartRef.current = { x: event.clientX, y: event.clientY };
+    pointerStartRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     longPressTriggeredRef.current = false;
     setIsDragging(false);
     clearLongPress();
@@ -705,7 +729,7 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
-    if (!start) return;
+    if (!start || event.pointerId !== start.id) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
@@ -727,12 +751,12 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    clearLongPress();
     const start = pointerStartRef.current;
+    if (!start || event.pointerId !== start.id) return;
+    clearLongPress();
     pointerStartRef.current = null;
     setIsDragging(false);
 
-    if (!start) return;
     suppressNextClickRef.current = true;
     const dx = event.clientX - start.x;
     const wasDrag = Math.abs(dx) > 6;
@@ -761,11 +785,10 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
     }
   };
 
-  const handlePointerCancel = () => {
-    clearLongPress();
-    pointerStartRef.current = null;
-    setIsDragging(false);
-    setOffset(isOpen ? -84 : 0);
+  const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (start && event.pointerId !== start.id) return;
+    cancelPointerGesture();
   };
 
   const t = useMessages(threadListMessages);
@@ -789,7 +812,7 @@ const DormantThreadRow = React.memo(function DormantThreadRow({
         <span>{t.undormantAction}</span>
       </button>
       <div
-        className={`relative z-10 h-[44px] min-h-[44px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y${isDragging ? ' thread-row--dragging' : ''}`}
+        className={`relative z-10 h-[44px] min-h-[44px] ${threadRowSurfaceClass(isSelected)} transition-colors hover:bg-row-hover active:bg-row-hover touch-pan-y touch-pinch-zoom${isDragging ? ' thread-row--dragging' : ''}`}
         style={{
           transform: `translateX(${offset}px)`,
           transition: isDragging ? 'none' : 'transform 280ms cubic-bezier(.22,1,.36,1)'
