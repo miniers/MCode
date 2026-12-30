@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	// MemoryPanelWidth/Height 为记忆面板弹窗的默认尺寸。
-	MemoryPanelWidth  float32 = 680
-	MemoryPanelHeight float32 = 600
+	// MemoryPanelWidth/Height 为记忆面板弹窗的默认尺寸（双栏工作台）。
+	MemoryPanelWidth  float32 = 960
+	MemoryPanelHeight float32 = 660
 	// memoryTabPending/Search/Working 是三个标签页的序号。
 	memoryTabPending = 0
 	memoryTabSearch  = 1
@@ -30,6 +30,11 @@ const (
 	memoryDefaultUnitType = "fact"
 	// memorySimilarLimit 是详情区展示的相似记忆条数上限。
 	memorySimilarLimit = 3
+	// memoryScopeAuto 表示自动判断写入项目还是全局空间。
+	memoryScopeAuto = "auto"
+	// memorySortRecent/Importance 是记忆库的排序方式。
+	memorySortRecent     = "recent"
+	memorySortImportance = "importance"
 	// modalDragMemoryPanel/ModalDragMemoryCreate 是记忆面板与新建表单的拖拽 key。
 	modalDragMemoryPanel  = "modal-drag-memory-panel"
 	modalDragMemoryCreate = "modal-drag-memory-create"
@@ -41,20 +46,29 @@ var (
 )
 
 // memoryPanelState 维护单个聊天窗口下的记忆面板状态。
-// 提议列表来自本地表，搜索与 Working Memory 直接读 Nowledge Mem。
+// 提议列表来自本地表，搜索、记忆库与 Working Memory 直接读 Nowledge Mem。
 type memoryPanelState struct {
-	viewPub     snapPub[uint64]
-	open        bool
-	tab         int
-	projectPath string
-	generation  uint64
+	viewPub         snapPub[uint64]
+	open            bool
+	tab             int
+	userSwitchedTab bool
+	projectPath     string
+	generation      uint64
 
-	proposals  []MemoryProposal
-	loading    bool
-	distilling bool
-	err        string
-	busyID     string // 正在接受 / 拒绝的提议 ID
-	expanded   string // 正在编辑的提议 ID
+	// 空间状态：顶部空间胶囊与一键建独立空间使用。
+	spaceInfo     MemorySpaceInfo
+	spaceLoaded   bool
+	spaceLoading  bool
+	creatingSpace bool
+
+	proposals          []MemoryProposal
+	selectedProposalID string
+	acceptingAll       bool
+	loading            bool
+	distilling         bool
+	err                string
+	busyID             string // 正在接受 / 拒绝的提议 ID
+	expanded           string // 正在编辑的提议 ID
 
 	editTitle      string
 	editContent    string
@@ -72,9 +86,11 @@ type memoryPanelState struct {
 	condenseErr string
 
 	creating    bool
+	creatingReq bool
 	newTitle    string
 	newContent  string
 	newUnitType string
+	newScope    string
 
 	searchQuery      string
 	searchResults    []MemoryItem
@@ -89,14 +105,28 @@ type memoryPanelState struct {
 	allLoaded     bool
 	allGeneration uint64
 
+	// 记忆库筛选、排序与右侧详情/原地编辑状态。
+	scopeFilter      string // ""=全部, "project", "global"
+	typeFilter       string // ""=全部类型, 或 memoryUnitTypeOptions 之一
+	sortBy           string // recent / importance
+	selectedMemoryID string
+	editingMemory    bool
+	editMemTitle     string
+	editMemContent   string
+	editMemImp       string
+	savingMemory     bool
+	movingMemory     bool
+	condensingMem    bool
+
 	// 忘掉：第一次点击只进入确认态（forgetConfirmID），再点同一行才真正请求（forgettingID）。
 	forgetConfirmID string
 	forgettingID    string
-	// searchNotice 是搜索页的操作结果提示（已删除 / 已标记废弃 / 已导出到某路径）。
+	// searchNotice 是记忆库的操作结果提示（已删除 / 已标记废弃 / 已迁移 / 已保存 / 已导出）。
 	searchNotice string
 	// exporting 表示正在导出记忆。
 	exporting bool
 
+	wmScope   string // "project" 或 "global"
 	wmText    string
 	wmLoading bool
 	wmErr     string
@@ -145,7 +175,12 @@ func getMemoryPanelState(s *chatState) *memoryPanelState {
 	}
 	st, ok := memoryPanelStates[s]
 	if !ok {
-		st = &memoryPanelState{newUnitType: memoryDefaultUnitType}
+		st = &memoryPanelState{
+			newUnitType: memoryDefaultUnitType,
+			newScope:    memoryScopeAuto,
+			sortBy:      memorySortRecent,
+			wmScope:     memoryScopeProject,
+		}
 		memoryPanelStates[s] = st
 	}
 	return st
@@ -171,7 +206,7 @@ func (s *chatState) invalidateMemoryPanel() {
 	s.invalidate()
 }
 
-// toggleMemoryPanel 切换记忆面板；打开时刷新待审列表并触发一次角标计数。
+// toggleMemoryPanel 切换记忆面板；打开时刷新待审列表、空间状态并触发一次角标计数。
 func (s *chatState) toggleMemoryPanel() {
 	if s == nil {
 		return
@@ -183,23 +218,26 @@ func (s *chatState) toggleMemoryPanel() {
 	memoryPanelMu.Lock()
 	if st.open {
 		st.open = false
+		st.userSwitchedTab = false
 		memoryPanelMu.Unlock()
 		s.invalidateMemoryPanel()
 		return
 	}
 	st.open = true
+	st.userSwitchedTab = false
 	st.err = ""
 	needAll := st.tab == memoryTabSearch && strings.TrimSpace(st.searchQuery) == ""
 	memoryPanelMu.Unlock()
 	s.invalidateMemoryPanel()
 	s.reloadMemoryProposals()
+	s.reloadMemorySpaceInfo()
 	s.refreshPendingMemoryCount(false)
 	if needAll {
 		s.reloadAllMemories()
 	}
 }
 
-// closeMemoryPanel 关闭面板（状态保留，下次打开仍在原标签页）。
+// closeMemoryPanel 关闭面板（下次打开按待审数量智能选页）。
 func (s *chatState) closeMemoryPanel() {
 	st := getMemoryPanelState(s)
 	if st == nil {
@@ -208,24 +246,28 @@ func (s *chatState) closeMemoryPanel() {
 	memoryPanelMu.Lock()
 	st.open = false
 	st.creating = false
+	st.userSwitchedTab = false
 	memoryPanelMu.Unlock()
 	s.invalidateMemoryPanel()
 }
 
-// switchMemoryTab 切换标签页；切到「全部记忆」且查询为空时重载列表，Working Memory 首次进入时才拉取正文。
+// switchMemoryTab 切换标签页；切到「全部记忆」且查询为空时按需加载列表，Working Memory 首次进入时才拉取正文。
 func (s *chatState) switchMemoryTab(tab int) {
 	st := getMemoryPanelState(s)
 	if st == nil {
 		return
 	}
 	memoryPanelMu.Lock()
+	sameTab := st.tab == tab
 	st.tab = tab
-	// 离开搜索页时丢掉「忘掉」的确认态与操作提示。
+	st.userSwitchedTab = true
+	// 离开记忆库时丢掉「忘掉」确认态、编辑态与操作提示。
 	if tab != memoryTabSearch {
 		st.forgetConfirmID = ""
 		st.searchNotice = ""
+		st.editingMemory = false
 	}
-	needAll := tab == memoryTabSearch && strings.TrimSpace(st.searchQuery) == ""
+	needAll := tab == memoryTabSearch && strings.TrimSpace(st.searchQuery) == "" && (!sameTab || (!st.allLoaded && !st.allLoading))
 	needWM := tab == memoryTabWorking && !st.wmLoaded && !st.wmLoading
 	memoryPanelMu.Unlock()
 	if needAll {
@@ -243,6 +285,11 @@ func (s *chatState) switchMemoryTab(tab int) {
 func resetMemoryProjectCachesLocked(st *memoryPanelState) {
 	st.resetPendingList = true
 	st.resetSearchList = true
+	st.spaceInfo = MemorySpaceInfo{}
+	st.spaceLoaded = false
+	st.spaceLoading = false
+	st.selectedProposalID = ""
+	st.expanded = ""
 	st.allMemories = nil
 	st.allLoaded = false
 	st.allLoading = false
@@ -253,6 +300,8 @@ func resetMemoryProjectCachesLocked(st *memoryPanelState) {
 	st.searchLoading = false
 	st.searchErr = ""
 	st.searchGeneration++
+	st.selectedMemoryID = ""
+	st.editingMemory = false
 	st.forgetConfirmID = ""
 	st.searchNotice = ""
 	st.wmText = ""
@@ -286,6 +335,7 @@ func (s *chatState) syncMemoryPanelProject() {
 	publishViewRevision(s, &memoryPanelMu, &st.viewPub)
 	if needPending {
 		s.reloadMemoryProposals()
+		s.reloadMemorySpaceInfo()
 	}
 	if needAll {
 		s.reloadAllMemories()
@@ -293,6 +343,84 @@ func (s *chatState) syncMemoryPanelProject() {
 	if needWM {
 		s.reloadWorkingMemory()
 	}
+}
+
+// reloadMemorySpaceInfo 异步加载当前项目的空间状态（独立空间 / 回落 default / 共享 global / 使用统计）。
+func (s *chatState) reloadMemorySpaceInfo() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	path := s.getSelectedProjectPath()
+	if path == "" {
+		return
+	}
+	memoryPanelMu.Lock()
+	st.spaceLoading = true
+	memoryPanelMu.Unlock()
+
+	go func(p string) {
+		info, err := s.client.MemorySpaceStatus(p)
+		memoryPanelMu.Lock()
+		st.spaceLoading = false
+		if err == nil {
+			st.spaceInfo = info
+			st.spaceLoaded = true
+		}
+		memoryPanelMu.Unlock()
+		s.invalidateMemoryPanel()
+	}(path)
+}
+
+// createProjectMemorySpace 一键为当前项目创建独立空间，并刷新空间状态与记忆列表。
+func (s *chatState) createProjectMemorySpace() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.creatingSpace {
+		memoryPanelMu.Unlock()
+		return
+	}
+	path := st.projectPath
+	st.creatingSpace = true
+	st.err = ""
+	memoryPanelMu.Unlock()
+	if path == "" {
+		path = s.getSelectedProjectPath()
+	}
+	if path == "" {
+		memoryPanelMu.Lock()
+		st.creatingSpace = false
+		memoryPanelMu.Unlock()
+		return
+	}
+	s.invalidateMemoryPanel()
+
+	go func(p string) {
+		info, err := s.client.CreateProjectMemorySpace(p)
+		memoryPanelMu.Lock()
+		st.creatingSpace = false
+		if err != nil {
+			st.err = err.Error()
+		} else {
+			st.spaceInfo = info
+			st.spaceLoaded = true
+			st.searchNotice = locale.T("sideMemoryCreateSpaceDone", "space", info.Space)
+			st.wmLoaded = false
+		}
+		tab := st.tab
+		memoryPanelMu.Unlock()
+		if err == nil {
+			if tab == memoryTabSearch {
+				s.reloadAllMemories()
+			} else if tab == memoryTabWorking {
+				s.reloadWorkingMemory()
+			}
+		}
+		s.invalidateMemoryPanel()
+	}(path)
 }
 
 // reloadMemoryProposals 异步刷新当前项目的待审提议列表。
@@ -321,7 +449,11 @@ func (s *chatState) reloadMemoryProposals() {
 	}
 	go func() {
 		items, err := s.client.MemoryProposals(path, memoryPendingStatus)
-		var toastDelta int
+		var (
+			toastDelta    int
+			autoSwitchAll bool
+			autoLoadAll   bool
+		)
 		memoryPanelMu.Lock()
 		if st.generation == gen {
 			st.loading = false
@@ -329,16 +461,41 @@ func (s *chatState) reloadMemoryProposals() {
 				st.err = err.Error()
 			} else {
 				st.proposals = items
+				ensureSelectedProposalLocked(st)
 				toastDelta = applyPendingMemoryCount(st, len(items), st.open)
 				st.pendingCountAt = time.Now()
+				// 智能默认页：首次打开面板且待审为 0 时直接进入记忆库，避免空屏。
+				if st.open && !st.userSwitchedTab && st.tab == memoryTabPending && len(items) == 0 {
+					st.tab = memoryTabSearch
+					autoSwitchAll = true
+					autoLoadAll = strings.TrimSpace(st.searchQuery) == "" && !st.allLoaded && !st.allLoading
+				}
 			}
 		}
 		memoryPanelMu.Unlock()
 		if toastDelta > 0 {
 			s.setToast(locale.T("sideMemoryNewProposalsToast", "count", toastDelta))
 		}
+		if autoSwitchAll && autoLoadAll {
+			s.reloadAllMemories()
+			return
+		}
 		s.invalidateMemoryPanel()
 	}()
+}
+
+// ensureSelectedProposalLocked 确保待审列表非空时总有一条被选中。
+func ensureSelectedProposalLocked(st *memoryPanelState) {
+	if len(st.proposals) == 0 {
+		st.selectedProposalID = ""
+		return
+	}
+	for _, p := range st.proposals {
+		if p.ID == st.selectedProposalID {
+			return
+		}
+	}
+	st.selectedProposalID = st.proposals[0].ID
 }
 
 // applyPendingMemoryCount 更新待审提议计数并判定是否应触发一次性新到达提示。
@@ -409,6 +566,33 @@ func memoryPendingBadgeCount(s *chatState) int {
 	return st.pendingCount
 }
 
+// selectMemoryProposal 选中一条待审提议；若点到同一条或直接进入编辑，会同步展开其编辑态。
+func (s *chatState) selectMemoryProposal(id string, expandEditor bool) {
+	st := getMemoryPanelState(s)
+	if st == nil || id == "" {
+		return
+	}
+	memoryPanelMu.Lock()
+	changed := st.selectedProposalID != id
+	st.selectedProposalID = id
+	if changed && st.expanded != "" && st.expanded != id {
+		st.expanded = ""
+		st.similarFor = ""
+		st.similarItems = nil
+		st.similarLoading = false
+		st.similarErr = ""
+		st.condensing = false
+		st.condenseErr = ""
+	}
+	alreadyExpanded := st.expanded == id
+	memoryPanelMu.Unlock()
+	if expandEditor && !alreadyExpanded {
+		s.toggleMemoryProposalExpand(id)
+		return
+	}
+	s.invalidateMemoryPanel()
+}
+
 // toggleMemoryProposalExpand 展开或收起某条提议的编辑区，并把当前值填进草稿。
 func (s *chatState) toggleMemoryProposalExpand(id string) {
 	st := getMemoryPanelState(s)
@@ -416,6 +600,7 @@ func (s *chatState) toggleMemoryProposalExpand(id string) {
 		return
 	}
 	memoryPanelMu.Lock()
+	st.selectedProposalID = id
 	if st.expanded == id {
 		st.expanded = ""
 		st.similarFor = ""
@@ -570,7 +755,6 @@ func (s *chatState) condenseMemoryDraft() {
 			if err != nil {
 				st.condenseErr = err.Error()
 			} else {
-				// 等价于 setMemoryEdit("title"/"content")：只回填草稿，不自动保存。
 				st.editTitle = newTitle
 				st.editContent = newContent
 			}
@@ -589,7 +773,6 @@ func formatImportance(v float64) string {
 }
 
 // saveMemoryProposalEdits 保存展开区里的标题、内容、类型与重要度。
-// 重要度解析失败时只更新其余字段，并在面板错误条里提示。
 func (s *chatState) saveMemoryProposalEdits() {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil {
@@ -662,7 +845,7 @@ func (s *chatState) acceptMemoryProposal(id string) {
 		return
 	}
 	memoryPanelMu.Lock()
-	if st.busyID != "" {
+	if st.busyID != "" || st.acceptingAll {
 		memoryPanelMu.Unlock()
 		return
 	}
@@ -701,6 +884,10 @@ func (s *chatState) acceptMemoryProposal(id string) {
 				}
 			}
 			st.proposals = items
+			if st.expanded == id {
+				st.expanded = ""
+			}
+			ensureSelectedProposalLocked(st)
 			if st.pendingCount > 0 {
 				st.pendingCount--
 			}
@@ -724,11 +911,76 @@ func (s *chatState) acceptMemoryProposal(id string) {
 			s.searchMemories()
 		}
 		if err == nil {
+			s.reloadMemorySpaceInfo()
 			s.refreshAfterMemoryChange(reloadWM)
 		}
 		publishHeaderMemoryBadge(s)
 		s.invalidateMemoryPanel()
 	}()
+}
+
+// acceptAllMemoryProposals 批量按当前建议范围接受全部待审提议。
+func (s *chatState) acceptAllMemoryProposals() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.busyID != "" || st.acceptingAll || len(st.proposals) == 0 {
+		memoryPanelMu.Unlock()
+		return
+	}
+	ids := make([]string, 0, len(st.proposals))
+	for _, p := range st.proposals {
+		ids = append(ids, p.ID)
+	}
+	st.acceptingAll = true
+	st.err = ""
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+
+	go func(targetIDs []string) {
+		var firstErr error
+		accepted := make(map[string]bool, len(targetIDs))
+		for _, id := range targetIDs {
+			if _, err := s.client.AcceptMemoryProposal(id); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			accepted[id] = true
+		}
+		memoryPanelMu.Lock()
+		st.acceptingAll = false
+		if firstErr != nil {
+			st.err = firstErr.Error()
+		}
+		remaining := st.proposals[:0]
+		for _, p := range st.proposals {
+			if !accepted[p.ID] {
+				remaining = append(remaining, p)
+			}
+		}
+		st.proposals = remaining
+		st.expanded = ""
+		ensureSelectedProposalLocked(st)
+		st.pendingCount = len(st.proposals)
+		st.pendingCountAt = time.Now()
+		reloadAll := len(accepted) > 0 && (st.allLoaded || st.tab == memoryTabSearch)
+		reloadWM := len(accepted) > 0 && invalidateWorkingMemoryLocked(st)
+		memoryPanelMu.Unlock()
+
+		if reloadAll {
+			s.reloadAllMemories()
+		}
+		if len(accepted) > 0 {
+			s.reloadMemorySpaceInfo()
+			s.refreshAfterMemoryChange(reloadWM)
+		}
+		publishHeaderMemoryBadge(s)
+		s.invalidateMemoryPanel()
+	}(ids)
 }
 
 // invalidateWorkingMemoryLocked 在持锁状态下失效 Working Memory 缓存，返回是否应立即重载。
@@ -813,7 +1065,7 @@ func (s *chatState) rejectMemoryProposal(id string) {
 		return
 	}
 	memoryPanelMu.Lock()
-	if st.busyID != "" {
+	if st.busyID != "" || st.acceptingAll {
 		memoryPanelMu.Unlock()
 		return
 	}
@@ -837,6 +1089,10 @@ func (s *chatState) rejectMemoryProposal(id string) {
 				}
 			}
 			st.proposals = items
+			if st.expanded == id {
+				st.expanded = ""
+			}
+			ensureSelectedProposalLocked(st)
 			if st.pendingCount > 0 {
 				st.pendingCount--
 			}
@@ -856,7 +1112,8 @@ func (s *chatState) requestCreateMemoryProposal() {
 	}
 	memoryPanelMu.Lock()
 	st.creating = true
-	st.newTitle, st.newContent, st.newUnitType, st.err = "", "", memoryDefaultUnitType, ""
+	st.creatingReq = false
+	st.newTitle, st.newContent, st.newUnitType, st.newScope, st.err = "", "", memoryDefaultUnitType, memoryScopeAuto, ""
 	memoryPanelMu.Unlock()
 	s.invalidateMemoryPanel()
 }
@@ -869,20 +1126,25 @@ func (s *chatState) cancelCreateMemoryProposal() {
 	}
 	memoryPanelMu.Lock()
 	st.creating = false
+	st.creatingReq = false
 	st.err = ""
 	memoryPanelMu.Unlock()
 	s.invalidateMemoryPanel()
 }
 
-// createMemoryProposal 手动新建一条记忆提议（来源记为 user，仍需本人接受后才写入）。
-func (s *chatState) createMemoryProposal() {
+// createMemoryDirect 直接新建并写入记忆库（跳过待审），支持 auto 自动归类。
+func (s *chatState) createMemoryDirect() {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil {
 		return
 	}
 	memoryPanelMu.Lock()
+	if st.creatingReq {
+		memoryPanelMu.Unlock()
+		return
+	}
 	path := st.projectPath
-	title, content, unitType := st.newTitle, st.newContent, st.newUnitType
+	title, content, unitType, scope := st.newTitle, st.newContent, st.newUnitType, st.newScope
 	memoryPanelMu.Unlock()
 	if path == "" {
 		path = s.getSelectedProjectPath()
@@ -894,22 +1156,100 @@ func (s *chatState) createMemoryProposal() {
 		s.invalidateMemoryPanel()
 		return
 	}
+	memoryPanelMu.Lock()
+	st.creatingReq = true
+	st.err = ""
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+
+	s.mu.Lock()
+	threadID := s.selectedThreadID
+	s.mu.Unlock()
+
+	go func() {
+		item, err := s.client.CreateMemoryDirect(path, threadID, title, content, unitType, scope)
+		memoryPanelMu.Lock()
+		st.creatingReq = false
+		if err != nil {
+			st.err = err.Error()
+			memoryPanelMu.Unlock()
+			s.invalidateMemoryPanel()
+			return
+		}
+		st.creating = false
+		st.err = ""
+		st.tab = memoryTabSearch
+		st.userSwitchedTab = true
+		st.allMemories = append([]MemoryItem{item}, st.allMemories...)
+		st.allLoaded = true
+		st.selectedMemoryID = item.ID
+		st.editingMemory = false
+		st.searchNotice = locale.T("sideMemorySavedNotice")
+		st.wmLoaded = false
+		memoryPanelMu.Unlock()
+		s.reloadMemorySpaceInfo()
+		s.invalidateMemoryPanel()
+	}()
+}
+
+// createMemoryProposal 手动新建一条记忆提议（来源记为 user，放进待审队列）。
+func (s *chatState) createMemoryProposal() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.creatingReq {
+		memoryPanelMu.Unlock()
+		return
+	}
+	path := st.projectPath
+	title, content, unitType, scope := st.newTitle, st.newContent, st.newUnitType, st.newScope
+	memoryPanelMu.Unlock()
+	if path == "" {
+		path = s.getSelectedProjectPath()
+	}
+	if strings.TrimSpace(title) == "" {
+		memoryPanelMu.Lock()
+		st.err = locale.T("sideMemoryTitleEmptyErr")
+		memoryPanelMu.Unlock()
+		s.invalidateMemoryPanel()
+		return
+	}
+	memoryPanelMu.Lock()
+	st.creatingReq = true
+	st.err = ""
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+
 	s.mu.Lock()
 	threadID := s.selectedThreadID
 	s.mu.Unlock()
 
 	go func() {
 		p, err := s.client.CreateMemoryProposal(path, threadID, title, content)
-		// 类型在设置里手填时补一次更新，成功与否都继续把提议放进列表。
 		if err == nil {
+			needUpdate := false
 			if unit := strings.TrimSpace(unitType); unit != "" && unit != p.UnitType {
 				p.UnitType = unit
+				needUpdate = true
+			}
+			resolvedScope := scope
+			if resolvedScope == "" || resolvedScope == memoryScopeAuto {
+				resolvedScope, _ = s.client.ClassifyMemoryScope(path, title, content, p.UnitType)
+			}
+			if (resolvedScope == memoryScopeGlobal || resolvedScope == memoryScopeProject) && resolvedScope != p.Scope {
+				p.Scope = resolvedScope
+				needUpdate = true
+			}
+			if needUpdate {
 				if uerr := s.client.UpdateMemoryProposal(p); uerr != nil {
 					err = uerr
 				}
 			}
 		}
 		memoryPanelMu.Lock()
+		st.creatingReq = false
 		if err != nil {
 			st.err = err.Error()
 			if p.ID == "" {
@@ -925,6 +1265,9 @@ func (s *chatState) createMemoryProposal() {
 			st.pendingCount++
 			st.pendingCountAt = time.Now()
 			st.creating = false
+			st.tab = memoryTabPending
+			st.userSwitchedTab = true
+			st.selectedProposalID = p.ID
 			st.expanded = p.ID
 			st.editTitle, st.editContent = p.Title, p.Content
 			st.editUnitType = p.UnitType
@@ -947,14 +1290,351 @@ func (s *chatState) createMemoryProposal() {
 	}()
 }
 
-// sortMemoryItemsDesc 按创建时间倒序排列记忆条目（稳定排序，时间相同时保留原顺序）。
+// sortMemoryItemsDesc 按时间倒序排列记忆条目（稳定排序，优先 UpdatedAt，其次 CreatedAt）。
 func sortMemoryItemsDesc(items []MemoryItem) {
 	sort.SliceStable(items, func(i, j int) bool {
-		return items[i].CreatedAt.After(items[j].CreatedAt)
+		ti, tj := items[i].UpdatedAt, items[j].UpdatedAt
+		if ti.IsZero() {
+			ti = items[i].CreatedAt
+		}
+		if tj.IsZero() {
+			tj = items[j].CreatedAt
+		}
+		return ti.After(tj)
 	})
 }
 
-// reloadAllMemories 异步加载当前项目的全部未废弃记忆。
+// filterAndSortMemories 按当前空间、类型与排序条件过滤记忆列表。
+func filterAndSortMemories(items []MemoryItem, scopeFilter, typeFilter, sortBy string) []MemoryItem {
+	out := make([]MemoryItem, 0, len(items))
+	for _, item := range items {
+		scope := item.Scope
+		if scope == "" {
+			scope = memoryScopeProject
+		}
+		if scopeFilter != "" && scope != scopeFilter {
+			continue
+		}
+		if typeFilter != "" && !strings.EqualFold(strings.TrimSpace(item.UnitType), typeFilter) {
+			continue
+		}
+		out = append(out, item)
+	}
+	if sortBy == memorySortImportance {
+		sort.SliceStable(out, func(i, j int) bool {
+			return out[i].Importance > out[j].Importance
+		})
+	}
+	return out
+}
+
+// setMemoryScopeFilter 设置记忆库空间筛选（""=全部, "project", "global"）。
+func (s *chatState) setMemoryScopeFilter(scope string) {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	st.scopeFilter = scope
+	st.editingMemory = false
+	st.forgetConfirmID = ""
+	st.resetSearchList = true
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// setMemoryTypeFilter 设置记忆库类型筛选（""=全部类型）。
+func (s *chatState) setMemoryTypeFilter(unitType string) {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.typeFilter == unitType {
+		st.typeFilter = ""
+	} else {
+		st.typeFilter = unitType
+	}
+	st.editingMemory = false
+	st.forgetConfirmID = ""
+	st.resetSearchList = true
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// toggleMemorySort 切换记忆库排序（按时间 / 按重要度）。
+func (s *chatState) toggleMemorySort() {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.sortBy == memorySortImportance {
+		st.sortBy = memorySortRecent
+	} else {
+		st.sortBy = memorySortImportance
+	}
+	st.resetSearchList = true
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// resetMemoryFilters 清空记忆库筛选与搜索词。
+func (s *chatState) resetMemoryFilters() {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	wasSearched := st.searched || strings.TrimSpace(st.searchQuery) != ""
+	st.scopeFilter = ""
+	st.typeFilter = ""
+	st.searchQuery = ""
+	st.searched = false
+	st.searchResults = nil
+	st.searchErr = ""
+	st.editingMemory = false
+	st.forgetConfirmID = ""
+	st.resetSearchList = true
+	memoryPanelMu.Unlock()
+	if wasSearched {
+		s.reloadAllMemories()
+		return
+	}
+	s.invalidateMemoryPanel()
+}
+
+// selectMemoryItem 在记忆库左侧列表中选中一条记忆。
+func (s *chatState) selectMemoryItem(id string) {
+	st := getMemoryPanelState(s)
+	if st == nil || id == "" {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.selectedMemoryID != id {
+		st.selectedMemoryID = id
+		st.editingMemory = false
+		st.forgetConfirmID = ""
+	}
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// startEditMemoryItem 进入当前选中记忆的原地编辑态。
+func (s *chatState) startEditMemoryItem(item MemoryItem) {
+	st := getMemoryPanelState(s)
+	if st == nil || item.ID == "" {
+		return
+	}
+	memoryPanelMu.Lock()
+	st.selectedMemoryID = item.ID
+	st.editingMemory = true
+	st.editMemTitle = item.Title
+	st.editMemContent = item.Content
+	st.editMemImp = formatImportance(item.Importance)
+	st.forgetConfirmID = ""
+	st.searchErr = ""
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// cancelEditMemoryItem 退出原地编辑态。
+func (s *chatState) cancelEditMemoryItem() {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	st.editingMemory = false
+	memoryPanelMu.Unlock()
+	s.invalidateMemoryPanel()
+}
+
+// setMemoryItemEdit 更新记忆原地编辑草稿字段（title / content / importance）。
+func (s *chatState) setMemoryItemEdit(field, value string) {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	switch field {
+	case "title":
+		st.editMemTitle = value
+	case "content":
+		st.editMemContent = value
+	case "importance":
+		st.editMemImp = value
+	}
+	memoryPanelMu.Unlock()
+}
+
+// saveMemoryItemEdits 调用 UpdateMemory 原地保存记忆编辑。
+func (s *chatState) saveMemoryItemEdits() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.savingMemory || st.selectedMemoryID == "" {
+		memoryPanelMu.Unlock()
+		return
+	}
+	id := st.selectedMemoryID
+	title := strings.TrimSpace(st.editMemTitle)
+	content := st.editMemContent
+	imp := parseImportance(st.editMemImp, 0.5)
+	path := st.projectPath
+	if title == "" {
+		st.searchErr = locale.T("sideMemoryTitleEmptyErr")
+		memoryPanelMu.Unlock()
+		s.invalidateMemoryPanel()
+		return
+	}
+	st.savingMemory = true
+	st.searchErr = ""
+	st.searchNotice = ""
+	memoryPanelMu.Unlock()
+	if path == "" {
+		path = s.getSelectedProjectPath()
+	}
+	s.invalidateMemoryPanel()
+
+	go func() {
+		updated, err := s.client.UpdateMemory(path, id, title, content, imp)
+		memoryPanelMu.Lock()
+		st.savingMemory = false
+		if err != nil {
+			st.searchErr = err.Error()
+		} else {
+			replaceMemoryItemInSlice(st.allMemories, id, updated)
+			replaceMemoryItemInSlice(st.searchResults, id, updated)
+			st.editingMemory = false
+			st.searchNotice = locale.T("sideMemorySavedNotice")
+			st.wmLoaded = false
+		}
+		memoryPanelMu.Unlock()
+		s.invalidateMemoryPanel()
+	}()
+}
+
+// condenseMemoryItemDraft 在记忆原地编辑态下调用 AI 精简草稿。
+func (s *chatState) condenseMemoryItemDraft() {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.condensingMem || !st.editingMemory {
+		memoryPanelMu.Unlock()
+		return
+	}
+	id := st.selectedMemoryID
+	title := strings.TrimSpace(st.editMemTitle)
+	content := st.editMemContent
+	path := st.projectPath
+	st.condensingMem = true
+	st.searchErr = ""
+	memoryPanelMu.Unlock()
+	if path == "" {
+		path = s.getSelectedProjectPath()
+	}
+	s.invalidateMemoryPanel()
+
+	go func() {
+		newTitle, newContent, err := s.client.CondenseMemory(path, title, content, "")
+		memoryPanelMu.Lock()
+		if st.selectedMemoryID == id && st.editingMemory {
+			st.condensingMem = false
+			if err != nil {
+				st.searchErr = err.Error()
+			} else {
+				st.editMemTitle = newTitle
+				st.editMemContent = newContent
+			}
+		} else {
+			st.condensingMem = false
+		}
+		memoryPanelMu.Unlock()
+		s.invalidateMemoryPanel()
+	}()
+}
+
+// moveMemoryItemSpace 一键把选中记忆在当前项目空间与全局空间之间迁移。
+func (s *chatState) moveMemoryItemSpace(id, targetScope string) {
+	st := getMemoryPanelState(s)
+	if st == nil || s.client == nil || id == "" {
+		return
+	}
+	memoryPanelMu.Lock()
+	if st.movingMemory {
+		memoryPanelMu.Unlock()
+		return
+	}
+	path := st.projectPath
+	st.movingMemory = true
+	st.searchErr = ""
+	st.searchNotice = ""
+	memoryPanelMu.Unlock()
+	if path == "" {
+		path = s.getSelectedProjectPath()
+	}
+	s.invalidateMemoryPanel()
+
+	go func() {
+		moved, err := s.client.MoveMemorySpace(path, id, targetScope)
+		memoryPanelMu.Lock()
+		st.movingMemory = false
+		if err != nil {
+			st.searchErr = err.Error()
+		} else {
+			updateMemoryScopeInSlice(st.allMemories, id, moved.Scope, moved.Space)
+			updateMemoryScopeInSlice(st.searchResults, id, moved.Scope, moved.Space)
+			st.wmLoaded = false
+			if targetScope == memoryScopeGlobal {
+				st.searchNotice = locale.T("sideMemoryMovedToGlobal")
+			} else {
+				st.searchNotice = locale.T("sideMemoryMovedToProject")
+			}
+		}
+		memoryPanelMu.Unlock()
+		if err == nil {
+			s.reloadMemorySpaceInfo()
+		}
+		s.invalidateMemoryPanel()
+	}()
+}
+
+func replaceMemoryItemInSlice(items []MemoryItem, id string, updated MemoryItem) {
+	for i := range items {
+		if items[i].ID == id {
+			items[i].Title = updated.Title
+			items[i].Content = updated.Content
+			if updated.Importance > 0 {
+				items[i].Importance = updated.Importance
+			}
+			if !updated.UpdatedAt.IsZero() {
+				items[i].UpdatedAt = updated.UpdatedAt
+			}
+			return
+		}
+	}
+}
+
+func updateMemoryScopeInSlice(items []MemoryItem, id, scope, space string) {
+	for i := range items {
+		if items[i].ID == id {
+			if scope != "" {
+				items[i].Scope = scope
+			}
+			if space != "" {
+				items[i].Space = space
+			}
+			return
+		}
+	}
+}
+
+// reloadAllMemories 异步加载当前项目与全局空间的全部未废弃记忆。
 func (s *chatState) reloadAllMemories() {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil {
@@ -1020,6 +1700,7 @@ func (s *chatState) editMemorySearchQuery(query string) {
 		st.searched = false
 		st.forgetConfirmID = ""
 		st.searchNotice = ""
+		st.editingMemory = false
 		st.resetSearchList = true
 	}
 	memoryPanelMu.Unlock()
@@ -1036,9 +1717,9 @@ func (s *chatState) searchMemories() {
 		return
 	}
 	memoryPanelMu.Lock()
-	// 重新搜索时丢掉上一轮的确认态与操作提示，避免落到新结果上。
 	st.forgetConfirmID = ""
 	st.searchNotice = ""
+	st.editingMemory = false
 	query := strings.TrimSpace(st.searchQuery)
 	path := st.projectPath
 	if query == "" {
@@ -1084,8 +1765,7 @@ func (s *chatState) searchMemories() {
 	}(path, query, gen)
 }
 
-// requestForgetMemory 处理搜索结果行里「忘掉」的点击：第一次只进入确认态，
-// 再点同一行才真正发起请求；点别的行则把确认态切到那一行。
+// requestForgetMemory 处理「忘掉」的点击：第一次只进入确认态，再点同一条才真正发起请求。
 func (s *chatState) requestForgetMemory(id string) {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil || id == "" {
@@ -1120,8 +1800,7 @@ func (s *chatState) cancelForgetMemory() {
 	s.invalidateMemoryPanel()
 }
 
-// confirmForgetMemory 在后台忘掉一条记忆：真删除或标记废弃都从当前结果里移除该行，
-// 并按服务端能力给出提示；出错时写到搜索页错误条。
+// confirmForgetMemory 在后台忘掉一条记忆：真删除或标记废弃都从当前结果里移除该行。
 func (s *chatState) confirmForgetMemory(id string) {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil || id == "" {
@@ -1168,6 +1847,10 @@ func (s *chatState) confirmForgetMemory(id string) {
 				}
 			}
 			st.allMemories = allItems
+			if st.selectedMemoryID == target {
+				st.selectedMemoryID = ""
+				st.editingMemory = false
+			}
 			reloadWM = invalidateWorkingMemoryLocked(st)
 			if deleted {
 				st.searchNotice = locale.T("sideMemoryDeletedNotice")
@@ -1177,6 +1860,7 @@ func (s *chatState) confirmForgetMemory(id string) {
 		}
 		memoryPanelMu.Unlock()
 		if err == nil {
+			s.reloadMemorySpaceInfo()
 			s.refreshAfterMemoryChange(reloadWM)
 		}
 		s.invalidateMemoryPanel()
@@ -1208,8 +1892,7 @@ func memoryExportFileName(now time.Time) string {
 	return "mcode-memories-" + now.Format("20060102-150405") + ".md"
 }
 
-// exportMemories 在后台把项目空间记忆导出成 Markdown：
-// 先取正文，再走记忆专用的保存对话框选路径，最后写盘并提示保存位置。
+// exportMemories 在后台把项目空间记忆导出成 Markdown。
 func (s *chatState) exportMemories() {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil {
@@ -1234,7 +1917,6 @@ func (s *chatState) exportMemories() {
 	s.invalidateMemoryPanel()
 
 	go func(p string) {
-		// 无论成功、取消还是失败，结束时都复位按钮并刷新界面。
 		defer s.invalidateMemoryPanel()
 		setErr := func(msg string) {
 			memoryPanelMu.Lock()
@@ -1264,7 +1946,6 @@ func (s *chatState) exportMemories() {
 			return
 		}
 		if target == "" {
-			// 用户取消，静默返回，只复位按钮。
 			setNotice("")
 			return
 		}
@@ -1282,7 +1963,27 @@ func (s *chatState) exportMemories() {
 	}(path)
 }
 
-// reloadWorkingMemory 异步拉取 Working Memory 正文。
+// setWorkingMemoryScope 切换 Working Memory 展示的空间（project / global）。
+func (s *chatState) setWorkingMemoryScope(scope string) {
+	st := getMemoryPanelState(s)
+	if st == nil {
+		return
+	}
+	if scope != memoryScopeGlobal {
+		scope = memoryScopeProject
+	}
+	memoryPanelMu.Lock()
+	if st.wmScope == scope && st.wmLoaded {
+		memoryPanelMu.Unlock()
+		return
+	}
+	st.wmScope = scope
+	st.wmLoaded = false
+	memoryPanelMu.Unlock()
+	s.reloadWorkingMemory()
+}
+
+// reloadWorkingMemory 异步拉取当前选定空间的 Working Memory 正文。
 func (s *chatState) reloadWorkingMemory() {
 	st := getMemoryPanelState(s)
 	if st == nil || s.client == nil {
@@ -1291,13 +1992,25 @@ func (s *chatState) reloadWorkingMemory() {
 	path := s.getSelectedProjectPath()
 	memoryPanelMu.Lock()
 	st.projectPath = path
+	scope := st.wmScope
+	if scope == "" {
+		scope = memoryScopeProject
+	}
 	st.wmLoading = true
 	st.wmErr = ""
 	memoryPanelMu.Unlock()
 	s.invalidateMemoryPanel()
 
-	go func(p string) {
-		text, err := s.client.WorkingMemory(p)
+	go func(p, sc string) {
+		var (
+			text string
+			err  error
+		)
+		if sc == memoryScopeGlobal {
+			text, err = s.client.WorkingMemoryForSpace(p, memoryScopeGlobal)
+		} else {
+			text, err = s.client.WorkingMemory(p)
+		}
 		memoryPanelMu.Lock()
 		st.wmLoading = false
 		st.wmLoaded = true
@@ -1308,7 +2021,7 @@ func (s *chatState) reloadWorkingMemory() {
 		}
 		memoryPanelMu.Unlock()
 		s.invalidateMemoryPanel()
-	}(path)
+	}(path, scope)
 }
 
 // dismissMemoryPanelError 关闭面板顶部错误条。
@@ -1346,7 +2059,7 @@ func (s *chatState) setMemoryEdit(field, value string) {
 	memoryPanelMu.Unlock()
 }
 
-// setMemoryNewField 写入「新建记忆」表单的字段（field 取 title / content / unit）。
+// setMemoryNewField 写入「新建记忆」表单的字段（field 取 title / content / unit / scope）。
 func (s *chatState) setMemoryNewField(field, value string) {
 	st := getMemoryPanelState(s)
 	if st == nil {
@@ -1360,6 +2073,8 @@ func (s *chatState) setMemoryNewField(field, value string) {
 		st.newContent = value
 	case "unit":
 		st.newUnitType = value
+	case "scope":
+		st.newScope = value
 	}
 	memoryPanelMu.Unlock()
 }
@@ -1399,6 +2114,9 @@ func (s *chatState) distillCurrentThread() {
 			st.err = err.Error()
 		} else if added == 0 {
 			st.err = locale.T("sideMemoryDistillEmptyErr")
+		} else {
+			st.tab = memoryTabPending
+			st.userSwitchedTab = true
 		}
 		memoryPanelMu.Unlock()
 		if err == nil && added > 0 {

@@ -2,6 +2,7 @@ package memspace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -230,5 +231,130 @@ func TestDescribeNilClient(t *testing.T) {
 	got := Describe(context.Background(), nil, "/work", "")
 	if got.Hit || got.ID != "" || got.Space != "mcode" {
 		t.Fatalf("nil client = %+v, want 候选名 mcode", got)
+	}
+}
+
+func TestEnsureSpaceLazyCreatesGitRepoOnly(t *testing.T) {
+	var created []string
+	var spacesList = []map[string]any{
+		{"id": "default", "key": "default", "name": "Default"},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/spaces":
+			_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "spaces": spacesList})
+		case r.Method == http.MethodPost && r.URL.Path == "/spaces":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			id, _ := body["id"].(string)
+			name, _ := body["name"].(string)
+			created = append(created, name)
+			spacesList = append(spacesList, map[string]any{
+				"id":                   id,
+				"key":                  id,
+				"name":                 name,
+				"sharedSpaceIds":       body["sharedSpaceIds"],
+				"defaultRetrievalMode": body["defaultRetrievalMode"],
+			})
+			_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "spaces": spacesList})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cl := nmem.New(srv.URL, "nmem_test")
+
+	// 非 Git 目录不自动创建空间。
+	stub(t, "", errors.New("not a git repo"), spacesJSON)
+	if got, err := EnsureSpace(context.Background(), cl, "/tmp/scratch", ""); err != nil || got != "" {
+		t.Fatalf("非 Git 目录 EnsureSpace = (%q, %v), want empty", got, err)
+	}
+	if len(created) != 0 {
+		t.Fatalf("非 Git 目录不应创建空间，实际创建 %v", created)
+	}
+
+	// Git 仓库懒建时同时确保 global 存在，并创建共享 global 的项目空间。
+	stub(t, "/Users/x/code/New_Proj/.git\n", nil, spacesJSON)
+	got, err := EnsureSpace(context.Background(), cl, "/Users/x/code/New_Proj", "")
+	if err != nil {
+		t.Fatalf("EnsureSpace 失败: %v", err)
+	}
+	if got != "new-proj" {
+		t.Fatalf("EnsureSpace = %q, want new-proj", got)
+	}
+	if !reflect.DeepEqual(created, []string{"global", "new_proj"}) {
+		t.Fatalf("创建顺序 = %v, want [global new_proj]", created)
+	}
+	// Describe 验证新空间已命中且共享 global。
+	desc := Describe(context.Background(), cl, "/Users/x/code/New_Proj", "")
+	if !desc.Hit || !desc.SharedGlobal || desc.ID != "new-proj" {
+		t.Fatalf("Describe = %+v, want Hit & SharedGlobal", desc)
+	}
+}
+
+func TestClassifyScopeRule(t *testing.T) {
+	cases := []struct {
+		name        string
+		projectPath string
+		title       string
+		content     string
+		unitType    string
+		wantScope   string
+		wantDecided bool
+	}{
+		{
+			name:        "repo path signals project",
+			projectPath: "/repo/mcode",
+			title:       "UI 样式规范",
+			content:     "internal/ui 禁止使用 style.Dynamic。",
+			unitType:    "preference",
+			wantScope:   ScopeProject,
+			wantDecided: true,
+		},
+		{
+			name:        "project name signals project",
+			projectPath: "/repo/mcode",
+			title:       "mcode 日常检查",
+			content:     "运行 check.sh --changed。",
+			unitType:    "procedure",
+			wantScope:   ScopeProject,
+			wantDecided: true,
+		},
+		{
+			name:        "pure preference signals global",
+			projectPath: "/repo/mcode",
+			title:       "回复简洁直接",
+			content:     "先写结论再给细节，少用套话。",
+			unitType:    "preference",
+			wantScope:   ScopeGlobal,
+			wantDecided: true,
+		},
+		{
+			name:        "explicit global cue signals global",
+			projectPath: "/repo/mcode",
+			title:       "所有项目默认简体中文回复",
+			content:     "标识符与命令保持原文。",
+			unitType:    "fact",
+			wantScope:   ScopeGlobal,
+			wantDecided: true,
+		},
+		{
+			name:        "ambiguous falls back undecided project",
+			projectPath: "/repo/mcode",
+			title:       "数据库迁移策略",
+			content:     "先备份再执行增量变更。",
+			unitType:    "decision",
+			wantScope:   ScopeProject,
+			wantDecided: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, _, decided := ClassifyScopeRule(tc.projectPath, tc.title, tc.content, tc.unitType)
+			if scope != tc.wantScope || decided != tc.wantDecided {
+				t.Fatalf("got (%q, %v), want (%q, %v)", scope, decided, tc.wantScope, tc.wantDecided)
+			}
+		})
 	}
 }

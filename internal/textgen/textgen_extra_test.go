@@ -148,3 +148,28 @@ func TestMemoryCondensePrompt(t *testing.T) {
 		t.Errorf("prompt missing output format: %s", merged)
 	}
 }
+
+func TestMemoryScopePromptAndParse(t *testing.T) {
+	prompt := MemoryScopePrompt("mcode", "回复简洁", "默认用简体中文。", "preference")
+	for _, want := range []string{"mcode", "回复简洁", "SCOPE: project|global"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("MemoryScopePrompt missing %q: %s", want, prompt)
+		}
+	}
+
+	cases := []struct {
+		in         string
+		wantScope  string
+		wantReason string
+	}{
+		{"SCOPE: global\nREASON: 跨项目通用沟通偏好", "global", "跨项目通用沟通偏好"},
+		{"```text\nSCOPE: project\nREASON: 涉及本仓库构建命令\n```", "project", "涉及本仓库构建命令"},
+		{"无法解析的乱码", "project", ""},
+	}
+	for _, tc := range cases {
+		scope, reason := ParseMemoryScope(tc.in)
+		if scope != tc.wantScope || reason != tc.wantReason {
+			t.Errorf("ParseMemoryScope(%q) = (%q, %q), want (%q, %q)", tc.in, scope, reason, tc.wantScope, tc.wantReason)
+		}
+	}
+}

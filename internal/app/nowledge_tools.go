@@ -104,6 +104,21 @@ func (n *nowledgeTools) fetchThread(ctx context.Context, projectPath, threadID s
 	return page, err
 }
 
+// spaceForWrite 为写入解析项目空间：在 Git 仓库首次写入时按仓库目录名懒建独立空间
+// （并自动共享 global）；非 Git 目录或建空间失败时回落到 space()。
+func (n *nowledgeTools) spaceForWrite(ctx context.Context, projectPath string) string {
+	spaceOverride := ""
+	if c, err := config.Load(n.dataDir); err == nil {
+		config.ApplyEnv(&c, os.LookupEnv)
+		spaceOverride = c.Memory.SpaceFor(projectPath)
+	}
+	space, err := memspace.EnsureSpace(ctx, n.client, projectPath, spaceOverride)
+	if err == nil && space != "" {
+		return space
+	}
+	return n.space(ctx, projectPath)
+}
+
 // commit 立即写入一条提议（用户在对话里明确要求记住时），返回更新后的提议与写入的空间。
 func (n *nowledgeTools) commit(ctx context.Context, proposalID string) (store.MemoryProposal, string, error) {
 	if n.store == nil {
@@ -113,7 +128,11 @@ func (n *nowledgeTools) commit(ctx context.Context, proposalID string) (store.Me
 	if err != nil {
 		return store.MemoryProposal{}, "", err
 	}
-	return commitMemoryProposal(ctx, n.store, n.client, proposalSpace(p, n.space(ctx, p.ProjectPath)), p)
+	targetSpace := nmem.GlobalSpace
+	if p.Scope != store.MemoryProposalScopeGlobal {
+		targetSpace = n.spaceForWrite(ctx, p.ProjectPath)
+	}
+	return commitMemoryProposal(ctx, n.store, n.client, targetSpace, p)
 }
 
 // proposalSpace 返回提议要写入的空间：scope 为 global 时写全局空间，否则写项目空间。

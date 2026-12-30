@@ -789,3 +789,49 @@ func TestListMemoriesBareArray(t *testing.T) {
 		t.Fatalf("结果 = %+v", mems)
 	}
 }
+
+func TestCreateSpaceAndMoveMemories(t *testing.T) {
+	var createdBody map[string]any
+	var movedBody map[string]any
+	srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/spaces":
+			_ = json.NewDecoder(r.Body).Decode(&createdBody)
+			_, _ = io.WriteString(w, `{"enabled":true,"spaces":[{"id":"demo","key":"demo","name":"demo","sharedSpaceIds":["global"],"defaultRetrievalMode":"shared","usage":{"memories":2,"threads":5}}]}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/memories/bulk/move":
+			_ = json.NewDecoder(r.Body).Decode(&movedBody)
+			_, _ = io.WriteString(w, `{"success":true}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	cl := New(srv.URL, testKey)
+	sp, err := cl.CreateSpace(context.Background(), SpaceInput{
+		ID:                   "demo",
+		Key:                  "demo",
+		Name:                 "demo",
+		SharedSpaceIDs:       []string{GlobalSpace},
+		DefaultRetrievalMode: "shared",
+	})
+	if err != nil {
+		t.Fatalf("CreateSpace 失败: %v", err)
+	}
+	if sp.ID != "demo" || sp.DefaultRetrievalMode != "shared" || sp.Usage.Memories != 2 || sp.Usage.Threads != 5 {
+		t.Fatalf("CreateSpace 返回异常: %+v", sp)
+	}
+	if createdBody["defaultRetrievalMode"] != "shared" {
+		t.Fatalf("POST /spaces 载荷异常: %v", createdBody)
+	}
+
+	if err := cl.MoveMemories(context.Background(), []string{"m-1"}, "demo", GlobalSpace); err != nil {
+		t.Fatalf("MoveMemories 失败: %v", err)
+	}
+	if movedBody["target_space_id"] != GlobalSpace {
+		t.Fatalf("POST /memories/bulk/move target_space_id = %v", movedBody["target_space_id"])
+	}
+	sel, _ := movedBody["selection"].(map[string]any)
+	if sel["mode"] != "ids" || sel["source_space_id"] != "demo" {
+		t.Fatalf("POST /memories/bulk/move selection = %v", sel)
+	}
+}

@@ -130,8 +130,8 @@ func (b *MemoryBackend) nowledgeWorkingMemory(workDir string) string {
 
 // nowledgeMemoryToolsNote 是 Nowledge 接入时首轮注入的记忆工具说明。
 const nowledgeMemoryToolsNote = "## Nowledge memory tools\n\n" +
-	"When the user explicitly asks you to remember something, save it with the memory tool's propose action and user_requested set to true, " +
-	"with scope global when it holds across all of the user's projects; do not write it to a memory file of your own. " +
+	"When the user explicitly asks you to remember something, save it with the memory tool's propose action and user_requested set to true; do not write it to a memory file of your own. " +
+	"Choose scope carefully: use `global` for cross-project preferences, reply style, or universal engineering habits; use `project` for repository-specific architecture, paths, commands, decisions, or pitfalls. " +
 	"After completing a task, if you made non-obvious decisions with reasons, hit time-consuming pitfalls, learned user preferences, or found reusable steps, " +
 	"proactively propose a memory with the same action without user_requested (it enters the review inbox for user confirmation). " +
 	"Limit proposals to at most one or two per task, search memories first to check for duplicates, and do not propose current-turn progress or anything obvious from the code. " +
@@ -452,7 +452,10 @@ func (b *MemoryBackend) importNowledgeThread(ctx context.Context, c *nmem.Client
 	}
 
 	workDir := b.projectPath(thread.ProjectID)
-	space := memspace.Resolve(ctx, c, workDir, cfg.SpaceFor(workDir))
+	space, ensureErr := memspace.EnsureSpace(ctx, c, workDir, cfg.SpaceFor(workDir))
+	if ensureErr != nil {
+		log.Printf("为项目 %s 自动创建 Nowledge 空间失败，回落默认空间: %v", workDir, ensureErr)
+	}
 	if space == "" {
 		space = nmem.DefaultSpace
 	}

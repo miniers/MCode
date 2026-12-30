@@ -73,6 +73,14 @@ func (c *Client) memorySpace(projectPath string) string {
 			return space
 		}
 	}
+	if cl, err := c.nmemClient(); err == nil {
+		ctx, cancel := memoryTimeoutCtx()
+		space := memspace.Resolve(ctx, cl, projectPath, "")
+		cancel()
+		if space != "" {
+			return space
+		}
+	}
 	for _, kv := range memspace.Env(projectPath) {
 		if k, v, ok := strings.Cut(kv, "="); ok && k == "NMEM_SPACE" {
 			if space := strings.TrimSpace(v); space != "" {
@@ -81,6 +89,18 @@ func (c *Client) memorySpace(projectPath string) string {
 		}
 	}
 	return nmem.DefaultSpace
+}
+
+// memorySpaceForWrite 为写入解析项目空间：若为 Git 仓库且尚无同名空间，则自动懒建独立空间并共享 global。
+func (c *Client) memorySpaceForWrite(ctx context.Context, cl *nmem.Client, projectPath string) string {
+	override := ""
+	if cfg, ok := c.loadConfig(); ok {
+		override = strings.TrimSpace(cfg.Memory.SpaceFor(projectPath))
+	}
+	if space, err := memspace.EnsureSpace(ctx, cl, projectPath, override); err == nil && space != "" {
+		return space
+	}
+	return c.memorySpace(projectPath)
 }
 
 // MemoryProposals 列出指定项目的记忆提议（按创建时间倒序）；status 为空表示不过滤。
@@ -256,7 +276,13 @@ func (c *Client) AcceptMemoryProposal(id string) (mcodeui.MemoryProposal, error)
 	if err != nil {
 		return memoryProposalToUI(p), err
 	}
-	saved, _, err := commitMemoryProposal(context.Background(), st, cl, proposalSpace(p, c.memorySpace(p.ProjectPath)), p)
+	targetSpace := nmem.GlobalSpace
+	if p.Scope != store.MemoryProposalScopeGlobal {
+		ensureCtx, cancelEnsure := memoryTimeoutCtx()
+		targetSpace = c.memorySpaceForWrite(ensureCtx, cl, p.ProjectPath)
+		cancelEnsure()
+	}
+	saved, _, err := commitMemoryProposal(context.Background(), st, cl, targetSpace, p)
 	return memoryProposalToUI(saved), err
 }
 
@@ -394,6 +420,7 @@ func (c *Client) DistillThreadMemories(projectPath, threadID string) (int, error
 			importance = 1
 		}
 
+		inferredScope, _ := c.classifyMemoryScope(ctx, projectPath, title, item.Content, unitType)
 		if _, err := st.CreateMemoryProposal(ctx, store.MemoryProposal{
 			ProjectPath: projectPath,
 			ThreadID:    threadID,
@@ -403,7 +430,7 @@ func (c *Client) DistillThreadMemories(projectPath, threadID string) (int, error
 			Importance:  importance,
 			Labels:      item.Labels,
 			Source:      store.MemoryProposalSourceDistill,
-			Scope:       store.MemoryProposalScopeProject,
+			Scope:       inferredScope,
 			Status:      store.MemoryProposalStatusPending,
 		}); err != nil {
 			return added, err
@@ -414,7 +441,13 @@ func (c *Client) DistillThreadMemories(projectPath, threadID string) (int, error
 	return added, nil
 }
 
-func nmemToMemoryItem(m nmem.Memory) mcodeui.MemoryItem {
+func nmemToMemoryItem(m nmem.Memory, fallbackScope string) mcodeui.MemoryItem {
+	scope := fallbackScope
+	if strings.EqualFold(strings.TrimSpace(m.Space), nmem.GlobalSpace) {
+		scope = store.MemoryProposalScopeGlobal
+	} else if scope == "" {
+		scope = store.MemoryProposalScopeProject
+	}
 	return mcodeui.MemoryItem{
 		ID:         m.ID,
 		Title:      m.Title,
@@ -422,7 +455,10 @@ func nmemToMemoryItem(m nmem.Memory) mcodeui.MemoryItem {
 		UnitType:   m.UnitType,
 		Importance: m.Importance,
 		Labels:     append([]string(nil), m.Labels...),
+		Space:      m.Space,
+		Scope:      scope,
 		CreatedAt:  m.CreatedAt,
+		UpdatedAt:  m.UpdatedAt,
 	}
 }
 
@@ -441,7 +477,7 @@ func (c *Client) SearchMemories(projectPath, query string) ([]mcodeui.MemoryItem
 		}
 		out := make([]mcodeui.MemoryItem, 0, len(mems))
 		for _, m := range mems {
-			out = append(out, nmemToMemoryItem(m))
+			out = append(out, nmemToMemoryItem(m, m.Space))
 		}
 		return out, nil
 	}
@@ -461,28 +497,90 @@ func (c *Client) SearchMemories(projectPath, query string) ([]mcodeui.MemoryItem
 		if nmem.IsDeprecated(m) {
 			continue
 		}
-		out = append(out, nmemToMemoryItem(m))
+		out = append(out, nmemToMemoryItem(m, store.MemoryProposalScopeProject))
 	}
 	return out, nil
 }
 
-// ListMemories 列出项目全部未废弃记忆，按创建时间倒序。
+// ListMemories 列出项目空间与全局空间的全部未废弃记忆，按时间倒序。
 func (c *Client) ListMemories(projectPath string) ([]mcodeui.MemoryItem, error) {
-	_, mems, _, err := c.fetchProjectMemories(projectPath)
+	space, mems, isLocal, err := c.fetchProjectMemories(projectPath)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]mcodeui.MemoryItem, 0, len(mems))
+	seen := make(map[string]bool, len(mems))
 	for _, m := range mems {
 		if nmem.IsDeprecated(m) {
 			continue
 		}
-		out = append(out, nmemToMemoryItem(m))
+		fallback := store.MemoryProposalScopeProject
+		if isLocal && m.Space == store.MemoryProposalScopeGlobal {
+			fallback = store.MemoryProposalScopeGlobal
+		}
+		item := nmemToMemoryItem(m, fallback)
+		if item.Space == "" && !isLocal {
+			item.Space = space
+		}
+		seen[item.ID] = true
+		out = append(out, item)
+	}
+	// Nowledge 后端额外合并 global 空间的记忆，让窗口能同时浏览与管理项目和全局记忆。
+	if !isLocal && !strings.EqualFold(space, nmem.GlobalSpace) {
+		if cl, cerr := c.nmemClient(); cerr == nil {
+			if globalMems, gerr := listSpaceMemories(cl, nmem.GlobalSpace); gerr == nil {
+				for _, m := range globalMems {
+					if nmem.IsDeprecated(m) || seen[m.ID] {
+						continue
+					}
+					item := nmemToMemoryItem(m, store.MemoryProposalScopeGlobal)
+					if item.Space == "" {
+						item.Space = nmem.GlobalSpace
+					}
+					seen[item.ID] = true
+					out = append(out, item)
+				}
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].CreatedAt.After(out[j].CreatedAt)
+		ti, tj := out[i].UpdatedAt, out[j].UpdatedAt
+		if ti.IsZero() {
+			ti = out[i].CreatedAt
+		}
+		if tj.IsZero() {
+			tj = out[j].CreatedAt
+		}
+		return ti.After(tj)
 	})
 	return out, nil
+}
+
+// listSpaceMemories 分页读取指定空间里的全部未废弃记忆。
+func listSpaceMemories(cl *nmem.Client, space string) ([]nmem.Memory, error) {
+	const (
+		pageSize    = 100
+		maxMemories = 5000
+	)
+	all := make([]nmem.Memory, 0, pageSize)
+	for offset := 0; offset < maxMemories; offset += pageSize {
+		ctx, cancel := memoryTimeoutCtx()
+		page, err := cl.ListMemories(ctx, space, pageSize, offset)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range page {
+			if nmem.IsDeprecated(m) {
+				continue
+			}
+			all = append(all, m)
+		}
+		if len(page) < pageSize {
+			break
+		}
+	}
+	return all, nil
 }
 
 // ForgetMemory 忘掉一条记忆：服务端支持删除时直接删除，不支持删除时返回 deleted=false，
@@ -619,6 +717,11 @@ func (c *Client) ExportMemories(projectPath string) (string, error) {
 
 // WorkingMemory 读取项目对应空间的今日 Working Memory 正文。
 func (c *Client) WorkingMemory(projectPath string) (string, error) {
+	return c.WorkingMemoryForSpace(projectPath, store.MemoryProposalScopeProject)
+}
+
+// WorkingMemoryForSpace 读取项目空间或全局空间的今日 Working Memory 正文。
+func (c *Client) WorkingMemoryForSpace(projectPath, scope string) (string, error) {
 	if getMemoryBackend() == config.MemoryBackendLocal {
 		return "", nil
 	}
@@ -626,13 +729,232 @@ func (c *Client) WorkingMemory(projectPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	space := c.memorySpace(projectPath)
+	if scope == store.MemoryProposalScopeGlobal {
+		space = nmem.GlobalSpace
+	}
 	ctx, cancel := memoryTimeoutCtx()
 	defer cancel()
-	text, err := cl.WorkingMemory(ctx, c.memorySpace(projectPath))
+	text, err := cl.WorkingMemory(ctx, space)
 	if err != nil {
 		return "", memoryReadError(err)
 	}
 	return text, nil
+}
+
+// MemorySpaceStatus 获取当前项目的记忆空间状态、共享状态与使用统计。
+func (c *Client) MemorySpaceStatus(projectPath string) (mcodeui.MemorySpaceInfo, error) {
+	if getMemoryBackend() == config.MemoryBackendLocal {
+		return mcodeui.MemorySpaceInfo{Space: "local", SharedGlobal: true}, nil
+	}
+	cl, err := c.nmemClient()
+	if err != nil {
+		return mcodeui.MemorySpaceInfo{}, err
+	}
+	override := ""
+	if cfg, ok := c.loadConfig(); ok {
+		override = strings.TrimSpace(cfg.Memory.SpaceFor(projectPath))
+	}
+	ctx, cancel := memoryTimeoutCtx()
+	defer cancel()
+	res := memspace.Describe(ctx, cl, projectPath, override)
+	candidate, _ := memspace.CandidateName(projectPath)
+	if candidate == "" {
+		candidate = res.Space
+	}
+	info := mcodeui.MemorySpaceInfo{
+		Space:        res.Space,
+		ID:           res.ID,
+		Candidate:    candidate,
+		IsDefault:    !res.Hit,
+		SharedGlobal: res.SharedGlobal,
+		CanCreate:    !res.Hit && !res.FromOverride && candidate != "",
+		Usage: mcodeui.MemorySpaceUsage{
+			Memories:         res.Usage.Memories,
+			ArchivedMemories: res.Usage.ArchivedMemories,
+			CrystalCount:     res.Usage.CrystalCount,
+			Threads:          res.Usage.Threads,
+			HasWorkingMemory: res.Usage.HasWorkingMemory,
+		},
+	}
+	if !res.Hit {
+		info.Space = nmem.DefaultSpace
+	}
+	if spaces, serr := cl.Spaces(ctx); serr == nil {
+		if g, ok := nmem.ResolveSpace(spaces, nmem.GlobalSpace); ok {
+			info.GlobalUsage = mcodeui.MemorySpaceUsage{
+				Memories:         g.Usage.Memories,
+				ArchivedMemories: g.Usage.ArchivedMemories,
+				CrystalCount:     g.Usage.CrystalCount,
+				Threads:          g.Usage.Threads,
+				HasWorkingMemory: g.Usage.HasWorkingMemory,
+			}
+		}
+	}
+	return info, nil
+}
+
+// CreateProjectMemorySpace 为当前项目创建独立空间并默认共享 global。
+func (c *Client) CreateProjectMemorySpace(projectPath string) (mcodeui.MemorySpaceInfo, error) {
+	if getMemoryBackend() == config.MemoryBackendLocal {
+		return mcodeui.MemorySpaceInfo{Space: "local", SharedGlobal: true}, nil
+	}
+	cl, err := c.nmemClient()
+	if err != nil {
+		return mcodeui.MemorySpaceInfo{}, err
+	}
+	ctx, cancel := memoryTimeoutCtx()
+	_, err = memspace.CreateForProject(ctx, cl, projectPath)
+	cancel()
+	if err != nil {
+		return mcodeui.MemorySpaceInfo{}, memoryWriteError(err)
+	}
+	return c.MemorySpaceStatus(projectPath)
+}
+
+// UpdateMemory 原地更新一条已有记忆的标题、正文与重要度。
+func (c *Client) UpdateMemory(projectPath, id, title, content string, importance float64) (mcodeui.MemoryItem, error) {
+	id = strings.TrimSpace(id)
+	title = strings.TrimSpace(title)
+	if id == "" {
+		return mcodeui.MemoryItem{}, errors.New(locale.T("appMemoryIDRequired"))
+	}
+	if title == "" {
+		return mcodeui.MemoryItem{}, errors.New(locale.T("appMemoryTitleRequired"))
+	}
+	if getMemoryBackend() == config.MemoryBackendLocal {
+		return mcodeui.MemoryItem{}, errors.New("本地记忆后端暂不支持直接编辑，请在项目文档中修改")
+	}
+	cl, err := c.nmemClient()
+	if err != nil {
+		return mcodeui.MemoryItem{}, err
+	}
+	ctx, cancel := memoryTimeoutCtx()
+	defer cancel()
+	updated, err := cl.UpdateMemory(ctx, id, nmem.MemoryInput{
+		Title:      title,
+		Content:    content,
+		Importance: importance,
+	})
+	if err != nil {
+		return mcodeui.MemoryItem{}, memoryWriteError(err)
+	}
+	return nmemToMemoryItem(updated, store.MemoryProposalScopeProject), nil
+}
+
+// MoveMemorySpace 在当前项目空间与全局空间之间迁移一条记忆。
+func (c *Client) MoveMemorySpace(projectPath, id, targetScope string) (mcodeui.MemoryItem, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return mcodeui.MemoryItem{}, errors.New(locale.T("appMemoryIDRequired"))
+	}
+	if getMemoryBackend() == config.MemoryBackendLocal {
+		return mcodeui.MemoryItem{}, errors.New("本地记忆后端不支持跨空间迁移")
+	}
+	cl, err := c.nmemClient()
+	if err != nil {
+		return mcodeui.MemoryItem{}, err
+	}
+	ctx, cancel := memoryTimeoutCtx()
+	defer cancel()
+	targetSpace := nmem.GlobalSpace
+	if targetScope != store.MemoryProposalScopeGlobal {
+		targetScope = store.MemoryProposalScopeProject
+		targetSpace = c.memorySpaceForWrite(ctx, cl, projectPath)
+	}
+	if err := cl.MoveMemories(ctx, []string{id}, "", targetSpace); err != nil {
+		return mcodeui.MemoryItem{}, memoryWriteError(err)
+	}
+	mem, err := cl.GetMemory(ctx, targetSpace, id)
+	if err != nil {
+		return mcodeui.MemoryItem{ID: id, Space: targetSpace, Scope: targetScope}, nil
+	}
+	item := nmemToMemoryItem(mem, targetScope)
+	item.Space = targetSpace
+	item.Scope = targetScope
+	return item, nil
+}
+
+// CreateMemoryDirect 直接写入一条记忆（支持 auto 自动判断归属项目或全局）。
+func (c *Client) CreateMemoryDirect(projectPath, threadID, title, content, unitType, scope string) (mcodeui.MemoryItem, error) {
+	if strings.TrimSpace(projectPath) == "" {
+		return mcodeui.MemoryItem{}, errors.New(locale.T("appProjectPathRequired"))
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return mcodeui.MemoryItem{}, errors.New(locale.T("appMemoryTitleRequired"))
+	}
+	unitType = strings.TrimSpace(unitType)
+	if unitType == "" {
+		unitType = "fact"
+	}
+	ctx, cancel := memoryTimeoutCtx()
+	defer cancel()
+
+	resolvedScope := strings.TrimSpace(scope)
+	if resolvedScope == "" || resolvedScope == "auto" {
+		resolvedScope, _ = c.classifyMemoryScope(ctx, projectPath, title, content, unitType)
+	}
+	if resolvedScope != store.MemoryProposalScopeGlobal {
+		resolvedScope = store.MemoryProposalScopeProject
+	}
+
+	if getMemoryBackend() == config.MemoryBackendLocal {
+		p, err := c.CreateMemoryProposal(projectPath, threadID, title, content)
+		if err != nil {
+			return mcodeui.MemoryItem{}, err
+		}
+		p.UnitType = unitType
+		p.Scope = resolvedScope
+		_ = c.UpdateMemoryProposal(p)
+		if _, err := c.AcceptMemoryProposal(p.ID); err != nil {
+			return mcodeui.MemoryItem{}, err
+		}
+		return mcodeui.MemoryItem{
+			ID:         p.ID,
+			Title:      title,
+			Content:    content,
+			UnitType:   unitType,
+			Importance: 0.5,
+			Space:      resolvedScope,
+			Scope:      resolvedScope,
+			CreatedAt:  time.Now(),
+		}, nil
+	}
+
+	cl, err := c.nmemClient()
+	if err != nil {
+		return mcodeui.MemoryItem{}, err
+	}
+	targetSpace := nmem.GlobalSpace
+	if resolvedScope != store.MemoryProposalScopeGlobal {
+		targetSpace = c.memorySpaceForWrite(ctx, cl, projectPath)
+	}
+	created, err := cl.AddMemory(ctx, targetSpace, nmem.MemoryInput{
+		Title:      title,
+		Content:    content,
+		UnitType:   unitType,
+		Importance: 0.6,
+		Source:     "mcode",
+		Metadata: map[string]any{
+			"project_path": projectPath,
+			"thread_id":    threadID,
+		},
+	})
+	if err != nil {
+		return mcodeui.MemoryItem{}, memoryWriteError(err)
+	}
+	item := nmemToMemoryItem(created, resolvedScope)
+	if item.Space == "" {
+		item.Space = targetSpace
+	}
+	return item, nil
+}
+
+// ClassifyMemoryScope 用零延迟本地规则预判一条记忆归属 project 或 global，并返回简短理由。
+func (c *Client) ClassifyMemoryScope(projectPath, title, content, unitType string) (string, string) {
+	scope, reason, _ := memspace.ClassifyScopeRule(projectPath, title, content, unitType)
+	return scope, reason
 }
 
 // MemorySpaces 列出 Nowledge Mem 中所有记忆空间，供设置页的项目记忆空间下拉框使用。

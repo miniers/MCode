@@ -1,8 +1,8 @@
-// Package memspace 为 agent 子进程解析 Nowledge Mem 的记忆空间（NMEM_SPACE）。
+// Package memspace 为 agent 子进程与宿主解析 Nowledge Mem 的记忆空间（NMEM_SPACE）。
 //
-// 只做「按项目目录匹配已存在的空间」：仓库根目录名（worktree 取主仓库）小写后，
-// 与 nmem 中已有空间的 name/key/alias 比对，命中才注入；绝不触发新建空间。
-// 任何失败都静默返回 nil，agent 走 Default 空间。
+// 读取路径只做「按项目目录匹配已存在的空间」：仓库根目录名（worktree 取主仓库）小写后，
+// 与 nmem 中已有空间的 name/key/alias 比对，命中才返回；写入与会话同步路径可通过
+// EnsureSpace 为 Git 仓库懒建独立空间（自动关联 global 共享检索）。
 package memspace
 
 import (
@@ -114,7 +114,162 @@ func Resolve(ctx context.Context, c *nmem.Client, workDir, override string) stri
 	return value
 }
 
-// Resolution 是项目路径解析记忆空间的结果，供设置页展示「这个项目用哪个空间」。
+// Invalidate 清理指定项目路径（为空则清空全部）的解析缓存，在新建或切换空间后调用。
+func Invalidate(workDir string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.TrimSpace(workDir) == "" {
+		cache = map[string]cacheEntry{}
+		restCache = map[string]cacheEntry{}
+		return
+	}
+	delete(cache, workDir)
+	delete(restCache, workDir)
+}
+
+// isReservedSpaceName 判断候选名是否与系统保留空间冲突。
+func isReservedSpaceName(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", ".", string(filepath.Separator), nmem.DefaultSpace, nmem.GlobalSpace, "team":
+		return true
+	default:
+		return false
+	}
+}
+
+// spaceSlug 把项目目录名规范为稳定的空间 ID/Key（小写、空白与下划线转连字符）。
+func spaceSlug(name string) string {
+	s := strings.ToLower(strings.TrimSpace(name))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		case r == '-' || r == '_' || r == ' ' || r == '.':
+			if b.Len() > 0 && !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		default:
+			b.WriteRune(r)
+			prevDash = false
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// CandidateName 返回项目的候选空间名：优先 Git 主仓库根目录名，非 Git 目录回落到目录基名。
+// 第二个返回值表示该目录是否为 Git 仓库。
+func CandidateName(workDir string) (name string, isGit bool) {
+	if workDir == "" {
+		return "", false
+	}
+	if repo, err := repoSpaceName(workDir); err == nil && repo != "" {
+		return repo, true
+	}
+	base := strings.ToLower(strings.TrimSpace(filepath.Base(filepath.Clean(workDir))))
+	if isReservedSpaceName(base) {
+		return "", false
+	}
+	return base, false
+}
+
+// EnsureSpace 在首次写入记忆或同步会话时为 Git 仓库懒建独立空间。
+// override 非空直接返回；非 Git 目录不自动创建并返回空串（由调用方回落 Default）；
+// 已有同名空间时直接返回其 ID；不存在时先确保 global 空间存在，再创建共享 global 的项目空间。
+func EnsureSpace(ctx context.Context, c *nmem.Client, workDir, override string) (string, error) {
+	if v := strings.TrimSpace(override); v != "" {
+		return v, nil
+	}
+	if c == nil || workDir == "" {
+		return "", nil
+	}
+	if existing := Resolve(ctx, c, workDir, ""); existing != "" {
+		return existing, nil
+	}
+	want, err := repoSpaceName(workDir)
+	if err != nil || want == "" {
+		return "", nil
+	}
+	space, err := ensureNamedSpace(ctx, c, want)
+	if err != nil {
+		return "", err
+	}
+	mu.Lock()
+	restCache[workDir] = cacheEntry{value: space.ID, at: now()}
+	cache[workDir] = cacheEntry{value: space.ID, at: now()}
+	mu.Unlock()
+	return space.ID, nil
+}
+
+// CreateForProject 为任意项目目录（含非 Git 目录）显式创建独立空间并关联 global 共享检索。
+func CreateForProject(ctx context.Context, c *nmem.Client, workDir string) (nmem.Space, error) {
+	if c == nil || strings.TrimSpace(workDir) == "" {
+		return nmem.Space{}, nmem.ErrNotConfigured
+	}
+	want, _ := CandidateName(workDir)
+	if want == "" {
+		return nmem.Space{}, os.ErrInvalid
+	}
+	space, err := ensureNamedSpace(ctx, c, want)
+	if err != nil {
+		return nmem.Space{}, err
+	}
+	mu.Lock()
+	restCache[workDir] = cacheEntry{value: space.ID, at: now()}
+	cache[workDir] = cacheEntry{value: space.ID, at: now()}
+	mu.Unlock()
+	return space, nil
+}
+
+// ensureNamedSpace 确保 global 空间与目标项目空间都存在，返回目标空间。
+func ensureNamedSpace(ctx context.Context, c *nmem.Client, name string) (nmem.Space, error) {
+	spaces, err := listSpaces(ctx, c)
+	if err != nil {
+		return nmem.Space{}, err
+	}
+	if matched, ok := nmem.ResolveSpace(spaces, name); ok {
+		return matched, nil
+	}
+	if _, hasGlobal := nmem.ResolveSpace(spaces, nmem.GlobalSpace); !hasGlobal {
+		// global 空间不存在时先补建；并发创建冲突忽略，由后续读取兜底。
+		_, _ = c.CreateSpace(ctx, nmem.SpaceInput{
+			ID:                   nmem.GlobalSpace,
+			Key:                  nmem.GlobalSpace,
+			Name:                 nmem.GlobalSpace,
+			Description:          "跨项目通用记忆（所有项目空间共享检索）",
+			Icon:                 "folder",
+			DefaultRetrievalMode: "strict",
+		})
+	}
+	slug := spaceSlug(name)
+	if slug == "" || isReservedSpaceName(slug) {
+		slug = name
+	}
+	created, err := c.CreateSpace(ctx, nmem.SpaceInput{
+		ID:                   slug,
+		Key:                  slug,
+		Name:                 name,
+		Description:          name + " 项目专用记忆空间",
+		Icon:                 "code",
+		SharedSpaceIDs:       []string{nmem.GlobalSpace},
+		DefaultRetrievalMode: "shared",
+	})
+	if err != nil {
+		// 并发下可能已被另一请求创建：重查一次命中即可。
+		if refreshed, rerr := listSpaces(ctx, c); rerr == nil {
+			if matched, ok := nmem.ResolveSpace(refreshed, name); ok {
+				return matched, nil
+			}
+		}
+		return nmem.Space{}, err
+	}
+	return created, nil
+}
+
+// Resolution 是项目路径解析记忆空间的结果，供设置页与记忆窗口展示。
 type Resolution struct {
 	// Space 是候选或命中的空间名：override 非空时是 override，否则是仓库目录名（小写）。
 	Space string
@@ -124,9 +279,17 @@ type Resolution struct {
 	FromOverride bool
 	// Hit 表示在已有空间列表里按 name/key/alias 找到了匹配的空间。
 	Hit bool
+	// SharedGlobal 表示命中的空间已以 shared 模式共享 global 空间。
+	SharedGlobal bool
+	// DefaultRetrievalMode 是命中空间的默认检索模式。
+	DefaultRetrievalMode string
+	// Usage 是命中空间的使用统计。
+	Usage nmem.SpaceUsage
+	// IsGitRepo 表示 workDir 是否在 Git 仓库内。
+	IsGitRepo bool
 }
 
-// Describe 解析 workDir 对应的记忆空间并带上命中详情，供设置页展示。
+// Describe 解析 workDir 对应的记忆空间并带上命中详情，供设置页与记忆窗口展示。
 //
 // override 非空时按它匹配（FromOverride 为 true）；否则沿用 Env 的规则取仓库目录名
 // （worktree 取主仓库）小写后匹配。命中时 Space/ID 填命中空间的名称与 ID；未命中时
@@ -144,6 +307,11 @@ func Describe(ctx context.Context, c *nmem.Client, workDir, override string) Res
 		}
 		want = name
 		res.Space = want
+		res.IsGitRepo = true
+	} else if workDir != "" {
+		if _, err := repoSpaceName(workDir); err == nil {
+			res.IsGitRepo = true
+		}
 	}
 	if c == nil {
 		return res
@@ -156,6 +324,16 @@ func Describe(ctx context.Context, c *nmem.Client, workDir, override string) Res
 		res.Space = space.Name
 		res.ID = space.ID
 		res.Hit = true
+		res.DefaultRetrievalMode = space.DefaultRetrievalMode
+		res.Usage = space.Usage
+		if strings.EqualFold(space.DefaultRetrievalMode, "shared") || strings.EqualFold(space.DefaultRetrievalMode, "all") {
+			for _, sid := range space.SharedSpaceIDs {
+				if strings.EqualFold(sid, nmem.GlobalSpace) {
+					res.SharedGlobal = true
+					break
+				}
+			}
+		}
 	}
 	return res
 }
@@ -197,7 +375,7 @@ func repoSpaceName(workDir string) (string, error) {
 		return "", nil
 	}
 	want := strings.ToLower(filepath.Base(filepath.Dir(common)))
-	if want == "" || want == "." || want == string(filepath.Separator) || want == "default" {
+	if isReservedSpaceName(want) {
 		return "", nil
 	}
 	return want, nil

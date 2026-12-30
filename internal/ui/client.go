@@ -52,7 +52,7 @@ type MemoryProposal struct {
 	UpdatedAt      time.Time
 }
 
-// MemoryItem 是 Nowledge Mem 里的一条记忆（语义检索的返回项）。
+// MemoryItem 是 Nowledge Mem 里的一条记忆（语义检索或列表的返回项）。
 type MemoryItem struct {
 	ID         string
 	Title      string
@@ -60,7 +60,31 @@ type MemoryItem struct {
 	UnitType   string
 	Importance float64
 	Labels     []string
+	Space      string
+	Scope      string // project 或 global
 	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+// MemorySpaceUsage 是记忆空间的统计信息。
+type MemorySpaceUsage struct {
+	Memories         int
+	ArchivedMemories int
+	CrystalCount     int
+	Threads          int
+	HasWorkingMemory bool
+}
+
+// MemorySpaceInfo 是记忆窗口顶部展示的项目空间状态与使用统计。
+type MemorySpaceInfo struct {
+	Space        string
+	ID           string
+	Candidate    string
+	IsDefault    bool
+	SharedGlobal bool
+	CanCreate    bool
+	Usage        MemorySpaceUsage
+	GlobalUsage  MemorySpaceUsage
 }
 
 // MemorySpace 是 Nowledge Mem 里的一个记忆空间（设置页下拉框的选项）。
@@ -1395,6 +1419,20 @@ type Client interface {
 	CondenseMemory(projectPath, title, content, mergeWith string) (string, string, error)
 	// WorkingMemory 读取项目对应空间的今日 Working Memory 正文（Markdown）。
 	WorkingMemory(projectPath string) (string, error)
+	// WorkingMemoryForSpace 读取项目空间或全局空间的今日 Working Memory 正文（scope 取 project / global）。
+	WorkingMemoryForSpace(projectPath, scope string) (string, error)
+	// MemorySpaceStatus 获取当前项目记忆空间的命中状态、是否共享 global 与空间统计。
+	MemorySpaceStatus(projectPath string) (MemorySpaceInfo, error)
+	// CreateProjectMemorySpace 为当前项目创建独立空间并默认关联 global 共享检索。
+	CreateProjectMemorySpace(projectPath string) (MemorySpaceInfo, error)
+	// UpdateMemory 原地更新一条已有记忆的标题、正文与重要度。
+	UpdateMemory(projectPath, id, title, content string, importance float64) (MemoryItem, error)
+	// MoveMemorySpace 在项目独立空间与全局空间之间迁移一条记忆（targetScope 取 project / global）。
+	MoveMemorySpace(projectPath, id, targetScope string) (MemoryItem, error)
+	// CreateMemoryDirect 直接创建并写入一条记忆（scope 支持 auto / project / global）。
+	CreateMemoryDirect(projectPath, threadID, title, content, unitType, scope string) (MemoryItem, error)
+	// ClassifyMemoryScope 使用本地规则实时预判一条记忆的推荐范围（project / global）与理由。
+	ClassifyMemoryScope(projectPath, title, content, unitType string) (scope, reason string)
 	// MemoryBackend 返回当前生效的记忆后端。
 	MemoryBackend() string
 	// MemorySpaces 列出 Nowledge Mem 中所有记忆空间，供设置页的项目记忆空间下拉框使用。

@@ -230,36 +230,183 @@ func (c *Client) Health(ctx context.Context) error {
 	return c.do(ctx, http.MethodGet, "/health", nil, nil, &res, false)
 }
 
+// SpaceUsage 是记忆空间的使用统计（GET /spaces 条目里的 usage）。
+type SpaceUsage struct {
+	Memories         int
+	ArchivedMemories int
+	CrystalCount     int
+	Threads          int
+	HasWorkingMemory bool
+}
+
 // Space 是记忆空间（GET /spaces 的条目）。
 type Space struct {
-	ID      string
-	Name    string
-	Key     string
-	Aliases []string
+	ID                   string
+	Name                 string
+	Key                  string
+	Aliases              []string
+	Description          string
+	Icon                 string
+	SharedSpaceIDs       []string
+	DefaultRetrievalMode string
+	Usage                SpaceUsage
+}
+
+// SpaceInput 是创建记忆空间的请求参数（POST /spaces）。
+type SpaceInput struct {
+	ID                   string   `json:"id,omitempty"`
+	Key                  string   `json:"key,omitempty"`
+	Name                 string   `json:"name"`
+	Description          string   `json:"description,omitempty"`
+	Icon                 string   `json:"icon,omitempty"`
+	SharedSpaceIDs       []string `json:"sharedSpaceIds,omitempty"`
+	DefaultRetrievalMode string   `json:"defaultRetrievalMode,omitempty"`
+}
+
+type spaceJSON struct {
+	ID                   string   `json:"id"`
+	Name                 string   `json:"name"`
+	Key                  *string  `json:"key"`
+	Aliases              []string `json:"aliases"`
+	Description          *string  `json:"description"`
+	Icon                 *string  `json:"icon"`
+	SharedSpaceIDs       []string `json:"sharedSpaceIds"`
+	DefaultRetrievalMode string   `json:"defaultRetrievalMode"`
+	Usage                *struct {
+		Memories         int  `json:"memories"`
+		ArchivedMemories int  `json:"archivedMemories"`
+		CrystalCount     int  `json:"crystalCount"`
+		Threads          int  `json:"threads"`
+		HasWorkingMemory bool `json:"hasWorkingMemory"`
+	} `json:"usage"`
+}
+
+func (s spaceJSON) toSpace() Space {
+	out := Space{
+		ID:                   s.ID,
+		Name:                 s.Name,
+		Aliases:              s.Aliases,
+		SharedSpaceIDs:       s.SharedSpaceIDs,
+		DefaultRetrievalMode: s.DefaultRetrievalMode,
+	}
+	if s.Key != nil {
+		out.Key = *s.Key
+	}
+	if s.Description != nil {
+		out.Description = *s.Description
+	}
+	if s.Icon != nil {
+		out.Icon = *s.Icon
+	}
+	if s.Usage != nil {
+		out.Usage = SpaceUsage{
+			Memories:         s.Usage.Memories,
+			ArchivedMemories: s.Usage.ArchivedMemories,
+			CrystalCount:     s.Usage.CrystalCount,
+			Threads:          s.Usage.Threads,
+			HasWorkingMemory: s.Usage.HasWorkingMemory,
+		}
+	}
+	return out
 }
 
 // Spaces 列出所有记忆空间（GET /spaces）。
 func (c *Client) Spaces(ctx context.Context) ([]Space, error) {
 	var res struct {
-		Spaces []struct {
-			ID      string   `json:"id"`
-			Name    string   `json:"name"`
-			Key     *string  `json:"key"`
-			Aliases []string `json:"aliases"`
-		} `json:"spaces"`
+		Spaces []spaceJSON `json:"spaces"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/spaces", nil, nil, &res, true); err != nil {
 		return nil, err
 	}
 	out := make([]Space, 0, len(res.Spaces))
 	for _, s := range res.Spaces {
-		space := Space{ID: s.ID, Name: s.Name, Aliases: s.Aliases}
-		if s.Key != nil {
-			space.Key = *s.Key
-		}
-		out = append(out, space)
+		out = append(out, s.toSpace())
 	}
 	return out, nil
+}
+
+// CreateSpace 创建一个新的记忆空间（POST /spaces）。
+// 服务端可能返回完整空间列表（MemorySpaceSettingsResponse）或单个空间对象，两者均兼容解析。
+func (c *Client) CreateSpace(ctx context.Context, in SpaceInput) (Space, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		return Space{}, errors.New("nmem: 空间名称为空")
+	}
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodPost, "/spaces", nil, in, &raw, true); err != nil {
+		return Space{}, err
+	}
+	if len(raw) > 0 {
+		var listRes struct {
+			Spaces []spaceJSON `json:"spaces"`
+			Space  *spaceJSON  `json:"space"`
+		}
+		if err := json.Unmarshal(raw, &listRes); err == nil {
+			if listRes.Space != nil && listRes.Space.ID != "" {
+				return listRes.Space.toSpace(), nil
+			}
+			if len(listRes.Spaces) > 0 {
+				spaces := make([]Space, 0, len(listRes.Spaces))
+				for _, s := range listRes.Spaces {
+					spaces = append(spaces, s.toSpace())
+				}
+				if matched, ok := ResolveSpace(spaces, in.Name); ok {
+					return matched, nil
+				}
+				if in.ID != "" {
+					if matched, ok := ResolveSpace(spaces, in.ID); ok {
+						return matched, nil
+					}
+				}
+			}
+		}
+		var single spaceJSON
+		if err := json.Unmarshal(raw, &single); err == nil && single.ID != "" {
+			return single.toSpace(), nil
+		}
+	}
+	id := strings.TrimSpace(in.ID)
+	if id == "" {
+		id = in.Name
+	}
+	return Space{
+		ID:                   id,
+		Key:                  strings.TrimSpace(in.Key),
+		Name:                 in.Name,
+		Description:          in.Description,
+		Icon:                 in.Icon,
+		SharedSpaceIDs:       append([]string(nil), in.SharedSpaceIDs...),
+		DefaultRetrievalMode: in.DefaultRetrievalMode,
+	}, nil
+}
+
+// MoveMemories 将指定记忆批量迁移到目标空间（POST /memories/bulk/move）。
+func (c *Client) MoveMemories(ctx context.Context, memoryIDs []string, sourceSpace, targetSpace string) error {
+	cleanIDs := make([]string, 0, len(memoryIDs))
+	for _, id := range memoryIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			cleanIDs = append(cleanIDs, id)
+		}
+	}
+	targetSpace = strings.TrimSpace(targetSpace)
+	if len(cleanIDs) == 0 {
+		return errors.New("nmem: 记忆 ID 为空")
+	}
+	if targetSpace == "" {
+		return errors.New("nmem: 目标空间为空")
+	}
+	selection := map[string]any{
+		"mode":       "ids",
+		"memory_ids": cleanIDs,
+	}
+	if src := strings.TrimSpace(sourceSpace); src != "" {
+		selection["source_space_id"] = src
+	}
+	req := map[string]any{
+		"selection":       selection,
+		"target_space_id": targetSpace,
+	}
+	return c.do(ctx, http.MethodPost, "/memories/bulk/move", nil, req, nil, true)
 }
 
 // ResolveSpace 不区分大小写地按 ID、Name、Key、Aliases 的先后顺序匹配空间名。

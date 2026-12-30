@@ -256,10 +256,10 @@ func TestUnfoldMotionSettingsMemoryProposalEditor(t *testing.T) {
 	setAppReduceMotion(t, false)
 	tt := newMemoryProposalUnfoldTestTester(t, false)
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "提议一") && hasText(tt, "提议二")
+		return hasText(tt, "查看 / 编辑") && hasText(tt, "写入到")
 	})
 	settleFrames(t, tt)
-	assertUnfoldMovesTargetDown(t, tt, "提议一", "提议二")
+	assertUnfoldMovesTargetDown(t, tt, "查看 / 编辑", "写入到")
 }
 
 func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
@@ -379,9 +379,9 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 		setAppReduceMotion(t, true)
 		tt := newMemoryProposalUnfoldTestTester(t, true)
 		waitFor(t, tt, func() bool {
-			return hasText(tt, "提议一") && hasText(tt, "提议二")
+			return hasText(tt, "查看 / 编辑") && hasText(tt, "写入到")
 		})
 		settleFrames(t, tt)
-		assertUnfoldReducedMotion(t, tt, "提议一", "提议二")
+		assertUnfoldReducedMotion(t, tt, "查看 / 编辑", "写入到")
 	})
 }

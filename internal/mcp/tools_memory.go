@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mcode/internal/memspace"
 	"mcode/internal/nmem"
 	"mcode/internal/store"
 )
@@ -92,7 +93,7 @@ func (r *Registry) registerMemoryTools(s *Server) {
 					"type":        "string",
 					"enum":        []string{store.MemoryProposalScopeProject, store.MemoryProposalScopeGlobal},
 					"default":     store.MemoryProposalScopeProject,
-					"description": "Where the memory belongs: project (default) for knowledge about this codebase, global for knowledge that holds across all of the user's projects, such as general preferences or tooling habits.",
+					"description": "Where the memory belongs. Set 'project' for knowledge tied to this repository (architecture, file paths, module decisions, build/test commands, project bugs). Set 'global' for cross-project knowledge (user communication style, general coding preferences, universal workflow or tooling habits). If omitted, mcode classifies automatically and falls back to 'project' when uncertain.",
 				},
 				"user_requested": map[string]any{
 					"type":        "boolean",
@@ -739,11 +740,19 @@ func handleMemoryPropose(tc ToolContext, args map[string]any) ToolResult {
 		return toolError(CodeInvalidArguments, err.Error(), false)
 	}
 
-	scope := store.MemoryProposalScopeProject
+	scope := ""
 	if raw, ok := args["scope"].(string); ok && strings.TrimSpace(raw) != "" {
 		scope = strings.TrimSpace(raw)
 		if scope != store.MemoryProposalScopeProject && scope != store.MemoryProposalScopeGlobal {
 			return toolError(CodeInvalidArguments, "Argument 'scope' must be project or global.", false)
+		}
+	}
+	if scope == "" {
+		inferred, _, decided := memspace.ClassifyScopeRule(tc.Project.Path, title, content, unitType)
+		if decided && inferred == store.MemoryProposalScopeGlobal {
+			scope = store.MemoryProposalScopeGlobal
+		} else {
+			scope = store.MemoryProposalScopeProject
 		}
 	}
 	userRequested, _ := args["user_requested"].(bool)

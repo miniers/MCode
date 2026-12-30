@@ -483,7 +483,15 @@ type FakeClient struct {
 	memoryCondenseTitle string
 	memoryCondenseBody  string
 	memoryCondenseErr   error
-	memoryCondenseSet   bool
+	// 记忆空间状态、原地编辑、迁移与直接写入的测试桩。
+	memorySpaceInfo        *MemorySpaceInfo
+	memorySpaceInfoErr     error
+	memoryCreateSpaceCalls []string
+	memoryEditCalls        []MemoryItem
+	memoryMoveCalls        [][3]string
+	memoryDirectCalls      [][6]string
+	memoryGlobalWorking    string
+	memoryCondenseSet      bool
 
 	remoteStatus          RemoteStatus
 	remotePairing         RemotePairing
@@ -5498,6 +5506,221 @@ func (f *FakeClient) WorkingMemory(projectPath string) (string, error) {
 		return "", f.memoryWorkingErr
 	}
 	return f.memoryWorking, nil
+}
+
+// WorkingMemoryForSpace 按空间返回预置的 Working Memory 正文。
+func (f *FakeClient) WorkingMemoryForSpace(projectPath, scope string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.memoryWorkingErr != nil {
+		return "", f.memoryWorkingErr
+	}
+	if scope == memoryScopeGlobal {
+		return f.memoryGlobalWorking, nil
+	}
+	return f.memoryWorking, nil
+}
+
+// MemorySpaceStatus 返回预置或默认的项目空间状态。
+func (f *FakeClient) MemorySpaceStatus(projectPath string) (MemorySpaceInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.memorySpaceInfoErr != nil {
+		return MemorySpaceInfo{}, f.memorySpaceInfoErr
+	}
+	if f.memorySpaceInfo != nil {
+		return *f.memorySpaceInfo, nil
+	}
+	name := strings.ToLower(filepath.Base(projectPath))
+	if name == "" || name == "." {
+		name = "default"
+	}
+	return MemorySpaceInfo{
+		Space:        name,
+		ID:           name,
+		Candidate:    name,
+		IsDefault:    name == "default",
+		SharedGlobal: name != "default",
+		CanCreate:    name == "default",
+	}, nil
+}
+
+// SetMemorySpaceInfo 设置 MemorySpaceStatus 的返回值。
+func (f *FakeClient) SetMemorySpaceInfo(info MemorySpaceInfo, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	copyInfo := info
+	f.memorySpaceInfo = &copyInfo
+	f.memorySpaceInfoErr = err
+}
+
+// CreateProjectMemorySpace 模拟创建项目独立空间并更新预设状态。
+func (f *FakeClient) CreateProjectMemorySpace(projectPath string) (MemorySpaceInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.memoryCreateSpaceCalls = append(f.memoryCreateSpaceCalls, projectPath)
+	if f.memorySpaceInfoErr != nil {
+		return MemorySpaceInfo{}, f.memorySpaceInfoErr
+	}
+	name := strings.ToLower(filepath.Base(projectPath))
+	if f.memorySpaceInfo != nil && f.memorySpaceInfo.Candidate != "" {
+		name = f.memorySpaceInfo.Candidate
+	}
+	info := MemorySpaceInfo{
+		Space:        name,
+		ID:           name,
+		Candidate:    name,
+		IsDefault:    false,
+		SharedGlobal: true,
+		CanCreate:    false,
+	}
+	f.memorySpaceInfo = &info
+	return info, nil
+}
+
+// UpdateMemory 模拟更新一条已有记忆并同步到 memoryListItems / memoryItems。
+func (f *FakeClient) UpdateMemory(projectPath, id, title, content string, importance float64) (MemoryItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.memoryUpdateErr != nil {
+		return MemoryItem{}, f.memoryUpdateErr
+	}
+	updated := MemoryItem{ID: id, Title: title, Content: content, Importance: importance, UpdatedAt: time.Now()}
+	for i := range f.memoryListItems {
+		if f.memoryListItems[i].ID == id {
+			f.memoryListItems[i].Title = title
+			f.memoryListItems[i].Content = content
+			if importance > 0 {
+				f.memoryListItems[i].Importance = importance
+			}
+			f.memoryListItems[i].UpdatedAt = updated.UpdatedAt
+			updated = f.memoryListItems[i]
+			break
+		}
+	}
+	for i := range f.memoryItems {
+		if f.memoryItems[i].ID == id {
+			f.memoryItems[i].Title = title
+			f.memoryItems[i].Content = content
+			if importance > 0 {
+				f.memoryItems[i].Importance = importance
+			}
+			f.memoryItems[i].UpdatedAt = updated.UpdatedAt
+			break
+		}
+	}
+	f.memoryEditCalls = append(f.memoryEditCalls, updated)
+	return updated, nil
+}
+
+// MoveMemorySpace 模拟在项目与全局空间间迁移记忆。
+func (f *FakeClient) MoveMemorySpace(projectPath, id, targetScope string) (MemoryItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.memoryMoveCalls = append(f.memoryMoveCalls, [3]string{projectPath, id, targetScope})
+	if f.memoryUpdateErr != nil {
+		return MemoryItem{}, f.memoryUpdateErr
+	}
+	targetSpace := targetScope
+	if targetScope != memoryScopeGlobal {
+		targetSpace = strings.ToLower(filepath.Base(projectPath))
+	}
+	var moved MemoryItem
+	for i := range f.memoryListItems {
+		if f.memoryListItems[i].ID == id {
+			f.memoryListItems[i].Scope = targetScope
+			f.memoryListItems[i].Space = targetSpace
+			moved = f.memoryListItems[i]
+			break
+		}
+	}
+	for i := range f.memoryItems {
+		if f.memoryItems[i].ID == id {
+			f.memoryItems[i].Scope = targetScope
+			f.memoryItems[i].Space = targetSpace
+			if moved.ID == "" {
+				moved = f.memoryItems[i]
+			}
+			break
+		}
+	}
+	if moved.ID == "" {
+		moved = MemoryItem{ID: id, Scope: targetScope, Space: targetSpace}
+	}
+	return moved, nil
+}
+
+// CreateMemoryDirect 模拟直接写入一条记忆。
+func (f *FakeClient) CreateMemoryDirect(projectPath, threadID, title, content, unitType, scope string) (MemoryItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.memoryDirectCalls = append(f.memoryDirectCalls, [6]string{projectPath, threadID, title, content, unitType, scope})
+	if f.memoryCreateErr != nil {
+		return MemoryItem{}, f.memoryCreateErr
+	}
+	resolved := scope
+	if resolved == "" || resolved == "auto" {
+		resolved, _ = f.classifyMemoryScopeLocked(projectPath, title, content, unitType)
+	}
+	if unitType == "" {
+		unitType = "fact"
+	}
+	item := MemoryItem{
+		ID:         fmt.Sprintf("mem-%d", len(f.memoryListItems)+1),
+		Title:      strings.TrimSpace(title),
+		Content:    content,
+		UnitType:   unitType,
+		Importance: 0.6,
+		Scope:      resolved,
+		Space:      resolved,
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
+	}
+	f.memoryListItems = append([]MemoryItem{item}, f.memoryListItems...)
+	return item, nil
+}
+
+// ClassifyMemoryScope 用简单规则预判测试记忆的范围。
+func (f *FakeClient) ClassifyMemoryScope(projectPath, title, content, unitType string) (string, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.classifyMemoryScopeLocked(projectPath, title, content, unitType)
+}
+
+func (f *FakeClient) classifyMemoryScopeLocked(projectPath, title, content, unitType string) (string, string) {
+	text := strings.ToLower(title + " " + content)
+	if strings.Contains(text, "全局") || strings.Contains(text, "所有项目") || unitType == "preference" {
+		return memoryScopeGlobal, "跨项目通用偏好"
+	}
+	return memoryScopeProject, "归属当前项目空间"
+}
+
+// MemoryCreateSpaceCalls 返回 CreateProjectMemorySpace 的调用记录。
+func (f *FakeClient) MemoryCreateSpaceCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.memoryCreateSpaceCalls...)
+}
+
+// MemoryEditCalls 返回 UpdateMemory 的调用记录。
+func (f *FakeClient) MemoryEditCalls() []MemoryItem {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]MemoryItem(nil), f.memoryEditCalls...)
+}
+
+// MemoryMoveCalls 返回 MoveMemorySpace 的调用记录。
+func (f *FakeClient) MemoryMoveCalls() [][3]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([][3]string(nil), f.memoryMoveCalls...)
+}
+
+// MemoryDirectCalls 返回 CreateMemoryDirect 的调用记录。
+func (f *FakeClient) MemoryDirectCalls() [][6]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([][6]string(nil), f.memoryDirectCalls...)
 }
 
 // SetMemorySpaces 设置 MemorySpaces 返回的空间列表，并同时供 ResolveMemorySpace 匹配。

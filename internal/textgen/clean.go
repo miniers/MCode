@@ -193,6 +193,37 @@ func ParseMemoryCondense(raw string) (title, content string) {
 	return title, content
 }
 
+// ParseMemoryScope 解析记忆范围分类模型的输出，返回 scope（project / global）与简短理由。
+// 无法明确识别为 global 时一律安全回落为 project。
+func ParseMemoryScope(raw string) (scope, reason string) {
+	cleaned := stripCodeFences(raw)
+	scope = "project"
+	if cleaned == "" {
+		return scope, ""
+	}
+	for _, line := range strings.Split(cleaned, "\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		switch {
+		case strings.HasPrefix(lower, "scope:") || strings.HasPrefix(lower, "scope："):
+			val := strings.TrimSpace(trimmed[strings.IndexAny(trimmed, ":：")+1:])
+			val = strings.ToLower(strings.Trim(val, "`\"'* "))
+			if strings.HasPrefix(val, "global") {
+				scope = "global"
+			} else if strings.HasPrefix(val, "project") {
+				scope = "project"
+			}
+		case strings.HasPrefix(lower, "reason:") || strings.HasPrefix(lower, "reason："):
+			val := strings.TrimSpace(trimmed[strings.IndexAny(trimmed, ":：")+1:])
+			reason = strings.Trim(val, "`\"'“”‘’")
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(cleaned), "global") {
+		scope = "global"
+	}
+	return scope, reason
+}
+
 // CleanBranchName 清洗模型输出为合规的 Git 分支名称 slug。
 func CleanBranchName(raw string) string {
 	lines := strings.Split(raw, "\n")

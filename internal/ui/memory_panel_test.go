@@ -939,3 +939,92 @@ func TestMemoryPanel_RefreshButtonLoadingState(t *testing.T) {
 		return enabledCount == 2
 	})
 }
+
+// TestMemoryPanelSmartDefaultAndDualPaneActions 验证重构后的双栏记忆工作台核心交互：
+// 0 待审智能落地记忆库、空间筛选、原地编辑、跨空间迁移、一键创建独立空间与直接保存记忆。
+func TestMemoryPanelSmartDefaultAndDualPaneActions(t *testing.T) {
+	fake := NewFakeClient()
+	fake.SetMemorySpaceInfo(MemorySpaceInfo{
+		Space:     "default",
+		Candidate: "demo",
+		IsDefault: true,
+		CanCreate: true,
+	}, nil)
+	fake.SetMemoryListResults([]MemoryItem{
+		{
+			ID:         "mem-proj",
+			Title:      "项目专用规范",
+			Content:    "提交前运行 check.sh --changed。",
+			UnitType:   "procedure",
+			Importance: 0.8,
+			Scope:      memoryScopeProject,
+			Space:      "default",
+			CreatedAt:  time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC),
+		},
+		{
+			ID:         "mem-glob",
+			Title:      "全局回复习惯",
+			Content:    "默认使用简体中文。",
+			UnitType:   "preference",
+			Importance: 0.9,
+			Scope:      memoryScopeGlobal,
+			Space:      "global",
+			CreatedAt:  time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC),
+		},
+	})
+	s, view := buildRoot(fake)
+	t.Cleanup(s.close)
+
+	tt, _ := openMemoryPanel(t, fake, s, view)
+	// 待审为 0 时智能切换至记忆库，展示双栏与未独立空间提示条。
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "项目专用规范") &&
+			hasText(tt, "全局回复习惯") &&
+			hasText(tt, "创建空间 demo")
+	})
+
+	// 一键创建项目独立空间。
+	if err := tt.Click("创建空间 demo"); err != nil {
+		t.Fatalf("click 创建空间 demo failed: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		return len(fake.MemoryCreateSpaceCalls()) == 1 && hasText(tt, "demo · 共享 global")
+	})
+
+	// 一键将选中项目记忆迁移至全局空间。
+	if err := tt.Click("移至全局"); err != nil {
+		t.Fatalf("click 移至全局 failed: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		calls := fake.MemoryMoveCalls()
+		return len(calls) == 1 && calls[0][1] == "mem-proj" && calls[0][2] == memoryScopeGlobal
+	})
+
+	// 进入原地编辑并保存。
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("click 编辑 failed: %v", err)
+	}
+	waitFor(t, tt, func() bool { return hasText(tt, "保存修改") })
+	if err := tt.Click("保存修改"); err != nil {
+		t.Fatalf("click 保存修改 failed: %v", err)
+	}
+	waitFor(t, tt, func() bool { return len(fake.MemoryEditCalls()) == 1 })
+
+	// 直接新建并写入记忆库。
+	if err := tt.Click("新建记忆"); err != nil {
+		t.Fatalf("click 新建记忆 failed: %v", err)
+	}
+	waitFor(t, tt, func() bool { return hasText(tt, "保存记忆") })
+	if err := tt.Click("标题"); err != nil {
+		t.Fatalf("focus 标题 failed: %v", err)
+	}
+	tt.Type("直接写入的新记忆")
+	if err := tt.Click("保存记忆"); err != nil {
+		t.Fatalf("click 保存记忆 failed: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		return len(fake.MemoryDirectCalls()) == 1 && hasText(tt, "直接写入的新记忆")
+	})
+
+	assertReactiveClean(t, tt, "memory_panel")
+}

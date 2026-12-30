@@ -204,6 +204,28 @@ func MemoryCondensePrompt(title, content, mergeWith string) string {
 	return sb.String()
 }
 
+// MemoryScopePrompt 构造判断记忆归属（project 或 global）的轻量分类提示词。
+func MemoryScopePrompt(projectName, title, content, unitType string) string {
+	var sb strings.Builder
+	sb.WriteString("Classify whether the memory below belongs to the current project (`project`) or applies across all of the user's projects (`global`).\n")
+	sb.WriteString("Rules:\n")
+	sb.WriteString("- Choose `global` ONLY for cross-project personal preferences, communication style, general engineering habits, or universal tooling habits that contain no repository-specific paths, modules, business rules, or architecture.\n")
+	sb.WriteString("- Choose `project` for anything tied to this repository, codebase architecture, file paths, commands, dependencies, bugs, or project-specific decisions. When uncertain, choose `project`.\n")
+	sb.WriteString("- Strict output format (two lines, no code fences, no extra text):\n")
+	sb.WriteString("  SCOPE: project|global\n")
+	sb.WriteString("  REASON: <one concise Chinese phrase under 20 chars>\n")
+
+	if name := strings.TrimSpace(projectName); name != "" {
+		sb.WriteString("\nProject: " + name)
+	}
+	if ut := strings.TrimSpace(unitType); ut != "" {
+		sb.WriteString("\nType: " + ut)
+	}
+	sb.WriteString("\nTitle: " + truncateUTF8(strings.TrimSpace(title), 300))
+	sb.WriteString("\nContent:\n" + truncateUTF8(strings.TrimSpace(content), 1500))
+	return sb.String()
+}
+
 // BranchNamePrompt 构造 Git 分支名生成的提示词。
 func BranchNamePrompt(taskText string) string {
 	var sb strings.Builder
