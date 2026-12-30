@@ -151,6 +151,8 @@ func TestIsValidModelPlaceholderCatalog(t *testing.T) {
 // 目录改为只认运行时探测后，旧会话存的别名/静态目录 ID 仍要通过校验。
 func TestIsValidModelLegacyCatalogIDs(t *testing.T) {
 	testenv.TempHome(t)
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(codex.ResetCatalogCacheForTest())
 	for _, model := range []string{"default", "opus", "sonnet", "haiku", "claude-fable-5-1[1m]", ""} {
 		if !IsValidModel("claude", model) {
 			t.Errorf("IsValidModel(claude, %q) = false, want true", model)
@@ -347,6 +349,8 @@ func TestReconcileDefaultEffort(t *testing.T) {
 // 用户固定的自定义模型 ID 不在目录里，只有 validModel 放行；IsValidModel 本身不受影响。
 func TestValidModelAllowsPinnedModel(t *testing.T) {
 	testenv.TempHome(t)
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.4", IsDefault: true}}))
 	b := &MemoryBackend{}
 	b.SetGeneralSettingsFunc(func() config.Config {
 		return config.Config{Models: config.ModelsConfig{Pins: []config.ModelPin{

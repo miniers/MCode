@@ -60,6 +60,7 @@ func TestStartupRestoresLastThread(t *testing.T) {
 	}
 
 	state := newPersistentChatState(fake)
+	t.Cleanup(state.close)
 	state.loadProjects()
 	waitSelectedThread(t, state, "older")
 	waitUIStateWrites()
@@ -82,6 +83,7 @@ func TestLastThreadFollowsSelection(t *testing.T) {
 		}},
 	)
 	state := newPersistentChatState(fake)
+	t.Cleanup(state.close)
 	state.loadProjects()
 	waitSelectedThread(t, state, "t1")
 	state.selectThread("t2")
@@ -141,6 +143,7 @@ func TestLastThreadSurvivesStartupWrite(t *testing.T) {
 	)
 	state := newPersistentChatState(fake)
 	t.Cleanup(func() {
+		state.close()
 		waitUIStateWrites()
 		uiStateBeforeWriteHook = nil
 	})
@@ -188,6 +191,7 @@ func TestLastThreadPendingSidebarDoesNotClobber(t *testing.T) {
 	}
 
 	state := newPersistentChatState(NewFakeClient())
+	t.Cleanup(state.close)
 	persistUIState(state)
 	waitUIStateWrites()
 	if got := loadLastThread(); got != "t2" {
@@ -209,6 +213,7 @@ func TestInitialThreadNotInListStillSelected(t *testing.T) {
 		}},
 	)
 	state := newChatState(fake)
+	t.Cleanup(state.close)
 	WithInitialThread("archived-thread")(state)
 	state.loadProjects()
 	waitSelectedThread(t, state, "archived-thread")
@@ -229,6 +234,7 @@ func TestLoadProjectsAndLoadThreadsKeepUserSelection(t *testing.T) {
 				map[string][]Thread{"p1": {{ID: "t1", ProjectID: "p1", UpdatedAt: time.Now()}}},
 			)
 			state := newChatState(fake)
+			t.Cleanup(state.close)
 
 			// 占住 settingsMu，让加载协程停在解锁 s.mu 之后、自动选中之前（autoDormantDays）。
 			settingsMu.Lock()

@@ -753,6 +753,10 @@ func DefaultModel(provider string) string {
 // 目录为空或只有占位行、或目录由 CLI 动态列出的 provider 接受任意非空模型名。
 // 动态列表加载后，仍兼容静态目录中的模型，避免已有线程失效。
 func IsValidModel(provider, model string) bool {
+	// 旧会话把 claude 的默认模型存成空 ID，即使目录尚未就绪也按默认行放行。
+	if provider == "claude" && model == "" {
+		return true
+	}
 	models := ProviderModels(provider)
 	if hasPlaceholderCatalog(models) || harness.IsCLICatalogProvider(provider) {
 		return model != ""
@@ -772,10 +776,6 @@ func IsValidModel(provider, model string) bool {
 		if legacyCodexModelIDs[model] {
 			return true
 		}
-	}
-	// 旧会话把 claude 的默认模型存成空 ID，仍按默认行放行。
-	if provider == "claude" && model == "" {
-		return true
 	}
 	return false
 }

@@ -38,7 +38,7 @@ func TestCommandShellSelection(t *testing.T) {
 				return path, nil
 			}
 			name, args, kind := selectCommandShell(tc.pref, command, func() string { return tc.bash }, lookup)
-			wantArgs := []string{"-NoProfile", "-NonInteractive", "-Command", command}
+			wantArgs := []string{"-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", command}
 			if tc.kind == "Git Bash" {
 				wantArgs = []string{"-c", command}
 			}

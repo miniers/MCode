@@ -496,11 +496,15 @@ func TestRootMultiProvidersSelectionAndDisplay(t *testing.T) {
 	)
 
 	state, view := buildRoot(fake)
+	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	// 1. 界面上能看到会话标题
+	// 1. 界面上能看到会话标题且供应商列表已加载
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "会话Alpha1")
+		state.mu.Lock()
+		hasProviders := len(state.providers) > 0
+		state.mu.Unlock()
+		return hasProviders && hasText(tt, "会话Alpha1")
 	})
 
 	// 2. 点击项目的加号按钮新建会话（进入临时会话）

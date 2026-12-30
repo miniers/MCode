@@ -41,7 +41,7 @@ jobs:
           git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
       - name: 运行检查
-        run: bash scripts/check.sh
+        run: bash scripts/check.sh --serial
 
   windows:
     runs-on: windows-latest

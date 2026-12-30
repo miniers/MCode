@@ -49,10 +49,10 @@ func selectCommandShell(pref, command string, gitBash func() string, lookPath fu
 			if candidate == "git-bash" {
 				return name, []string{"-c", command}, kind
 			}
-			return name, []string{"-NoProfile", "-NonInteractive", "-Command", command}, kind
+			return name, []string{"-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", command}, kind
 		}
 	}
-	return "powershell.exe", []string{"-NoProfile", "-NonInteractive", "-Command", command}, "Windows PowerShell"
+	return "powershell.exe", []string{"-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", command}, "Windows PowerShell"
 }
 
 // AvailableCommandShells 返回本机可用的 Windows 命令 shell 偏好值，不含自动选项；首次调用后缓存。

@@ -37,7 +37,17 @@ func buildSidebarQuickChatsFixture(t *testing.T, chats []Thread, projThreads []T
 	t.Cleanup(state.close)
 	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "临时会话") && hasText(tt, "普通项目")
+		if !hasText(tt, "临时会话") || !hasText(tt, "普通项目") {
+			return false
+		}
+		if len(chats) == 0 && len(projThreads) == 0 {
+			return true
+		}
+		state.mu.Lock()
+		gotChats := len(state.threadsByProj["chats-builtin"])
+		gotProj := len(state.threadsByProj["p1"])
+		state.mu.Unlock()
+		return gotChats >= len(chats) && gotProj >= len(projThreads)
 	})
 	return tt, state
 }

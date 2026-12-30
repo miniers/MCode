@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mcode/internal/harness"
+	"mcode/internal/providers/claude"
 	"mcode/internal/remote/wire"
 )
 
@@ -236,6 +237,8 @@ func TestRememberSelectionForwardsUserSelection(t *testing.T) {
 
 // TestRememberSelectionRejectsInvalidSelection 验证非法 provider/model 返回 InvalidParams 且什么都不写。
 func TestRememberSelectionRejectsInvalidSelection(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "default"}, {ID: "sonnet"}}))
 	ctx := context.Background()
 	b := newRememberSelectionBackend(t)
 

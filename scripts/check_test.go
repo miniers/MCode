@@ -1363,3 +1363,44 @@ func TestCheckScriptDisablesGostashGC(t *testing.T) {
 		t.Fatalf("未记录到 go 调用时的 GOSTASH_GC_ENABLED 环境变量:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+func TestCheckScriptSerialMode(t *testing.T) {
+	t.Parallel()
+	f := newCheckFixture(t)
+	f.envvs = []string{"--serial"}
+	output, lines, err := f.run(t, map[string]string{
+		"CHECK_EXTRA_PKGS": "mcode/internal/app 1\nmcode/internal/remote 1",
+		"MCODE_UI_SHARDS":  "",
+	})
+	if err != nil {
+		t.Fatalf("check.sh --serial 应当成功退出: %v\n%s\n%s", err, output, strings.Join(lines, "\n"))
+	}
+	for _, want := range []string{
+		"ok  \tmcode/internal/ui (2 shards,",
+		"ok  \tmcode/internal/app (2 shards,",
+		"ok  \tmcode/internal/remote (2 shards,",
+		"全部检查通过",
+	} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("串行模式输出缺少 %q:\n%s", want, output)
+		}
+	}
+	// 验证通道严格串行：mygo vet 先于未分片测试，未分片测试先于分片包编译。
+	var idxVet, idxUnsharded, idxUICompile, idxAppCompile = -1, -1, -1, -1
+	for i, line := range lines {
+		switch {
+		case idxVet < 0 && strings.Contains(line, "github.com/egoist/mygo/cmd/mygo vet"):
+			idxVet = i
+		case idxUnsharded < 0 && strings.HasPrefix(line, "go test ") && strings.Contains(line, "mcode/internal/a"):
+			idxUnsharded = i
+		case idxUICompile < 0 && strings.HasPrefix(line, "go test ") && strings.Contains(line, "./internal/ui"):
+			idxUICompile = i
+		case idxAppCompile < 0 && strings.HasPrefix(line, "go test ") && strings.Contains(line, "./internal/app"):
+			idxAppCompile = i
+		}
+	}
+	if !(0 <= idxVet && idxVet < idxUnsharded && idxUnsharded < idxUICompile && idxUICompile < idxAppCompile) {
+		t.Fatalf("串行模式通道顺序异常: vet=%d unsharded=%d ui=%d app=%d\n%s",
+			idxVet, idxUnsharded, idxUICompile, idxAppCompile, strings.Join(lines, "\n"))
+	}
+}

@@ -11,6 +11,7 @@ export GOSTASH_GC_ENABLED=false
 
 RACE=0
 CHANGED=0
+SERIAL=0
 for arg in "$@"; do
     case "$arg" in
     --race)
@@ -19,8 +20,11 @@ for arg in "$@"; do
     --changed)
         CHANGED=1
         ;;
+    --serial)
+        SERIAL=1
+        ;;
     *)
-        echo "用法: $0 [--race] [--changed]" >&2
+        echo "用法: $0 [--race] [--changed] [--serial]" >&2
         exit 2
         ;;
     esac
@@ -98,6 +102,16 @@ resolve_other_shards() {
 }
 
 OTHER_SHARD_COUNT="$(resolve_other_shards)"
+
+# 低内存/CI 串行模式下降低包内分片数，避免同时编译和运行压垮宿主机。
+if [[ $SERIAL -eq 1 ]]; then
+    if [[ -z "${MCODE_UI_SHARDS:-}" ]]; then
+        UI_SHARD_COUNT=2
+    fi
+    if [[ -z "${MCODE_OTHER_SHARDS:-}" ]]; then
+        OTHER_SHARD_COUNT=2
+    fi
+fi
 
 total_start=$SECONDS
 phase_start=$SECONDS
@@ -459,14 +473,49 @@ run_sharded_pkg() {
     echo "ok  	${import_path} (${shard_count} shards, $idx tests)"
 }
 
+failed=0
+finish_lane() {
+    local pid="$1"
+    local log_file="$2"
+    local fail_header="${3:-}"
+    if wait "$pid"; then
+        cat "$log_file"
+    else
+        failed=1
+        if [[ -n "$fail_header" ]]; then
+            echo "$fail_header" >&2
+        fi
+        cat "$log_file" >&2
+    fi
+}
+
+mygo_vet_pid=""
+mygo_vet_log="$run_tmp/mygo-vet.log"
+(
+    set_lane_timing_trap "mygo vet" "mygo-vet"
+    echo "==> mygo vet"
+    go run github.com/egoist/mygo/cmd/mygo vet .
+) >"$mygo_vet_log" 2>&1 &
+mygo_vet_pid=$!
+if [[ $SERIAL -eq 1 ]]; then
+    finish_lane "$mygo_vet_pid" "$mygo_vet_log" "==> mygo vet 失败:"
+    mygo_vet_pid=""
+fi
+
 test_pkgs_pid=""
 test_pkgs_log="$run_tmp/test-pkgs.log"
 if [[ ${#test_pkgs[@]} -gt 0 ]]; then
     (
         set_lane_timing_trap "未分片包" "unsharded"
         # 限制未分片包并发数与 GOMAXPROCS，避免与分片测试和前端检查争抢 CPU。
-        export GOMAXPROCS="${GOMAXPROCS:-3}"
-        export GOFLAGS="-p=${MCODE_UNSHARDED_P:-4}${GOFLAGS:+ $GOFLAGS}"
+        default_unsharded_p=4
+        default_unsharded_procs=3
+        if [[ $SERIAL -eq 1 ]]; then
+            default_unsharded_p=2
+            default_unsharded_procs=2
+        fi
+        export GOMAXPROCS="${GOMAXPROCS:-$default_unsharded_procs}"
+        export GOFLAGS="-p=${MCODE_UNSHARDED_P:-$default_unsharded_p}${GOFLAGS:+ $GOFLAGS}"
         if [[ $RACE -eq 1 ]]; then
             echo "==> go test -race (未分片包)"
             # race 检测需要 cgo，前面已用 CGO_ENABLED=0 校验过无 cgo 依赖，这里直接跑 race 一轮。
@@ -477,6 +526,10 @@ if [[ ${#test_pkgs[@]} -gt 0 ]]; then
         fi
     ) >"$test_pkgs_log" 2>&1 &
     test_pkgs_pid=$!
+    if [[ $SERIAL -eq 1 ]]; then
+        finish_lane "$test_pkgs_pid" "$test_pkgs_log" "==> 未分片包测试失败:"
+        test_pkgs_pid=""
+    fi
 fi
 
 sharded_lane_pids=()
@@ -490,8 +543,13 @@ start_sharded_lane() {
     (
         run_sharded_pkg "$pkg_path" "$import_path" "$shard_count" "$log_prefix"
     ) >"$lane_log" 2>&1 &
-    sharded_lane_pids+=("$!")
-    sharded_lane_logs+=("$lane_log")
+    local pid=$!
+    if [[ $SERIAL -eq 1 ]]; then
+        finish_lane "$pid" "$lane_log"
+    else
+        sharded_lane_pids+=("$pid")
+        sharded_lane_logs+=("$lane_log")
+    fi
 }
 
 if [[ $has_ui -eq 1 ]]; then
@@ -506,7 +564,9 @@ fi
 
 web_lane_pid=""
 web_lane_log="$run_tmp/web-lane.log"
+web_lane_ran=0
 if should_run_web_checks; then
+    web_lane_ran=1
     (
         set_lane_timing_trap "前端" "web"
         echo "==> 前端类型检查"
@@ -524,50 +584,24 @@ if should_run_web_checks; then
         fi
     ) >"$web_lane_log" 2>&1 &
     web_lane_pid=$!
+    if [[ $SERIAL -eq 1 ]]; then
+        finish_lane "$web_lane_pid" "$web_lane_log" "==> 前端检查失败:"
+        web_lane_pid=""
+    fi
 fi
 
-mygo_vet_log="$run_tmp/mygo-vet.log"
-(
-    set_lane_timing_trap "mygo vet" "mygo-vet"
-    echo "==> mygo vet"
-    go run github.com/egoist/mygo/cmd/mygo vet .
-) >"$mygo_vet_log" 2>&1 &
-mygo_vet_pid=$!
-
-failed=0
-if wait "$mygo_vet_pid"; then
-    cat "$mygo_vet_log"
-else
-    failed=1
-    echo "==> mygo vet 失败:" >&2
-    cat "$mygo_vet_log" >&2
+if [[ -n "$mygo_vet_pid" ]]; then
+    finish_lane "$mygo_vet_pid" "$mygo_vet_log" "==> mygo vet 失败:"
 fi
 if [[ -n "$test_pkgs_pid" ]]; then
-    if wait "$test_pkgs_pid"; then
-        cat "$test_pkgs_log"
-    else
-        failed=1
-        echo "==> 未分片包测试失败:" >&2
-        cat "$test_pkgs_log" >&2
-    fi
+    finish_lane "$test_pkgs_pid" "$test_pkgs_log" "==> 未分片包测试失败:"
 fi
 for (( i = 0; i < ${#sharded_lane_pids[@]}; i++ )); do
-    if wait "${sharded_lane_pids[$i]}"; then
-        cat "${sharded_lane_logs[$i]}"
-    else
-        failed=1
-        cat "${sharded_lane_logs[$i]}" >&2
-    fi
+    finish_lane "${sharded_lane_pids[$i]}" "${sharded_lane_logs[$i]}"
 done
 if [[ -n "$web_lane_pid" ]]; then
-    if wait "$web_lane_pid"; then
-        cat "$web_lane_log"
-    else
-        failed=1
-        echo "==> 前端检查失败:" >&2
-        cat "$web_lane_log" >&2
-    fi
-else
+    finish_lane "$web_lane_pid" "$web_lane_log" "==> 前端检查失败:"
+elif [[ $web_lane_ran -eq 0 ]]; then
     echo "web/ 无改动，跳过前端检查"
 fi
 if [[ $failed -ne 0 ]]; then

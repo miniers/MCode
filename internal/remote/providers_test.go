@@ -13,6 +13,8 @@ import (
 
 	"mcode/internal/config"
 	"mcode/internal/harness"
+	"mcode/internal/providers/claude"
+	"mcode/internal/providers/codex"
 	"mcode/internal/remote/wire"
 )
 
@@ -190,6 +192,10 @@ func TestProviders_UnknownProviderError(t *testing.T) {
 }
 
 func TestProviders_ListViaDispatcherAndSchemaValidation(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "default"}, {ID: "sonnet"}}))
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.4", IsDefault: true}}))
 	hub := NewStreamHub(StreamHubOptions{Interval: time.Hour})
 	defer hub.Close()
 
@@ -951,6 +957,10 @@ func TestListProviders_UnavailableProviderHasNoModels(t *testing.T) {
 
 // 桌面设置里关闭的 provider 仍会下发（enabled=false），但不会进入编排组合、常用模型与新建草稿。
 func TestListProviders_DisabledProviderKeptWithEnabledFalse(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(codex.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "claude-sonnet"}}))
+	t.Cleanup(codex.SetCatalogForTest([]codex.Model{{ID: "gpt-5.5", IsDefault: true}}))
 	hub := NewStreamHub(StreamHubOptions{})
 	defer hub.Close()
 	backend := NewMemoryBackend(hub)

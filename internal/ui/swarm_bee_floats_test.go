@@ -1796,13 +1796,8 @@ func TestSwarmFloatKeepsMainScrollbarAtRightEdge(t *testing.T) {
 
 	var frame swarmFloatFrame
 	tt := ui.NewTesterWith(func() {
-		c := ui.Current()
 		view()
-		ui.Effect(func() {
-			_ = swarmStateSignal(state).Get()
-			_ = c.Size().Get()
-			frame = ui.Untrack(func() swarmFloatFrame { return swarmFloatFrameFor(state) })
-		})
+		frame = ui.Untrack(func() swarmFloatFrame { return swarmFloatFrameFor(state) })
 	}, winW, winH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	dragLabel := locale.T("swmFloatDragA11y", "name", "Birch")
 	waitFor(t, tt, func() bool {
@@ -1811,7 +1806,8 @@ func TestSwarmFloatKeepsMainScrollbarAtRightEdge(t *testing.T) {
 		listRect := state.chatListBounds
 		state.mu.Unlock()
 		_, hasPanel := tt.Find(dragLabel)
-		return dockH > 0 && listRect.W > 0 && hasPanel && state.chatList.AtEnd() && hasText(tt, "消息-39")
+		_, hasRest := frame.scene.restOrigin(teamPanelID)
+		return dockH > 0 && listRect.W > 0 && hasPanel && hasRest && state.chatList.AtEnd() && hasText(tt, "消息-39")
 	})
 
 	tt.Advance(500 * time.Millisecond)

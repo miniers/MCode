@@ -242,6 +242,8 @@ func TestThreadAgent_ChangeProviderAfterTurns(t *testing.T) {
 
 // 5. 未知模型被拒
 func TestThreadAgent_UnknownModelRejected(t *testing.T) {
+	t.Cleanup(claude.ResetCatalogCacheForTest())
+	t.Cleanup(claude.SetCatalogForTest([]claude.Model{{ID: "default"}, {ID: "sonnet"}}))
 	hub := NewStreamHub(StreamHubOptions{Interval: 5 * time.Millisecond})
 	defer hub.Close()
 
