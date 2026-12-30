@@ -293,6 +293,90 @@ func TestEnsureSpaceLazyCreatesGitRepoOnly(t *testing.T) {
 	}
 }
 
+func TestCreateForProjectNonGitUnicodeSpace(t *testing.T) {
+	var postBody map[string]any
+	spacesList := []map[string]any{
+		{"id": "default", "key": "default", "name": "Default"},
+		{"id": "global", "key": "global", "name": "global"},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/spaces":
+			_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "spaces": spacesList})
+		case r.Method == http.MethodPost && r.URL.Path == "/spaces":
+			_ = json.NewDecoder(r.Body).Decode(&postBody)
+			// 模拟 Nowledge Mem 服务端：拒绝非 ASCII 的 id/key，省略时自动生成 ASCII 存储键。
+			if id, _ := postBody["id"].(string); id != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"detail":"Unknown space. Use an existing space name, alias, or internal storage key."}`))
+				return
+			}
+			name, _ := postBody["name"].(string)
+			spacesList = append(spacesList, map[string]any{
+				"id":                   "zwrt",
+				"key":                  "zwrt",
+				"name":                 name,
+				"sharedSpaceIds":       postBody["sharedSpaceIds"],
+				"defaultRetrievalMode": postBody["defaultRetrievalMode"],
+			})
+			_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "spaces": spacesList})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cl := nmem.New(srv.URL, "nmem_test")
+
+	workDir := "/Users/x/code/兴趣/光猫更换与ZWRT"
+	stub(t, "", errors.New("not a git repo"), `{"enabled":true,"spaces":[{"id":"zwrt","key":"zwrt","name":"光猫更换与zwrt"}]}`)
+
+	created, err := CreateForProject(context.Background(), cl, workDir)
+	if err != nil {
+		t.Fatalf("CreateForProject 失败: %v", err)
+	}
+	if _, hasID := postBody["id"]; hasID {
+		t.Fatalf("中文空间名不应传递 id 字段: %+v", postBody)
+	}
+	if _, hasKey := postBody["key"]; hasKey {
+		t.Fatalf("中文空间名不应传递 key 字段: %+v", postBody)
+	}
+	if created.ID != "zwrt" || created.Name != "光猫更换与zwrt" {
+		t.Fatalf("CreateForProject = %+v, want ID=zwrt Name=光猫更换与zwrt", created)
+	}
+
+	// Describe 对非 Git 目录新建的空间也必须命中并报告共享 global。
+	desc := Describe(context.Background(), cl, workDir, "")
+	if !desc.Hit || !desc.SharedGlobal || desc.ID != "zwrt" || desc.Space != "光猫更换与zwrt" || desc.IsGitRepo {
+		t.Fatalf("Describe = %+v, want Hit & SharedGlobal & ID=zwrt", desc)
+	}
+
+	// 清空缓存后（模拟重启），Resolve 与 Env 仍应解析到新建空间 ID。
+	Invalidate(workDir)
+	if got := Resolve(context.Background(), cl, workDir, ""); got != "zwrt" {
+		t.Fatalf("重启后 Resolve = %q, want zwrt", got)
+	}
+	if got := Env(workDir); !reflect.DeepEqual(got, []string{"NMEM_SPACE=zwrt"}) {
+		t.Fatalf("重启后 Env = %v, want [NMEM_SPACE=zwrt]", got)
+	}
+}
+
+func TestSpaceSlug(t *testing.T) {
+	cases := map[string]string{
+		"mcode":     "mcode",
+		"New_Proj":  "new-proj",
+		"foo@bar":   "foo-bar",
+		"光猫更换与zwrt": "",
+		"双卡开发版":     "",
+		"---":       "",
+	}
+	for in, want := range cases {
+		if got := spaceSlug(in); got != want {
+			t.Errorf("spaceSlug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestClassifyScopeRule(t *testing.T) {
 	cases := []struct {
 		name        string

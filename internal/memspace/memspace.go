@@ -137,24 +137,25 @@ func isReservedSpaceName(name string) bool {
 	}
 }
 
-// spaceSlug 把项目目录名规范为稳定的空间 ID/Key（小写、空白与下划线转连字符）。
+// spaceSlug 仅对纯 ASCII 名称生成稳定的空间 ID/Key（小写、空白与符号转连字符）。
+// 含非 ASCII 字符（如中文）时返回空串，由 Nowledge Mem 服务端自动生成并去重内部 ID。
 func spaceSlug(name string) string {
 	s := strings.ToLower(strings.TrimSpace(name))
 	var b strings.Builder
 	prevDash := false
 	for _, r := range s {
+		if r > 127 {
+			return ""
+		}
 		switch {
 		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
 			b.WriteRune(r)
 			prevDash = false
-		case r == '-' || r == '_' || r == ' ' || r == '.':
+		default:
 			if b.Len() > 0 && !prevDash {
 				b.WriteByte('-')
 				prevDash = true
 			}
-		default:
-			b.WriteRune(r)
-			prevDash = false
 		}
 	}
 	return strings.Trim(b.String(), "-")
@@ -166,7 +167,7 @@ func CandidateName(workDir string) (name string, isGit bool) {
 	if workDir == "" {
 		return "", false
 	}
-	if repo, err := repoSpaceName(workDir); err == nil && repo != "" {
+	if repo, err := repoSpaceName(workDir); err == nil {
 		return repo, true
 	}
 	base := strings.ToLower(strings.TrimSpace(filepath.Base(filepath.Clean(workDir))))
@@ -245,8 +246,14 @@ func ensureNamedSpace(ctx context.Context, c *nmem.Client, name string) (nmem.Sp
 		})
 	}
 	slug := spaceSlug(name)
-	if slug == "" || isReservedSpaceName(slug) {
-		slug = name
+	if isReservedSpaceName(slug) {
+		slug = ""
+	}
+	// slug 已被其它空间占用时也交由服务端自动生成去重 ID。
+	if slug != "" {
+		if _, taken := nmem.ResolveSpace(spaces, slug); taken {
+			slug = ""
+		}
 	}
 	created, err := c.CreateSpace(ctx, nmem.SpaceInput{
 		ID:                   slug,
@@ -301,13 +308,13 @@ func Describe(ctx context.Context, c *nmem.Client, workDir, override string) Res
 		if workDir == "" {
 			return res
 		}
-		name, err := repoSpaceName(workDir)
-		if err != nil || name == "" {
+		name, isGit := CandidateName(workDir)
+		if name == "" {
 			return res
 		}
 		want = name
 		res.Space = want
-		res.IsGitRepo = true
+		res.IsGitRepo = isGit
 	} else if workDir != "" {
 		if _, err := repoSpaceName(workDir); err == nil {
 			res.IsGitRepo = true
@@ -348,8 +355,8 @@ func listSpaces(ctx context.Context, c *nmem.Client) ([]nmem.Space, error) {
 // lookupREST 用 REST 客户端解析空间 ID；第二个返回值表示该结果是否可以缓存
 // （请求失败时为 false）。
 func lookupREST(ctx context.Context, c *nmem.Client, workDir string) (string, bool) {
-	want, err := repoSpaceName(workDir)
-	if err != nil || want == "" {
+	want, _ := CandidateName(workDir)
+	if want == "" {
 		return "", true
 	}
 
@@ -382,8 +389,8 @@ func repoSpaceName(workDir string) (string, error) {
 }
 
 func lookup(workDir string) string {
-	want, err := repoSpaceName(workDir)
-	if err != nil || want == "" {
+	want, _ := CandidateName(workDir)
+	if want == "" {
 		return ""
 	}
 
@@ -393,6 +400,7 @@ func lookup(workDir string) string {
 	}
 	var list struct {
 		Spaces []struct {
+			ID      string   `json:"id"`
 			Name    string   `json:"name"`
 			Key     string   `json:"key"`
 			Aliases []string `json:"aliases"`
@@ -402,9 +410,15 @@ func lookup(workDir string) string {
 		return ""
 	}
 	for _, s := range list.Spaces {
-		names := append([]string{s.Name, s.Key}, s.Aliases...)
+		names := append([]string{s.ID, s.Name, s.Key}, s.Aliases...)
 		for _, n := range names {
 			if strings.ToLower(n) == want {
+				if s.ID != "" {
+					return s.ID
+				}
+				if s.Key != "" {
+					return s.Key
+				}
 				return want
 			}
 		}

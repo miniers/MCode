@@ -408,14 +408,14 @@ func (s *chatState) createProjectMemorySpace() {
 			st.spaceInfo = info
 			st.spaceLoaded = true
 			st.searchNotice = locale.T("sideMemoryCreateSpaceDone", "space", info.Space)
+			st.allLoaded = false
 			st.wmLoaded = false
 		}
 		tab := st.tab
 		memoryPanelMu.Unlock()
 		if err == nil {
-			if tab == memoryTabSearch {
-				s.reloadAllMemories()
-			} else if tab == memoryTabWorking {
+			s.reloadAllMemories()
+			if tab == memoryTabWorking {
 				s.reloadWorkingMemory()
 			}
 		}

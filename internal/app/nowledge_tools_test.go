@@ -40,6 +40,10 @@ func TestNowledgeFetchThreadPrefersLocalStore(t *testing.T) {
 
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/spaces" {
+			_, _ = io.WriteString(w, `{"enabled":true,"spaces":[]}`)
+			return
+		}
 		requests++
 		_, _ = io.WriteString(w, `{"thread":{"thread_id":"remote-1","title":"Remote title","message_count":1},"total_messages":1,"messages":[{"role":"assistant","content":"remote message"}]}`)
 	}))
