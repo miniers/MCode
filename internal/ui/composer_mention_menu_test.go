@@ -117,7 +117,7 @@ func TestMentionMenuTabs(t *testing.T) {
 	// → 切换到「会话」页签
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if !hasText(tt, "日志排查") || hasText(tt, "main.go") || !hasText(tt, "最近会话") {
+	if !hasText(tt, "日志排查") || hasText(tt, "main.go") || !hasText(tt, "全部会话") {
 		t.Fatalf("thread tab should only show threads, texts=%v", tt.Texts())
 	}
 	if strings.Contains(s.draft, "@file:") || strings.Contains(s.draft, "@thread:") {
@@ -605,4 +605,88 @@ func TestMentionMenuLoadingConsumesEnterAndTab(t *testing.T) {
 	if handled || newText != "" {
 		t.Fatalf("loaded empty menu must allow Enter to pass through: handled=%v newText=%q", handled, newText)
 	}
+}
+
+func TestMentionMenuCrossProjectDrillDownAndPreview(t *testing.T) {
+	fake := NewFakeClient()
+	fake.SetFileTree(map[string][]FileEntry{
+		"": {{Name: "README.md", Path: "README.md"}},
+	})
+	now := time.Now()
+	const crossThreadID = "t-magpie-login"
+	fake.SetMessages(crossThreadID, []Message{
+		{Role: "user", Text: "排查 magpie 登录超时"},
+		{Role: "assistant", Text: "已修复 token 刷新重试"},
+	})
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	s.projects = []Project{
+		{ID: "p1", Name: "mcode", Path: "/repo/mcode"},
+		{ID: "p2", Name: "magpie", Path: "/repo/magpie"},
+	}
+	s.threads = []Thread{
+		{ID: "t1", ProjectID: "p1", Title: "当前会话", UpdatedAt: now},
+		{ID: "t-local", ProjectID: "p1", Title: "本地构建", UpdatedAt: now.Add(-2 * time.Minute)},
+		{ID: "t-prov", ProjectID: "p1", Title: "空白临时", IsProvisional: true, UpdatedAt: now},
+		{ID: "t-helper", ProjectID: "p2", Title: "子代理任务", IsHelper: true, UpdatedAt: now},
+		{ID: crossThreadID, ProjectID: "p2", Title: "登录排查", UpdatedAt: now.Add(-time.Minute)},
+	}
+	s.selectedThreadID = "t1"
+	t.Cleanup(func() {
+		mentionPreviewMu.Lock()
+		delete(mentionPreviewDigests, crossThreadID)
+		mentionPreviewMu.Unlock()
+	})
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderComposer(s)
+	}, 900, 500)
+	t.Cleanup(tt.Close)
+
+	// 空查询时「全部」页签只列当前项目近期会话，不含其他项目、临时或子代理会话
+	tt.Type("@")
+	waitFor(t, tt, func() bool { return hasText(tt, "本地构建") && hasText(tt, "README.md") })
+	for _, hidden := range []string{"登录排查", "空白临时", "子代理任务"} {
+		if hasText(tt, hidden) {
+			t.Fatalf("all tab empty query leaked %q: %v", hidden, tt.Texts())
+		}
+	}
+
+	// 切到「会话」页签：上方当前项目，下方其他项目行；向下选中项目行预览其最近会话
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if !hasText(tt, "本地构建") || !hasText(tt, "其他项目") || !hasText(tt, "magpie") {
+		t.Fatalf("thread tab should show current project threads and other projects: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !hasText(tt, "登录排查") || !hasText(tt, "1 个会话") {
+		t.Fatalf("highlighting project row must preview its recent chats: %v", tt.Texts())
+	}
+
+	// 按回车进入 magpie 项目，面包屑显示 全部会话 › magpie，右侧预览首条提问与最后回复
+	tt.Key(0, ui.KeyEnter)
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "首条提问") && hasText(tt, "排查 magpie 登录超时") && hasText(tt, "已修复 token 刷新重试")
+	})
+	if s.mentionProjectID != "p2" || !hasText(tt, "全部会话") || !hasText(tt, "magpie") {
+		t.Fatalf("entered project state unexpected: projectID=%q texts=%v", s.mentionProjectID, tt.Texts())
+	}
+
+	// 空查询下按 Backspace 返回上级「全部会话」
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if s.mentionProjectID != "" || !hasText(tt, "其他项目") {
+		t.Fatalf("backspace must return to all chats root: projectID=%q texts=%v", s.mentionProjectID, tt.Texts())
+	}
+
+	// 输入 magpie/登录 跨项目精准命中并显示项目名
+	tt.Type("magpie/登录")
+	tt.Frame()
+	if !hasText(tt, "登录排查") || !hasText(tt, "magpie · ") {
+		t.Fatalf("project/keyword search must match cross-project thread with project label: %v", tt.Texts())
+	}
+
+	assertReactiveClean(t, tt, "composer_mention")
 }

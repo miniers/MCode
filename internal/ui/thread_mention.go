@@ -17,41 +17,86 @@ func FormatThreadMentionLink(title, threadID string) string {
 	return "[@" + clean + "](" + remote.ThreadMentionScheme + threadID + ")"
 }
 
-// recentThreadMentionItems 构造 @ 补全里的会话候选：同一项目、排除当前会话，按 UpdatedAt 倒序，
-// 标题按 query 做大小写不敏感包含过滤（query 为空不过滤），最多返回 limit 条。
-// now 预留给调用方注入时钟；Detail 复用 formatRelativeTime，其内部以 time.Now() 为基准。
+// recentThreadMentionItems 构造 @ 补全里的同项目会话候选：排除当前会话、临时空白会话与子代理会话，
+// 按 UpdatedAt 倒序，标题按 query 过滤，最多返回 limit 条。
 func recentThreadMentionItems(threads []Thread, projectID, excludeID, query string, now time.Time, limit int) []completionItem {
 	if limit <= 0 {
 		limit = 5
 	}
-	q := strings.ToLower(strings.TrimSpace(query))
-	matched := make([]Thread, 0, len(threads))
-	for _, th := range threads {
-		if th.ID == excludeID || th.ProjectID != projectID {
-			continue
-		}
-		if q != "" && !strings.Contains(strings.ToLower(th.Title), q) {
-			continue
-		}
-		matched = append(matched, th)
-	}
-	sort.SliceStable(matched, func(i, j int) bool { return matched[i].UpdatedAt.After(matched[j].UpdatedAt) })
-	if len(matched) > limit {
-		matched = matched[:limit]
-	}
+	sources := mentionThreadSources(threads, nil, "")
+	matches := remote.FilterAndRankMentionThreads(sources, projectID, excludeID, projectID, query, limit)
+	return mentionThreadItemsFromMatches(matches, false)
+}
 
-	items := make([]completionItem, 0, len(matched))
-	for _, th := range matched {
-		title := th.Title
+func mentionThreadSources(threads []Thread, projects []Project, stewardID string) []remote.MentionThreadSource {
+	projectNames := make(map[string]string, len(projects))
+	for _, p := range projects {
+		projectNames[p.ID] = remote.ProjectDisplayName(p.Name, p.Path)
+	}
+	sources := make([]remote.MentionThreadSource, 0, len(threads))
+	for _, th := range threads {
+		sources = append(sources, remote.MentionThreadSource{
+			ID:             th.ID,
+			ProjectID:      th.ProjectID,
+			ProjectName:    projectNames[th.ProjectID],
+			Title:          th.Title,
+			UpdatedAt:      th.UpdatedAt,
+			IsProvisional:  th.IsProvisional,
+			IsHelper:       th.IsHelper,
+			ParentThreadID: th.ParentThreadID,
+			IsSteward:      stewardID != "" && th.ID == stewardID,
+		})
+	}
+	return sources
+}
+
+func mentionThreadItemsFromMatches(matches []remote.MentionThreadMatch, showProjectBadge bool) []completionItem {
+	items := make([]completionItem, 0, len(matches))
+	for _, m := range matches {
+		title := m.Title
 		if title == "" {
 			title = locale.T("tlUntitledChat")
 		}
+		updatedAt := formatRelativeTime(m.UpdatedAt)
+		detail := updatedAt
+		if showProjectBadge && !m.IsCurrentProject && m.ProjectName != "" {
+			if updatedAt != "" {
+				detail = m.ProjectName + " · " + updatedAt
+			} else {
+				detail = m.ProjectName
+			}
+		}
 		items = append(items, completionItem{
-			Label:    title,
-			Detail:   formatRelativeTime(th.UpdatedAt),
-			Insert:   "@" + strings.Map(mentionTitleRune, title),
-			ThreadID: th.ID,
-			Icon:     "thread",
+			Label:       title,
+			Detail:      detail,
+			UpdatedAt:   updatedAt,
+			Insert:      "@" + strings.Map(mentionTitleRune, title),
+			ThreadID:    m.ID,
+			ProjectID:   m.ProjectID,
+			ProjectName: m.ProjectName,
+			Icon:        "thread",
+		})
+	}
+	return items
+}
+
+func mentionProjectItemsFromGroups(groups []remote.MentionProjectGroup) []completionItem {
+	items := make([]completionItem, 0, len(groups))
+	for _, g := range groups {
+		name := strings.TrimSpace(g.ProjectName)
+		if name == "" {
+			name = g.ProjectID
+		}
+		updatedAt := formatRelativeTime(g.LatestUpdatedAt)
+		items = append(items, completionItem{
+			Label:          name,
+			Detail:         locale.T("cmpMentionProjectChatsCount", "count", g.ThreadCount),
+			UpdatedAt:      updatedAt,
+			ProjectID:      g.ProjectID,
+			ProjectName:    name,
+			IsProject:      true,
+			ThreadCount:    g.ThreadCount,
+			ProjectThreads: g.RecentThreads,
 		})
 	}
 	return items

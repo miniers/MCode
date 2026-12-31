@@ -197,3 +197,17 @@ func TestLinkThreadMentionsPrefixKeysDoNotCorruptLinks(t *testing.T) {
 		t.Fatalf("链接被破坏:\n got %q\nwant %q", out, want)
 	}
 }
+
+// 跨项目或同项目存在同名不同 ID 的会话胶囊时，linkDraftThreadMentions 不得因标题相同丢弃第二个。
+func TestLinkDraftThreadMentionsPreservesSameTitleDifferentIDs(t *testing.T) {
+	mentions := []ThreadMention{
+		{ThreadID: "t-a", Title: "登录排查"},
+		{ThreadID: "t-b", Title: "登录排查"},
+	}
+	titles := map[string]string{"t-a": "登录排查", "t-b": "登录排查"}
+	got := linkDraftThreadMentions("对比两个方案", mentions, func(id string) string { return titles[id] })
+	want := "对比两个方案 [@登录排查](mcode://thread/t-a) [@登录排查](mcode://thread/t-b)"
+	if got != want {
+		t.Fatalf("同名会话被去重丢失:\n got %q\nwant %q", got, want)
+	}
+}

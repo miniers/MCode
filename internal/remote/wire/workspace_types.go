@@ -20,10 +20,11 @@ type RemoteFileEntry struct {
 	Protected bool                `json:"protected"`
 }
 
-// RemoteFilesListParams 对应 files.list 请求参数。
+// RemoteFilesListParams 对应 files.list 请求参数；支持按 threadID 或草稿态 projectID 列出工作区文件。
 type RemoteFilesListParams struct {
-	ThreadID string `json:"threadID"`
-	Subpath  string `json:"subpath,omitempty"`
+	ThreadID  string `json:"threadID,omitempty"`
+	ProjectID string `json:"projectID,omitempty"`
+	Subpath   string `json:"subpath,omitempty"`
 }
 
 // RemoteFilesListResult 对应 files.list 成功返回。
@@ -66,12 +67,37 @@ type RemoteFilesReadResult struct {
 	Truncated  bool                  `json:"truncated"`
 }
 
-// RemoteFilesSearchParams 对应 files.search 请求参数。
+// RemoteFilesSearchParams 对应 files.search 请求参数；支持按 threadID 或草稿态 projectID 搜索工作区文件。
 type RemoteFilesSearchParams struct {
-	ThreadID string `json:"threadID"`
-	Query    string `json:"query"`
+	ThreadID  string `json:"threadID,omitempty"`
+	ProjectID string `json:"projectID,omitempty"`
+	Query     string `json:"query"`
 	// Path 为相对工作区根的子目录，空表示根目录。
 	Path string `json:"path,omitempty"`
+}
+
+// RemoteThreadsMentionSearchParams 对应 threads.mentions.search 请求参数。
+type RemoteThreadsMentionSearchParams struct {
+	Query           string `json:"query,omitempty"`
+	ProjectID       string `json:"projectID,omitempty"`
+	ExcludeThreadID string `json:"excludeThreadID,omitempty"`
+	ScopeProjectID  string `json:"scopeProjectID,omitempty"`
+	Limit           int    `json:"limit,omitempty"`
+}
+
+// RemoteMentionThreadItem 是 @ 会话补全返回的单条候选。
+type RemoteMentionThreadItem struct {
+	ID               string `json:"id"`
+	ProjectID        string `json:"projectID"`
+	ProjectName      string `json:"projectName"`
+	Title            string `json:"title"`
+	UpdatedAt        string `json:"updatedAt"`
+	IsCurrentProject bool   `json:"isCurrentProject"`
+}
+
+// RemoteThreadsMentionSearchResult 对应 threads.mentions.search 成功返回。
+type RemoteThreadsMentionSearchResult struct {
+	Threads []RemoteMentionThreadItem `json:"threads"`
 }
 
 // RemoteFilesSearchResult 对应 files.search 成功返回。

@@ -16,6 +16,7 @@ import (
 	"mcode/internal/agentconf"
 	"mcode/internal/locale"
 	"mcode/internal/openartifact"
+	"mcode/internal/remote"
 )
 
 type completionKind int
@@ -30,18 +31,24 @@ const (
 
 // completionItem 描述单个候选补全项。
 type completionItem struct {
-	Label       string // 菜单显示名称（斜杠带 "/"，文件为文件名，目录带 "/"，会话为标题）
-	Detail      string // 次要说明文字（搜索命中文件的相对目录提示、斜杠/技能说明、会话相对时间）
-	Description string // 预览条展示的完整说明（技能为 Description，斜杠为原始 Detail）
-	Insert      string // 插入草稿的文本（斜杠 "/"+Name，提及 "@"+Path）
-	Hint        string // 高亮时显示在底部预览条的参数提示或说明
-	Path        string // '@' 提及对应的工作区相对路径（不含首尾 '/'）
-	ThreadID    string // 会话提及项对应的会话 ID；非空表示这是 @ 会话引用
-	Icon        string // 可选的候选类型图标，目前仅 "thread"（会话气泡）
-	Source      string // 技能来源（project/global/external），用于右侧来源胶囊；非技能项为空
-	Tag         string // 非空时 confirmCompletion 为插入文本写入 Tag 属性，使胶囊高亮与退格整段删除生效
-	IsDir       bool   // 是否为目录项
-	Ignored     bool   // 是否被 .gitignore 忽略
+	Label          string // 菜单显示名称（斜杠带 "/"，文件为文件名，目录带 "/"，会话为标题）
+	Detail         string // 次要说明文字（搜索命中文件的相对目录提示、斜杠/技能说明、会话相对时间）
+	Description    string // 预览条展示的完整说明（技能为 Description，斜杠为原始 Detail）
+	Insert         string // 插入草稿的文本（斜杠 "/"+Name，提及 "@"+Path）
+	Hint           string // 高亮时显示在底部预览条的参数提示或说明
+	Path           string // '@' 提及对应的工作区相对路径（不含首尾 '/'）
+	ThreadID       string // 会话提及项对应的会话 ID；非空表示这是 @ 会话引用
+	ProjectID      string // 会话所属项目 ID，或项目目录行的目标项目 ID
+	ProjectName    string // 会话所属项目名，或项目目录行的项目名
+	UpdatedAt      string // 会话相对更新时间（用于预览区与详情展示）
+	Icon           string // 可选的候选类型图标，目前仅 "thread"（会话气泡）
+	Source         string // 技能来源（project/global/external），用于右侧来源胶囊；非技能项为空
+	Tag            string // 非空时 confirmCompletion 为插入文本写入 Tag 属性，使胶囊高亮与退格整段删除生效
+	IsDir          bool   // 是否为目录项
+	IsProject      bool   // 是否为「会话」页签下可下钻的项目行
+	ThreadCount    int    // 项目行包含的可引用会话数
+	ProjectThreads []remote.MentionThreadMatch
+	Ignored        bool // 是否被 .gitignore 忽略
 	// Header 表示分组标题行（「本地操作」/「会话与 Provider」/「会话」/「文件」），不可选中，上下键跳过。
 	Header bool
 }
@@ -929,44 +936,69 @@ func (s *chatState) removeLastDraftThreadMention() bool {
 }
 
 // linkDraftThreadMentions 把引用胶囊写成发送文本里的会话链接。
-// 胶囊不在正文里，所以先把缺失的引用还原成 "@标题" 追加到正文末尾（正文里已经写了同一个
-// 触发词的则不再重复追加），再交给 linkThreadMentions 生成链接。
+// 按 ThreadID 去重，同名但不同 ID 的会话各自生成独立链接，避免按标题去重导致跨项目同名引用丢失。
 func linkDraftThreadMentions(text string, mentions []ThreadMention, titleOf func(id string) string) string {
 	if len(mentions) == 0 {
 		return text
 	}
-	keys := make(map[string]string, len(mentions))
-	tokens := make([]string, 0, len(mentions))
+	seenID := make(map[string]bool, len(mentions))
+	unique := make([]ThreadMention, 0, len(mentions))
 	for _, m := range mentions {
-		if m.ThreadID == "" {
+		if m.ThreadID == "" || seenID[m.ThreadID] {
 			continue
 		}
-		title := m.Title
+		seenID[m.ThreadID] = true
+		unique = append(unique, m)
+	}
+	if len(unique) == 0 {
+		return text
+	}
+
+	titleCount := make(map[string]int, len(unique))
+	keys := make([]string, len(unique))
+	titles := make([]string, len(unique))
+	for i, m := range unique {
+		title := ""
+		if titleOf != nil {
+			title = titleOf(m.ThreadID)
+		}
+		if title == "" {
+			title = m.Title
+		}
 		if title == "" {
 			title = locale.T("cmpUntitledChat")
 		}
+		titles[i] = title
 		key := "@" + strings.Map(mentionTitleRune, title)
-		if _, seen := keys[key]; seen {
-			// 同名会话只能落成一个触发词，保留先出现的那个。
+		keys[i] = key
+		titleCount[key]++
+	}
+
+	inlineMap := make(map[string]string)
+	var appendLinks []string
+	for i, m := range unique {
+		if strings.Contains(text, remote.ThreadMentionScheme+m.ThreadID) {
 			continue
 		}
-		keys[key] = m.ThreadID
-		if !strings.Contains(text, key) {
-			tokens = append(tokens, key)
+		if titleCount[keys[i]] == 1 && strings.Contains(text, keys[i]) {
+			inlineMap[keys[i]] = m.ThreadID
+			continue
 		}
+		appendLinks = append(appendLinks, FormatThreadMentionLink(titles[i], m.ThreadID))
 	}
-	if len(keys) == 0 {
-		return text
+
+	out := text
+	if len(inlineMap) > 0 {
+		out = linkThreadMentions(out, inlineMap, titleOf)
 	}
-	expanded := text
-	if len(tokens) > 0 {
-		expanded = strings.TrimRight(text, " \t\n")
-		if expanded != "" {
-			expanded += " "
+	if len(appendLinks) > 0 {
+		out = strings.TrimRight(out, " \t\n")
+		if out != "" {
+			out += " "
 		}
-		expanded += strings.Join(tokens, " ")
+		out += strings.Join(appendLinks, " ")
 	}
-	return linkThreadMentions(expanded, keys, titleOf)
+	return out
 }
 
 func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText string, handled bool) {
@@ -1068,10 +1100,17 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 		}
 		return "", true
 	}
-	if s.completionKind == completionMention && mods == 0 && key == ui.KeyBackspace && s.completionQuery == "" && s.mentionDir != "" {
-		s.enterMentionDirLocked(parentDirClean(s.mentionDir), "back")
-		postComposerInput = s.publishComposerInputLocked()
-		return "", true
+	if s.completionKind == completionMention && mods == 0 && key == ui.KeyBackspace && s.completionQuery == "" {
+		if s.mentionDir != "" {
+			s.enterMentionDirLocked(parentDirClean(s.mentionDir), "back")
+			postComposerInput = s.publishComposerInputLocked()
+			return "", true
+		}
+		if s.mentionTab == mentionTabThread && s.mentionProjectID != "" {
+			s.enterMentionProjectLocked("", "back")
+			postComposerInput = s.publishComposerInputLocked()
+			return "", true
+		}
 	}
 	if n == 0 {
 		// 补全菜单正在异步加载时拦截 Enter/Tab，避免把输入到一半的 '@' 草稿误发出去；加载完成且无匹配时仍放行发送。
@@ -1098,11 +1137,16 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 		return "", true
 
 	case key == ui.KeyTab && mods == 0:
-		// Tab 只把选中项补进草稿，不执行；'@' 下目录与文件一样直接插入完整路径并关闭菜单。
+		// Tab 只把选中项补进草稿，不执行；'@' 下目录与文件一样直接插入完整路径并关闭菜单，项目行则进入项目。
 		item, ok := s.selectedUsableCompletionItemLocked()
 		if !ok {
 			// 分组标题或失效的会话引用不插入，按键已消费。
 			return "", true
+		}
+		if s.completionKind == completionMention && item.IsProject {
+			newDraft := s.enterMentionProjectLocked(item.ProjectID, "enter")
+			postComposerInput = s.publishComposerInputLocked()
+			return newDraft, true
 		}
 		if s.completionKind == completionSlash && isOpenArtifactCommandItem(item) {
 			s.enterArtifactGridLocked()
@@ -1118,6 +1162,11 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 			return "", true
 		}
 		kind := s.completionKind
+		if kind == completionMention && item.IsProject {
+			newDraft := s.enterMentionProjectLocked(item.ProjectID, "enter")
+			postComposerInput = s.publishComposerInputLocked()
+			return newDraft, true
+		}
 		if kind == completionMention && item.IsDir {
 			newDraft := s.enterMentionDirLocked(item.Path, "enter")
 			postComposerInput = s.publishComposerInputLocked()
@@ -1861,6 +1910,8 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 					mentionTab = mentionTabAll
 				}
 				mentionDir := s.mentionDir
+				mentionProjectID := s.mentionProjectID
+				mentionProjectName := s.projectNameByIDLocked(mentionProjectID)
 				mentionQuery := s.completionQuery
 				mentionErr := s.mentionErr
 				mentionDirAnim := s.mentionDirAnim
@@ -1920,7 +1971,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 				s.mu.Unlock()
 
 				if visible && s.composerView.completionScroll != nil {
-					scrollKey := fmt.Sprintf("%d|%s|%s|%s|%s", activeKind, mentionQuery, skillScope, mentionTab, mentionDir)
+					scrollKey := fmt.Sprintf("%d|%s|%s|%s|%s|%s", activeKind, mentionQuery, skillScope, mentionTab, mentionDir, mentionProjectID)
 					if s.composerView.completionScrollKey != scrollKey {
 						s.composerView.completionScrollKey = scrollKey
 						s.composerView.completionScroll.ScrollTo(0, 0)
@@ -2011,7 +2062,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 								s.publishComposerCompletion()
 								s.invalidate()
 							})
-							renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName)
+							renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName, mentionProjectID, mentionProjectName)
 							renderMentionBody(s, threadID, width, items, reasons, selected, scrollSelection, mentionTab, mentionQuery, mentionErr, loading, mentionDirAnim, mentionDirAnimRun, draft)
 							renderCompletionFooter(completionMention, false)
 						} else if isArtifactGrid {

@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"mcode/internal/locale"
+	"mcode/internal/remote"
 )
 
 const (
@@ -116,6 +116,7 @@ func (s *chatState) resetMentionStateLocked() {
 	}
 	s.mentionTab = ""
 	s.mentionDir = ""
+	s.mentionProjectID = ""
 	s.mentionErr = ""
 	s.mentionFiles = nil
 	s.mentionFilesLoaded = false
@@ -150,6 +151,9 @@ func (s *chatState) setMentionTabLocked(tab string) {
 		return
 	}
 	s.mentionTab = tab
+	if tab != mentionTabThread {
+		s.mentionProjectID = ""
+	}
 	s.completionSelected = 0
 	s.completionScrollSelection = true
 	if tab == mentionTabThread {
@@ -166,6 +170,53 @@ func (s *chatState) setMentionTabLocked(tab string) {
 	s.rebuildMentionItemsLocked()
 	s.ensureSelectableCompletionLocked()
 	s.ensureMentionSelectionPreviewLocked()
+}
+
+// enterMentionProjectLocked 在「会话」页签中进入或返回项目目录：清空当前触发词的查询成 '@'，
+// 保持菜单打开并刷新目标项目下的会话列表。调用方需持有 s.mu。
+func (s *chatState) enterMentionProjectLocked(projectID, anim string) (newDraft string) {
+	if s.mentionDebounceTimer != nil {
+		s.mentionDebounceTimer.Stop()
+		s.mentionDebounceTimer = nil
+	}
+
+	s.ensureDraftTextSyncedLocked()
+	s.syncDraftTags()
+	totalRunes := s.draftText.Len()
+	compStart := min(max(s.completionStart, 0), len(s.draft))
+	start := utf8.RuneCountInString(s.draft[:compStart])
+	if start > totalRunes {
+		start = totalRunes
+	}
+	end := totalRunes
+	if s.completionCaret >= 0 {
+		end = min(max(s.completionCaret, start), totalRunes)
+	}
+	s.draftText = s.draftText.Replace(start, end, richtext.NewText("@"))
+	s.draft = s.draftText.String()
+	s.draftHasTags = hasTagRuns(s.draftText)
+	target := start + 1
+	s.completionCaretTarget = target
+	if s.completionCaret >= 0 {
+		s.completionCaret = target
+	}
+	s.completionCaretToEnd = true
+
+	s.mentionProjectID = strings.TrimSpace(projectID)
+	s.completionQuery = ""
+	s.mentionTab = mentionTabThread
+	s.mentionDirAnim = anim
+	s.mentionDirAnimRun++
+	s.completionSelected = 0
+	s.completionScrollSelection = true
+	s.completionLoading = false
+	s.completionLoaded = true
+	s.mentionSeq++
+
+	s.rebuildMentionItemsLocked()
+	s.ensureSelectableCompletionLocked()
+	s.ensureMentionSelectionPreviewLocked()
+	return s.draft
 }
 
 // enterMentionDirLocked 进入或返回子目录：把草稿里当前触发词的查询清成只剩 '@'，
@@ -495,11 +546,47 @@ func (s *chatState) rebuildMentionItemsLocked() {
 
 	var threadItems []completionItem
 	if (tab == mentionTabAll || tab == mentionTabThread) && dir == "" {
-		limit := 5
-		if tab == mentionTabThread {
-			limit = 20
+		sources := mentionThreadSources(s.threads, s.projects, s.stewardThreadID())
+		curProjectID := s.projectIDForThreadLocked(s.completionThreadID)
+		query := strings.TrimSpace(s.completionQuery)
+
+		switch tab {
+		case mentionTabAll:
+			limit := 5
+			if query != "" {
+				limit = 8
+			}
+			matches := remote.FilterAndRankMentionThreads(sources, curProjectID, s.completionThreadID, "", query, limit)
+			threadItems = mentionThreadItemsFromMatches(matches, query != "")
+		case mentionTabThread:
+			switch {
+			case s.mentionProjectID != "":
+				matches := remote.FilterAndRankMentionThreads(sources, curProjectID, s.completionThreadID, s.mentionProjectID, query, 30)
+				threadItems = mentionThreadItemsFromMatches(matches, false)
+			case query != "":
+				matches := remote.FilterAndRankMentionThreads(sources, curProjectID, s.completionThreadID, "", query, 20)
+				threadItems = mentionThreadItemsFromMatches(matches, true)
+			default:
+				curMatches := remote.FilterAndRankMentionThreads(sources, curProjectID, s.completionThreadID, "", "", 10)
+				curItems := mentionThreadItemsFromMatches(curMatches, false)
+				otherGroups := remote.GroupOtherMentionProjects(sources, curProjectID, s.completionThreadID, mentionPreviewMaxDirRows)
+				otherItems := mentionProjectItemsFromGroups(otherGroups)
+				if len(otherItems) == 0 {
+					threadItems = curItems
+				} else {
+					if len(curItems) > 0 {
+						curLabel := locale.T("cmpMentionCurrentProject")
+						if curName := s.projectNameByIDLocked(curProjectID); curName != "" {
+							curLabel = curName
+						}
+						threadItems = append(threadItems, completionItem{Label: curLabel, Header: true})
+						threadItems = append(threadItems, curItems...)
+					}
+					threadItems = append(threadItems, completionItem{Label: locale.T("cmpMentionOtherProjects"), Header: true})
+					threadItems = append(threadItems, otherItems...)
+				}
+			}
 		}
-		threadItems = recentThreadMentionItems(s.threads, s.projectIDForThreadLocked(s.completionThreadID), s.completionThreadID, s.completionQuery, time.Now(), limit)
 	}
 
 	var fileItems []completionItem
@@ -542,7 +629,7 @@ func (s *chatState) ensureMentionSelectionPreviewLocked() {
 		return
 	}
 	item := s.completionItems[s.completionSelected]
-	if item.Header {
+	if item.Header || item.IsProject {
 		return
 	}
 	threadID := s.completionThreadID
@@ -633,36 +720,56 @@ func (s *chatState) ensureMentionSelectionPreviewLocked() {
 	}()
 }
 
+// projectNameByIDLocked 返回指定项目的展示短名称。调用方需持有 s.mu。
+func (s *chatState) projectNameByIDLocked(pid string) string {
+	if pid == "" {
+		return ""
+	}
+	for i := range s.projects {
+		if s.projects[i].ID == pid {
+			return remote.ProjectDisplayName(s.projects[i].Name, s.projects[i].Path)
+		}
+	}
+	return ""
+}
+
 // projectNameForThreadLocked 返回会话所属项目在面包屑根结点显示的短名称。调用方需持有 s.mu。
 func (s *chatState) projectNameForThreadLocked(threadID string) string {
-	pid := s.projectIDForThreadLocked(threadID)
-	if pid != "" {
-		for i := range s.projects {
-			if s.projects[i].ID == pid {
-				if name := strings.TrimSpace(s.projects[i].Name); name != "" {
-					return name
-				}
-				if p := strings.TrimSpace(s.projects[i].Path); p != "" {
-					if base := filepath.Base(p); base != "" && base != "." && base != string(filepath.Separator) {
-						return base
-					}
-				}
-				break
-			}
-		}
+	if name := s.projectNameByIDLocked(s.projectIDForThreadLocked(threadID)); name != "" {
+		return name
 	}
 	return locale.T("cmpMentionWorkspace")
 }
 
-// renderMentionBreadcrumbs 渲染方案 B 顶部固定高度的路径面包屑；「会话」页签下也保留同高度。
-func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName string) {
+// renderMentionBreadcrumbs 渲染方案 B 顶部固定高度的路径面包屑；「会话」页签下支持「全部会话 › 项目名」下钻。
+func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName, projectID, projectName string) {
 	ui.Column().Key("mention-breadcrumbs-wrap").Style(style.Width(style.Fill)).Children(func() {
 		ui.Row().Key("mention-breadcrumbs").
 			Style(style.Width(style.Fill), style.Height(ControlMD), style.Padding(0, Space3), style.Gap(Space0), style.Align(style.Center), style.Overflow(style.Clip)).
 			Children(func() {
 				if tab == mentionTabThread {
-					ui.Text(locale.T("cmpMentionRecentChats")).
-						Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true))
+					if projectID == "" {
+						ui.Text(locale.T("cmpMentionAllChats")).
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(style.Palette.Text), style.SingleLine(true))
+						return
+					}
+					renderMentionActionCrumbButton("mention-crumb-all-chats", locale.T("cmpMentionAllChats"), false, func() {
+						s.mu.Lock()
+						if s.completionKind == completionMention {
+							s.enterMentionProjectLocked("", "back")
+						}
+						s.mu.Unlock()
+						s.publishComposerInput()
+						s.publishComposerCompletion()
+						s.invalidate()
+					})
+					ui.Icon(IconChevronRight()).
+						Style(style.Width(mentionMenuCrumbSepSize), style.Height(mentionMenuCrumbSepSize), style.TextColor(ThemeTertiaryText))
+					name := projectName
+					if name == "" {
+						name = projectID
+					}
+					renderMentionActionCrumbButton("mention-crumb-project", name, true, nil)
 					return
 				}
 				parts := []string(nil)
@@ -688,23 +795,14 @@ func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName string) {
 	})
 }
 
-func renderMentionCrumbButton(s *chatState, key, label, targetDir string, current bool) {
+func renderMentionActionCrumbButton(key, label string, current bool, onClick func()) {
 	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Style(style.Height(ControlXS), style.Padding(0, Space1), style.Radius(RadiusXS))
-	if !current {
+	if !current && onClick != nil {
 		btn.Group().
 			Style(style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.Text.Alpha(0.05)))).
-			OnClick(func() {
-				s.mu.Lock()
-				if s.completionKind == completionMention {
-					s.enterMentionDirLocked(targetDir, "back")
-				}
-				s.mu.Unlock()
-				s.publishComposerInput()
-				s.publishComposerCompletion()
-				s.invalidate()
-			})
+			OnClick(onClick)
 	}
 	btn.Children(func() {
 		if current {
@@ -725,6 +823,19 @@ func renderMentionCrumbButton(s *chatState, key, label, targetDir string, curren
 	})
 }
 
+func renderMentionCrumbButton(s *chatState, key, label, targetDir string, current bool) {
+	renderMentionActionCrumbButton(key, label, current, func() {
+		s.mu.Lock()
+		if s.completionKind == completionMention {
+			s.enterMentionDirLocked(targetDir, "back")
+		}
+		s.mu.Unlock()
+		s.publishComposerInput()
+		s.publishComposerCompletion()
+		s.invalidate()
+	})
+}
+
 // mentionMatchHits 计算查询词在候选行（文件名与目录提示，或会话标题）中的 rune 命中下标。
 func mentionMatchHits(query string, item completionItem) (nameHits, dirHits []int) {
 	q := strings.TrimSpace(query)
@@ -732,7 +843,17 @@ func mentionMatchHits(query string, item completionItem) (nameHits, dirHits []in
 		return nil, nil
 	}
 	if item.ThreadID != "" {
-		return matchSubstrOrSubseq(q, item.Label), nil
+		projectFilter, keyword := remote.ParseMentionThreadQuery(q)
+		if projectFilter != "" {
+			if keyword != "" {
+				nameHits = matchSubstrOrSubseq(keyword, item.Label)
+			}
+			if item.Detail != "" {
+				dirHits = matchSubstrOrSubseq(projectFilter, item.Detail)
+			}
+			return nameHits, dirHits
+		}
+		return matchSubstrOrSubseq(q, item.Label), matchSubstrOrSubseq(q, item.Detail)
 	}
 	nameNoSlash := strings.TrimSuffix(item.Label, "/")
 	dirHint := item.Detail
@@ -1071,9 +1192,12 @@ func renderMentionRow(
 		row.OnClick(func() {
 			s.mu.Lock()
 			if s.draft == draft && s.completionKind == completionMention && !s.isComposing && !s.completionSuspended {
-				if it.IsDir {
+				switch {
+				case it.IsProject:
+					s.enterMentionProjectLocked(it.ProjectID, "enter")
+				case it.IsDir:
 					s.enterMentionDirLocked(it.Path, "enter")
-				} else {
+				default:
 					s.confirmCompletion(it)
 				}
 			}
@@ -1094,7 +1218,7 @@ func renderMentionRow(
 		switch {
 		case it.ThreadID != "" || it.Icon == "thread":
 			icon = IconMessageSquarePlus()
-		case it.IsDir:
+		case it.IsProject || it.IsDir:
 			icon = IconFolder()
 		}
 		iconColor := ThemeSecondaryText()
@@ -1114,14 +1238,25 @@ func renderMentionRow(
 			return
 		}
 
+		if it.IsProject {
+			ui.Text(it.Label).
+				Style(style.FontSize(uiFontBind(TypeBody)), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Spacer()
+			if it.Detail != "" {
+				ui.Text(it.Detail).
+					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.NoShrink(true))
+			}
+			ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText))
+			return
+		}
+
 		nameHits, dirHits := mentionMatchHits(query, it)
 		if it.ThreadID != "" {
 			nameColor := ThemePrimaryText()
 			renderMentionHighlightedText(it.Label, nameHits, false, uiFont(TypeBody), nameColor, 0, style.MinWidth(0))
 			ui.Spacer()
 			if it.Detail != "" {
-				ui.Text(it.Detail).
-					Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.NoShrink(true))
+				renderMentionHighlightedText(it.Detail, dirHits, false, uiFont(TypeCaption), ThemeTertiaryText(), listW*0.42, style.NoShrink(true))
 			}
 			return
 		}
@@ -1153,6 +1288,11 @@ func renderMentionPreviewPane(s *chatState, threadID string, item *completionIte
 				ui.Column().Key("mention-preview-empty").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Text("—").Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText))
 				})
+				return
+			}
+
+			if item.IsProject {
+				renderMentionProjectPreview(item)
 				return
 			}
 
@@ -1198,7 +1338,18 @@ func renderMentionItemPreviewHeader(icon *ui.SVG, title, meta string, mono bool)
 }
 
 func renderMentionThreadPreview(s *chatState, item *completionItem, unavailableReason string) {
-	renderMentionItemPreviewHeader(IconMessageSquarePlus(), item.Label, item.Detail, false)
+	meta := item.UpdatedAt
+	if meta == "" {
+		meta = item.Detail
+	}
+	if item.ProjectName != "" && !strings.Contains(meta, item.ProjectName) {
+		if meta != "" {
+			meta = item.ProjectName + " · " + meta
+		} else {
+			meta = item.ProjectName
+		}
+	}
+	renderMentionItemPreviewHeader(IconMessageSquarePlus(), item.Label, meta, false)
 	if unavailableReason != "" {
 		ui.Text(unavailableReason).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger))
 		return
@@ -1211,13 +1362,75 @@ func renderMentionThreadPreview(s *chatState, item *completionItem, unavailableR
 		ui.Text(locale.T("cmpLoadFailedWithErr", "err", digest.err)).
 			Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(style.Palette.Danger), style.MaxLines(4), style.Ellipsis("…"))
 	default:
-		summary := mentionThreadPreviewSummary(digest)
-		if summary == "" {
-			summary = locale.T("cmpMentionChatNoContent")
+		goal := strings.TrimSpace(digest.goal)
+		conclusion := strings.TrimSpace(digest.conclusion)
+		if goal == "" && conclusion == "" {
+			summary := mentionThreadPreviewSummary(digest)
+			if summary == "" {
+				summary = locale.T("cmpMentionChatNoContent")
+			}
+			ui.Text(summary).
+				Style(style.FontSize(uiFontBind(TypeFootnote)), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(8), style.Ellipsis("…"))
+			return
 		}
-		ui.Text(summary).
-			Style(style.FontSize(uiFontBind(TypeFootnote)), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(8), style.Ellipsis("…"))
+		ui.Column().Key("mention-preview-thread-sections").Style(style.Width(style.Fill), style.Gap(Space2), style.Overflow(style.Clip)).Children(func() {
+			if goal != "" {
+				ui.Column().Key("mention-preview-thread-goal").Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
+					ui.Text(locale.T("cmpMentionFirstPrompt")).
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText))
+					ui.Text(goal).
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.LineHeight(1.45), style.TextColor(style.Palette.Text), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(3), style.Ellipsis("…"))
+				})
+			}
+			if conclusion != "" {
+				ui.Column().Key("mention-preview-thread-conclusion").Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
+					ui.Text(locale.T("cmpMentionLastReply")).
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText))
+					ui.Text(conclusion).
+						Style(style.FontSize(uiFontBind(TypeFootnote)), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(4), style.Ellipsis("…"))
+				})
+			}
+		})
 	}
+}
+
+func renderMentionProjectPreview(item *completionItem) {
+	renderMentionItemPreviewHeader(IconFolderOpen(), item.Label, item.Detail, false)
+	if len(item.ProjectThreads) == 0 {
+		ui.Text(locale.T("cmpMentionProjectNoChats")).Style(style.FontSize(uiFontBind(TypeFootnote)), style.TextColor(ThemeTertiaryText))
+		return
+	}
+	shown := item.ProjectThreads
+	extra := item.ThreadCount - len(shown)
+	if len(shown) > mentionPreviewMaxDirRows {
+		extra = item.ThreadCount - mentionPreviewMaxDirRows
+		shown = shown[:mentionPreviewMaxDirRows]
+	}
+	ui.Column().Key("mention-preview-project-list").Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+		for i, th := range shown {
+			title := strings.TrimSpace(th.Title)
+			if title == "" {
+				title = locale.T("tlUntitledChat")
+			}
+			updated := formatRelativeTime(th.UpdatedAt)
+			ui.Row().Key(fmt.Sprintf("mention-preview-project-thread-%d", i)).
+				Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
+				Children(func() {
+					ui.Icon(IconMessageSquarePlus()).Style(style.Width(mentionMenuCrumbSepSize), style.Height(mentionMenuCrumbSepSize), style.TextColor(ThemeTertiaryText))
+					ui.Text(title).
+						Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					ui.Spacer()
+					if updated != "" {
+						ui.Text(updated).
+							Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText), style.SingleLine(true), style.NoShrink(true))
+					}
+				})
+		}
+		if extra > 0 {
+			ui.Text(locale.T("cmpMentionMoreItems", "count", extra)).
+				Style(style.FontSize(uiFontBind(TypeCaption)), style.TextColor(ThemeTertiaryText))
+		}
+	})
 }
 
 func mentionThreadPreviewSummary(d *mentionPreviewDigest) string {

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { useMessages } from '../../i18n/LanguageProvider';
 import { composerPartsMessages } from '../../i18n/messages/composerParts';
-import type { RemoteFileEntry } from '../../types/contract';
+import type { RemoteFileEntry, RemoteThreadsMentionSearchResult } from '../../types/contract';
 import type { RemoteSkillsListResult, RemoteSkillSummary } from '../../types/generated';
 import type { RemoteProviderListWithCatalog } from '../../context/remoteTypes';
-import type { DraftThreadMention } from '../../utils/threadMention';
+import type { DraftThreadMention, ThreadMentionCandidate } from '../../utils/threadMention';
+import { remoteMentionThreadToCandidate } from '../../utils/threadMention';
 import type { CommandScope, CompletionToken, SuggestionItem, TriggerQueryInfo } from '../../utils/slashCommands';
 import { artifactLabel, commandScopeKey, commandToSuggestion, deleteCompletionToken, extractTriggerQuery, fileEntryToSuggestion, fileSearchScope, filterSkillCommands, filterSkillSummaries, filterSlashCommands, modelSuggestions, OPEN_ARTIFACT, rebaseCompletionTokens, skillCommandToSuggestion } from '../../utils/slashCommands';
 import { useThreadMentionCandidates } from '../../hooks/useThreadMentionCandidates';
@@ -35,11 +36,17 @@ export function useComposerCompletions({
   const t = useMessages(composerPartsMessages);
   const { capabilities, commandSnapshots, searchThreadFiles, listThreadFiles, loadThreadCommands } = useRemoteStatic();
   const { call } = useRemoteCall();
-  const canMention = Boolean(
-    threadID &&
+  const mentionFileScope = useMemo(
+    () => (threadID ? { threadID } : selectedProjectID ? { projectID: selectedProjectID } : null),
+    [selectedProjectID, threadID]
+  );
+  const canMentionFiles = Boolean(
+    mentionFileScope &&
     capabilities?.features?.includes('files.read') &&
     capabilities?.methods?.includes('files.search')
   );
+  const mentionThreadsSearchSupported = Boolean(capabilities?.methods?.includes('threads.mentions.search'));
+  const canMention = canMentionFiles || mentionThreadsSearchSupported || Boolean(threadID || selectedProjectID);
   // `/` 命令与 `#模型` 委派都由宿主 feature `threads.commands` 管；旧宿主不弹，也不请求。
   const commandsSupported = Boolean(
     capabilities?.features?.includes('threads.commands') &&
@@ -67,30 +74,35 @@ export function useComposerCompletions({
   }, [draft]);
   const artifactTypes = commandSnapshot?.commands.find((command) => command.name === OPEN_ARTIFACT)?.artifactTypes;
   const [fileSuggestions, setFileSuggestions] = useState<SuggestionItem[]>([]);
+  const [remoteThreadCandidates, setRemoteThreadCandidates] = useState<ThreadMentionCandidate[]>([]);
+  const [mentionSearchSettled, setMentionSearchSettled] = useState<boolean>(false);
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState<number>(0);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState<boolean>(false);
   const mentionDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mentionGenRef = useRef<number>(0);
   const triggerInfoRef = useRef<TriggerQueryInfo | null>(null);
 
-  // `@` 补全里的会话候选：与文件候选共用一个菜单，会话排在文件之前，最多 5 条
-  // （对应 internal/ui/composer_complete.go:303 的 mentionCompletionItems 顺序与 composer_complete.go:490 的上限）。
-  const threadMentionCandidates = useThreadMentionCandidates({
-    query: triggerInfo?.trigger === '@' ? triggerInfo.query : '',
+  // 旧宿主不支持 threads.mentions.search 时回退到本地会话列表。
+  const localThreadMentionCandidates = useThreadMentionCandidates({
+    query: !mentionThreadsSearchSupported && triggerInfo?.trigger === '@' ? triggerInfo.query : '',
     limit: 5,
     excludeThreadID: threadID,
     projectID: selectedProjectID
   });
+  const activeThreadCandidates = mentionThreadsSearchSupported ? remoteThreadCandidates : localThreadMentionCandidates;
   // 会话候选的 SuggestionItem 用 key 区分，选中时再取回 threadID / 标题
   const threadMentionPicks = useMemo(() => {
     if (!triggerInfo || triggerInfo.trigger !== '@') {
       return [] as { item: SuggestionItem; mention: DraftThreadMention }[];
     }
-    return threadMentionCandidates.slice(0, 5).map((candidate) => ({
+    const maxItems = mentionThreadsSearchSupported ? 8 : 5;
+    return activeThreadCandidates.slice(0, maxItems).map((candidate) => ({
       item: {
         key: `thread:${candidate.threadID}`,
         title: candidate.insert,
-        detail: candidate.detail ? t.chatDetail(candidate.detail) : t.chatGroup,
+        detail: candidate.detail
+          ? (candidate.isCurrentProject === false ? candidate.detail : t.chatDetail(candidate.detail))
+          : t.chatGroup,
         group: t.chatGroup,
         icon: 'link' as const,
         kind: 'command' as const,
@@ -98,7 +110,7 @@ export function useComposerCompletions({
       },
       mention: { threadID: candidate.threadID, title: candidate.title } as DraftThreadMention
     }));
-  }, [t, threadMentionCandidates, triggerInfo]);
+  }, [activeThreadCandidates, mentionThreadsSearchSupported, t, triggerInfo]);
 
   // 进入输入区拉一次命令清单（已有新鲜缓存时直接复用）；scope 变化（草稿切 Provider/项目）重新拉。
   const [commandsFailed, setCommandsFailed] = useState(false);
@@ -193,6 +205,8 @@ export function useComposerCompletions({
     triggerInfoRef.current = null;
     setTriggerInfo(null);
     setFileSuggestions([]);
+    setRemoteThreadCandidates([]);
+    setMentionSearchSettled(false);
     setIsLoadingSuggestions(false);
   }, []);
 
@@ -224,6 +238,11 @@ export function useComposerCompletions({
       }
 
       const previousInfo = triggerInfoRef.current;
+      const sameMentionQuery =
+        info.trigger === '@' &&
+        previousInfo?.trigger === '@' &&
+        previousInfo.query === info.query &&
+        previousInfo.startIndex === info.startIndex;
       if (!previousInfo || previousInfo.trigger !== info.trigger || previousInfo.query !== info.query) {
         setArtifactPicker(false);
         setSelectedSuggestionIndex(0);
@@ -236,14 +255,22 @@ export function useComposerCompletions({
         else if (!hasCommandSnapshotRef.current) requestCommands();
       }
       if (info.trigger !== '@') {
-        // 本地过滤：丢弃在途的文件搜索
+        // 本地过滤：丢弃在途的文件与会话搜索
         if (mentionDebounceTimerRef.current) {
           clearTimeout(mentionDebounceTimerRef.current);
           mentionDebounceTimerRef.current = null;
         }
         mentionGenRef.current++;
         setFileSuggestions([]);
+        setRemoteThreadCandidates([]);
+        setMentionSearchSettled(false);
         setIsLoadingSuggestions(false);
+        return;
+      }
+
+      // onChange 后紧跟 onSelect / onClick / onKeyUp 会以相同 query 再次调用 checkTrigger；
+      // 查询未变时保留在途请求与已有结果，避免反复取消防抖导致菜单打不开。
+      if (sameMentionQuery) {
         return;
       }
 
@@ -252,45 +279,65 @@ export function useComposerCompletions({
       }
 
       const currentGen = ++mentionGenRef.current;
-      setIsLoadingSuggestions(true);
+      setMentionSearchSettled(false);
+      setIsLoadingSuggestions(canMentionFiles || mentionThreadsSearchSupported);
+
+      if (!canMentionFiles && !mentionThreadsSearchSupported) {
+        setMentionSearchSettled(true);
+        return;
+      }
 
       mentionDebounceTimerRef.current = setTimeout(async () => {
         try {
-          let entries: RemoteFileEntry[] = [];
-          const { query, path } = fileSearchScope(info.query.trim());
-          if (query.length > 0) {
-            const res = await searchThreadFiles(threadID!, query, path);
-            entries = res.entries;
-          } else {
-            // 查询词为空（仅输入了 @）：若具备 list 能力则优先拉取根目录，否则走搜索空串
-            if (capabilities?.methods?.includes('files.list')) {
-              const res = await listThreadFiles(threadID!, path);
-              entries = res.entries;
-            } else {
-              const res = await searchThreadFiles(threadID!, '');
-              entries = res.entries;
-            }
-          }
+          const trimmedQuery = info.query.trim();
+          const threadPromise: Promise<ThreadMentionCandidate[]> = mentionThreadsSearchSupported
+            ? call<RemoteThreadsMentionSearchResult>('threads.mentions.search', {
+                ...(trimmedQuery ? { query: trimmedQuery } : {}),
+                ...(selectedProjectID ? { projectID: selectedProjectID } : {}),
+                ...(threadID ? { excludeThreadID: threadID } : {}),
+                limit: 8
+              }).then((res) => (res.threads ?? []).map((item) => remoteMentionThreadToCandidate(item)))
+            : Promise.resolve([]);
 
+          const filePromise: Promise<SuggestionItem[]> = canMentionFiles && mentionFileScope
+            ? (async () => {
+                let entries: RemoteFileEntry[] = [];
+                const { query, path } = fileSearchScope(trimmedQuery);
+                if (query.length > 0) {
+                  const res = await searchThreadFiles(mentionFileScope, query, path);
+                  entries = res.entries;
+                } else if (capabilities?.methods?.includes('files.list')) {
+                  const res = await listThreadFiles(mentionFileScope, path);
+                  entries = res.entries;
+                } else {
+                  const res = await searchThreadFiles(mentionFileScope, '');
+                  entries = res.entries;
+                }
+                return entries
+                  .filter((entry) => !entry.protected)
+                  .sort((a, b) => Number(Boolean(a.ignored)) - Number(Boolean(b.ignored)))
+                  .slice(0, 8)
+                  .map((entry) => ({ ...fileEntryToSuggestion(entry), group: t.filesGroup }));
+              })()
+            : Promise.resolve([]);
+
+          const [threadResult, fileResult] = await Promise.allSettled([threadPromise, filePromise]);
           if (mentionGenRef.current !== currentGen) return;
-          // 受保护项不得补全，并限制建议项数量
-          const filtered = entries.filter((entry) => !entry.protected)
-            .sort((a, b) => Number(Boolean(a.ignored)) - Number(Boolean(b.ignored)))
-            .slice(0, 8);
-          setFileSuggestions(filtered.map((entry) => ({ ...fileEntryToSuggestion(entry), group: t.filesGroup })));
-          setSelectedSuggestionIndex(0);
-        } catch {
-          if (mentionGenRef.current === currentGen) {
-            setFileSuggestions([]);
+
+          if (mentionThreadsSearchSupported) {
+            setRemoteThreadCandidates(threadResult.status === 'fulfilled' ? threadResult.value : []);
           }
+          setFileSuggestions(fileResult.status === 'fulfilled' ? fileResult.value : []);
+          setSelectedSuggestionIndex(0);
         } finally {
           if (mentionGenRef.current === currentGen) {
+            setMentionSearchSettled(true);
             setIsLoadingSuggestions(false);
           }
         }
       }, 180);
     },
-    [canDelegate, canMention, canSkill, canSlash, capabilities, listThreadFiles, requestCommands, requestSkills, resetTrigger, searchThreadFiles, skillsListSupported, t, threadID]
+    [call, canDelegate, canMention, canMentionFiles, canSkill, canSlash, capabilities, listThreadFiles, mentionFileScope, mentionThreadsSearchSupported, requestCommands, requestSkills, resetTrigger, searchThreadFiles, selectedProjectID, skillsListSupported, t, threadID]
   );
 
   // 清理补全定时器及在途代际
@@ -362,6 +409,7 @@ export function useComposerCompletions({
   const suggestionIndex = Math.min(selectedSuggestionIndex, Math.max(suggestionItems.length - 1, 0));
   const showSuggestions = Boolean(triggerInfo) && (
     suggestionItems.length > 0 ||
+    (triggerInfo?.trigger === '@' && (isLoadingSuggestions || mentionSearchSettled)) ||
     Boolean(commandTriggerLoading) ||
     (triggerInfo?.trigger === '$' && triggerInfo.query === '' && skillsListSupported && skillsFailed)
   );

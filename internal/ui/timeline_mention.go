@@ -20,8 +20,8 @@ type mentionSegment struct {
 }
 
 // splitThreadMentions 把用户正文按 @会话引用 切成片段。
-// 匹配规则与后端（internal/remote 的 mentionedThreadsLocked）一致：@ 后紧跟某个会话的
-// 标题或会话 ID 即为命中；多个会话都能命中同一位置时取最长匹配（标题与 ID 同等对待）。
+// 优先解析跨项目通用的 Markdown 会话链接 [@标题](mcode://thread/<会话ID>)；
+// 其余位置的 @ 后紧跟当前会话列表中的标题或会话 ID 即为命中（最长匹配优先）。
 // 未命中的 @ 文本留在纯文本片段里，原样输出。
 func splitThreadMentions(text string, threads []Thread) []mentionSegment {
 	if text == "" {
@@ -30,6 +30,17 @@ func splitThreadMentions(text string, threads []Thread) []mentionSegment {
 	var out []mentionSegment
 	start := 0 // 当前纯文本片段的起点
 	for i := 0; i < len(text); {
+		if text[i] == '[' && i+1 < len(text) && text[i+1] == '@' {
+			if label, threadID, endIdx, ok := parseThreadMentionMarkdownLink(text, i); ok {
+				if i > start {
+					out = append(out, mentionSegment{Text: text[start:i]})
+				}
+				out = append(out, mentionSegment{Text: "@" + label, ThreadID: threadID})
+				i = endIdx
+				start = i
+				continue
+			}
+		}
 		if text[i] != '@' {
 			i++
 			continue
@@ -59,6 +70,32 @@ func splitThreadMentions(text string, threads []Thread) []mentionSegment {
 		out = append(out, mentionSegment{Text: text[start:]})
 	}
 	return out
+}
+
+// parseThreadMentionMarkdownLink 在 text[pos:] 解析形如 [@标题](mcode://thread/<ID>) 的会话引用链接。
+func parseThreadMentionMarkdownLink(text string, pos int) (label, threadID string, endIdx int, ok bool) {
+	if pos+2 >= len(text) || text[pos] != '[' || text[pos+1] != '@' {
+		return "", "", 0, false
+	}
+	closeBracket := strings.IndexByte(text[pos+2:], ']')
+	if closeBracket < 0 {
+		return "", "", 0, false
+	}
+	bracketEnd := pos + 2 + closeBracket
+	prefix := "(" + remote.ThreadMentionScheme
+	if !strings.HasPrefix(text[bracketEnd+1:], prefix) {
+		return "", "", 0, false
+	}
+	idStart := bracketEnd + 1 + len(prefix)
+	closeParen := strings.IndexByte(text[idStart:], ')')
+	if closeParen <= 0 {
+		return "", "", 0, false
+	}
+	id := strings.TrimSpace(text[idStart : idStart+closeParen])
+	if id == "" || strings.ContainsAny(id, " \t\r\n") {
+		return "", "", 0, false
+	}
+	return text[pos+2 : bracketEnd], id, idStart + closeParen + 1, true
 }
 
 // hasThreadMention 判断片段列表里是否存在命中的 @会话引用。
@@ -244,6 +281,7 @@ func startMentionPreviewLoad(s *chatState, threadID string) {
 			})
 		}
 		s.publishTimeline()
+		s.publishComposerCompletion()
 		s.invalidate()
 	}()
 }
@@ -397,19 +435,53 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 	})
 }
 
-// renderMentionPreviewHeader 渲染浮层头部：被引用会话的当前标题。
+// mentionThreadProjectName 返回被引用会话所属项目的展示名；若与当前会话同项目或无项目信息则返回空串。
+func mentionThreadProjectName(s *chatState, threadID string) string {
+	if s == nil || threadID == "" {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	curProjectID := s.projectIDForThreadLocked(s.selectedThreadID)
+	targetProjectID := s.projectIDForThreadLocked(threadID)
+	if targetProjectID == "" || targetProjectID == curProjectID {
+		return ""
+	}
+	return s.projectNameByIDLocked(targetProjectID)
+}
+
+// renderMentionPreviewHeader 渲染浮层头部：被引用会话的当前标题；跨项目时展示所属项目名。
 func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
-	ui.Text(func() string {
-		if s != nil {
-			_ = s.catalogSignal().Get()
-		}
-		title := mentionThreadTitle(s, seg.ThreadID)
-		if title == "" {
-			title = strings.TrimPrefix(seg.Text, "@")
-		}
-		return title
-	}).
-		Style(style.FontSize(scaledFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
+	ui.Row().Key("mention-preview-header-"+seg.ThreadID).
+		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
+		Children(func() {
+			ui.Text(func() string {
+				if s != nil {
+					_ = s.catalogSignal().Get()
+				}
+				title := mentionThreadTitle(s, seg.ThreadID)
+				if title == "" {
+					title = strings.TrimPrefix(seg.Text, "@")
+				}
+				return title
+			}).
+				Style(style.FontSize(scaledFontBind(TypeBody)), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Spacer()
+			ui.Show(func() bool {
+				if s != nil {
+					_ = s.catalogSignal().Get()
+				}
+				return mentionThreadProjectName(s, seg.ThreadID) != ""
+			}, func() {
+				ui.Text(func() string {
+					if s != nil {
+						_ = s.catalogSignal().Get()
+					}
+					return mentionThreadProjectName(s, seg.ThreadID)
+				}).
+					Style(style.FontSize(scaledFontBind(TypeCaption)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+			})
+		})
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。

@@ -1179,13 +1179,18 @@ export class McodeRpcClient {
   }
 
   /**
-   * files.list { threadID, subpath? } -> RemoteFilesListResult
+   * files.list { threadID?, projectID?, subpath? } -> RemoteFilesListResult
    */
   public async listThreadFiles(
-    threadID: string,
+    target: string | { threadID?: string; projectID?: string },
     subpath?: string
   ): Promise<RemoteFilesListResult> {
-    const rpcParams: Record<string, unknown> = { threadID };
+    const rpcParams: Record<string, unknown> = typeof target === 'string'
+      ? { threadID: target }
+      : {
+          ...(target.threadID ? { threadID: target.threadID } : {}),
+          ...(target.projectID ? { projectID: target.projectID } : {})
+        };
     if (subpath !== undefined && subpath !== null) {
       rpcParams.subpath = subpath;
     }
@@ -1212,14 +1217,20 @@ export class McodeRpcClient {
   }
 
   /**
-   * files.search { threadID, query } -> RemoteFilesSearchResult
+   * files.search { threadID?, projectID?, query, path? } -> RemoteFilesSearchResult
    */
   public async searchThreadFiles(
-    threadID: string,
+    target: string | { threadID?: string; projectID?: string },
     query: string,
     path?: string
   ): Promise<RemoteFilesSearchResult> {
-    return this.sendRpc<RemoteFilesSearchResult>('files.search', { threadID, query, ...(path ? { path } : {}) }, 30000);
+    const scope = typeof target === 'string'
+      ? { threadID: target }
+      : {
+          ...(target.threadID ? { threadID: target.threadID } : {}),
+          ...(target.projectID ? { projectID: target.projectID } : {})
+        };
+    return this.sendRpc<RemoteFilesSearchResult>('files.search', { ...scope, query, ...(path ? { path } : {}) }, 30000);
   }
 
   /**

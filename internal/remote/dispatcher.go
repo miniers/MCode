@@ -793,6 +793,9 @@ func (d *Dispatcher) handleSingle(ctx context.Context, c Conn, raw []byte) *wire
 	case "files.search":
 		return d.handleFilesSearch(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 
+	case "threads.mentions.search":
+		return d.handleThreadsMentionsSearch(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
+
 	case "scripts.list":
 		return d.handleScriptsList(ctx, env.Params, replySuccess, replyErr, replyWithBackendErr)
 

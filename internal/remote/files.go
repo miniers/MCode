@@ -265,9 +265,52 @@ func fuzzyMatch(pattern, target string) bool {
 	return pIdx == len(pRunes)
 }
 
-// FilesList 列出指定会话工作区目录下的单层文件与目录。
+// projectWorkspaceRoot 获取指定项目对应的工作区绝对路径，并完成符号链接解析。
+func (b *MemoryBackend) projectWorkspaceRoot(projectID string) (string, error) {
+	b.mu.Lock()
+	proj, ok := b.projects[projectID]
+	b.mu.Unlock()
+	if !ok {
+		return "", &wire.RPCError{
+			Code:    wire.ErrCodeResourceNotFound,
+			Message: fmt.Sprintf("project %s not found", projectID),
+		}
+	}
+	rawPath := strings.TrimSpace(proj.Path)
+	if rawPath == "" {
+		return "", &wire.RPCError{
+			Code:    wire.ErrCodeResourceNotFound,
+			Message: "workspace path is empty",
+		}
+	}
+	absPath, err := filepath.Abs(rawPath)
+	if err != nil {
+		return "", &wire.RPCError{
+			Code:    wire.ErrCodeResourceNotFound,
+			Message: fmt.Sprintf("failed to get absolute workspace path: %v", err),
+		}
+	}
+	evalRoot, err := filepath.EvalSymlinks(absPath)
+	if err != nil {
+		return "", &wire.RPCError{
+			Code:    wire.ErrCodeResourceNotFound,
+			Message: fmt.Sprintf("workspace directory not found: %v", err),
+		}
+	}
+	return evalRoot, nil
+}
+
+// workspaceRootForScope 按 threadID 优先、projectID 兜底解析工作区根目录。
+func (b *MemoryBackend) workspaceRootForScope(threadID, projectID string) (string, error) {
+	if strings.TrimSpace(threadID) != "" {
+		return b.threadWorkspaceRoot(threadID)
+	}
+	return b.projectWorkspaceRoot(projectID)
+}
+
+// FilesList 列出指定会话或项目工作区目录下的单层文件与目录。
 func (b *MemoryBackend) FilesList(ctx context.Context, p wire.RemoteFilesListParams) (wire.RemoteFilesListResult, error) {
-	root, err := b.threadWorkspaceRoot(p.ThreadID)
+	root, err := b.workspaceRootForScope(p.ThreadID, p.ProjectID)
 	if err != nil {
 		return wire.RemoteFilesListResult{}, err
 	}
@@ -656,7 +699,7 @@ func (b *MemoryBackend) FilesSearch(ctx context.Context, p wire.RemoteFilesSearc
 		}, nil
 	}
 
-	root, err := b.threadWorkspaceRoot(p.ThreadID)
+	root, err := b.workspaceRootForScope(p.ThreadID, p.ProjectID)
 	if err != nil {
 		return wire.RemoteFilesSearchResult{}, err
 	}
@@ -926,13 +969,28 @@ func (d *Dispatcher) memoryBackend() (*MemoryBackend, bool) {
 	return mb, ok
 }
 
+func validateWorkspaceScopeParams(threadID, projectID string) string {
+	hasThread := strings.TrimSpace(threadID) != ""
+	hasProject := strings.TrimSpace(projectID) != ""
+	if !hasThread && !hasProject {
+		return "Invalid params: must provide 'threadID' or 'projectID'"
+	}
+	if hasThread && !isValidUUID(threadID) {
+		return "Invalid params: 'threadID' must be a valid UUID"
+	}
+	if hasProject && !isValidUUID(projectID) {
+		return "Invalid params: 'projectID' must be a valid UUID"
+	}
+	return ""
+}
+
 func (d *Dispatcher) handleFilesList(ctx context.Context, params json.RawMessage, replySuccess func(any) *wire.Response, replyErr func(int, string) *wire.Response, replyWithBackendErr func(error) *wire.Response) *wire.Response {
 	var p wire.RemoteFilesListParams
 	if err := decodeStrict(params, &p); err != nil {
 		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
 	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
+	if msg := validateWorkspaceScopeParams(p.ThreadID, p.ProjectID); msg != "" {
+		return replyErr(wire.InvalidParams, msg)
 	}
 	if len(p.Subpath) > 4096 {
 		return replyErr(wire.InvalidParams, "Invalid params: 'subpath' must be at most 4096 characters")
@@ -983,8 +1041,8 @@ func (d *Dispatcher) handleFilesSearch(ctx context.Context, params json.RawMessa
 	if err := decodeStrict(params, &p); err != nil {
 		return replyErr(wire.InvalidParams, "Invalid params: "+err.Error())
 	}
-	if !isValidUUID(p.ThreadID) {
-		return replyErr(wire.InvalidParams, "Invalid params: 'threadID' must be a valid UUID")
+	if msg := validateWorkspaceScopeParams(p.ThreadID, p.ProjectID); msg != "" {
+		return replyErr(wire.InvalidParams, msg)
 	}
 	if len([]rune(strings.TrimSpace(p.Query))) > 256 {
 		return replyErr(wire.InvalidParams, "Invalid params: 'query' must be at most 256 characters")

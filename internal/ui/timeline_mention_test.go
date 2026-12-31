@@ -205,6 +205,16 @@ func TestSplitThreadMentions(t *testing.T) {
 			text: "",
 			want: nil,
 		},
+		{
+			name: "跨项目 Markdown 会话链接直接识别",
+			text: "参考 [@其他项目会话](mcode://thread/t-cross-1) 和 [@同名](mcode://thread/t-cross-2)",
+			want: []mentionSegment{
+				{Text: "参考 "},
+				{Text: "@其他项目会话", ThreadID: "t-cross-1"},
+				{Text: " 和 "},
+				{Text: "@同名", ThreadID: "t-cross-2"},
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -213,13 +223,15 @@ func TestSplitThreadMentions(t *testing.T) {
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("splitThreadMentions(%q) = %#v, want %#v", tc.text, got, tc.want)
 			}
-			// 切片后拼接必须还原原文，保证未命中的文本不丢字。
-			var joined strings.Builder
-			for _, seg := range got {
-				joined.WriteString(seg.Text)
-			}
-			if joined.String() != tc.text {
-				t.Fatalf("片段拼接后为 %q，原文为 %q", joined.String(), tc.text)
+			// 纯文本或手写 @ 切片拼接还原原文；Markdown 链接渲染为紧凑 @标题 胶囊。
+			if !strings.Contains(tc.text, "mcode://thread/") {
+				var joined strings.Builder
+				for _, seg := range got {
+					joined.WriteString(seg.Text)
+				}
+				if joined.String() != tc.text {
+					t.Fatalf("片段拼接后为 %q，原文为 %q", joined.String(), tc.text)
+				}
 			}
 		})
 	}

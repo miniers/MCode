@@ -2,7 +2,7 @@
  * @ 会话引用：候选、链接格式与展示。
  * 发送时只写引用链接，被引用会话的资料块由宿主拼接（internal/remote 的 mentionedThreadsLocked）。
  */
-import type { RemoteThreadSummary } from '../types/generated';
+import type { RemoteMentionThreadItem, RemoteThreadSummary } from '../types/generated';
 import { msg } from '../i18n';
 import { logicUtilsMessages } from '../i18n/messages/logicUtils';
 import { formatThreadActivityTime } from './threadRowStatus';
@@ -62,8 +62,32 @@ export interface ThreadMentionCandidate {
   title: string;
   /** 插入草稿的触发文本，形如 `@标题`（空白替换为 `_`）。 */
   insert: string;
-  /** 面板右侧的更新时间描述。 */
+  /** 面板右侧的更新时间描述（跨项目时带项目名）。 */
   detail: string;
+  /** 所属项目名（跨项目时用于展示）。 */
+  projectName?: string;
+  /** 是否属于当前项目。 */
+  isCurrentProject?: boolean;
+}
+
+/** 将宿主返回的跨项目会话候选转为补全面板条目，跨项目时附带项目名与相对时间。 */
+export function remoteMentionThreadToCandidate(
+  item: RemoteMentionThreadItem,
+  now: number = Date.now()
+): ThreadMentionCandidate {
+  const title = item.title.length > 0 ? item.title : msg(logicUtilsMessages).unnamedChat;
+  const relTime = item.updatedAt ? formatThreadActivityTime(item.updatedAt, now) : '';
+  const detail = !item.isCurrentProject && item.projectName
+    ? (relTime ? `${item.projectName} · ${relTime}` : item.projectName)
+    : relTime;
+  return {
+    threadID: item.id,
+    title,
+    insert: `@${Array.from(title).map(mentionTitleRune).join('')}`,
+    detail,
+    projectName: item.projectName,
+    isCurrentProject: item.isCurrentProject
+  };
 }
 
 /** 标题里的空白会被替换成 `_`，保证触发文本可以被单独选中。 */
@@ -88,6 +112,9 @@ export function recentThreadMentionItems(
   const matched = threads.filter((thread) => {
     if (thread.id === excludeID) return false;
     if (thread.projectID !== projectID) return false;
+    if (thread.isArchived || thread.isProvisional || thread.isHelper || thread.isSteward || thread.parentThreadID) {
+      return false;
+    }
     if (needle === '') return true;
     return thread.title.toLowerCase().includes(needle);
   });

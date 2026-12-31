@@ -373,7 +373,7 @@ export const ThreadDraftView: React.FC<ThreadDraftViewProps> = ({ project, onBac
     setAttachmentError(null);
   }, [releaseAttachmentPreviews]);
 
-  const sendCreatedThread = useCallback(async (threadID: string, text: string, uploadedAttachments: RemoteAttachmentUploadResult[]) => {
+  const sendCreatedThread = useCallback(async (threadID: string, text: string, uploadedAttachments: RemoteAttachmentUploadResult[]): Promise<boolean> => {
     await loadThreads(currentProject.id);
     openThread(threadID);
     // 会话已按 options 创建，这条消息不再带选择
@@ -387,13 +387,15 @@ export const ThreadDraftView: React.FC<ThreadDraftViewProps> = ({ project, onBac
       releaseAttachmentPreviews(attachmentsRef.current.map((attachment) => attachment.attachmentID));
       setAttachments([]);
       onOpenThread(threadID);
+      return true;
     } else if (action.state === 'failed') {
       setActionError(action.error || t.sendFailedDraftKept);
     }
+    return false;
   }, [attachmentsSupported, currentProject.id, loadThreads, onOpenThread, openThread, releaseAttachmentPreviews, sendThreadMessage, t]);
 
-  const handleSend = useCallback(async () => {
-    const text = draftRef.current;
+  const handleSend = useCallback(async (overrideText?: string): Promise<boolean> => {
+    const text = overrideText ?? draftRef.current;
     const uploadedAttachments = attachmentsRef.current;
     if (
       submitInFlightRef.current ||
@@ -405,11 +407,12 @@ export const ThreadDraftView: React.FC<ThreadDraftViewProps> = ({ project, onBac
       !canSend ||
       isUnresolved(createAction) ||
       isUnresolved(sendAction)
-    ) return;
+    ) return false;
 
     submitInFlightRef.current = true;
     setIsSubmitting(true);
     setActionError(null);
+    let accepted = false;
     try {
       await executeDraftSubmit({
         existingThreadID: createdThreadID,
@@ -432,10 +435,14 @@ export const ThreadDraftView: React.FC<ThreadDraftViewProps> = ({ project, onBac
         onPersonaApplied: () => {
           personaAppliedRef.current = true;
         },
-        send: (threadID) => sendCreatedThread(threadID, text, uploadedAttachments)
+        send: async (threadID) => {
+          accepted = await sendCreatedThread(threadID, text, uploadedAttachments);
+        }
       }, t);
+      return accepted;
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t.cannotCreateOrSendDraftKept);
+      return false;
     } finally {
       submitInFlightRef.current = false;
       setIsSubmitting(false);
@@ -603,7 +610,7 @@ export const ThreadDraftView: React.FC<ThreadDraftViewProps> = ({ project, onBac
         onDraftChange={setDraft}
         onAddAttachments={(files) => void handleAddAttachments(files)}
         onRemoveAttachment={removeAttachment}
-        onSend={() => void handleSend()}
+        onSend={(overrideText) => handleSend(overrideText)}
         projects={pickableProjectList}
         selectedProjectID={currentProject.id}
         onSelectProject={(id) => {

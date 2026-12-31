@@ -176,14 +176,14 @@ export interface RemoteContextType {
     turnID?: string,
     options?: { statOnly?: boolean }
   ) => Promise<ThreadsGetDiffResult>;
-  listThreadFiles: (threadID: string, subpath?: string) => Promise<RemoteFilesListResult>;
+  listThreadFiles: (target: string | { threadID?: string; projectID?: string }, subpath?: string) => Promise<RemoteFilesListResult>;
   readThreadFile: (
     threadID: string,
     path: string,
     offset?: number,
     length?: number
   ) => Promise<RemoteFilesReadResult>;
-  searchThreadFiles: (threadID: string, query: string, path?: string) => Promise<RemoteFilesSearchResult>;
+  searchThreadFiles: (target: string | { threadID?: string; projectID?: string }, query: string, path?: string) => Promise<RemoteFilesSearchResult>;
   readThreadMedia: (params: RemoteThreadsMediaReadParams) => Promise<RemoteThreadsMediaReadResult>;
   listThreadScripts: (threadID: string) => Promise<RemoteScriptsListResult>;
   runThreadScript: (threadID: string, target: RemoteScriptsRunTarget) => Promise<RemoteScriptsRunResult>;

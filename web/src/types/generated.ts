@@ -2429,7 +2429,8 @@ export type RemoteFileEntry = {
 };
 
 export type RemoteFilesListParams = {
-  threadID: UUID;
+  threadID?: UUID;
+  projectID?: UUID;
   subpath?: string;
 };
 
@@ -2486,9 +2487,44 @@ export type RemoteFilesReadResponse = {
 };
 
 export type RemoteFilesSearchParams = {
-  threadID: UUID;
+  threadID?: UUID;
+  projectID?: UUID;
   query: string;
   path?: string;
+};
+
+export type RemoteThreadsMentionSearchParams = {
+  query?: string;
+  projectID?: UUID;
+  excludeThreadID?: UUID;
+  scopeProjectID?: UUID;
+  limit?: number;
+};
+
+export type RemoteMentionThreadItem = {
+  id: UUID;
+  projectID: UUID;
+  projectName: string;
+  title: string;
+  updatedAt: ISO8601DateTime;
+  isCurrentProject: boolean;
+};
+
+export type RemoteThreadsMentionSearchResult = {
+  threads: Array<RemoteMentionThreadItem>;
+};
+
+export type RemoteThreadsMentionSearchRequest = {
+  jsonrpc: "2.0";
+  method: "threads.mentions.search";
+  params: RemoteThreadsMentionSearchParams;
+  id: JSONRPCId;
+};
+
+export type RemoteThreadsMentionSearchResponse = {
+  jsonrpc: "2.0";
+  result: RemoteThreadsMentionSearchResult;
+  id: JSONRPCId;
 };
 
 export type RemoteFilesSearchResult = {

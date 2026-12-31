@@ -65,6 +65,7 @@ var implementedMethods = []string{
 	"threads.branch",
 	"threads.continue",
 	"threads.commands",
+	"threads.mentions.search",
 	"threads.settleAction",
 	"threads.retain",
 	"threads.provisional.release",

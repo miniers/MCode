@@ -442,6 +442,12 @@
       "$ref": "#/$defs/RemoteFilesSearchResponse"
     },
     {
+      "$ref": "#/$defs/RemoteThreadsMentionSearchRequest"
+    },
+    {
+      "$ref": "#/$defs/RemoteThreadsMentionSearchResponse"
+    },
+    {
       "$ref": "#/$defs/RemoteThreadsMediaReadRequest"
     },
     {
@@ -8985,13 +8991,13 @@
         "threadID": {
           "$ref": "#/$defs/UUID"
         },
+        "projectID": {
+          "$ref": "#/$defs/UUID"
+        },
         "subpath": {
           "type": "string"
         }
       },
-      "required": [
-        "threadID"
-      ],
       "additionalProperties": false
     },
     "RemoteFilesListResult": {
@@ -9181,6 +9187,9 @@
         "threadID": {
           "$ref": "#/$defs/UUID"
         },
+        "projectID": {
+          "$ref": "#/$defs/UUID"
+        },
         "query": {
           "type": "string",
           "maxLength": 256
@@ -9190,8 +9199,122 @@
         }
       },
       "required": [
-        "threadID",
         "query"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteThreadsMentionSearchParams": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "projectID": {
+          "$ref": "#/$defs/UUID"
+        },
+        "excludeThreadID": {
+          "$ref": "#/$defs/UUID"
+        },
+        "scopeProjectID": {
+          "$ref": "#/$defs/UUID"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "RemoteMentionThreadItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "projectID": {
+          "$ref": "#/$defs/UUID"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/ISO8601DateTime"
+        },
+        "isCurrentProject": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "projectID",
+        "projectName",
+        "title",
+        "updatedAt",
+        "isCurrentProject"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteThreadsMentionSearchResult": {
+      "type": "object",
+      "properties": {
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemoteMentionThreadItem"
+          }
+        }
+      },
+      "required": [
+        "threads"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteThreadsMentionSearchRequest": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "threads.mentions.search"
+        },
+        "params": {
+          "$ref": "#/$defs/RemoteThreadsMentionSearchParams"
+        },
+        "id": {
+          "$ref": "#/$defs/JSONRPCId"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "RemoteThreadsMentionSearchResponse": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "result": {
+          "$ref": "#/$defs/RemoteThreadsMentionSearchResult"
+        },
+        "id": {
+          "$ref": "#/$defs/JSONRPCId"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "result",
+        "id"
       ],
       "additionalProperties": false
     },

@@ -25,7 +25,10 @@ interface UseRemoteWorkspaceApiOptions {
  */
 export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWorkspaceApiOptions) {
 
-  const listThreadFiles = useCallback(async (threadID: string, subpath?: string): Promise<RemoteFilesListResult> => {
+  const listThreadFiles = useCallback(async (
+    target: string | { threadID?: string; projectID?: string },
+    subpath?: string
+  ): Promise<RemoteFilesListResult> => {
     const client = clientRef.current;
     if (!client) throw new Error(msg(logicContextMessages).notConnectedWorkspaceDir);
     if (capabilities && (
@@ -34,7 +37,7 @@ export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWork
     )) {
       throw new Error(msg(logicContextMessages).hostMissingWorkspaceBrowse);
     }
-    const result = await client.listThreadFiles(threadID, subpath);
+    const result = await client.listThreadFiles(target, subpath);
     if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedReloadWorkspaceDir);
     return result;
   }, [capabilities, clientRef]);
@@ -58,7 +61,11 @@ export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWork
     return result;
   }, [capabilities, clientRef]);
 
-  const searchThreadFiles = useCallback(async (threadID: string, query: string, path?: string): Promise<RemoteFilesSearchResult> => {
+  const searchThreadFiles = useCallback(async (
+    target: string | { threadID?: string; projectID?: string },
+    query: string,
+    path?: string
+  ): Promise<RemoteFilesSearchResult> => {
     const client = clientRef.current;
     if (!client) throw new Error(msg(logicContextMessages).notConnectedSearchWorkspace);
     if (capabilities && (
@@ -67,7 +74,7 @@ export function useRemoteWorkspaceApi({ clientRef, capabilities }: UseRemoteWork
     )) {
       throw new Error(msg(logicContextMessages).hostMissingWorkspaceBrowse);
     }
-    const result = await client.searchThreadFiles(threadID, query, path);
+    const result = await client.searchThreadFiles(target, query, path);
     if (clientRef.current !== client) throw new Error(msg(logicContextMessages).connChangedResearchWorkspace);
     return result;
   }, [capabilities, clientRef]);

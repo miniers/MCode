@@ -655,6 +655,7 @@ type chatState struct {
 	mentionSeq             uint64
 	mentionTab             string
 	mentionDir             string
+	mentionProjectID       string
 	mentionErr             string
 	mentionFiles           []completionItem
 	mentionFilesLoaded     bool
