@@ -487,6 +487,20 @@ func (b *MemoryBackend) ProviderIsACP(id string) bool {
 	return providerIsACP(id, h)
 }
 
+// preferredEffort 与桌面端 defaultEffortForModel 同规则：先取用户对该模型的偏好档位，
+// 没有再取模型默认档位；结果不在模型的档位列表内时返回 nil。
+func preferredEffort(cfg config.ModelsConfig, provider string, m wire.ProviderModel) *string {
+	pin := config.ModelPin{Provider: provider, ModelID: cmp.Or(m.ID, "default")}
+	effort := derefString(cfg.ModelPreferenceFor(pin).Effort)
+	if effort == "" {
+		effort = derefString(m.DefaultEffort)
+	}
+	if effort == "" || !slices.Contains(m.Efforts, effort) {
+		return nil
+	}
+	return &effort
+}
+
 // ListProviders 列出已注册的所有 Provider。
 func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListResult, error) {
 	kinds := b.Providers()
@@ -509,6 +523,8 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 		on, known := enabled[id]
 		return known && !on
 	}
+	// 通用配置在模型偏好档位、配对过滤、常用模型与草稿默认值里共用，只读取一次。
+	generalCfg := b.generalSettings()
 	for _, k := range kinds {
 		// 已关闭的 provider 照常下发（带 enabled=false）：远程端还需要用它解析
 		// 已有会话的 provider/模型名称，是否在选择器里隐藏由前端决定。
@@ -606,10 +622,11 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 			}
 		}
 
-		// 目录切片可能与缓存共用底层数组，复制后再写短名。
+		// 目录切片可能与缓存共用底层数组，复制后再写短名与偏好档位。
 		models = slices.Clone(models)
 		for i, m := range models {
 			models[i].ShortName = modelname.Short(m.Name, cmp.Or(modelname.Brand(m.ID, m.Name), k))
+			models[i].PreferredEffort = preferredEffort(generalCfg.Models, k, m)
 		}
 
 		providers = append(providers, wire.Provider{
@@ -638,8 +655,6 @@ func (b *MemoryBackend) ListProviders(ctx context.Context) (wire.ProvidersListRe
 			usableByID[p.ID] = p
 		}
 	}
-	// 通用配置在配对过滤、常用模型与草稿默认值里共用，只读取一次。
-	generalCfg := b.generalSettings()
 	swarmPairs := make([]wire.SwarmPair, 0, len(swarmCfg.Pairs))
 	if swarmAvail {
 		// 全局并发 Bee 上限沿用桌面设置；0 表示不限，留空由远程端按会话默认值处理。

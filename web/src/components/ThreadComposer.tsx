@@ -858,8 +858,8 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
   const model = provider?.models.find((candidate) => candidate.id === composerOptions?.model) ??
     provider?.models.find((candidate) => candidate.isDefault) ??
     provider?.models[0];
-  // 档位为空表示 CLI 默认，不是最低档；没有显式选择时显示模型的偏好档位 preferredEffort
-  const effort = composerOptions?.effort ?? model?.preferredEffort ?? '';
+  // 档位为空表示 CLI 默认，不是最低档；没有显式选择时宿主发送空档位，不显示成偏好档位
+  const effort = composerOptions?.effort ?? '';
   const fastMode = composerOptions?.fastMode ?? false;
 
   const imagesUnsupported = provider?.supportsImages === false;
@@ -969,7 +969,8 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
       ...composerOptions,
       swarmBeesProvider: providerID,
       swarmBeesModel: modelID,
-      swarmBeesEffort: undefined,
+      swarmBeesEffort: providers.find((candidate) => candidate.id === providerID)?.models
+        .find((candidate) => candidate.id === modelID)?.preferredEffort ?? undefined,
       swarmPairID: undefined,
       swarmEnabled: true
     });
@@ -1006,11 +1007,13 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
 
   const selectPair = (pair: RemoteSwarmPair) => {
     if (!onComposerOptionsChange) return;
+    const leadModel = providers.find((candidate) => candidate.id === pair.provider)?.models
+      .find((candidate) => candidate.id === pair.leadModel);
     onComposerOptionsChange({
       ...composerOptions,
       provider: pair.provider,
       model: pair.leadModel ?? undefined,
-      effort: pair.leadEffort ?? undefined,
+      effort: pair.leadEffort ?? leadModel?.preferredEffort ?? undefined,
       fastMode: undefined,
       swarmPairID: pair.id,
       swarmEnabled: true,
@@ -2055,7 +2058,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
                             displayValue={
                               composerOptions?.swarmBeesEffort
                                 ? undefined
-                                : t.defaultWithEffort(beesModel.preferredEffort ? formatEffortShortLabel(beesModel.preferredEffort) : 'CLI')
+                                : t.defaultWithEffort('CLI')
                             }
                             onChange={selectBeesEffort}
                           />
@@ -2076,7 +2079,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
                             displayValue={
                               composerOptions?.effort
                                 ? undefined
-                                : t.defaultWithEffort(model?.preferredEffort ? formatEffortShortLabel(model.preferredEffort) : 'CLI')
+                                : t.defaultWithEffort('CLI')
                             }
                             onChange={selectEffort}
                           />
