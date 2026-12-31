@@ -151,14 +151,56 @@ func (b *MemoryBackend) KanbanBoard(ctx context.Context) (wire.KanbanBoard, erro
 	}, nil
 }
 
-// ListProjects 返回已登记的项目列表。
+// ListProjects 返回已登记的项目列表，附带活跃时间与待处理/运行计数，并按活跃度排序。
 func (b *MemoryBackend) ListProjects(ctx context.Context) (wire.ProjectList, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	counts := make(map[string]int, len(b.projects))
+	type projectActivity struct {
+		threadCount    int
+		attentionCount int
+		runningCount   int
+		lastActivityAt string
+		lastActivity   time.Time
+		hasActivity    bool
+	}
+	stats := make(map[string]*projectActivity, len(b.projects))
 	for _, t := range b.threads {
-		counts[t.summary.ProjectID]++
+		if t == nil {
+			continue
+		}
+		st := stats[t.summary.ProjectID]
+		if st == nil {
+			st = &projectActivity{}
+			stats[t.summary.ProjectID] = st
+		}
+		st.threadCount++
+
+		s := b.summaryForPublishLocked(t)
+		if s.IsArchived || s.IsHelper || s.IsSteward || (s.ParentThreadID != nil && *s.ParentThreadID != "") {
+			continue
+		}
+		if s.Attention == "approval" || s.Attention == "input" || s.HasPendingRequest {
+			st.attentionCount++
+		}
+		if s.IsRunning || s.SwarmBusy {
+			st.runningCount++
+		}
+		activityRaw := s.UpdatedAt
+		if s.LastUserMessageAt != nil && *s.LastUserMessageAt != "" {
+			activityRaw = *s.LastUserMessageAt
+		}
+		if activityRaw != "" {
+			if parsed, err := parseTime(activityRaw); err == nil {
+				if !st.hasActivity || parsed.After(st.lastActivity) {
+					st.lastActivity = parsed
+					st.lastActivityAt = activityRaw
+					st.hasActivity = true
+				}
+			} else if !st.hasActivity && activityRaw > st.lastActivityAt {
+				st.lastActivityAt = activityRaw
+			}
+		}
 	}
 	stewardProjectID := ""
 	if b.stewardFeedID != "" {
@@ -167,10 +209,21 @@ func (b *MemoryBackend) ListProjects(ctx context.Context) (wire.ProjectList, err
 		}
 	}
 
-	list := make([]wire.ProjectSummary, 0, len(b.projects))
+	type projectSortItem struct {
+		summary     wire.ProjectSummary
+		lastAct     time.Time
+		hasActivity bool
+	}
+	items := make([]projectSortItem, 0, len(b.projects))
 	for _, p := range b.projects {
-		if c, ok := counts[p.ID]; ok {
-			p.ThreadCount = c
+		var item projectSortItem
+		if st := stats[p.ID]; st != nil {
+			p.ThreadCount = st.threadCount
+			p.AttentionCount = st.attentionCount
+			p.RunningCount = st.runningCount
+			p.LastActivityAt = st.lastActivityAt
+			item.lastAct = st.lastActivity
+			item.hasActivity = st.hasActivity
 		} else {
 			p.ThreadCount = 0
 		}
@@ -180,16 +233,41 @@ func (b *MemoryBackend) ListProjects(ctx context.Context) (wire.ProjectList, err
 		case stewardProjectID != "" && p.ID == stewardProjectID:
 			p.Kind = "steward"
 		}
-		list = append(list, p)
+		item.summary = p
+		items = append(items, item)
 	}
-	// map 遍历无序，不排序的话侧边栏项目顺序每次刷新都会变
-	sort.Slice(list, func(i, j int) bool {
-		ni, nj := strings.ToLower(list[i].Name), strings.ToLower(list[j].Name)
+	// 统一在宿主端按活跃度排序：内置 steward 排后；其余按 待处理 > 运行中 > 最近活跃时间 > 名称字典序 > ID
+	sort.Slice(items, func(i, j int) bool {
+		ai, aj := items[i].summary, items[j].summary
+		if (ai.Kind == "steward") != (aj.Kind == "steward") {
+			return ai.Kind != "steward"
+		}
+		if (ai.AttentionCount > 0) != (aj.AttentionCount > 0) {
+			return ai.AttentionCount > 0
+		}
+		if (ai.RunningCount > 0) != (aj.RunningCount > 0) {
+			return ai.RunningCount > 0
+		}
+		if items[i].hasActivity != items[j].hasActivity {
+			return items[i].hasActivity
+		}
+		if items[i].hasActivity && !items[i].lastAct.Equal(items[j].lastAct) {
+			return items[i].lastAct.After(items[j].lastAct)
+		}
+		if ai.LastActivityAt != aj.LastActivityAt {
+			return ai.LastActivityAt > aj.LastActivityAt
+		}
+		ni, nj := strings.ToLower(ai.Name), strings.ToLower(aj.Name)
 		if ni != nj {
 			return ni < nj
 		}
-		return list[i].ID < list[j].ID
+		return ai.ID < aj.ID
 	})
+
+	list := make([]wire.ProjectSummary, len(items))
+	for i, item := range items {
+		list[i] = item.summary
+	}
 
 	return wire.ProjectList{
 		Projects: list,

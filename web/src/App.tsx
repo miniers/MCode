@@ -8,8 +8,8 @@ import { RemoteProvider, useRemote } from './context/RemoteContext';
 import { LanguageProvider, useMessages } from './i18n/LanguageProvider';
 import { logicMessages } from './i18n/messages/logic';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
-import { useSheetDrag } from './hooks/useSheetDrag';
 import { Header } from './components/Header';
+import { ProjectPickerSheet } from './components/ProjectPickerSheet';
 import { ThreadList } from './components/ThreadList';
 import { SecureEntryHint } from './components/SecureEntryHint';
 import { PushEnableHint } from './components/PushEnableHint';
@@ -50,6 +50,9 @@ const AppContent: React.FC = () => {
     pairingInProgress,
     capabilities,
     selectedProjectID,
+    pinnedProjectIDs,
+    recentProjectIDs,
+    toggleProjectPin,
     projects,
     threads,
     currentThread,
@@ -82,16 +85,11 @@ const AppContent: React.FC = () => {
   const [headerLeadingSlot, setHeaderLeadingSlot] = useState<HTMLDivElement | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [createProjectID, setCreateProjectID] = useState(selectedProjectID ?? '');
   const showPairingScreen = pairingInProgress || connectionState === 'unpaired' || connectionState === 'auth_failed';
   const settingsOpen = route.kind === 'settings';
   const settingsPageID = route.kind === 'settings' ? route.page ?? null : null;
 
-  // 新建会话 sheet 只接管把手拖动关闭（W-4）；非首页启用左边缘右滑返回（W-8）。
-  const createSheetRef = useRef<HTMLElement | null>(null);
-  const createSheetHandleRef = useRef<HTMLDivElement | null>(null);
   const closeCreateSheet = useCallback(() => setCreateOpen(false), []);
-  useSheetDrag(createSheetRef, createSheetHandleRef, closeCreateSheet, createOpen);
   useEdgeSwipeBack({
     enabled: route.kind !== 'home' && !showPairingScreen && !split,
     onCommit: () => goBack('#/', { skipTransition: true })
@@ -101,10 +99,6 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (connectionState === 'connected') prefetchThreadViews();
   }, [connectionState]);
-
-  useEffect(() => {
-    setCreateProjectID(selectedProjectID ?? chatsProject(projects)?.id ?? projects[0]?.id ?? '');
-  }, [projects, selectedProjectID]);
 
   const handleNewThread = () => {
     prefetchThreadViews();
@@ -116,7 +110,6 @@ const AppContent: React.FC = () => {
     } else if (projects.length === 1) {
       navigate(`#/new/${encodeURIComponent(projects[0].id)}`, threadNavigationOptions);
     } else {
-      setCreateProjectID(chatsProject(projects)?.id ?? projects[0]?.id ?? '');
       setCreateOpen(true);
     }
   };
@@ -379,32 +372,20 @@ const AppContent: React.FC = () => {
           <section className="split-detail">{detailPane}</section>
         </>
       ) : sidebar}
-      {createOpen && (
-        <SheetFrame onRequestClose={closeCreateSheet} size="bare" cardClassName="create-sheet" cardRef={createSheetRef} labelledBy="create-thread-title">
-            <div ref={createSheetHandleRef} className="sheet-handle" aria-hidden="true" />
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="eyebrow">{t.newEyebrow}</p><h2 id="create-thread-title" className="sheet-title">{t.newChatTitle}</h2></div>
-              <button type="button" className="icon-button" onClick={closeCreateSheet} aria-label={t.closeNewChat} title={t.close}><XMarkIcon className="h-4 w-4" /></button>
-            </div>
-            <label className="settings-label mt-4" htmlFor="app-new-thread-project">{t.projectLabel}</label>
-            <select id="app-new-thread-project" value={createProjectID} onChange={(event) => setCreateProjectID(event.target.value)} className="sheet-select">
-              <option value="">{t.selectProjectPlaceholder}</option>
-              {pickableProjects(projects).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
-            <button
-              type="button"
-              className="primary-button primary-button--wide mt-4"
-              onClick={() => {
-                const targetProjectID = createProjectID;
-                setCreateOpen(false);
-                navigate(`#/new/${encodeURIComponent(targetProjectID)}`, threadNavigationOptions);
-              }}
-              disabled={!createProjectID}
-            >
-              {t.continueEditing}
-            </button>
-          </SheetFrame>
-      )}
+      <ProjectPickerSheet
+        open={createOpen}
+        onClose={closeCreateSheet}
+        projects={pickableProjects(projects)}
+        selectedProjectID={selectedProjectID}
+        onSelect={(targetProjectID) => {
+          if (!targetProjectID) return;
+          navigate(`#/new/${encodeURIComponent(targetProjectID)}`, threadNavigationOptions);
+        }}
+        pinnedProjectIDs={pinnedProjectIDs}
+        recentProjectIDs={recentProjectIDs}
+        onTogglePin={toggleProjectPin}
+        title={t.newChatTitle}
+      />
 
       {route.kind === 'task' && (inspectedTask ? (
         <LazyBoundary label={t.loadingTaskDetails}>

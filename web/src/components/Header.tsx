@@ -6,6 +6,7 @@ import { isThreadBusy } from '../context/remoteGuards';
 import { AlwaysAllowedSection } from './AlwaysAllowedSection';
 import { AttentionSheet } from './AttentionSheet';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ProjectPickerSheet } from './ProjectPickerSheet';
 import {
   REMOTE_ATTENTION_LIST_METHOD,
   useAttentionInbox
@@ -163,6 +164,8 @@ export const Header: React.FC<HeaderProps> = ({
   const {
     projects,
     selectedProjectID,
+    pinnedProjectIDs,
+    recentProjectIDs,
     connectionState,
     isSyncing,
     theme,
@@ -173,6 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
   } = useRemoteMeta();
   const {
     setSelectedProjectID,
+    toggleProjectPin,
     setTheme,
     refreshBoard,
     reconnect,
@@ -205,8 +209,6 @@ export const Header: React.FC<HeaderProps> = ({
     reloadSettings();
   }, [reloadSettings, settingsOpen]);
   const [scopeOpen, setScopeOpen] = useState(false);
-  const [scopeQuery, setScopeQuery] = useState('');
-  const scopeSearchRef = useRef<HTMLInputElement>(null);
   const [showForgetConfirm, setShowForgetConfirm] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -267,28 +269,16 @@ export const Header: React.FC<HeaderProps> = ({
   }, [settingsOpen]);
 
   useEffect(() => {
-    if (!scopeOpen && !settingsOpen) return;
+    if (!settingsOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      setScopeOpen(false);
-      if (settingsOpen) onCloseSettings();
+      onCloseSettings();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onCloseSettings, scopeOpen, settingsOpen]);
+  }, [onCloseSettings, settingsOpen]);
 
-  useEffect(() => {
-    if (!scopeOpen) {
-      setScopeQuery('');
-    } else if (window.matchMedia('(hover: hover)').matches) {
-      scopeSearchRef.current?.focus();
-    }
-  }, [scopeOpen]);
-
-  const filteredProjects = pickableProjects(projects).filter((project) => {
-    const query = scopeQuery.toLowerCase();
-    return project.name.toLowerCase().includes(query) || project.path.toLowerCase().includes(query);
-  });
+  const pickableProjectList = useMemo(() => pickableProjects(projects), [projects]);
   const projectName = projects.find((project) => project.id === selectedProjectID)?.name;
   const projectCounts = useMemo(() => {
     const counts = new Map<string, { attention: number; running: number }>();
@@ -468,7 +458,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative min-w-0 flex items-center justify-start">
             <button
               type="button"
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={scopeOpen}
               onClick={() => setScopeOpen((open) => !open)}
               className="scope-button"
@@ -477,63 +467,20 @@ export const Header: React.FC<HeaderProps> = ({
               <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 transition-transform text-muted ${scopeOpen ? 'rotate-180' : ''}`} />
             </button>
 
-            {scopeOpen && (
-              <div className="scope-menu" role="menu" aria-label={t.projectScope}>
-                <div className="scope-menu__heading">{t.projectScope}</div>
-                {projects.length > 8 && (
-                  <div className="search-field">
-                    <input ref={scopeSearchRef} type="search" placeholder={t.searchProjects} aria-label={t.searchProjects}
-                      value={scopeQuery} onChange={(event) => setScopeQuery(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' && filteredProjects[0]) {
-                          event.preventDefault();
-                          selectProject(filteredProjects[0].id);
-                        }
-                      }} />
-                  </div>
-                )}
-                {!scopeQuery && <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selectedProjectID === null}
-                  onClick={() => selectProject(null)}
-                  className={`scope-menu__item ${selectedProjectID === null ? 'scope-menu__item--active' : ''}`}
-                >
-                  <span className="min-w-0">
-                    <span className="scope-menu__title">{t.allProjects}</span>
-                    <span className="scope-menu__meta">{t.chatCount(listedThreadCount)}</span>
-                  </span>
-                  <span className="scope-menu__check">{selectedProjectID === null ? '✓' : ''}</span>
-                </button>}
-                {filteredProjects.length === 0 && scopeQuery && <div className="scope-menu__heading">{t.noMatchingProjects}</div>}
-                {filteredProjects.map((project) => {
-                  const count = projectCounts.get(project.id) ?? { attention: 0, running: 0 };
-                  const countsLoaded = selectedProjectID === null || selectedProjectID === project.id;
-                  return (
-                    <button
-                      key={project.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selectedProjectID === project.id}
-                      onClick={() => selectProject(project.id)}
-                      className={`scope-menu__item ${selectedProjectID === project.id ? 'scope-menu__item--active' : ''}`}
-                    >
-                      <span className="min-w-0">
-                        <span className="scope-menu__title truncate">{project.name}</span>
-                        {countsLoaded && (
-                          <span className="scope-menu__meta">
-                            {t.waitingCount(count.attention)}
-                            <span aria-hidden="true"> · </span>
-                            {t.runningCount(count.running)}
-                          </span>
-                        )}
-                      </span>
-                      <span className="scope-menu__check">{selectedProjectID === project.id ? '✓' : ''}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <ProjectPickerSheet
+              open={scopeOpen}
+              onClose={() => setScopeOpen(false)}
+              projects={pickableProjectList}
+              selectedProjectID={selectedProjectID}
+              onSelect={selectProject}
+              pinnedProjectIDs={pinnedProjectIDs}
+              recentProjectIDs={recentProjectIDs}
+              onTogglePin={toggleProjectPin}
+              title={t.projectScope}
+              allowAll
+              allThreadCount={listedThreadCount}
+              fallbackCounts={projectCounts}
+            />
             <div ref={leadingSlotRef} className="ml-auto flex shrink-0 items-center" />
           </div>
 

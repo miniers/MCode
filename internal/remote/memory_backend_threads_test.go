@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"mcode/internal/remote/wire"
 )
 
 func TestAddProjectPathCaseInsensitiveOnWindows(t *testing.T) {
@@ -147,5 +149,92 @@ func TestAddProjectPathConcurrentSamePath(t *testing.T) {
 	}
 	if matched != 1 {
 		t.Fatalf("expected 1 project with path %q, got %d (total %d)", cleanDir, matched, len(list.Projects))
+	}
+}
+
+func TestListProjectsOrdersByActivityAndReportsCounts(t *testing.T) {
+	hub := NewStreamHub(StreamHubOptions{Interval: time.Hour})
+	defer hub.Close()
+
+	backend := NewMemoryBackend(hub)
+	defer backend.Close()
+
+	ctx := context.Background()
+	backend.AddProject(wire.ProjectSummary{ID: "p-alpha", Name: "alpha", Path: "/tmp/alpha"})
+	backend.AddProject(wire.ProjectSummary{ID: "p-recent", Name: "zeta-recent", Path: "/tmp/zeta-recent"})
+	backend.AddProject(wire.ProjectSummary{ID: "p-running", Name: "mid-running", Path: "/tmp/mid-running"})
+	backend.AddProject(wire.ProjectSummary{ID: "p-attention", Name: "omega-attention", Path: "/tmp/omega-attention"})
+
+	msgRecent := "2026-12-31T10:00:00Z"
+	msgOlder := "2026-12-31T08:00:00Z"
+	msgArchived := "2026-12-31T12:00:00Z"
+	parentID := "t-parent"
+
+	backend.AddThread(wire.ThreadSummary{
+		ID:                "t-archived",
+		ProjectID:         "p-alpha",
+		IsArchived:        true,
+		IsRunning:         true,
+		Attention:         "approval",
+		UpdatedAt:         msgArchived,
+		LastUserMessageAt: &msgArchived,
+	}, nil)
+	backend.AddThread(wire.ThreadSummary{
+		ID:                "t-helper",
+		ProjectID:         "p-alpha",
+		IsHelper:          true,
+		ParentThreadID:    &parentID,
+		IsRunning:         true,
+		UpdatedAt:         msgArchived,
+		LastUserMessageAt: &msgArchived,
+	}, nil)
+	backend.AddThread(wire.ThreadSummary{
+		ID:                "t-recent",
+		ProjectID:         "p-recent",
+		UpdatedAt:         msgOlder,
+		LastUserMessageAt: &msgRecent,
+	}, nil)
+	backend.AddThread(wire.ThreadSummary{
+		ID:        "t-running",
+		ProjectID: "p-running",
+		UpdatedAt: msgOlder,
+	}, nil)
+	backend.mu.Lock()
+	backend.threads["t-running"].runTurnID = "turn-1"
+	backend.mu.Unlock()
+	backend.AddThread(wire.ThreadSummary{
+		ID:        "t-attention",
+		ProjectID: "p-attention",
+		Attention: "approval",
+		UpdatedAt: msgOlder,
+	}, nil)
+
+	list, err := backend.ListProjects(ctx)
+	if err != nil {
+		t.Fatalf("ListProjects failed: %v", err)
+	}
+	if len(list.Projects) != 4 {
+		t.Fatalf("expected 4 projects, got %d", len(list.Projects))
+	}
+
+	gotOrder := []string{list.Projects[0].ID, list.Projects[1].ID, list.Projects[2].ID, list.Projects[3].ID}
+	wantOrder := []string{"p-attention", "p-running", "p-recent", "p-alpha"}
+	for i := range wantOrder {
+		if gotOrder[i] != wantOrder[i] {
+			t.Fatalf("order = %v, want %v", gotOrder, wantOrder)
+		}
+	}
+
+	if list.Projects[0].AttentionCount != 1 || list.Projects[0].RunningCount != 0 {
+		t.Fatalf("p-attention counts = (%d,%d), want (1,0)", list.Projects[0].AttentionCount, list.Projects[0].RunningCount)
+	}
+	if list.Projects[1].RunningCount != 1 || list.Projects[1].AttentionCount != 0 {
+		t.Fatalf("p-running counts = (%d,%d), want (0,1)", list.Projects[1].AttentionCount, list.Projects[1].RunningCount)
+	}
+	if list.Projects[2].LastActivityAt != msgRecent {
+		t.Fatalf("p-recent LastActivityAt = %q, want %q", list.Projects[2].LastActivityAt, msgRecent)
+	}
+	if list.Projects[3].AttentionCount != 0 || list.Projects[3].RunningCount != 0 || list.Projects[3].LastActivityAt != "" {
+		t.Fatalf("p-alpha should ignore archived and helper threads, got %+v", list.Projects[3])
 	}
 }

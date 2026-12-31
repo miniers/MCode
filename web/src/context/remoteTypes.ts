@@ -123,6 +123,9 @@ export interface RemoteContextType {
   forgetDevice: () => Promise<void>;
   selectedProjectID: string | null;
   setSelectedProjectID: (id: string | null) => void;
+  pinnedProjectIDs: string[];
+  recentProjectIDs: string[];
+  toggleProjectPin: (projectID: string) => void;
   theme: 'system' | 'light' | 'dark';
   setTheme: (theme: 'system' | 'light' | 'dark') => void;
   activeActionTaskID: string | null;

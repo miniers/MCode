@@ -1,4 +1,5 @@
 import { SheetFrame, SHEET_LAYER_CLASS } from './sheet/SheetFrame';
+import { ProjectPickerSheet } from './ProjectPickerSheet';
 import React, { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -591,6 +592,9 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
   const {
     swarm,
     commandSnapshots,
+    pinnedProjectIDs,
+    recentProjectIDs,
+    toggleProjectPin,
     getSwarmTiers,
     setThreadSwarmBeeTiers: setBeeTiersRpc
   } = useRemoteStatic();
@@ -618,7 +622,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
     modelSheetRef,
     modelSheetHandleRef,
     closeActiveSheet,
-    activeSheet !== null && !(activeSheet === 'model-effort' && popoverAnchor)
+    activeSheet !== null && activeSheet !== 'project' && !(activeSheet === 'model-effort' && popoverAnchor)
   );
   const supportsMethod = useRemoteMethodSupport();
   const beeTiersSupported = supportsMethod('threads.swarm.setBeeTiers');
@@ -1674,8 +1678,25 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
       )}
       </div>
 
+      {/* Unified Project Picker Bottom Sheet */}
+      {activeSheet === 'project' && (
+        <ProjectPickerSheet
+          open
+          onClose={() => setActiveSheet(null)}
+          projects={pickableProjectList}
+          selectedProjectID={selectedProjectID ?? null}
+          onSelect={(projectID) => {
+            if (projectID) onSelectProject?.(projectID);
+          }}
+          pinnedProjectIDs={pinnedProjectIDs}
+          recentProjectIDs={recentProjectIDs}
+          onTogglePin={toggleProjectPin}
+          title={t.selectProject}
+        />
+      )}
+
       {/* Pill selection bottom sheets */}
-      {activeSheet && (
+      {activeSheet && activeSheet !== 'project' && (
         <SheetFrame
             onRequestClose={() => setActiveSheet(null)}
             closeOnEscape={false}
@@ -2223,24 +2244,6 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
                   ))}
                 </>
               )}
-
-              {activeSheet === 'project' &&
-                pickableProjectList.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="sheet-action justify-between"
-                    onClick={() => {
-                      onSelectProject?.(p.id);
-                      setActiveSheet(null);
-                    }}
-                  >
-                    <span className="text-sm text-[var(--foreground)]">{p.name}</span>
-                    {selectedProjectID === p.id && (
-                      <CheckCircleIcon className="w-4 h-4 text-[var(--primary)]" />
-                    )}
-                  </button>
-                ))}
             </div>
             )}
         </SheetFrame>

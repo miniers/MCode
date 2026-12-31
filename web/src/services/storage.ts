@@ -34,6 +34,7 @@ export interface SessionCredentials {
 export interface EnvironmentUIState {
   selectedProjectID: string | null;
   recentProjectIDs: string[];
+  pinnedProjectIDs: string[];
 }
 
 const pairingError = (error: string): PairingInputResult => ({ token: null, error });
@@ -153,7 +154,7 @@ export function getEnvironmentID(): string {
 }
 
 export function readEnvironmentUIState(environmentID: string): EnvironmentUIState {
-  const fallback: EnvironmentUIState = { selectedProjectID: null, recentProjectIDs: [] };
+  const fallback: EnvironmentUIState = { selectedProjectID: null, recentProjectIDs: [], pinnedProjectIDs: [] };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(ENVIRONMENT_STATE_KEY);
@@ -163,7 +164,9 @@ export function readEnvironmentUIState(environmentID: string): EnvironmentUIStat
     return {
       selectedProjectID: typeof state?.selectedProjectID === 'string' ? state.selectedProjectID : null,
       recentProjectIDs: Array.isArray(state?.recentProjectIDs) && state.recentProjectIDs.every((id) => typeof id === 'string')
-        ? state.recentProjectIDs.slice(0, 20) : []
+        ? state.recentProjectIDs.slice(0, 20) : [],
+      pinnedProjectIDs: Array.isArray(state?.pinnedProjectIDs) && state.pinnedProjectIDs.every((id) => typeof id === 'string')
+        ? [...new Set(state.pinnedProjectIDs)].slice(0, 50) : []
     };
   } catch {
     return fallback;

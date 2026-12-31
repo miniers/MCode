@@ -43,7 +43,7 @@ import type {
 } from '../services/storage';
 import type { SessionNewPairingCodeResult } from '../types/generated';
 import { isThreadSummary, mergeThreadSummary } from './remoteGuards';
-import { orderProjectsByRecent, pushRecentProject } from '../utils/projectOrder';
+import { orderProjectsByHostAndRecent, pushRecentProject, togglePinnedProject } from '../utils/projectOrder';
 import { useRemoteBoardActions } from './remoteBoard';
 import { useRemoteConnection } from './remoteConnection';
 import { useRemoteThreadActions } from './remoteThreadActions';
@@ -71,6 +71,7 @@ export type RemoteActionsContextType = Pick<
   | 'renameDevice'
   | 'forgetDevice'
   | 'setSelectedProjectID'
+  | 'toggleProjectPin'
   | 'setTheme'
   | 'setInspectedTask'
   | 'setCurrentThread'
@@ -177,6 +178,8 @@ export type RemoteMetaContextType = Pick<
   | 'credentialNotice'
   | 'forgetInProgress'
   | 'selectedProjectID'
+  | 'pinnedProjectIDs'
+  | 'recentProjectIDs'
   | 'theme'
   | 'isSyncing'
   | 'projects'
@@ -223,13 +226,18 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [recentProjectIDs, setRecentProjectIDs] = useState(() => readEnvironmentUIState(environmentID).recentProjectIDs);
   const recentProjectIDsRef = useRef(recentProjectIDs);
+  const [pinnedProjectIDs, setPinnedProjectIDs] = useState(() => readEnvironmentUIState(environmentID).pinnedProjectIDs);
+  const pinnedProjectIDsRef = useRef(pinnedProjectIDs);
   const [theme, setThemeState] = useState<'system' | 'light' | 'dark'>(getStoredTheme);
   const [activeActionTaskID, setActiveActionTaskID] = useState<string | null>(null);
   const [actionLoadingText, setActionLoadingText] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [inspectedTask, setInspectedTask] = useState<TaskItem | null>(null);
   const [projectList, setProjects] = useState<RemoteProjectSummary[]>([]);
-  const projects = useMemo(() => orderProjectsByRecent(projectList, recentProjectIDs), [projectList, recentProjectIDs]);
+  const projects = useMemo(
+    () => orderProjectsByHostAndRecent(projectList, recentProjectIDs),
+    [projectList, recentProjectIDs]
+  );
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [threads, setThreads] = useState<RemoteThreadSummary[]>([]);
@@ -592,6 +600,13 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (action.state === 'accepted') rememberProject(action.projectID);
     return action;
   }, [createThreadAction, rememberProject]);
+
+  const toggleProjectPin = useCallback((projectID: string) => {
+    const next = togglePinnedProject(pinnedProjectIDsRef.current, projectID);
+    pinnedProjectIDsRef.current = next;
+    setPinnedProjectIDs(next);
+    writeEnvironmentUIState(environmentID, { pinnedProjectIDs: next });
+  }, [environmentID]);
 
   const setSelectedProjectID = useCallback((projectID: string | null) => {
     setSelectedProjectIDState(projectID);
@@ -1445,6 +1460,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     renameDevice,
     forgetDevice,
     setSelectedProjectID,
+    toggleProjectPin,
     setTheme,
     setInspectedTask,
     setCurrentThread: setCurrentThreadFromContext,
@@ -1539,7 +1555,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     regenerateThreadTitle,
     limitProviderText
   }), [
-    setRememberDevice, renameDevice, forgetDevice, setSelectedProjectID, setTheme, setInspectedTask, setCurrentThreadFromContext, callRemote, supportsMethod, onRemoteNotification, reconnect, pairWithToken, newPairingCode, clearAuth, refreshBoard, moveTask, startTask, reviewTask, getDiff, getThreadDiff, listThreadFiles, readThreadFile, searchThreadFiles, readThreadMedia, listThreadScripts, runThreadScript, getThreadScriptRunStatus, setThreadScriptFavorite, saveScripts, startGoal, pauseGoal, cancelGoal, replanGoal, retryGoalTask, skipGoalTask, loadProjects, loadThreads, loadMoreThreads, resyncThreads, listArchivedThreads, updateThread, moveThread, createThread, sendThreadMessage, checkThreadActionUnified, dismissThreadAction, refreshThread, subscribeThread, retryThreadSubscription, unsubscribeThread, openThread, openThreadByID, closeThread, getThreadHistory, listRequests, respondToRequest, interruptThread, killRunningCommand, listThreadQueue, updateThreadQueue, removeThreadQueue, moveThreadQueue, sendThreadQueueNow, interruptAndSendThread, editThreadQueueDraft, recallTurn, compactThread, forwardSwarmQuestion, uploadAttachment, listProviders, rememberProviderSelection, getComposerQuota, getPushPublicKey, subscribePush, unsubscribePush, branchThread, forwardThread, loadThreadCommands, getThreadSwarm, setThreadSwarm, stopSwarmBee, stopAllSwarmBees, clearFinishedSwarmBees, getSwarmTiers, setSwarmTiers, forwardQuestion, openThreadPreview, finalizeDesign, getMergeDiff, approveMerge, discardMerge, addSwarmListener, setThreadSwarmMode, setThreadSwarmPlansOnly, setThreadSwarmBeeTiers, regenerateThreadTitle, limitProviderText
+    setRememberDevice, renameDevice, forgetDevice, setSelectedProjectID, toggleProjectPin, setTheme, setInspectedTask, setCurrentThreadFromContext, callRemote, supportsMethod, onRemoteNotification, reconnect, pairWithToken, newPairingCode, clearAuth, refreshBoard, moveTask, startTask, reviewTask, getDiff, getThreadDiff, listThreadFiles, readThreadFile, searchThreadFiles, readThreadMedia, listThreadScripts, runThreadScript, getThreadScriptRunStatus, setThreadScriptFavorite, saveScripts, startGoal, pauseGoal, cancelGoal, replanGoal, retryGoalTask, skipGoalTask, loadProjects, loadThreads, loadMoreThreads, resyncThreads, listArchivedThreads, updateThread, moveThread, createThread, sendThreadMessage, checkThreadActionUnified, dismissThreadAction, refreshThread, subscribeThread, retryThreadSubscription, unsubscribeThread, openThread, openThreadByID, closeThread, getThreadHistory, listRequests, respondToRequest, interruptThread, killRunningCommand, listThreadQueue, updateThreadQueue, removeThreadQueue, moveThreadQueue, sendThreadQueueNow, interruptAndSendThread, editThreadQueueDraft, recallTurn, compactThread, forwardSwarmQuestion, uploadAttachment, listProviders, rememberProviderSelection, getComposerQuota, getPushPublicKey, subscribePush, unsubscribePush, branchThread, forwardThread, loadThreadCommands, getThreadSwarm, setThreadSwarm, stopSwarmBee, stopAllSwarmBees, clearFinishedSwarmBees, getSwarmTiers, setSwarmTiers, forwardQuestion, openThreadPreview, finalizeDesign, getMergeDiff, approveMerge, discardMerge, addSwarmListener, setThreadSwarmMode, setThreadSwarmPlansOnly, setThreadSwarmBeeTiers, regenerateThreadTitle, limitProviderText
   ]);
 
   const metaValue = useMemo<RemoteMetaContextType>(() => ({
@@ -1553,6 +1569,8 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     credentialNotice,
     forgetInProgress,
     selectedProjectID,
+    pinnedProjectIDs,
+    recentProjectIDs,
     theme,
     isSyncing,
     projects,
@@ -1565,7 +1583,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     providersLoading,
     providersError,
   }), [
-    connectionState, connectionMessage, authError, pairingError, pairingInProgress, rememberDevice, deviceIdentity, credentialNotice, forgetInProgress, selectedProjectID, theme, isSyncing, projects, projectsLoading, projectsError, environmentID, capabilities, providers, swarm, providersLoading, providersError
+    connectionState, connectionMessage, authError, pairingError, pairingInProgress, rememberDevice, deviceIdentity, credentialNotice, forgetInProgress, selectedProjectID, pinnedProjectIDs, recentProjectIDs, theme, isSyncing, projects, projectsLoading, projectsError, environmentID, capabilities, providers, swarm, providersLoading, providersError
   ]);
 
   const staticValue = useMemo<RemoteStaticContextType>(() => ({

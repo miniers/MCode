@@ -29,6 +29,7 @@ import { headerMessages } from './messages/header';
 import { logicMessages } from './messages/logic';
 import { logicContextMessages } from './messages/logicContext';
 import { logicUtilsMessages } from './messages/logicUtils';
+import { projectPickerMessages } from './messages/projectPicker';
 import { settingsMessages } from './messages/settings';
 import { settingsSectionsMessages } from './messages/settingsSections';
 import { swarmMessages } from './messages/swarm';
@@ -72,6 +73,7 @@ const messageModules = {
   'logic.ts': logicMessages,
   'logicContext.ts': logicContextMessages,
   'logicUtils.ts': logicUtilsMessages,
+  'projectPicker.ts': projectPickerMessages,
   'settings.ts': settingsMessages,
   'settingsSections.ts': settingsSectionsMessages,
   'swarm.ts': swarmMessages,

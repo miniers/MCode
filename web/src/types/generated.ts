@@ -540,6 +540,9 @@ export type RemoteProjectSummary = {
   isExpanded: boolean;
   threadCount: number;
   kind?: "chats" | "steward";
+  lastActivityAt?: ISO8601DateTime;
+  attentionCount?: number;
+  runningCount?: number;
 };
 
 export type RemoteThreadSummary = {

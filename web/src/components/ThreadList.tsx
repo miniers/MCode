@@ -1,4 +1,5 @@
 import { SheetFrame } from './sheet/SheetFrame';
+import { ProjectPickerSheet } from './ProjectPickerSheet';
 // 移动首页会话列表：按宿主 section/orderKey 投影，交互动作同时提供可见按钮。
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -39,7 +40,7 @@ import {
 } from '../utils/threadRowStatus';
 import { stewardAvatarText, stewardLabel } from '../utils/stewardIdentity';
 import { resolveStewardOpenProjectID, shouldShowStewardRow } from '../utils/stewardEntry';
-import { chatsProject, pickableProjects } from '../utils/builtinProjects';
+import { pickableProjects } from '../utils/builtinProjects';
 import { useRemoteSettingsApi } from '../context/remoteSettingsApi';
 import { visibleFilterChips, type ThreadFilter } from '../utils/homeFilterChips';
 import { readHomeQuery, shouldCollapseOnBlur, writeHomeQuery } from '../utils/homeSearch';
@@ -1090,6 +1091,9 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     listArchivedThreads,
     resyncThreads,
     projects,
+    pinnedProjectIDs,
+    recentProjectIDs,
+    toggleProjectPin,
     capabilities,
     connectionState,
     isSyncing,
@@ -1126,7 +1130,6 @@ export const ThreadList: React.FC<ThreadListProps> = ({
   const [archivedLoaded, setArchivedLoaded] = useState(false);
   const archivedRequestRef = useRef(0);
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
-  const [createProjectID, setCreateProjectID] = useState(projectID ?? chatsProject(projects)?.id ?? '');
   const [archiveNotice, setArchiveNotice] = useState<{
     message: string;
     archivedThread?: RemoteThreadSummary;
@@ -1200,20 +1203,13 @@ export const ThreadList: React.FC<ThreadListProps> = ({
     capabilities.methods.includes('threads.actionStatus')
   );
 
-  const defaultCreateProjectID = projectID ?? chatsProject(projects)?.id ?? '';
-
   useEffect(() => {
-    setCreateProjectID(defaultCreateProjectID);
     setDormantExpanded(recallThreadListWindow(windowKey).dormantExpanded);
     setDormantLimit(recallThreadListWindow(windowKey).dormantLimit);
     setOpenRowID(null);
     setArchivedLoaded(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectID]);
-
-  useEffect(() => {
-    setCreateProjectID((current) => current || defaultCreateProjectID);
-  }, [defaultCreateProjectID]);
 
   // 归档提示条约 8 秒后自动消失，撤销后重新计时。
   useEffect(() => {
@@ -1819,24 +1815,21 @@ export const ThreadList: React.FC<ThreadListProps> = ({
           </SheetFrame>
       )}
 
-      {createSheetOpen && (
-        <SheetFrame onRequestClose={() => setCreateSheetOpen(false)} size="bare" cardClassName="create-sheet" labelledBy="create-thread-title">
-            <div className="sheet-handle" aria-hidden="true" />
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="eyebrow">{t.createEyebrow}</p><h2 id="create-thread-title" className="sheet-title">{t.newChatTitle}</h2></div>
-              <button type="button" className="icon-button" onClick={() => setCreateSheetOpen(false)} aria-label={t.closeNewChat} title={c.close}><XMarkIcon className="h-4 w-4" /></button>
-            </div>
-            <label className="settings-label" htmlFor="new-thread-project">{t.projectLabel}</label>
-            <select id="new-thread-project" value={createProjectID} onChange={(event) => setCreateProjectID(event.target.value)} className="sheet-select">
-              <option value="">{t.selectProjectPlaceholder}</option>
-              {pickableProjects(projects).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
-            <button type="button" className="primary-button primary-button--wide" onClick={() => { setCreateSheetOpen(false); onCreateDraft(createProjectID); }} disabled={!createProjectID || !canCreate || !isConnected || isSyncing}>
-              {t.continueEditing}
-            </button>
-            {!canCreate && <p className="settings-note">{t.createChatUnsupported}</p>}
-          </SheetFrame>
-      )}
+      <ProjectPickerSheet
+        open={createSheetOpen}
+        onClose={() => setCreateSheetOpen(false)}
+        projects={pickableProjects(projects)}
+        selectedProjectID={projectID}
+        onSelect={(targetProjectID) => {
+          if (!targetProjectID || !canCreate || !isConnected || isSyncing) return;
+          onCreateDraft(targetProjectID);
+        }}
+        pinnedProjectIDs={pinnedProjectIDs}
+        recentProjectIDs={recentProjectIDs}
+        onTogglePin={toggleProjectPin}
+        title={t.newChatTitle}
+        disabled={!canCreate || !isConnected || isSyncing}
+      />
 
     </div>
   );

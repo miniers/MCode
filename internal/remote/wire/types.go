@@ -217,12 +217,15 @@ type GoalReplanParams struct {
 // --- 项目列表 ---
 
 type ProjectSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Path        string `json:"path"`
-	IsExpanded  bool   `json:"isExpanded"`
-	ThreadCount int    `json:"threadCount"`
-	Kind        string `json:"kind,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Path           string `json:"path"`
+	IsExpanded     bool   `json:"isExpanded"`
+	ThreadCount    int    `json:"threadCount"`
+	Kind           string `json:"kind,omitempty"`
+	LastActivityAt string `json:"lastActivityAt,omitempty"`
+	AttentionCount int    `json:"attentionCount,omitempty"`
+	RunningCount   int    `json:"runningCount,omitempty"`
 }
 
 // ProjectList 对应 projects.list 成功结果
