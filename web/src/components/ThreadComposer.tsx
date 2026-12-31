@@ -858,7 +858,7 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
   const model = provider?.models.find((candidate) => candidate.id === composerOptions?.model) ??
     provider?.models.find((candidate) => candidate.isDefault) ??
     provider?.models[0];
-  // 档位为空表示 CLI 默认，不是最低档；宿主按偏好档位 preferredEffort 解析
+  // 档位为空表示 CLI 默认，不是最低档；没有显式选择时显示模型的偏好档位 preferredEffort
   const effort = composerOptions?.effort ?? model?.preferredEffort ?? '';
   const fastMode = composerOptions?.fastMode ?? false;
 
@@ -995,8 +995,8 @@ const ThreadComposerInner = React.forwardRef<ThreadComposerHandle, ThreadCompose
       ...composerOptions,
       provider: providerID,
       model: nextModel?.id,
-      // 换模型不带档位，宿主按该模型的偏好档位解析；普通模型即退出编排组合
-      effort: undefined,
+      // 换模型时取该模型的偏好档位，胶囊显示的就是实际发送的档位；普通模型即退出编排组合
+      effort: nextModel?.preferredEffort ?? undefined,
       fastMode: undefined,
       swarmPairID: undefined
     });

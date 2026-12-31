@@ -114,25 +114,38 @@ func TestProviders_MultiHarnessSelectionAndDefault(t *testing.T) {
 		t.Errorf("expected harness B calls to be 1, got %d", bCalls)
 	}
 
-	// 4. SendMessage 中若指定了不同 provider，应被忽略，依然走会话的 provider
+	// 4. SendMessage 指定不同 provider 时，会话切换到该 provider
 	_, err = backend.SendMessage(ctx, wire.SendMessageParams{
 		ThreadID: resB.ThreadID,
 		Text:     "another message",
 		ActionID: newUUID(),
 		Options: &wire.ComposerOptions{
-			Provider: strPtr("a"), // 与会话 provider "b" 不同，应被忽略
+			Provider: strPtr("a"), // 与会话 provider "b" 不同
 		},
 	})
 	if err != nil {
-		t.Fatalf("SendMessage with conflicting provider failed: %v", err)
+		t.Fatalf("SendMessage with switched provider failed: %v", err)
 	}
 	waitForTurnDone(t, backend, resB.ThreadID)
 
 	harnessB.mu.Lock()
 	bCallsAfter := len(harnessB.turnCalls)
 	harnessB.mu.Unlock()
-	if bCallsAfter != 2 {
-		t.Errorf("expected harness B calls to be 2, got %d", bCallsAfter)
+	if bCallsAfter != 1 {
+		t.Errorf("expected harness B calls to be 1, got %d", bCallsAfter)
+	}
+	harnessA.mu.Lock()
+	aCallsSwitched := len(harnessA.turnCalls)
+	harnessA.mu.Unlock()
+	if aCallsSwitched != 1 {
+		t.Errorf("expected harness A calls to be 1, got %d", aCallsSwitched)
+	}
+	thB, err = backend.GetThread(ctx, resB.ThreadID)
+	if err != nil {
+		t.Fatalf("GetThread failed: %v", err)
+	}
+	if thB.Provider != "a" {
+		t.Errorf("expected provider 'a' after switch, got %q", thB.Provider)
 	}
 
 	// 5. 给 thDef 发送消息，验证 harnessA 被调用
@@ -149,8 +162,8 @@ func TestProviders_MultiHarnessSelectionAndDefault(t *testing.T) {
 	harnessA.mu.Lock()
 	aCallsAfter := len(harnessA.turnCalls)
 	harnessA.mu.Unlock()
-	if aCallsAfter != 1 {
-		t.Errorf("expected harness A calls to be 1, got %d", aCallsAfter)
+	if aCallsAfter != 2 {
+		t.Errorf("expected harness A calls to be 2, got %d", aCallsAfter)
 	}
 }
 

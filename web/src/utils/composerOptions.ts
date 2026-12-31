@@ -6,8 +6,10 @@ export function runningThreadUpdateChanges(
 ): { model?: string; effort?: string } | null {
   const changes: { model?: string; effort?: string } = {};
   const modelChanged = previous.model !== next.model;
-  if (modelChanged && next.model) changes.model = next.model;
-  if (previous.effort !== next.effort && !(modelChanged && next.effort === undefined)) {
+  if (modelChanged && next.model) {
+    changes.model = next.model;
+    changes.effort = next.effort ?? '';
+  } else if (previous.effort !== next.effort && !(modelChanged && next.effort === undefined)) {
     changes.effort = next.effort ?? '';
   }
   return Object.keys(changes).length ? changes : null;
@@ -33,7 +35,9 @@ export function summaryComposerOptions(summary: RemoteThreadSummary): RemoteComp
 
 /**
  * 只保留相对基线发生变化的选择：宿主会按 options 重新校验并重置 provider 会话，
- * 没改的字段不发。换了 provider/模型时两者一起发；档位只在用户显式改动时才带。
+ * 没改的字段不发。换了 provider/模型（或退出组合）时总是带上档位与 fastMode：
+ * 新档位可能恰好等于旧档位或为空，不发宿主就无法得知；空串表示默认档位。
+ * 子代理三字段任一变化时整组下发，空串表示跟随主代理或默认档位。
  */
 export function changedComposerOptions(
   options: RemoteComposerOptions,
@@ -44,30 +48,24 @@ export function changedComposerOptions(
   if (options.provider !== base.provider || options.model !== base.model || leavingPair) {
     if (options.provider) changed.provider = options.provider;
     if (options.model) changed.model = options.model;
+    changed.effort = options.effort ?? '';
+    changed.fastMode = Boolean(options.fastMode);
+  } else {
+    if (options.effort !== base.effort && (options.effort !== undefined || base.effort)) {
+      changed.effort = options.effort ?? '';
+    }
+    if (options.fastMode !== undefined && options.fastMode !== base.fastMode) changed.fastMode = options.fastMode;
   }
-  if (options.effort !== undefined && options.effort !== base.effort) changed.effort = options.effort;
-  if (options.fastMode !== undefined && options.fastMode !== base.fastMode) changed.fastMode = options.fastMode;
   if (options.runtimeMode && options.runtimeMode !== base.runtimeMode) changed.runtimeMode = options.runtimeMode;
   if (options.interactionMode && options.interactionMode !== base.interactionMode) {
     changed.interactionMode = options.interactionMode;
   }
   if (options.workspaceMode && options.workspaceMode !== base.workspaceMode) changed.workspaceMode = options.workspaceMode;
   if (options.swarmPairID && options.swarmPairID !== base.swarmPairID) changed.swarmPairID = options.swarmPairID;
-  const beesChanged =
-    options.swarmBeesProvider !== base.swarmBeesProvider ||
-    options.swarmBeesModel !== base.swarmBeesModel ||
-    options.swarmBeesEffort !== base.swarmBeesEffort;
-  if (!changed.swarmPairID && beesChanged && options.swarmBeesProvider) {
-    // 子模型只在选了 provider 时才有意义；provider 没变就不发，不拿占位值兜底
-    if (options.swarmBeesProvider !== base.swarmBeesProvider) {
-      changed.swarmBeesProvider = options.swarmBeesProvider;
-    }
-    if (options.swarmBeesModel && options.swarmBeesModel !== base.swarmBeesModel) {
-      changed.swarmBeesModel = options.swarmBeesModel;
-    }
-    if (options.swarmBeesEffort && options.swarmBeesEffort !== base.swarmBeesEffort) {
-      changed.swarmBeesEffort = options.swarmBeesEffort;
-    }
+  if (!changed.swarmPairID && beesChanged(base, options)) {
+    changed.swarmBeesProvider = options.swarmBeesProvider ?? '';
+    changed.swarmBeesModel = options.swarmBeesModel ?? '';
+    changed.swarmBeesEffort = options.swarmBeesEffort ?? '';
   }
   if (options.swarmEnabled !== undefined && options.swarmEnabled !== base.swarmEnabled) {
     changed.swarmEnabled = options.swarmEnabled;

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"mcode/internal/config"
 	"mcode/internal/git"
 	"mcode/internal/harness"
 	"mcode/internal/remote/wire"
@@ -199,6 +200,25 @@ func (b *MemoryBackend) SendMessage(ctx context.Context, params wire.SendMessage
 	if desk != nil && desk.IsFeed(params.ThreadID) {
 		return b.acceptStewardMessage(ctx, params, desk)
 	}
+	// 被结算取消的动作不得改写会话，交给后面的既有逻辑拒绝。
+	if params.Options != nil && !b.isTombstoned(params.ActionID) {
+		if err := b.applySendOptions(ctx, params.ThreadID, params.Options); err != nil {
+			if params.ActionID != "" {
+				code := wire.InternalError
+				var rpcErr *wire.RPCError
+				if errors.As(err, &rpcErr) {
+					code = rpcErr.Code
+				}
+				b.actions.record(wire.ActionStatusResult{
+					ActionID: params.ActionID,
+					State:    wire.ActionStateFailed,
+					ThreadID: &params.ThreadID,
+					Error:    &wire.ActionError{Code: code, Message: err.Error()},
+				})
+			}
+			return wire.SendMessageResult{}, err
+		}
+	}
 	b.cancelAutoContinue(params.ThreadID)
 	// C-TH-02/03: 临时线程发消息时转为正式线程
 	_ = b.retainThreadInternal(ctx, params.ThreadID)
@@ -340,6 +360,130 @@ func (b *MemoryBackend) SendMessage(ctx context.Context, params wire.SendMessage
 	}
 
 	return b.sendMessage(ctx, params, false)
+}
+
+// applySendOptions 把 sendMessage 携带的 composer 选择落到会话上（手机端空闲时切模型不单独调 threads.update）。
+// InteractionMode 与单独传入的 Effort 仍只作用于本轮；WorkspaceMode 对已有会话不适用。
+// 调用方不得持有 b.mu。会话不存在时返回 nil，由后续发送逻辑报错。
+func (b *MemoryBackend) applySendOptions(ctx context.Context, threadID string, opts *wire.ComposerOptions) error {
+	snapshot := func() (wire.ThreadSummary, bool) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		td, ok := b.threads[threadID]
+		if !ok {
+			return wire.ThreadSummary{}, false
+		}
+		summary := b.summaryForPublishLocked(td)
+		if b.swarmEnabledFor != nil {
+			summary.SwarmEnabled = b.swarmEnabledFor(threadID)
+		}
+		return summary, true
+	}
+	cur, ok := snapshot()
+	if !ok {
+		return nil
+	}
+
+	// 组合要在任何写入之前查好：未知 ID 不得留下部分改动。
+	var pair config.SwarmPair
+	pairID := derefString(opts.SwarmPairID)
+	if pairID != "" {
+		var found bool
+		if pair, found = b.swarmConfig().Pair(pairID); !found {
+			return &wire.RPCError{Code: wire.InvalidParams, Message: fmt.Sprintf("unknown swarm pair %q", pairID)}
+		}
+	}
+	newPair := pairID != "" && pairID != derefString(cur.SwarmPairID)
+
+	update := wire.ThreadUpdateParams{ThreadID: threadID}
+	if v := derefString(opts.Provider); v != "" {
+		update.Provider = &v
+	}
+	if v := derefString(opts.Model); v != "" {
+		update.Model = &v
+	}
+	if v := derefString(opts.RuntimeMode); v != "" {
+		update.RuntimeMode = &v
+	}
+	// UpdateThread 在运行中拒绝任何 Account 字段，没变化就不传。
+	if opts.Account != nil && *opts.Account != cur.Account {
+		update.Account = opts.Account
+	}
+	// 换了模型就同时定档位，避免旧模型的档位留给新模型。
+	if (update.Provider != nil && *update.Provider != cur.Provider) ||
+		(update.Model != nil && *update.Model != derefString(cur.Model)) {
+		effort := derefString(opts.Effort)
+		update.Effort = &effort
+	}
+	if update.Provider != nil || update.Model != nil || update.RuntimeMode != nil || update.Account != nil {
+		if _, err := b.UpdateThread(ctx, update); err != nil {
+			return err
+		}
+	}
+
+	latest, ok := snapshot()
+	if !ok {
+		return nil
+	}
+	modelChanged := latest.Provider != cur.Provider || derefString(latest.Model) != derefString(cur.Model)
+	if opts.FastMode != nil || modelChanged {
+		fast := opts.FastMode != nil && *opts.FastMode
+		if fast != latest.FastMode {
+			if _, err := b.SetThreadFastMode(ctx, threadID, fast, ""); err != nil {
+				return err
+			}
+		}
+	}
+
+	beesGiven := opts.SwarmBeesProvider != nil || opts.SwarmBeesModel != nil || opts.SwarmBeesEffort != nil
+	leavePair := pairID == "" && derefString(cur.SwarmPairID) != "" &&
+		(update.Provider != nil || update.Model != nil || beesGiven)
+	if newPair || leavePair {
+		if err := b.SetThreadSwarmPairID(ctx, threadID, pairID); err != nil {
+			return err
+		}
+	}
+
+	if newPair || beesGiven {
+		provider := derefString(opts.SwarmBeesProvider)
+		model := derefString(opts.SwarmBeesModel)
+		effort := derefString(opts.SwarmBeesEffort)
+		if newPair {
+			provider, model, effort = pair.WorkerProvider, pair.WorkerModel, derefString(pair.WorkerEffort)
+			if provider == "" && model != "" {
+				provider = pair.LeadProvider
+			}
+		}
+		if latest, ok = snapshot(); !ok {
+			return nil
+		}
+		if _, err := b.SetThreadComposerPrefs(ctx, threadID, ThreadComposerPrefs{
+			InteractionMode: latest.InteractionMode,
+			Effort:          derefString(latest.Effort),
+			Persona:         latest.Persona,
+			BeesProvider:    provider,
+			BeesModel:       model,
+			BeesEffort:      effort,
+		}); err != nil {
+			return err
+		}
+	}
+
+	swarm := cur.SwarmEnabled
+	if opts.SwarmEnabled != nil {
+		swarm = *opts.SwarmEnabled
+	} else if newPair {
+		swarm = true
+	}
+	if swarm != cur.SwarmEnabled {
+		b.mu.Lock()
+		enable := b.swarmEnablerFunc
+		b.mu.Unlock()
+		if enable != nil {
+			enable(threadID, swarm)
+		}
+	}
+	return nil
 }
 
 // SendSwarmReport 在主会话忙碌时将汇报放在普通跟进之前。
@@ -731,7 +875,7 @@ func (b *MemoryBackend) sendMessage(ctx context.Context, params wire.SendMessage
 		st.imagePaths = mediaFilePaths
 		st.imageNames = mediaRefNames(mediaRefs)
 	}
-	// 本次消息携带的 composer 选项只作用于本轮，不改写会话偏好。
+	// InteractionMode 与 Effort 在此只覆盖本轮；模型、权限、组合等已由 applySendOptions 写入会话。
 	if opts := params.Options; opts != nil {
 		if opts.InteractionMode != nil && *opts.InteractionMode != "" {
 			st.interactionMode = *opts.InteractionMode
@@ -1023,7 +1167,7 @@ func (b *MemoryBackend) startTurnLocked(td *memoryThread, text string, kind ...s
 	actText := "Thinking..."
 	td.summary.LastActivityText = &actText
 
-	// 注释：params.Options.Provider 若与会话的 Provider 不同则直接忽略，因为 SessionID 只在同一个 provider 内有效。
+	// 消息携带的 provider 切换已在开轮前由 applySendOptions 写入会话（换 provider 会清空 SessionID）。
 	h := b.threadHarnessLocked(td.summary.Provider)
 	if b.store != nil {
 		ctx, cancel := persistCtx()
